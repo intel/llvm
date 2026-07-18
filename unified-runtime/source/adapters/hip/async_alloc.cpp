@@ -44,10 +44,15 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMDeviceAllocExp(
     UR_CHECK_ERROR(RetImplEvent->start());
   }
 
-  // Allocate from the device's default stream-ordered memory pool. The HIP
-  // adapter does not expose a native pool for ur_usm_pool_handle_t, so any
-  // provided pool falls back to the default pool.
-  UR_CHECK_ERROR(hipMallocAsync(ppMem, size, HIPStream));
+  // Allocate from the specified device pool if provided. Otherwise, allocate
+  // from the current device's default pool.
+  if (hPool) {
+    assert(hPool->usesHipPool());
+    UR_CHECK_ERROR(
+        hipMallocFromPoolAsync(ppMem, size, hPool->getHipPool(), HIPStream));
+  } else {
+    UR_CHECK_ERROR(hipMallocAsync(ppMem, size, HIPStream));
+  }
 
   if (phEvent) {
     UR_CHECK_ERROR(RetImplEvent->record());
