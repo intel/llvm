@@ -857,6 +857,8 @@ latest release, please see the [Clang Web Site](https://clang.llvm.org) or the
 - Fixed `__builtin_offsetof` incorrectly sign-extending unsigned array indices
   with the high bit set (e.g. `uint8_t` values >= 128), which produced wrong
   offset values in constant expressions. (#GH199319)
+- Fixed a crash when classifying a call to a builtin with dependent arguments,
+  such as when the call is used as an `auto` non-type template argument.
 
 
 #### Bug Fixes to Attribute Support
