@@ -22,7 +22,7 @@
 #include "event.hpp"
 #include "event_provider.hpp"
 
-#include "../device.hpp"
+#include "../common/device.hpp"
 
 // Deprecated ZEX_counter_based_event extension, kept only as a fallback for
 // Level Zero drivers older than spec version 1.15, which don't support the
@@ -30,7 +30,7 @@
 #include <level_zero/driver_experimental/zex_event.h>
 #include <level_zero/ze_intel_gpu.h>
 
-namespace v2 {
+namespace ur::level_zero::v2 {
 
 // Function pointer type for the deprecated ZEX_counter_based_event
 // extension's zexCounterBasedEventCreate2, used as a fallback on drivers
@@ -85,4 +85,4 @@ std::unique_ptr<event_provider> createProvider(ur_platform_handle_t platform,
                                                ur_device_handle_t device,
                                                event_flags_t flags);
 
-} // namespace v2
+} // namespace ur::level_zero::v2
