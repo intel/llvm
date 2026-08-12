@@ -5,9 +5,6 @@
 // XFAIL: windows && gpu-intel-dg2
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/21985
 
-// XFAIL: windows && arch-intel_gpu_bmg_g21
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/21986
-
 // RUN: %{build} %link-vulkan -o %t.out %if target-spir %{ -Wno-ignored-attributes %}
 // RUN: %{run} env NEOReadDebugKeys=1 UseBindlessMode=1 UseExternalAllocatorForSshAndDsh=1 %t.out
 
@@ -24,14 +21,14 @@
 
 namespace syclexp = sycl::ext::oneapi::experimental;
 
+// imgSizeBytes is now passed in: it must be the real (tiling-padded) import
+// size, not globalSize.size()*sizeof(float).
 template <typename InteropMemHandleT>
 void runSycl(const sycl::device &syclDevice, sycl::range<2> globalSize,
              sycl::range<2> localSize, InteropMemHandleT extMemInHandle,
-             InteropMemHandleT extMemOutHandle) {
+             InteropMemHandleT extMemOutHandle, size_t imgSizeBytes) {
 
   sycl::queue syclQueue{syclDevice};
-
-  const size_t imgSizeBytes = globalSize.size() * sizeof(float);
 
 #ifdef _WIN32
   syclexp::external_mem_descriptor<syclexp::resource_win32_handle> extMemInDesc{
@@ -124,6 +121,9 @@ bool runTest(VulkanContext &vkCtx, const sycl::device &syclDevice,
 
   ImageResources inputImage;
   ImageResources outputImage;
+
+  // Real import size; set to the image memory requirement below.
+  size_t importSizeBytes = imgSizeBytes;
 
   // Initialize image input data.
   std::vector<float> inputVec(imgSizeElems, 0.f);
