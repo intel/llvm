@@ -173,6 +173,20 @@ private:
   }
 };
 
+// Enabled only by the value 1, matching CUDA_LAUNCH_BLOCKING.
+template <> class SYCLConfig<SYCL_LAUNCH_BLOCKING> {
+  using BaseT = SYCLConfigBase<SYCL_LAUNCH_BLOCKING>;
+
+public:
+  static bool get() {
+    static bool Enabled = [] {
+      const char *ValStr = BaseT::getRawValue();
+      return ValStr && std::string(ValStr) == "1";
+    }();
+    return Enabled;
+  }
+};
+
 template <> class SYCLConfig<SYCL_PARALLEL_FOR_RANGE_ROUNDING_TRACE> {
   using BaseT = SYCLConfigBase<SYCL_PARALLEL_FOR_RANGE_ROUNDING_TRACE>;
 
