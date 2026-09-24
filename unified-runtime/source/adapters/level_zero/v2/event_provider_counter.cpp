@@ -109,6 +109,13 @@ raii::ze_event_handle_t provider_counter::createZeEvent() {
   }
   UR_LOG(DEBUG, "ze_event_pool_desc_t flags set to: {}", equivalentFlags);
 
+  ZeStruct<ze_event_sync_mode_desc_t> eventSyncMode;
+  if (flags & EVENT_FLAGS_LOW_POWER) {
+    eventSyncMode.syncModeFlags = ZE_EVENT_SYNC_MODE_FLAG_LOW_POWER_WAIT;
+    eventSyncMode.pNext = desc.pNext;
+    desc.pNext = &eventSyncMode;
+  }
+
   ze_event_handle_t handle;
 
   // TODO: allocate host and device buffers to use here
