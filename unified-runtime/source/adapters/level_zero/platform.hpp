@@ -77,6 +77,13 @@ struct ur_platform_handle_t_ : ur::handle_base<ur::level_zero::ddi_getter>,
   bool ZeExternalMemoryMappingExtensionSupported{false};
   bool ZeLUIDSupported{false};
 
+  // Counter-based events (ze_event_counter_based_desc_t /
+  // zeEventCounterBasedCreate) are part of the core Level Zero API since spec
+  // version 1.15. On older drivers only the deprecated
+  // ZEX_counter_based_event extension (zexCounterBasedEventCreate2) is
+  // available, so callers must fall back to it when this is false.
+  bool ZeCounterBasedEventsCoreApiSupported{false};
+
   // Cache UR devices for reuse
   std::vector<std::unique_ptr<ur_device_handle_t_>> URDevicesCache;
   ur_shared_mutex URDevicesCacheMutex;
