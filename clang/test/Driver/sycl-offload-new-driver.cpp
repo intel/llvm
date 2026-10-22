@@ -309,3 +309,28 @@
 // CHK-OPENMP-SYCL-PHASES: [[#SYCL_DEV+2]]: compiler, {[[#SYCL_DEV+1]]}, ir, (device-sycl)
 // CHK-OPENMP-SYCL-PHASES: [[#SYCL_DEV+3]]: backend, {[[#SYCL_DEV+2]]}, ir, (device-sycl)
 // CHK-OPENMP-SYCL-PHASES: offload, "device-sycl (spir64-unknown-unknown)" {[[#SYCL_DEV+3]]}, ir
+
+/// -fsycl-max-parallel-link-jobs is passed to clang-linker-wrapper as
+/// --wrapper-jobs to compile split device modules in parallel.
+// RUN: %clangxx -### -fsycl --offload-new-driver -fsycl-max-parallel-link-jobs=4 \
+// RUN:          -fsycl-targets=intel_gpu_pvc -fsycl-device-code-split=per_kernel \
+// RUN:          --no-offloadlib -fno-sycl-instrument-device-code \
+// RUN:          -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s
+// CHK-PARALLEL-JOBS-NOT: argument unused during compilation: '-fsycl-max-parallel-link-jobs=4'
+// CHK-PARALLEL-JOBS: clang-linker-wrapper{{.*}} "--wrapper-jobs=4"
+
+/// --offload-jobs takes precedence over -fsycl-max-parallel-link-jobs.
+// RUN: %clangxx -### -fsycl --offload-new-driver -fsycl-max-parallel-link-jobs=4 \
+// RUN:          --offload-jobs=8 --no-offloadlib -fno-sycl-instrument-device-code \
+// RUN:          -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS-OFFLOAD-JOBS %s
+// CHK-PARALLEL-JOBS-OFFLOAD-JOBS: clang-linker-wrapper{{.*}} "--wrapper-jobs=8"
+// CHK-PARALLEL-JOBS-OFFLOAD-JOBS-NOT: "--wrapper-jobs=4"
+
+/// Invalid values for -fsycl-max-parallel-link-jobs are diagnosed.
+// RUN: not %clangxx -### -fsycl --offload-new-driver -fsycl-max-parallel-link-jobs=0 \
+// RUN:          --no-offloadlib -fno-sycl-instrument-device-code \
+// RUN:          -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS-INVALID %s
+// CHK-PARALLEL-JOBS-INVALID: error: invalid integral value '0' in '-fsycl-max-parallel-link-jobs=0'
