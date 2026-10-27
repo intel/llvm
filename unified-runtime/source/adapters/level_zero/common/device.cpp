@@ -1541,7 +1541,11 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_KERNEL_LAUNCH_CAPABILITIES:
     return ReturnValue(UR_KERNEL_LAUNCH_PROPERTIES_FLAG_COOPERATIVE);
   case UR_DEVICE_INFO_MEMORY_EXPORT_EXPORTABLE_DEVICE_MEM_EXP:
-    return ReturnValue(true);
+    // Only report support if the driver can export device allocations as at
+    // least one external memory type.
+    return ReturnValue(
+        Device->ZeDeviceExternalMemoryProperties->memoryAllocationExportTypes !=
+        0);
   case UR_DEVICE_INFO_LUID: {
     // LUID is only available on Windows.
     // Intel extension for device LUID. This returns the LUID as
@@ -2100,6 +2104,15 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   ZeDeviceMemoryAccessProperties.Compute =
       [ZeDevice](ze_device_memory_access_properties_t &Properties) {
         ZE_CALL_NOCHECK(zeDeviceGetMemoryAccessProperties,
+                        (ZeDevice, &Properties));
+      };
+
+
+  ZeDeviceExternalMemoryProperties.Compute =
+      [ZeDevice](ze_device_external_memory_properties_t &Properties) {
+        // If the query fails, the export types remain zero-initialized and
+        // no export support is reported.
+        ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties,
                         (ZeDevice, &Properties));
       };
 
