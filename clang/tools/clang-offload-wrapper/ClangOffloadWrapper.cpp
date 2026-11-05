@@ -18,9 +18,11 @@
 #include "clang/Basic/Version.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
+#include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
 #include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
@@ -36,6 +38,7 @@
 #ifndef NDEBUG
 #include "llvm/IR/Verifier.h"
 #endif // NDEBUG
+#include "llvm/Object/Archive.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/SYCLLowerIR/SYCLUtils.h"
@@ -364,10 +367,15 @@ private:
 
   /// Records all added device binary images per offload kind.
   llvm::DenseMap<OldOffloadKind, std::unique_ptr<SameKindPack>> Packs;
+  /// Records all wrapped SYCL targets, including those with no device images
+  /// (e.g. when sycl-post-link produced no modules for host-only code).
+  llvm::StringSet<> SYCLTargets;
   /// Records all created memory buffers for safe auto-gc
   llvm::SmallVector<std::unique_ptr<MemoryBuffer>, 4> AutoGcBufs;
 
 public:
+  void addSYCLTarget(llvm::StringRef Tgt) { SYCLTargets.insert(Tgt); }
+
   void addImage(const OldOffloadKind Kind, llvm::StringRef File,
                 llvm::StringRef Tgt, const BinaryImageFormat Fmt,
                 llvm::StringRef CompileOpts, llvm::StringRef LinkOpts,
@@ -1356,10 +1364,73 @@ public:
     }
   }
 
+  // Define the __sycl_registerlib_<unique_identifier> functions referenced by
+  // the host objects, unless they have no final device images and all their
+  // SYCL device code is for targets that aren't being wrapped.
+  Error defineRegisterLibFuncs(MemoryBufferRef Buf) {
+    if (identify_magic(Buf.getBuffer()) == file_magic::archive) {
+      Expected<std::unique_ptr<Archive>> ArOrErr = Archive::create(Buf);
+      if (!ArOrErr)
+        return ArOrErr.takeError();
+      Error Err = Error::success();
+      for (const Archive::Child &Child : (*ArOrErr)->children(Err)) {
+        Expected<MemoryBufferRef> ChildBuf = Child.getMemoryBufferRef();
+        if (!ChildBuf)
+          return ChildBuf.takeError();
+        if (Error E = defineRegisterLibFuncs(*ChildBuf))
+          return E;
+      }
+      return Err;
+    }
+    // Skip inputs that aren't object files. LTO doesn't need to be handled:
+    // the references are only needed for static libraries, which don't work
+    // with LTO in the old offloading model, so the host compilation skips
+    // emitting them and there is nothing to define, see
+    // https://github.com/intel/llvm/issues/24022.
+    Expected<std::unique_ptr<ObjectFile>> ObjOrErr =
+        ObjectFile::createObjectFile(Buf);
+    if (errorToBool(ObjOrErr.takeError()))
+      return Error::success();
+    auto BundlesOrErr = offloading::getSYCLBundleTargets(**ObjOrErr);
+    if (!BundlesOrErr)
+      return BundlesOrErr.takeError();
+    // Skip objects with no final device images whose SYCL device code is all
+    // for targets that aren't being wrapped. The device link for their target,
+    // such as with -fsycl-link, defines their functions, and defining them here
+    // would stop the linker from pulling them out of a static library. Final
+    // device images (_image bundles) come from the early device link of AOT
+    // targets with -fno-sycl-rdc. They are already wrapped and are linked as
+    // is, so nothing else defines their functions.
+    if (!BundlesOrErr->empty() &&
+        llvm::none_of(*BundlesOrErr, [&](StringRef Target) {
+          StringRef Arch = Target.split('-').first;
+          return Arch.ends_with("_image") || SYCLTargets.contains(Arch);
+        }))
+      return Error::success();
+    auto NamesOrErr = offloading::getSYCLRegisterLibRefs(**ObjOrErr);
+    if (!NamesOrErr)
+      return NamesOrErr.takeError();
+    for (const std::string &Name : *NamesOrErr)
+      offloading::defineSYCLRegisterLibFunc(M, Name);
+    return Error::success();
+  }
+
   Expected<const Module *> wrap() {
     for (auto &X : Packs) {
       OldOffloadKind Kind = X.first;
       SameKindPack *Pack = X.second.get();
+      if (Kind == OldOffloadKind::Host && SYCLTargets.empty())
+        continue;
+      if (Kind == OldOffloadKind::Host) {
+        for (const auto &Img : *Pack) {
+          auto BufOrErr = MemoryBuffer::getFile(Img->File);
+          if (!BufOrErr)
+            return createFileError(Img->File, BufOrErr.getError());
+          if (Error E = defineRegisterLibFuncs(**BufOrErr))
+            return std::move(E);
+        }
+        continue;
+      }
       Expected<GlobalVariable *> DescOrErr = createBinDesc(Kind, *Pack);
       if (!DescOrErr)
         return DescOrErr.takeError();
@@ -1849,7 +1920,9 @@ int main(int argc, const char **argv) {
         return 1;
       }
       if (CurInputGroup.size() != 0) {
-        if (BatchMode) {
+        if (Knd == OldOffloadKind::SYCL)
+          Wr.addSYCLTarget(Tgt);
+        if (BatchMode && Knd != OldOffloadKind::Host) {
           // transform the batch job (a table of filenames) into a series of
           // 'Wr.addImage' operations for each record in the table
           assert(CurInputGroup.size() == 1 && "1 input in batch mode expected");
