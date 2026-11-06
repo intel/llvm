@@ -873,6 +873,11 @@ private:
   /// gathered during creation of offloading device toolchains.
   mutable llvm::opt::ArgStringList SYCLDeviceTraitsMacrosArgs;
 
+  /// Offload sections reported by clang-offload-bundler -list for each input
+  /// file, so that each file is inspected only once per driver invocation.
+  mutable llvm::StringMap<llvm::SmallVector<std::string, 4>>
+      OffloadSectionsCache;
+
   /// Return the typical executable name for the specified driver \p Mode.
   static const char *getExecutableForDriverMode(DriverMode Mode);
 
@@ -960,6 +965,11 @@ public:
   StringRef getSYCLUniqueID(StringRef FileName) const {
     return SYCLUniqueIDList[FileName];
   }
+
+  /// getOffloadSections - Get the offload sections of \p File as reported by
+  /// clang-offload-bundler -list. The bundler is run at most once per file.
+  llvm::SmallVector<std::string, 4> getOffloadSections(Compilation &C,
+                                                       StringRef File) const;
 
   /// SYCLDeviceTraitMacroArg - Add the given macro to the vector of args to be
   /// added to the device compilation step.
