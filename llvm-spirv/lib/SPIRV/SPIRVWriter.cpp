@@ -4266,6 +4266,7 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::nearbyint:
   case Intrinsic::pow:
   case Intrinsic::powi:
+  case Intrinsic::ptrmask:
   case Intrinsic::rint:
   case Intrinsic::round:
   case Intrinsic::roundeven:
