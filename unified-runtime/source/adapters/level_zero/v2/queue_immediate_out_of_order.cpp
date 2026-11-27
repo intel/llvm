@@ -9,6 +9,7 @@
 
 #include "queue_immediate_out_of_order.hpp"
 #include "../common/latency_tracker.hpp"
+#include "../common/platform.hpp"
 #include "command_list_manager.hpp"
 #include "ur.hpp"
 
@@ -166,12 +167,17 @@ ur_result_t ur_queue_immediate_out_of_order_t::enqueueEventsWaitWithBarrierExt(
   const bool graphExternal =
       pProperties &&
       (pProperties->flags & UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL);
-  // Graph-external events are not supported yet.
-  if (graphExternal)
+  if (graphExternal &&
+      !hDevice->Platform->isGraphExternalEventsSupported(hDevice))
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 
   if (phEvent && *phEvent && !(*phEvent)->isCounter())
     return UR_RESULT_ERROR_INVALID_ARGUMENT;
+
+  // A graph-external signal needs a reusable event: a new one would come from
+  // the event pool, while the graph keeps referring to it.
+  if (graphExternal && phEvent && !*phEvent)
+    return UR_RESULT_ERROR_INVALID_VALUE;
 
   wait_list_view waitListView =
       wait_list_view(phEventWaitList, numEventsInWaitList);
@@ -189,6 +195,16 @@ ur_result_t ur_queue_immediate_out_of_order_t::enqueueEventsWaitWithBarrierExt(
   bool captureActive = false;
   commandListManagersLocked[captureCmdListManagerIdx].queryGraphCaptureActive(
       &captureActive);
+  if (graphExternal) {
+    if (!captureActive)
+      return UR_RESULT_ERROR_COMMAND_LIST_NOT_CAPTURING;
+
+    // zeCommandListAppendBarrier takes no pNext, so a graph-external barrier
+    // always becomes a wait and a signal, also on profiling queues.
+    return commandListManagersLocked[captureCmdListManagerIdx].appendEventsWait(
+        waitListView,
+        createEventOrReuseIfRequested(eventPool.get(), phEvent, this), true);
+  }
   if (captureActive) {
     return std::invoke(
         barrierFn, commandListManagersLocked[captureCmdListManagerIdx],
