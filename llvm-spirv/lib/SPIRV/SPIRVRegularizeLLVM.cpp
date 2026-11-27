@@ -126,8 +126,6 @@ void SPIRVRegularizeLLVMBase::lowerIntrinsicToFunction(
     auto *MemSet = IRB.CreateMemSet(Dest, Val, Len, MSI->getDestAlign(),
                                     MSI->isVolatile());
     IRB.CreateRetVoid();
-    // expandMemSetAsLoop() requires a TTI; the target-independent baseline
-    // TTI keeps the byte-wise loop expansion used previously.
     TargetTransformInfo TTI(M->getDataLayout());
     expandMemSetAsLoop(cast<MemSetInst>(MemSet), TTI);
     MemSet->eraseFromParent();
