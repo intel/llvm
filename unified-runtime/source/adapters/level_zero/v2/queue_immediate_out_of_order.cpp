@@ -177,9 +177,13 @@ ur_result_t ur_queue_immediate_out_of_order_t::enqueueEventsWaitWithBarrierExt(
       wait_list_view(phEventWaitList, numEventsInWaitList);
 
   bool needsRealBarrier = (flags & UR_QUEUE_FLAG_PROFILING_ENABLE) != 0;
-  auto barrierFn = needsRealBarrier
-                       ? &ur_command_list_manager::appendEventsWaitWithBarrier
-                       : &ur_command_list_manager::appendEventsWait;
+  auto barrierFn = [needsRealBarrier](ur_command_list_manager &cmdListManager,
+                                      wait_list_view &waitList,
+                                      ur_event_handle_t hEvent) {
+    return needsRealBarrier
+               ? cmdListManager.appendEventsWaitWithBarrier(waitList, hEvent)
+               : cmdListManager.appendEventsWait(waitList, hEvent);
+  };
 
   auto commandListManagersLocked = commandListManagers.lock();
   bool captureActive = false;
