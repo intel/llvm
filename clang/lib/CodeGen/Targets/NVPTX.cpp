@@ -302,8 +302,6 @@ void NVPTXTargetCodeGenInfo::setTargetAttributes(
     // By default, all functions are device functions
     if (FD->hasAttr<DeviceKernelAttr>() || FD->hasAttr<CUDAGlobalAttr>()) {
       // OpenCL/CUDA kernel functions get kernel metadata
-      // And kernel functions are not subject to inlining
-      F->addFnAttr(llvm::Attribute::NoInline);
       if (M.getLangOpts().SYCLIsDevice &&
           supportsGridConstant(getOffloadArch(M))) {
         // Add grid_constant annotations to all relevant kernel-function
