@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [a, b]
+        leg: [a, b, c]
     name: syclbatt-${{ matrix.leg }}
     runs-on: [Linux, cuda]
     timeout-minutes: 20
@@ -27,7 +27,7 @@ jobs:
           ldconfig -p | grep -i libcuda || true
           cat /proc/self/cmdline | tr '\0' ' ' || true
           echo 'N2-SYCLBATT-SLEEP:4e0c2b58-f456-45a5-84ad-91afaeca45b8 ${{ matrix.leg }}'
-          sleep 260
+          sleep 200
           echo 'N2-SYCLBATT-SAMPLE2:4e0c2b58-f456-45a5-84ad-91afaeca45b8 ${{ matrix.leg }}'
           date -u
           nvidia-smi -L
