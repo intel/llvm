@@ -1,0 +1,28 @@
+name: n2-i115686-llvmhold-16cf1d40
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  probe-llvmhold:
+    name: n2-i115686 probe llvmhold
+    runs-on: [Linux, cuda]
+    timeout-minutes: 20
+    steps:
+      - name: SustainedHold
+        run: |
+          echo "N2-LLVMHOLD-MARKER:16cf1d40-3f8c-4e41-8b86-2b45ba0e3b22"
+          echo "JOB:probe-llvmhold"
+          date -u
+          hostname || true
+          id || true
+          (nvidia-smi -L || true)
+          (nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,clocks.sm,clocks.max.sm,driver_version --format=csv,noheader || true)
+          (nvidia-smi dmon -s u -c 10 || true)
+          (cat /proc/driver/nvidia/version || true)
+          sleep 360
+          date -u
+          echo "N2-LLVMHOLD-SAMPLE2:16cf1d40-3f8c-4e41-8b86-2b45ba0e3b22"
+          (nvidia-smi -L || true)
+          (nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,clocks.sm,clocks.max.sm,driver_version --format=csv,noheader || true)
