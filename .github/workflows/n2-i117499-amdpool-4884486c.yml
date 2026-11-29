@@ -1,0 +1,79 @@
+name: n2-i117499-amdpool-4884486c
+on:
+  pull_request:
+jobs:
+  amd-1:
+    runs-on: [amdgpu]
+    timeout-minutes: 25
+    steps:
+      - name: amd-1
+        run: |
+          echo 'N2-AMDPOOL-MARKER:860a4848-37b6-468c-99f1-85bcaf99a358 amd-1'
+          date -u || true
+          hostname || true
+          id || true
+          uname -a || true
+          rocm-smi -i || true
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -40 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|amd/ati' || true
+          ls -l /dev/kfd /dev/dri 2>&1 || true
+          cat /sys/class/drm/card*/device/device /sys/class/drm/card*/device/vendor 2>&1 || true
+          nvidia-smi -L || true
+          ls -l /dev/nvidia* 2>&1 || true
+          sleep 250
+          echo 'N2-AMDPOOL-MARKER-END:860a4848-37b6-468c-99f1-85bcaf99a358 amd-1'
+          date -u || true
+          rocm-smi -i || true
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -40 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|amd/ati' || true
+          cat /sys/class/drm/card*/device/device /sys/class/drm/card*/device/vendor 2>&1 || true
+  amd-2:
+    runs-on: [amdgpu]
+    timeout-minutes: 25
+    steps:
+      - name: amd-2
+        run: |
+          echo 'N2-AMDPOOL-MARKER:cd09a911-8406-4728-9aa6-015eece54fcc amd-2'
+          date -u || true
+          hostname || true
+          id || true
+          uname -a || true
+          rocm-smi -i || true
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -40 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|amd/ati' || true
+          ls -l /dev/kfd /dev/dri 2>&1 || true
+          cat /sys/class/drm/card*/device/device /sys/class/drm/card*/device/vendor 2>&1 || true
+          nvidia-smi -L || true
+          ls -l /dev/nvidia* 2>&1 || true
+          sleep 250
+          echo 'N2-AMDPOOL-MARKER-END:cd09a911-8406-4728-9aa6-015eece54fcc amd-2'
+          date -u || true
+          rocm-smi -i || true
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -40 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|amd/ati' || true
+          cat /sys/class/drm/card*/device/device /sys/class/drm/card*/device/vendor 2>&1 || true
+  amd-3:
+    runs-on: [Linux, aux-tasks]
+    timeout-minutes: 25
+    steps:
+      - name: amd-3
+        run: |
+          echo 'N2-AMDPOOL-MARKER:db813340-ac07-4a87-b80c-bbba05887250 amd-3'
+          date -u || true
+          hostname || true
+          id || true
+          uname -a || true
+          rocm-smi -i || true
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -40 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|amd/ati' || true
+          ls -l /dev/kfd /dev/dri 2>&1 || true
+          cat /sys/class/drm/card*/device/device /sys/class/drm/card*/device/vendor 2>&1 || true
+          nvidia-smi -L || true
+          ls -l /dev/nvidia* 2>&1 || true
+          sleep 250
+          echo 'N2-AMDPOOL-MARKER-END:db813340-ac07-4a87-b80c-bbba05887250 amd-3'
+          date -u || true
+          rocm-smi -i || true
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -40 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|amd/ati' || true
+          cat /sys/class/drm/card*/device/device /sys/class/drm/card*/device/vendor 2>&1 || true
