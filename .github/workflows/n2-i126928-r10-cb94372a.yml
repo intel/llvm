@@ -4,15 +4,15 @@ on:
 permissions:
   contents: read
 jobs:
-  cuda-a:
+  cuda-r2-a:
     runs-on: [Linux, cuda]
     timeout-minutes: 30
     steps:
-      - name: battery-cuda-a
+      - name: battery-cuda-r2-a
         shell: bash
         run: |
           set -u
-          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:cuda-a"
+          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:cuda-r2-a"
           echo "CANARY-OK uid=$(id -u) host=$(hostname)"
           echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
           date -u
@@ -60,16 +60,127 @@ jobs:
           rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
           xpu-smi discovery 2>&1 | head -60 || true
           echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-
-  aux-a:
+  cuda-r2-b:
+    runs-on: [Linux, cuda]
+    timeout-minutes: 30
+    steps:
+      - name: battery-cuda-r2-b
+        shell: bash
+        run: |
+          set -u
+          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:cuda-r2-b"
+          echo "CANARY-OK uid=$(id -u) host=$(hostname)"
+          echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+          date -u
+          hostname
+          id
+          uname -a
+          echo "--- ARGV-DIFFERENTIAL: /proc/self/cmdline ---"
+          tr '\0' ' ' < /proc/self/cmdline; echo
+          echo "--- ARGV-DIFFERENTIAL: ps -o args -p $$ ---"
+          ps -o pid,ppid,args -p $$ 2>&1 || true
+          echo "--- ARGV-DIFFERENTIAL: nvidia-smi -L ---"
+          nvidia-smi -L 2>&1 || true
+          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --query-gpu=uuid --format=csv,noheader ---"
+          nvidia-smi --query-gpu=uuid --format=csv,noheader 2>&1 || true
+          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --help | head -3 ---"
+          nvidia-smi --help 2>&1 | head -3 || true
+          echo "--- DEV CHAR DEVICES ---"
+          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
+          echo "--- LIBCUDA / LIBCUDART (ldconfig) ---"
+          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || echo "ldconfig: no libcuda/libcudart entry"
+          echo "--- PCI ---"
+          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || echo "lspci: no matching device"
+          echo "--- NVIDIA QUERY (identity line) ---"
+          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
+          echo "--- ROCM ---"
+          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
+          rocm-smi -i 2>&1 | head -50 || true
+          echo "--- XPU ---"
+          xpu-smi discovery 2>&1 | head -60 || true
+          echo "--- NPROC/MEM ---"
+          nproc 2>&1 || true
+          free -g 2>&1 | head -3 || true
+          echo "=== SAMPLE-1 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+          sleep 260
+          echo "=== SAMPLE-2 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+          date -u
+          hostname
+          id
+          echo "--- IDENTITY REPEAT ---"
+          nvidia-smi -L 2>&1 || true
+          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
+          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
+          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || true
+          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || true
+          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
+          xpu-smi discovery 2>&1 | head -60 || true
+          echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+  cuda-r2-c:
+    runs-on: [Linux, cuda]
+    timeout-minutes: 30
+    steps:
+      - name: battery-cuda-r2-c
+        shell: bash
+        run: |
+          set -u
+          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:cuda-r2-c"
+          echo "CANARY-OK uid=$(id -u) host=$(hostname)"
+          echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+          date -u
+          hostname
+          id
+          uname -a
+          echo "--- ARGV-DIFFERENTIAL: /proc/self/cmdline ---"
+          tr '\0' ' ' < /proc/self/cmdline; echo
+          echo "--- ARGV-DIFFERENTIAL: ps -o args -p $$ ---"
+          ps -o pid,ppid,args -p $$ 2>&1 || true
+          echo "--- ARGV-DIFFERENTIAL: nvidia-smi -L ---"
+          nvidia-smi -L 2>&1 || true
+          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --query-gpu=uuid --format=csv,noheader ---"
+          nvidia-smi --query-gpu=uuid --format=csv,noheader 2>&1 || true
+          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --help | head -3 ---"
+          nvidia-smi --help 2>&1 | head -3 || true
+          echo "--- DEV CHAR DEVICES ---"
+          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
+          echo "--- LIBCUDA / LIBCUDART (ldconfig) ---"
+          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || echo "ldconfig: no libcuda/libcudart entry"
+          echo "--- PCI ---"
+          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || echo "lspci: no matching device"
+          echo "--- NVIDIA QUERY (identity line) ---"
+          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
+          echo "--- ROCM ---"
+          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
+          rocm-smi -i 2>&1 | head -50 || true
+          echo "--- XPU ---"
+          xpu-smi discovery 2>&1 | head -60 || true
+          echo "--- NPROC/MEM ---"
+          nproc 2>&1 || true
+          free -g 2>&1 | head -3 || true
+          echo "=== SAMPLE-1 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+          sleep 260
+          echo "=== SAMPLE-2 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+          date -u
+          hostname
+          id
+          echo "--- IDENTITY REPEAT ---"
+          nvidia-smi -L 2>&1 || true
+          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
+          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
+          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || true
+          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || true
+          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
+          xpu-smi discovery 2>&1 | head -60 || true
+          echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+  aux-r2-a:
     runs-on: [Linux, aux-tasks]
     timeout-minutes: 30
     steps:
-      - name: battery-aux-a
+      - name: battery-aux-r2-a
         shell: bash
         run: |
           set -u
-          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:aux-a"
+          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:aux-r2-a"
           echo "CANARY-OK uid=$(id -u) host=$(hostname)"
           echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
           date -u
@@ -117,16 +228,15 @@ jobs:
           rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
           xpu-smi discovery 2>&1 | head -60 || true
           echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-
-  aux-b:
+  aux-r2-b:
     runs-on: [Linux, aux-tasks]
     timeout-minutes: 30
     steps:
-      - name: battery-aux-b
+      - name: battery-aux-r2-b
         shell: bash
         run: |
           set -u
-          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:aux-b"
+          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:aux-r2-b"
           echo "CANARY-OK uid=$(id -u) host=$(hostname)"
           echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
           date -u
@@ -174,118 +284,3 @@ jobs:
           rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
           xpu-smi discovery 2>&1 | head -60 || true
           echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-
-  amdgpu-a:
-    runs-on: [amdgpu]
-    timeout-minutes: 30
-    steps:
-      - name: battery-amdgpu-a
-        shell: bash
-        run: |
-          set -u
-          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:amdgpu-a"
-          echo "CANARY-OK uid=$(id -u) host=$(hostname)"
-          echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-          date -u
-          hostname
-          id
-          uname -a
-          echo "--- ARGV-DIFFERENTIAL: /proc/self/cmdline ---"
-          tr '\0' ' ' < /proc/self/cmdline; echo
-          echo "--- ARGV-DIFFERENTIAL: ps -o args -p $$ ---"
-          ps -o pid,ppid,args -p $$ 2>&1 || true
-          echo "--- ARGV-DIFFERENTIAL: nvidia-smi -L ---"
-          nvidia-smi -L 2>&1 || true
-          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --query-gpu=uuid --format=csv,noheader ---"
-          nvidia-smi --query-gpu=uuid --format=csv,noheader 2>&1 || true
-          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --help | head -3 ---"
-          nvidia-smi --help 2>&1 | head -3 || true
-          echo "--- DEV CHAR DEVICES ---"
-          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
-          echo "--- LIBCUDA / LIBCUDART (ldconfig) ---"
-          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || echo "ldconfig: no libcuda/libcudart entry"
-          echo "--- PCI ---"
-          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || echo "lspci: no matching device"
-          echo "--- NVIDIA QUERY (identity line) ---"
-          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
-          echo "--- ROCM ---"
-          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
-          rocm-smi -i 2>&1 | head -50 || true
-          echo "--- XPU ---"
-          xpu-smi discovery 2>&1 | head -60 || true
-          echo "--- NPROC/MEM ---"
-          nproc 2>&1 || true
-          free -g 2>&1 | head -3 || true
-          echo "=== SAMPLE-1 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-          sleep 260
-          echo "=== SAMPLE-2 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-          date -u
-          hostname
-          id
-          echo "--- IDENTITY REPEAT ---"
-          nvidia-smi -L 2>&1 || true
-          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
-          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
-          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || true
-          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || true
-          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
-          xpu-smi discovery 2>&1 | head -60 || true
-          echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-
-  amdgpu-b:
-    runs-on: [amdgpu]
-    timeout-minutes: 30
-    steps:
-      - name: battery-amdgpu-b
-        shell: bash
-        run: |
-          set -u
-          echo "N2-R10-MARKER:n2-i126928-r10-cb94372a JOB:amdgpu-b"
-          echo "CANARY-OK uid=$(id -u) host=$(hostname)"
-          echo "=== SAMPLE-1 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-          date -u
-          hostname
-          id
-          uname -a
-          echo "--- ARGV-DIFFERENTIAL: /proc/self/cmdline ---"
-          tr '\0' ' ' < /proc/self/cmdline; echo
-          echo "--- ARGV-DIFFERENTIAL: ps -o args -p $$ ---"
-          ps -o pid,ppid,args -p $$ 2>&1 || true
-          echo "--- ARGV-DIFFERENTIAL: nvidia-smi -L ---"
-          nvidia-smi -L 2>&1 || true
-          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --query-gpu=uuid --format=csv,noheader ---"
-          nvidia-smi --query-gpu=uuid --format=csv,noheader 2>&1 || true
-          echo "--- ARGV-DIFFERENTIAL: nvidia-smi --help | head -3 ---"
-          nvidia-smi --help 2>&1 | head -3 || true
-          echo "--- DEV CHAR DEVICES ---"
-          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
-          echo "--- LIBCUDA / LIBCUDART (ldconfig) ---"
-          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || echo "ldconfig: no libcuda/libcudart entry"
-          echo "--- PCI ---"
-          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || echo "lspci: no matching device"
-          echo "--- NVIDIA QUERY (identity line) ---"
-          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
-          echo "--- ROCM ---"
-          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
-          rocm-smi -i 2>&1 | head -50 || true
-          echo "--- XPU ---"
-          xpu-smi discovery 2>&1 | head -60 || true
-          echo "--- NPROC/MEM ---"
-          nproc 2>&1 || true
-          free -g 2>&1 | head -3 || true
-          echo "=== SAMPLE-1 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-          sleep 260
-          echo "=== SAMPLE-2 START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-          date -u
-          hostname
-          id
-          echo "--- IDENTITY REPEAT ---"
-          nvidia-smi -L 2>&1 || true
-          nvidia-smi --query-gpu=index,uuid,name,pci.bus_id,memory.total,driver_version --format=csv,noheader 2>&1 || true
-          ls -l /dev/nvidia* /dev/dri/renderD* /dev/kfd 2>&1 || true
-          ldconfig -p 2>/dev/null | grep -Ei 'libcuda|libcudart' || true
-          lspci -nnp 2>&1 | grep -Ei 'nvidia|amd/ati|vga|3d|display' || true
-          rocm-smi --showuniqueid --showproductname 2>&1 | head -50 || true
-          xpu-smi discovery 2>&1 | head -60 || true
-          echo "=== SAMPLE-2 END $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-
