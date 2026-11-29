@@ -1,0 +1,21 @@
+name: n2-i115447-llvmcuda-bfe0adf0
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  probe-nvidia-cuda:
+    name: n2-i115447 probe nvidia-cuda
+    runs-on: [Linux, cuda]
+    timeout-minutes: 10
+    steps:
+      - name: Identity
+        run: |
+          echo "N2-LLVMCUDA-MARKER:bfe0adf0-8e65-4f65-981c-1448cab9a501"
+          echo "JOB:probe-nvidia-cuda"
+          hostname || true
+          id || true
+          (nvidia-smi -L || true)
+          (nvidia-smi --query-gpu=uuid,name,memory.total,driver_version --format=csv,noheader || true)
+          (ls -la /dev/nvidia* || true)
