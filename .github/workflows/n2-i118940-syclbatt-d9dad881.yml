@@ -1,0 +1,37 @@
+name: n2-i118940-syclbatt-d9dad881
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  syclbatt:
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [a, b]
+    name: syclbatt-${{ matrix.leg }}
+    runs-on: [Linux, cuda]
+    timeout-minutes: 20
+    steps:
+      - name: battery
+        shell: bash
+        run: |
+          set -x
+          echo 'N2-SYCLBATT-MARKER:4e0c2b58-f456-45a5-84ad-91afaeca45b8 ${{ matrix.leg }}'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia' || true
+          ls -l /dev/nvidia* 2>&1 || true
+          ldconfig -p | grep -i libcuda || true
+          cat /proc/self/cmdline | tr '\0' ' ' || true
+          echo 'N2-SYCLBATT-SLEEP:4e0c2b58-f456-45a5-84ad-91afaeca45b8 ${{ matrix.leg }}'
+          sleep 260
+          echo 'N2-SYCLBATT-SAMPLE2:4e0c2b58-f456-45a5-84ad-91afaeca45b8 ${{ matrix.leg }}'
+          date -u
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia' || true
+          ls -l /dev/nvidia* 2>&1 || true
+          ldconfig -p | grep -i libcuda || true
