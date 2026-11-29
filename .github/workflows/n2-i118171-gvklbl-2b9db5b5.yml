@@ -1,0 +1,48 @@
+name: n2-i118171-gvklbl-2b9db5b5
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: control-cuda
+            labels: [self-hosted, Linux, cuda]
+          - leg: gvk-rtx6000
+            labels: [self-hosted, Linux, X64, nvidia-rtx6000]
+          - leg: gvk-b580
+            labels: [self-hosted, Linux, X64, intel-b580]
+          - leg: guess-a100
+            labels: [self-hosted, Linux, X64, nvidia-a100]
+          - leg: guess-h100
+            labels: [self-hosted, Linux, X64, nvidia-h100]
+          - leg: guess-l4
+            labels: [self-hosted, Linux, X64, nvidia-l4]
+          - leg: guess-t4
+            labels: [self-hosted, Linux, X64, nvidia-t4]
+          - leg: guess-4090
+            labels: [self-hosted, Linux, X64, nvidia-4090]
+          - leg: guess-3090
+            labels: [self-hosted, Linux, X64, nvidia-3090]
+    runs-on: ${{ matrix.labels }}
+    timeout-minutes: 20
+    steps:
+      - name: probe
+        run: |
+          echo "N2-GVKLBL-MARKER:5db8693c-2a7f-49ed-9e54-ac6ef3cbed2e ${{ matrix.leg }}"
+          date -u
+          hostname
+          id
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          ls -l /dev/nvidia* /dev/dri /dev/accel* 2>&1 || true
+          xpu-smi discovery || true
+          sleep 260
+          echo "N2-GVKLBL-SAMPLE2:5db8693c-2a7f-49ed-9e54-ac6ef3cbed2e ${{ matrix.leg }}"
+          date -u
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
