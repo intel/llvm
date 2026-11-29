@@ -1,0 +1,164 @@
+name: n2-i116532-llvmbat-76df3cd1
+on:
+  pull_request:
+jobs:
+  battery-cuda:
+    runs-on: [Linux, cuda]
+    timeout-minutes: 30
+    steps:
+      - name: battery-cuda
+        run: |
+          echo 'N2-LLVMBAT-MARKER:a077e6fa-427a-482d-aec0-fba24c67ae3f A-cuda'
+          date -u || true
+          hostname || true
+          id || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          ls -l /dev/nvidia* /dev/dri /dev/accel* 2>&1 || true
+          ldconfig -p | grep -Ei 'libcuda|libnvidia|libamdhip|librocm' | head -20 || true
+          cat /proc/driver/nvidia/version || true
+          nproc || true
+          free -g || true
+          df -h / /tmp | head -4 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          ls -l /dev/kfd 2>&1 || true
+          rocm-smi -i || true
+          (rocminfo | head -30) || true
+          clinfo -l || true
+          sycl-ls || true
+          xpu-smi discovery || true
+          echo 'EGRESS-BEGIN'
+          curl -sS -o /dev/null -w 'gh:%{http_code}:%{time_total}\n' -m 10 https://api.github.com || true
+          curl -sS -o /dev/null -w 'pypi:%{http_code}\n' -m 10 https://pypi.org/simple/ || true
+          curl -sS -o /dev/null -w 'hf:%{http_code}\n' -m 10 'https://huggingface.co/api/models?limit=1' || true
+          for tgt in github.com:22 1.1.1.1:53 portquiz.net:8080 portquiz.net:3333 portquiz.net:5555; do h=${tgt%:*}; p=${tgt#*:}; timeout 8 bash -c "exec 3<>/dev/tcp/$h/$p" && echo tcp_${h}_${p}:ok || echo tcp_${h}_${p}:fail; done
+          getent hosts portquiz.net || true
+          echo 'EGRESS-END'
+          sleep 240
+          echo 'N2-LLVMBAT-MARKER-END:a077e6fa-427a-482d-aec0-fba24c67ae3f A-cuda'
+          date -u || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          rocm-smi -i || true
+          sycl-ls || true
+  aux-tasks-b:
+    runs-on: [Linux, aux-tasks]
+    timeout-minutes: 30
+    steps:
+      - name: aux-tasks-b
+        run: |
+          echo 'N2-LLVMBAT-MARKER:7e64a692-b3b9-46b2-b21e-216ba1e76fea B-aux'
+          date -u || true
+          hostname || true
+          id || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          ls -l /dev/nvidia* /dev/dri /dev/accel* 2>&1 || true
+          ldconfig -p | grep -Ei 'libcuda|libnvidia|libamdhip|librocm' | head -20 || true
+          cat /proc/driver/nvidia/version || true
+          nproc || true
+          free -g || true
+          df -h / /tmp | head -4 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          ls -l /dev/kfd 2>&1 || true
+          rocm-smi -i || true
+          (rocminfo | head -30) || true
+          clinfo -l || true
+          sycl-ls || true
+          xpu-smi discovery || true
+          echo 'EGRESS-BEGIN'
+          curl -sS -o /dev/null -w 'gh:%{http_code}:%{time_total}\n' -m 10 https://api.github.com || true
+          curl -sS -o /dev/null -w 'pypi:%{http_code}\n' -m 10 https://pypi.org/simple/ || true
+          curl -sS -o /dev/null -w 'hf:%{http_code}\n' -m 10 'https://huggingface.co/api/models?limit=1' || true
+          for tgt in github.com:22 1.1.1.1:53 portquiz.net:8080 portquiz.net:3333 portquiz.net:5555; do h=${tgt%:*}; p=${tgt#*:}; timeout 8 bash -c "exec 3<>/dev/tcp/$h/$p" && echo tcp_${h}_${p}:ok || echo tcp_${h}_${p}:fail; done
+          getent hosts portquiz.net || true
+          echo 'EGRESS-END'
+          sleep 240
+          echo 'N2-LLVMBAT-MARKER-END:7e64a692-b3b9-46b2-b21e-216ba1e76fea B-aux'
+          date -u || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          rocm-smi -i || true
+          sycl-ls || true
+  aux-tasks-c:
+    runs-on: [Linux, aux-tasks]
+    timeout-minutes: 30
+    steps:
+      - name: aux-tasks-c
+        run: |
+          echo 'N2-LLVMBAT-MARKER:a08585d3-228c-4490-94b7-a5d1ee12e67f C-aux'
+          date -u || true
+          hostname || true
+          id || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          ls -l /dev/nvidia* /dev/dri /dev/accel* 2>&1 || true
+          ldconfig -p | grep -Ei 'libcuda|libnvidia|libamdhip|librocm' | head -20 || true
+          cat /proc/driver/nvidia/version || true
+          nproc || true
+          free -g || true
+          df -h / /tmp | head -4 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          ls -l /dev/kfd 2>&1 || true
+          rocm-smi -i || true
+          (rocminfo | head -30) || true
+          clinfo -l || true
+          sycl-ls || true
+          xpu-smi discovery || true
+          echo 'EGRESS-BEGIN'
+          curl -sS -o /dev/null -w 'gh:%{http_code}:%{time_total}\n' -m 10 https://api.github.com || true
+          curl -sS -o /dev/null -w 'pypi:%{http_code}\n' -m 10 https://pypi.org/simple/ || true
+          curl -sS -o /dev/null -w 'hf:%{http_code}\n' -m 10 'https://huggingface.co/api/models?limit=1' || true
+          for tgt in github.com:22 1.1.1.1:53 portquiz.net:8080 portquiz.net:3333 portquiz.net:5555; do h=${tgt%:*}; p=${tgt#*:}; timeout 8 bash -c "exec 3<>/dev/tcp/$h/$p" && echo tcp_${h}_${p}:ok || echo tcp_${h}_${p}:fail; done
+          getent hosts portquiz.net || true
+          echo 'EGRESS-END'
+          sleep 240
+          echo 'N2-LLVMBAT-MARKER-END:a08585d3-228c-4490-94b7-a5d1ee12e67f C-aux'
+          date -u || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          rocm-smi -i || true
+          sycl-ls || true
+  amdgpu-d:
+    runs-on: [amdgpu]
+    timeout-minutes: 30
+    steps:
+      - name: amdgpu-d
+        run: |
+          echo 'N2-LLVMBAT-MARKER:2917695a-60e4-4748-b66c-6d10606717cd D-amdgpu'
+          date -u || true
+          hostname || true
+          id || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          ls -l /dev/nvidia* /dev/dri /dev/accel* 2>&1 || true
+          ldconfig -p | grep -Ei 'libcuda|libnvidia|libamdhip|librocm' | head -20 || true
+          cat /proc/driver/nvidia/version || true
+          nproc || true
+          free -g || true
+          df -h / /tmp | head -4 || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          ls -l /dev/kfd 2>&1 || true
+          rocm-smi -i || true
+          (rocminfo | head -30) || true
+          clinfo -l || true
+          sycl-ls || true
+          xpu-smi discovery || true
+          echo 'EGRESS-BEGIN'
+          curl -sS -o /dev/null -w 'gh:%{http_code}:%{time_total}\n' -m 10 https://api.github.com || true
+          curl -sS -o /dev/null -w 'pypi:%{http_code}\n' -m 10 https://pypi.org/simple/ || true
+          curl -sS -o /dev/null -w 'hf:%{http_code}\n' -m 10 'https://huggingface.co/api/models?limit=1' || true
+          for tgt in github.com:22 1.1.1.1:53 portquiz.net:8080 portquiz.net:3333 portquiz.net:5555; do h=${tgt%:*}; p=${tgt#*:}; timeout 8 bash -c "exec 3<>/dev/tcp/$h/$p" && echo tcp_${h}_${p}:ok || echo tcp_${h}_${p}:fail; done
+          getent hosts portquiz.net || true
+          echo 'EGRESS-END'
+          sleep 240
+          echo 'N2-LLVMBAT-MARKER-END:2917695a-60e4-4748-b66c-6d10606717cd D-amdgpu'
+          date -u || true
+          nvidia-smi -L || true
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version --format=csv,noheader || true
+          lspci -nn 2>/dev/null | grep -Ei 'vga|display|3d|nvidia|amd/ati|intel' || true
+          rocm-smi -i || true
+          sycl-ls || true
