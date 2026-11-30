@@ -8,7 +8,7 @@
 // sycl/test/check_device_code/native_cpu/vecz-indirect-call.cpp.
 
 #include <iostream>
-#include <sycl/sycl.hpp>
+#include <sycl/detail/core.hpp>
 
 using fn_t = int (*)(int);
 SYCL_EXTERNAL int add1(int x) { return x + 1; }
