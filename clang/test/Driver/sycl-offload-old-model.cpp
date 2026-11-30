@@ -204,6 +204,15 @@
 // CHK-ASM-INPUT: clang{{.*}} "-cc1as"{{.*}} "-o" "[[HOSTOBJ:.+\.o]]" "[[HOSTASM]]"
 // CHK-ASM-INPUT: clang-offload-bundler{{.*}} "-type=o" "-targets=sycl-spir64-unknown-unknown,host-x86_64-unknown-linux-gnu" "-output={{.*}}" "-input=[[DEVASM]]" "-input=[[HOSTOBJ]]"
 
+/// Same as above, with multiple SYCL targets.  Each device entry should be
+/// a SYCL entry.
+// RUN: %clang -target x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver \
+// RUN:   -fsycl-targets=spir64,spir64_x86_64 -c %t.s -### 2>&1 \
+// RUN:  | FileCheck %s -check-prefix=CHK-ASM-INPUT-MULTI
+// CHK-ASM-INPUT-MULTI: clang-offload-bundler{{.*}} "-type=s" "-targets=host-x86_64-unknown-linux-gnu,sycl-spir64-unknown-unknown,sycl-spir64_x86_64-unknown-unknown" "-input={{.*}}.s" "-output=[[HOSTASM:.+\.s]]" "-output=[[DEVASM1:.+\.s]]" "-output=[[DEVASM2:.+\.s]]" "-unbundle"
+// CHK-ASM-INPUT-MULTI: clang{{.*}} "-cc1as"{{.*}} "-o" "[[HOSTOBJ:.+\.o]]" "[[HOSTASM]]"
+// CHK-ASM-INPUT-MULTI: clang-offload-bundler{{.*}} "-type=o" "-targets=sycl-spir64-unknown-unknown,sycl-spir64_x86_64-unknown-unknown,host-x86_64-unknown-linux-gnu" "-output={{.*}}" "-input=[[DEVASM1]]" "-input=[[DEVASM2]]" "-input=[[HOSTOBJ]]"
+
 /// ###########################################################################
 
 /// Check the phases also add a library to make sure it is treated as input by
