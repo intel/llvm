@@ -156,50 +156,61 @@ template <std::size_t WG, std::uint32_t SG> struct Scale {
   void operator()(sycl::nd_item<1> it) const {
     data[it.get_global_linear_id()] *= 2.0f;
   }
-  auto get(kp::tag::kernel) const {
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
     return properties{kp::work_group_size<WG>, kp::sub_group_size<SG>};
   }
 };
 
 struct SingleProperty {
   void operator()() const {}
-  auto get(kp::tag::kernel) const { return kp::work_group_size<1>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<1>;
+  }
 };
 
 struct RangeKernel {
   void operator()(sycl::item<1>) const {}
-  auto get(kp::tag::kernel) const { return kp::work_group_size_hint<8>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size_hint<8>;
+  }
 };
 
 struct EmptyList {
   void operator()() const {}
-  auto get(kp::tag::kernel) const { return properties{}; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return properties{};
+  }
 };
 
 // Matching attribute and property: no error.
 struct MatchingAttribute {
   [[sycl::reqd_work_group_size(64)]] void operator()(sycl::nd_item<1>) const {}
-  auto get(kp::tag::kernel) const { return kp::work_group_size<64>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<64>;
+  }
 };
 
 struct ReductionKernel {
   template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
     sum += 1;
   }
-  auto get(kp::tag::kernel) const { return kp::work_group_size<64>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<64>;
+  }
 };
 
-// A declared-only `get` returning the type of a property variable, which is
-// const.
+// A declared-only `sycl_khr_kernel_properties` returning the type of a property
+// variable, which is const.
 struct DeclaredGet {
   void operator()(sycl::nd_item<1>) const {}
-  decltype(kp::work_group_size<64>) get(kp::tag::kernel) const;
+  decltype(kp::work_group_size<64>)
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 struct DeclaredListGet {
   void operator()(sycl::item<1>) const {}
-  decltype(properties{kp::work_group_size_hint<8>,
-                      kp::sub_group_size<16>}) get(kp::tag::kernel) const;
+  decltype(properties{kp::work_group_size_hint<8>, kp::sub_group_size<16>})
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 void test(sycl::queue &q, float *data, int *sum) {

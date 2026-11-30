@@ -37,7 +37,8 @@ enum class WrapAs { single_task, parallel_for, parallel_for_work_group };
 template <typename KernelType, typename PropertiesT, typename Cond = void>
 struct GetMergedKernelProperties {
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
-  // Properties embedded via `get(sycl::khr::property::tag::kernel) const`
+  // Properties embedded via
+  // `sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) const`
   // (sycl_khr_kernel_properties), as their oneapi equivalents.
   using type = ext::oneapi::experimental::detail::merged_properties_t<
       PropertiesT, typename khr::property::detail::embedded_kernel_properties<

@@ -1,8 +1,8 @@
 // RUN: %clangxx -fsycl-device-only -fsyntax-only -Xclang -verify %s
 //
 // Checks the device compiler diagnostics for kernel properties embedded via
-// get(sycl::khr::property::tag::kernel) that conflict with kernel attributes
-// on the function call operator.
+// sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) that conflict
+// with kernel attributes on the function call operator.
 
 #define __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 #include <sycl/sycl.hpp>
@@ -19,7 +19,7 @@ struct AttributeMismatch {
   [[sycl::work_group_size_hint(64, 1)]]
   [[sycl::reqd_sub_group_size(8)]] void operator()(sycl::nd_item<1>) const {}
   // clang-format on
-  auto get(kp::tag::kernel) const {
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
     return properties{kp::work_group_size<64>, kp::work_group_size_hint<64>,
                       kp::sub_group_size<16>};
   }
@@ -28,7 +28,7 @@ struct AttributeMismatch {
 struct AttributeMatch {
   [[sycl::reqd_work_group_size(64)]] [[sycl::reqd_sub_group_size(16)]] void
   operator()(sycl::nd_item<1>) const {}
-  auto get(kp::tag::kernel) const {
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
     return properties{kp::work_group_size<64>, kp::sub_group_size<16>};
   }
 };
@@ -36,14 +36,18 @@ struct AttributeMatch {
 // An attribute without an equivalent property is not checked.
 struct AttributeOnly {
   [[sycl::reqd_work_group_size(32)]] void operator()(sycl::nd_item<1>) const {}
-  auto get(kp::tag::kernel) const { return kp::sub_group_size<16>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::sub_group_size<16>;
+  }
 };
 
 // The getter is forwarded by the range rounding wrapper.
 struct RangeKernel {
   // expected-error@+1 {{'sycl::reqd_work_group_size' attribute arguments '16' do not match the value '8' of kernel property 'work_group_size'}}
   [[sycl::reqd_work_group_size(16)]] void operator()(sycl::item<1>) const {}
-  auto get(kp::tag::kernel) const { return kp::work_group_size<8>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<8>;
+  }
 };
 
 void test(sycl::queue &q) {

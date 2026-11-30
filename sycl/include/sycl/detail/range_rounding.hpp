@@ -112,8 +112,8 @@ public:
           khr::property::detail::embedded_kernel_properties<T>::has_valid_get &&
           !ext::oneapi::experimental::detail::HasKernelPropertiesGetMethod<
               T>::value>>
-  auto get(khr::property::tag::kernel) const {
-    return KernelFunc.get(khr::property::tag::kernel{});
+  auto sycl_khr_kernel_properties(khr::property::tag::kernel) const {
+    return KernelFunc.sycl_khr_kernel_properties(khr::property::tag::kernel{});
   }
 #endif
 };
@@ -151,8 +151,8 @@ public:
           khr::property::detail::embedded_kernel_properties<T>::has_valid_get &&
           !ext::oneapi::experimental::detail::HasKernelPropertiesGetMethod<
               T>::value>>
-  auto get(khr::property::tag::kernel) const {
-    return KernelFunc.get(khr::property::tag::kernel{});
+  auto sycl_khr_kernel_properties(khr::property::tag::kernel) const {
+    return KernelFunc.sycl_khr_kernel_properties(khr::property::tag::kernel{});
   }
 #endif
 };

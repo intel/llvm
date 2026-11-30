@@ -6,8 +6,9 @@
 
 // Checks that the sycl_khr_kernel_properties properties embedded in a kernel
 // have the same effect as the equivalent kernel attributes, including on the
-// kernel information queries and is_compatible. Every get member is declared
-// but not defined, so the implementation calling it is a link error.
+// kernel information queries and is_compatible. Every
+// sycl_khr_kernel_properties member is declared but not defined, so the
+// implementation calling it is a link error.
 
 #define __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 #include <sycl/detail/core.hpp>
@@ -52,7 +53,8 @@ template <int D> void record(Launch *Out, nd_item<D> It) {
 template <std::size_t... Dims> struct WGKernel {
   Launch *Out;
   void operator()(nd_item<sizeof...(Dims)> It) const { record(Out, It); }
-  decltype(kp::work_group_size<Dims...>) get(kp::tag::kernel) const;
+  decltype(kp::work_group_size<Dims...>)
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 template <std::size_t... Dims> struct WGAttr;
@@ -78,13 +80,15 @@ template <std::size_t X, std::size_t Y, std::size_t Z> struct WGAttr<X, Y, Z> {
 template <std::size_t... Dims> struct WGHintKernel {
   Launch *Out;
   void operator()(nd_item<sizeof...(Dims)> It) const { record(Out, It); }
-  decltype(kp::work_group_size_hint<Dims...>) get(kp::tag::kernel) const;
+  decltype(kp::work_group_size_hint<Dims...>)
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 template <std::uint32_t S> struct SGKernel {
   Launch *Out;
   void operator()(nd_item<1> It) const { record(Out, It); }
-  decltype(kp::sub_group_size<S>) get(kp::tag::kernel) const;
+  decltype(kp::sub_group_size<S>)
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 template <std::uint32_t S> struct SGAttr {
@@ -100,7 +104,8 @@ struct WGBoth {
   [[sycl::reqd_work_group_size(8)]] void operator()(nd_item<1> It) const {
     record(Out, It);
   }
-  decltype(khr::properties{kp::work_group_size<8>}) get(kp::tag::kernel) const;
+  decltype(khr::properties{kp::work_group_size<8>})
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 template <std::uint32_t S> struct SGBoth {
@@ -108,7 +113,8 @@ template <std::uint32_t S> struct SGBoth {
   [[sycl::reqd_sub_group_size(S)]] void operator()(nd_item<1> It) const {
     record(Out, It);
   }
-  decltype(khr::properties{kp::sub_group_size<S>}) get(kp::tag::kernel) const;
+  decltype(khr::properties{
+      kp::sub_group_size<S>}) sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 // The properties apply to every function call operator.
@@ -119,7 +125,8 @@ template <std::size_t W> struct MultiWG {
     if (G.get_group_linear_id() == 0)
       Out->Local = G.get_local_range().size();
   }
-  decltype(kp::work_group_size<W>) get(kp::tag::kernel) const;
+  decltype(kp::work_group_size<W>)
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 template <std::size_t W> class MultiWGNDItem;
 template <std::size_t W> class MultiWGGroup;
@@ -128,7 +135,8 @@ template <std::uint32_t S> struct MultiSG {
   Launch *Out;
   void operator()(nd_item<1> It) const { record(Out, It); }
   void operator()(nd_item<2> It) const { record(Out, It); }
-  decltype(kp::sub_group_size<S>) get(kp::tag::kernel) const;
+  decltype(kp::sub_group_size<S>)
+      sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 template <std::uint32_t S> class MultiSG1;
 template <std::uint32_t S> class MultiSG2;
@@ -136,15 +144,15 @@ template <std::uint32_t S> class MultiSG2;
 template <std::uint32_t S> struct AllProps {
   Launch *Out;
   void operator()(nd_item<1> It) const { record(Out, It); }
-  decltype(khr::properties{kp::work_group_size<64>,
-                           kp::work_group_size_hint<64>,
-                           kp::sub_group_size<S>}) get(kp::tag::kernel) const;
+  decltype(khr::properties{
+      kp::work_group_size<64>, kp::work_group_size_hint<64>,
+      kp::sub_group_size<S>}) sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 struct EmptyProps {
   Launch *Out;
   void operator()(nd_item<1> It) const { record(Out, It); }
-  khr::empty_properties_t get(kp::tag::kernel) const;
+  khr::empty_properties_t sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
 struct NoProps {

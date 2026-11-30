@@ -10,7 +10,8 @@
 // `khr::property::tag::kernel` tag type, the `work_group_size`,
 // `work_group_size_hint` and `sub_group_size` kernel properties, and the
 // machinery that extracts properties embedded in a named function object via
-// a `get(khr::property::tag::kernel) const` member function.
+// a `sycl_khr_kernel_properties(khr::property::tag::kernel) const` member
+// function.
 //
 // The embedded properties are converted to their
 // sycl_ext_oneapi_kernel_properties counterparts and merged with the other
@@ -40,7 +41,8 @@ namespace property {
 
 namespace tag {
 // Unlike the other tag types, this one is complete: it is also the parameter
-// type of the `get` member function used to embed kernel properties.
+// type of the `sycl_khr_kernel_properties` member function used to embed kernel
+// properties.
 struct kernel {};
 } // namespace tag
 
@@ -133,17 +135,19 @@ struct to_oneapi_kernel_property<sub_group_size_property<Size>> {
   using type = ext::oneapi::experimental::sub_group_size_key::value_t<Size>;
 };
 
-// Return type of `declval<T>().get(tag::kernel{})`, if well formed, without
-// cv-qualifiers: `get` may be declared to return the type of a property
-// variable, e.g. `decltype(work_group_size<8>)`, which is const.
+// Return type of `declval<T>().sycl_khr_kernel_properties(tag::kernel{})`, if
+// well formed, without cv-qualifiers: `sycl_khr_kernel_properties` may be
+// declared to return the type of a property variable, e.g.
+// `decltype(work_group_size<8>)`, which is const.
 template <typename T, typename = void>
 struct has_kernel_properties_get : std::false_type {};
 template <typename T>
-struct has_kernel_properties_get<T, std::void_t<decltype(std::declval<T>().get(
-                                        std::declval<tag::kernel>()))>>
-    : std::true_type {
-  using return_type = std::remove_cv_t<decltype(std::declval<T>().get(
-      std::declval<tag::kernel>()))>;
+struct has_kernel_properties_get<
+    T, std::void_t<decltype(std::declval<T>().sycl_khr_kernel_properties(
+           std::declval<tag::kernel>()))>> : std::true_type {
+  using return_type =
+      std::remove_cv_t<decltype(std::declval<T>().sycl_khr_kernel_properties(
+          std::declval<tag::kernel>()))>;
 };
 
 // The sycl_ext_oneapi_kernel_properties property list equivalent to the khr
@@ -203,13 +207,16 @@ template <typename KernelType>
 constexpr void diagnose_embedded_kernel_properties() {
   using Props = embedded_kernel_properties_impl<KernelType>;
   static_assert(!Props::has_non_const_get,
-                "get(sycl::khr::property::tag::kernel) member in kernel "
+                "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) "
+                "member in kernel "
                 "function object must be declared as a const member function.");
-  static_assert(Props::is_valid,
-                "The return type of get(sycl::khr::property::tag::kernel) must "
-                "be a property or a property list for which "
-                "sycl::khr::is_property_or_list_for_v<R, "
-                "sycl::khr::property::tag::kernel> is true.");
+  static_assert(
+      Props::is_valid,
+      "The return type of "
+      "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must "
+      "be a property or a property list for which "
+      "sycl::khr::is_property_or_list_for_v<R, "
+      "sycl::khr::property::tag::kernel> is true.");
 }
 
 } // namespace property::detail

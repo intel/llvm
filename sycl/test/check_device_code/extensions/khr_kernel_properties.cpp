@@ -1,9 +1,9 @@
 // RUN: %clangxx -fsycl-device-only -S -Xclang -emit-llvm %s -o - | FileCheck %s
 //
 // Checks that the kernel properties embedded via
-// get(sycl::khr::property::tag::kernel) are lowered to the same IR attributes
-// as the equivalent sycl_ext_oneapi_kernel_properties properties, for each
-// kind of kernel invocation.
+// sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) are lowered to
+// the same IR attributes as the equivalent sycl_ext_oneapi_kernel_properties
+// properties, for each kind of kernel invocation.
 
 #define __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 #include <sycl/sycl.hpp>
@@ -13,7 +13,7 @@ using namespace sycl::khr;
 
 struct NDRangeKernel {
   void operator()(sycl::nd_item<2>) const {}
-  auto get(kp::tag::kernel) const {
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
     return properties{kp::work_group_size<8, 4>, kp::work_group_size_hint<2, 2>,
                       kp::sub_group_size<16>};
   }
@@ -21,26 +21,34 @@ struct NDRangeKernel {
 
 struct SingleTaskKernel {
   void operator()() const {}
-  auto get(kp::tag::kernel) const { return kp::work_group_size<1>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<1>;
+  }
 };
 
 struct RangeKernel {
   void operator()(sycl::item<1>) const {}
-  auto get(kp::tag::kernel) const { return kp::work_group_size<1, 2, 3>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<1, 2, 3>;
+  }
 };
 
 struct ReductionKernel {
   template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
     sum += 1;
   }
-  auto get(kp::tag::kernel) const { return kp::sub_group_size<32>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::sub_group_size<32>;
+  }
 };
 
 struct ReductionPropsKernel {
   template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
     sum += 1;
   }
-  auto get(kp::tag::kernel) const { return kp::work_group_size<64>; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<64>;
+  }
 };
 
 void test(sycl::queue &q, int *sum) {

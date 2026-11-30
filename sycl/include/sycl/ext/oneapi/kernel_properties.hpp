@@ -165,7 +165,7 @@ struct HasKernelPropertiesGetMethod<T,
 // Library-side diagnostics of the sycl_khr_kernel_properties getter of the
 // (decayed) kernel function object type `KernelType`. A kernel function object
 // must not embed properties via both get(properties_tag) and
-// get(sycl::khr::property::tag::kernel).
+// sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).
 template <typename KernelType> constexpr void diagnoseKhrKernelProperties() {
   khr::property::detail::diagnose_embedded_kernel_properties<KernelType>();
   static_assert(
@@ -173,7 +173,7 @@ template <typename KernelType> constexpr void diagnoseKhrKernelProperties() {
         khr::property::detail::has_kernel_properties_get<KernelType>::value),
       "A kernel function object must not embed kernel properties via both "
       "get(sycl::ext::oneapi::experimental::properties_tag) and "
-      "get(sycl::khr::property::tag::kernel).");
+      "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).");
 }
 #endif // __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 
