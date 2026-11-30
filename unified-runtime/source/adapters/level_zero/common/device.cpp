@@ -235,6 +235,15 @@ supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
 #endif
 }
 
+static bool supportsDeviceIgcaTargetExtension(ur_platform_handle_t Platform) {
+  constexpr const char *ExtensionName = UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME;
+  constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
+
+  auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
+  return Extension != Platform->zeDriverExtensionMap.end() &&
+         Extension->second >= MinVersion;
+}
+
 static std::optional<uint64_t>
 getDeviceUsableMemSizeFromCore(ur_device_handle_t Device) {
 #ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
@@ -1262,7 +1271,8 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_COMMAND_BUFFER_SUBGRAPH_SUPPORT_EXP:
     return ReturnValue(false);
   case UR_DEVICE_INFO_BINDLESS_IMAGES_SUPPORT_EXP: {
-    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims1D > 0);
   }
   case UR_DEVICE_INFO_BINDLESS_IMAGES_SHARED_USM_SUPPORT_EXP: {
     // On L0 bindless images can not be backed by shared (managed) USM.
@@ -1323,29 +1333,24 @@ ur_result_t urDeviceGetInfo(
     // L0 does not support cubemap seamless filtering.
     return ReturnValue(false);
   }
-  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP: {
-    // L0 does support fetching 1D USM sampled image data.
-    return ReturnValue(true);
-  }
+  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP:
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_SUPPORT_EXP: {
-    // L0 does support fetching 1D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims1D > 0);
   }
-  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_USM_SUPPORT_EXP: {
-    // L0 does support fetching 2D USM sampled image data.
-    return ReturnValue(true);
-  }
+  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_USM_SUPPORT_EXP:
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_SUPPORT_EXP: {
-    // L0 does support fetching 2D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims2D > 0);
   }
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_3D_SUPPORT_EXP: {
-    // L0 does support fetching 3D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims3D > 0);
   }
   case UR_DEVICE_INFO_IMAGE_ARRAY_SUPPORT_EXP: {
-    // L0 does support image arrays
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageArraySlices >
+                           0);
   }
   case UR_DEVICE_INFO_BINDLESS_UNIQUE_ADDRESSING_PER_DIM_SUPPORT_EXP: {
     // L0 does not support unique addressing per dimension
@@ -1548,6 +1553,13 @@ ur_result_t urDeviceGetInfo(
         Device->ZeDeviceExternalMemoryProperties->memoryAllocationExportTypes !=
         0);
   }
+  case UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP: {
+    ur_exp_address_range_export_type_flags_t Types = 0;
+    if (Device->ZeDeviceMemRangeHandleProperties->rangeExportTypes &
+        ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF)
+      Types |= UR_EXP_ADDRESS_RANGE_EXPORT_TYPE_FLAG_DMA_BUF_FD;
+    return ReturnValue(Types);
+  }
   case UR_DEVICE_INFO_LUID:
   case UR_DEVICE_INFO_NODE_MASK: {
     // LUID and Device node mask are only available on Windows.
@@ -1624,11 +1636,26 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_MAX_LANES_PER_HW_THREAD:
     return ReturnValue(
         uint32_t{Device->ZeXEDeviceProperties->maxNumLanesPerHwThread});
-  // TODO: Level Zero does not report IGCA yet. Report the queries as
-  // unsupported until an extension to zeDeviceGetProperties exposes it.
   case UR_DEVICE_INFO_IGCA_TARGET:
-  case UR_DEVICE_INFO_IGCA_FEATURE_SET:
+  case UR_DEVICE_INFO_IGCA_FEATURE_SET: {
+    if (supportsDeviceIgcaTargetExtension(Device->Platform)) {
+      const auto &IgcaProperties = Device->ZeDeviceIgcaTargetProperties.get();
+      // A device implementing no IGCA feature set has no IGCA target.
+      if (IgcaProperties.featureSets != 0) {
+        if (ParamName == UR_DEVICE_INFO_IGCA_TARGET)
+          return ReturnValue(uint32_t{IgcaProperties.target});
+
+        ur_device_igca_feature_flags_t FeatureSets = 0;
+        if (IgcaProperties.featureSets &
+            UR_ZE_IGCA_FEATURE_SET_EXT_FLAG_COMPUTE)
+          FeatureSets |= UR_DEVICE_IGCA_FEATURE_FLAG_COMPUTE;
+        if (IgcaProperties.featureSets & UR_ZE_IGCA_FEATURE_SET_EXT_FLAG_RENDER)
+          FeatureSets |= UR_DEVICE_IGCA_FEATURE_FLAG_RENDER;
+        return ReturnValue(FeatureSets);
+      }
+    }
     return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  }
   default:
     UR_LOG(ERR, "Unsupported ParamName in urGetDeviceInfo");
     UR_LOG(ERR, "ParamNameParamName={}(0x{})", ParamName,
@@ -2093,6 +2120,22 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
                  ZeResult);
       };
 
+  ZeDeviceIgcaTargetProperties.Compute =
+      [ZeDevice, Platform = Platform](
+          ZexStruct<ur_ze_device_igca_target_ext_properties_t> &Properties) {
+        if (!supportsDeviceIgcaTargetExtension(Platform))
+          return; // leave the target and the feature sets zero-initialized
+        ZeStruct<ze_device_module_properties_t> P;
+        P.pNext = &Properties;
+        ze_result_t ZeResult =
+            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDevice, &P));
+        if (ZeResult != ZE_RESULT_SUCCESS)
+          UR_LOG(DEBUG,
+                 "zeDeviceGetModuleProperties failed to query the IGCA target "
+                 "properties, error code: {}",
+                 ZeResult);
+      };
+
   ZeDeviceMemoryProperties.Compute =
       [ZeDevice](
           std::pair<std::vector<ZeStruct<ze_device_memory_properties_t>>,
@@ -2127,6 +2170,29 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
         // no export support is reported.
         ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties,
                         (ZeDevice, &Properties));
+      };
+
+  ZeDeviceMemRangeHandleProperties.Compute =
+      [ZeDevice, Platform = Platform](
+          ZexStruct<ur_ze_intel_device_mem_range_handle_exp_properties_t>
+              &Properties) {
+        // Report support only when the driver also provides the function, so
+        // the query and the API always agree, and drivers that don't know
+        // the extension never see its structure. Otherwise the export types
+        // remain zero.
+        if (!Platform->ZeMemGetHandleForAddressRangeExt.Supported)
+          return;
+        ZeStruct<ze_device_external_memory_properties_t> P;
+        P.pNext = &Properties;
+        ze_result_t ZeResult = ZE_CALL_NOCHECK(
+            zeDeviceGetExternalMemoryProperties, (ZeDevice, &P));
+        if (ZeResult != ZE_RESULT_SUCCESS) {
+          UR_LOG(DEBUG,
+                 "zeDeviceGetExternalMemoryProperties failed to query the "
+                 "address range handle properties, error code: {}",
+                 ZeResult);
+          Properties.rangeExportTypes = 0;
+        }
       };
 
   ZeDeviceCacheProperties.Compute =

@@ -17,6 +17,7 @@ if(UR_BUILD_ADAPTER_L0 OR UR_BUILD_ADAPTER_L0_V2)
         ${CMAKE_CURRENT_SOURCE_DIR}/common/sampler.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/common/enqueued_pool.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/common/memory_export.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/common/address_range_handle.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../../ur/ur.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/common/helpers/kernel_helpers.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/common/helpers/memory_helpers.cpp
@@ -61,7 +62,7 @@ if(UR_BUILD_ADAPTER_L0 OR UR_BUILD_ADAPTER_L0_V2)
     )
 endif()
 
-if(UR_STATIC_ADAPTER_L0 OR UR_STATIC_ADAPTER_L0_V2)
+if(UR_STANDALONE_BUILD AND (UR_STATIC_ADAPTER_L0 OR UR_STATIC_ADAPTER_L0_V2))
     set(ADAPTER_L0_TARGETS_TO_INSTALL LevelZeroLoader LevelZeroLoader-Headers)
     # 'utils' target from 'level-zero-loader' includes path which is prefixed
     # in the source directory, this breaks the installation of 'utils' target.
