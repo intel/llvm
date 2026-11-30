@@ -10,7 +10,9 @@
 #pragma once
 
 #include <OffloadAPI.h>
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstring>
 #include <numeric>
 #include <unified-runtime/ur_api.h>
@@ -40,6 +42,9 @@ struct ur_kernel_handle_t_ : RefCounted {
     // for local memory arguments.
     args_size_t StorageSizes;
     args_ptr_t Pointers;
+    // Sizes of the local memory arguments added by addLocalOffsetArg, 0 for
+    // other arguments.
+    args_size_t LocalOffsetArgSizes;
 
     struct MemObjArg {
       ur_mem_handle_t_ *Mem;
@@ -54,14 +59,46 @@ struct ur_kernel_handle_t_ : RefCounted {
       setArg(Index, Size, Arg, Size);
     }
 
-    // Add a local memory argument of Size bytes. Only the Level Zero plugin
-    // takes local memory as kernel arguments, and it hands them to the driver
-    // in one of two ways: zeCommandListAppendLaunchKernelWithArguments reads
-    // the size from the size_t the argument pointer points to, and the
-    // zeKernelSetArgumentValue fallback takes the argument size as the size
-    // and ignores the value. Store the size in both places so that both work.
+    // Add a local memory argument of Size bytes to a Level Zero kernel. The
+    // Level Zero plugin hands arguments to the driver in one of two ways:
+    // zeCommandListAppendLaunchKernelWithArguments reads the size from the
+    // size_t the argument pointer points to, and the zeKernelSetArgumentValue
+    // fallback takes the argument size as the size and ignores the value.
+    // Store the size in both places so that both work.
     void addLocalArg(size_t Index, size_t Size) {
       setArg(Index, sizeof(Size), &Size, Size);
+    }
+
+    // Add a local memory argument of Size bytes to a CUDA or AMDGPU kernel.
+    // DPC++ replaces local memory arguments on those targets with 32-bit
+    // offsets into the kernel's dynamic shared memory. The offset depends on
+    // the other local memory arguments, so layOutLocalOffsetArgs sets it
+    // before the launch.
+    void addLocalOffsetArg(size_t Index, size_t Size) {
+      uint32_t Offset = 0;
+      setArg(Index, sizeof(Offset), &Offset, sizeof(Offset));
+      LocalOffsetArgSizes.resize(
+          std::max(LocalOffsetArgSizes.size(), Index + 1));
+      LocalOffsetArgSizes[Index] = Size;
+    }
+
+    // Place the arguments added by addLocalOffsetArg in the dynamic shared
+    // memory, after BaseSize bytes of work-group memory, and store their
+    // offsets. Like the CUDA and HIP adapters, align each argument to its size,
+    // up to 128 bytes. Returns the size of the dynamic shared memory.
+    size_t layOutLocalOffsetArgs(size_t BaseSize) {
+      size_t Offset = BaseSize;
+      for (size_t Index = 0; Index < LocalOffsetArgSizes.size(); Index++) {
+        size_t Size = LocalOffsetArgSizes[Index];
+        if (Size == 0)
+          continue;
+        size_t Alignment = std::min<size_t>(Size, 128);
+        Offset = (Offset + Alignment - 1) / Alignment * Alignment;
+        uint32_t ArgValue = static_cast<uint32_t>(Offset);
+        std::memcpy(Pointers[Index], &ArgValue, sizeof(ArgValue));
+        Offset += Size;
+      }
+      return Offset;
     }
 
     void addMemObjArg(int Index, ur_mem_handle_t hMem, ur_mem_flags_t Flags) {
@@ -116,6 +153,8 @@ struct ur_kernel_handle_t_ : RefCounted {
       }
       StorageSizes[Index] = StorageSize;
       ParamSizes[Index] = ParamSize;
+      if (Index < LocalOffsetArgSizes.size())
+        LocalOffsetArgSizes[Index] = 0;
       // Update the stored value for the argument.
       std::memcpy(&Storage[InsertPos], Arg, StorageSize);
       Pointers[Index] = &Storage[InsertPos];

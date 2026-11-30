@@ -158,14 +158,46 @@ UR_APIEXPORT ur_result_t urEnqueueEventsWaitWithBarrierExt(
                                         phEventWaitList, phEvent);
 }
 
+static ol_platform_backend_t getBackend(ur_queue_handle_t hQueue) {
+  return hQueue->UrContext->Device->Platform->Backend;
+}
+
 static ur_result_t urEnqueueKernelLaunch(
     ur_queue_handle_t hQueue, ur_kernel_handle_t hKernel, uint32_t workDim,
     const size_t *pGlobalWorkOffset, const size_t *pGlobalWorkSize,
-    const size_t *pLocalWorkSize, const ur_kernel_launch_ext_properties_t *,
+    const size_t *pLocalWorkSize,
+    const ur_kernel_launch_ext_properties_t *launchPropList,
     uint32_t numEventsInWaitList, const ur_event_handle_t *phEventWaitList,
     ur_event_handle_t *phEvent) {
   UR_ASSERT(workDim > 0, UR_RESULT_ERROR_INVALID_WORK_DIMENSION);
   UR_ASSERT(workDim < 4, UR_RESULT_ERROR_INVALID_WORK_DIMENSION);
+
+  // SYCL passes the size of get_work_group_scratch_memory as a launch property
+  // to kernels that do not take it as a local memory argument.
+  size_t WorkGroupMemory = 0;
+  for (auto *Prop =
+           reinterpret_cast<const ur_base_properties_t *>(launchPropList);
+       Prop; Prop = static_cast<const ur_base_properties_t *>(Prop->pNext)) {
+    if (Prop->stype == UR_STRUCTURE_TYPE_KERNEL_LAUNCH_WORKGROUP_PROPERTY)
+      WorkGroupMemory =
+          reinterpret_cast<const ur_kernel_launch_workgroup_property_t *>(Prop)
+              ->workgroup_mem_size;
+  }
+
+  size_t DynSharedMemory = 0;
+  switch (getBackend(hQueue)) {
+  case OL_PLATFORM_BACKEND_CUDA:
+  case OL_PLATFORM_BACKEND_AMDGPU:
+    // DPC++ places the work-group memory at the start of the dynamic shared
+    // memory, followed by the local memory arguments.
+    DynSharedMemory = hKernel->Args.layOutLocalOffsetArgs(WorkGroupMemory);
+    break;
+  default:
+    // SPIR-V kernels take work-group memory as a local memory argument.
+    if (WorkGroupMemory)
+      return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    break;
+  }
 
   ol_queue_handle_t Queue;
   OL_RETURN_ON_ERR(hQueue->nextQueue(Queue));
@@ -206,7 +238,7 @@ static ur_result_t urEnqueueKernelLaunch(
   LaunchArgs.GroupSize.x = GroupSize[0];
   LaunchArgs.GroupSize.y = GroupSize[1];
   LaunchArgs.GroupSize.z = GroupSize[2];
-  LaunchArgs.DynSharedMemory = 0;
+  LaunchArgs.DynSharedMemory = DynSharedMemory;
 
   OL_RETURN_ON_ERR(olLaunchKernel(
       Queue, hQueue->OffloadDevice, hKernel->OffloadKernel, &LaunchArgs,
@@ -538,13 +570,17 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueKernelLaunchWithArgsExp(
                                  pArgs[i].value.memObjTuple.flags);
       break;
     case UR_EXP_KERNEL_ARG_TYPE_LOCAL:
-      // SPIR-V kernels take local memory as arguments. CUDA and AMDGPU kernels
-      // built by DPC++ instead take offsets into the dynamic shared memory,
-      // which is not implemented yet.
-      if (hQueue->UrContext->Device->Platform->Backend !=
-          OL_PLATFORM_BACKEND_LEVEL_ZERO)
+      switch (getBackend(hQueue)) {
+      case OL_PLATFORM_BACKEND_LEVEL_ZERO:
+        hKernel->Args.addLocalArg(pArgs[i].index, pArgs[i].size);
+        break;
+      case OL_PLATFORM_BACKEND_CUDA:
+      case OL_PLATFORM_BACKEND_AMDGPU:
+        hKernel->Args.addLocalOffsetArg(pArgs[i].index, pArgs[i].size);
+        break;
+      default:
         return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
-      hKernel->Args.addLocalArg(pArgs[i].index, pArgs[i].size);
+      }
       break;
     case UR_EXP_KERNEL_ARG_TYPE_SAMPLER:
       return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
