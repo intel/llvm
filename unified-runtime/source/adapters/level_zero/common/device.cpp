@@ -2172,7 +2172,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
       };
 
   ZeDeviceMemRangeHandleProperties.Compute =
-      [ZeDevice, Platform = Platform](
+      [ZeDev, Platform = Platform](
           ZexStruct<ur_ze_intel_device_mem_range_handle_exp_properties_t>
               &Properties) {
         // Report support only when the driver also provides the function, so
@@ -2183,8 +2183,8 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
           return;
         ZeStruct<ze_device_external_memory_properties_t> P;
         P.pNext = &Properties;
-        ze_result_t ZeResult = ZE_CALL_NOCHECK(
-            zeDeviceGetExternalMemoryProperties, (ZeDevice, &P));
+        ze_result_t ZeResult =
+            ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties, (ZeDev, &P));
         if (ZeResult != ZE_RESULT_SUCCESS) {
           UR_LOG(DEBUG,
                  "zeDeviceGetExternalMemoryProperties failed to query the "
