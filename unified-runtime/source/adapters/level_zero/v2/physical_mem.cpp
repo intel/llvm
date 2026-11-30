@@ -128,42 +128,46 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
   ExportFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD;
   ExportFd.pNext = nullptr;
   ExportFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_FD;
-  // Initialize to -1 so we can safely detect if the driver opened an fd even
-  // on a partially-completed call that then returns an error.
+  // Initialize to -1 so we can detect a call that succeeds without producing
+  // an fd.
   ExportFd.fd = -1;
 
   ze_physical_mem_properties_t Props = {};
   Props.stype = ZE_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES;
   Props.pNext = &ExportFd;
 
-  // Use ZE_CALL_NOCHECK so we can close any fd the driver may have opened
-  // before returning an error, rather than leaking it via an early return.
   // Use hPhysMem->Context (the creation context) rather than the caller's
   // hContext: zePhysicalMemGetProperties requires the same context that was
   // used to create the object.
   ze_result_t ZeRes = ZE_CALL_NOCHECK(
       zePhysicalMemGetProperties, (v2_cast(hPhysMem->Context)->getZeHandle(),
                                    hPhysMem->ZePhysicalMem, &Props));
-  if (ZeRes != ZE_RESULT_SUCCESS) {
-    if (ExportFd.fd >= 0)
-      close(ExportFd.fd);
+  if (ZeRes != ZE_RESULT_SUCCESS)
     return ze2urResult(ZeRes);
-  }
 
   if (ExportFd.fd < 0)
     return UR_RESULT_ERROR_INVALID_VALUE;
 
+  // The exported fd is owned by the driver, which returns the same fd on every
+  // export of this physical memory object, so it must never be closed here.
+  // Give each IPC handle its own duplicate instead: that keeps handles
+  // independent of each other, so releasing one with urIPCPutPhysMemHandleExp
+  // does not invalidate the others or any handle exported afterwards.
+  int HandleFd = dup(ExportFd.fd);
+  if (HandleFd < 0)
+    return UR_RESULT_ERROR_OUT_OF_RESOURCES;
+
   auto *HandleData = new (std::nothrow) ZeIPCPhysMemHandleData;
   if (!HandleData) {
-    close(ExportFd.fd);
+    close(HandleFd);
     return UR_RESULT_ERROR_OUT_OF_HOST_MEMORY;
   }
 
-  // Store the exporting process's PID and exported fd. The fd stays open until
-  // urIPCPutPhysMemHandleExp is called. Cross-process consumers use
+  // Store the exporting process's PID and this handle's fd. The fd stays open
+  // until urIPCPutPhysMemHandleExp is called. Cross-process consumers use
   // pidfd_getfd(2) to obtain their own duplicate of this fd.
   HandleData->Pid = getpid();
-  HandleData->Fd = ExportFd.fd;
+  HandleData->Fd = HandleFd;
   HandleData->Size = hPhysMem->Size;
 
   *ppIPCPhysMemHandleData = HandleData;
@@ -182,6 +186,8 @@ ur_result_t urIPCPutPhysMemHandleExp(::ur_context_handle_t,
 #ifdef __linux__
   auto *HandleData =
       static_cast<const ZeIPCPhysMemHandleData *>(pIPCPhysMemHandleData);
+  // This is the handle's own duplicate made by urIPCGetPhysMemHandleExp, not
+  // the driver-owned exported fd.
   close(HandleData->Fd);
   delete HandleData;
   return UR_RESULT_SUCCESS;

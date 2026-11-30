@@ -43,8 +43,9 @@ openIPCPhysicalMemHandle(const std::byte *HandleData, size_t HandleDataSize,
   if (UrRes == UR_RESULT_ERROR_INVALID_VALUE)
     throw sycl::exception(
         sycl::make_error_code(errc::invalid),
-        "HandleData data size does not correspond to the target platform's "
-        "IPC physical memory handle size.");
+        "HandleData is not a valid IPC physical memory handle for the target "
+        "platform: its size does not match the platform's handle size, or the "
+        "handle has already been released by the exporting process.");
   Adapter.checkUrResult(UrRes);
   if (PhysMemHandle == nullptr)
     throw sycl::exception(
