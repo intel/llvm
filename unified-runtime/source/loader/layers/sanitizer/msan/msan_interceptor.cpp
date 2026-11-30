@@ -162,8 +162,8 @@ ur_result_t MsanInterceptor::registerMemory(ur_context_handle_t Context,
     UR_CALL(EnqueueUnpoison(Device));
   } else {
     auto ContextInfo = getContextInfo(Context);
-    for (ur_device_handle_t Device : ContextInfo->DeviceList)
-      UR_CALL(EnqueueUnpoison(Device));
+    for (ur_device_handle_t CtxDevice : ContextInfo->DeviceList)
+      UR_CALL(EnqueueUnpoison(CtxDevice));
   }
   return UR_RESULT_SUCCESS;
 }
@@ -610,8 +610,11 @@ ur_result_t MsanInterceptor::prepareLaunch(
                "Skip checking local memory of kernel <{}> ",
                GetKernelName(Kernel));
     } else {
+      LaunchInfo.Data.Host.LocalWindowSize =
+          DeviceInfo->Shadow->LocalWindowSize;
       UR_LOG_L(getContext()->logger, DEBUG,
-               "ShadowMemory(Local, WorkGroup={}, {} - {})", NumWG,
+               "ShadowMemory(Local, WorkGroup={}, Window={}, {} - {})", NumWG,
+               LaunchInfo.Data.Host.LocalWindowSize,
                (void *)LaunchInfo.Data.Host.LocalShadowOffset,
                (void *)LaunchInfo.Data.Host.LocalShadowOffsetEnd);
     }

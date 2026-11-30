@@ -35,7 +35,10 @@
 #include <functional> // for function
 #include <iterator>   // for distance
 #include <memory>     // for shared_ptr, operator==, hash
-#if __has_include(<span>)
+#if __has_include(<version>)
+#include <version> // defines __cpp_lib_span
+#endif
+#ifdef __cpp_lib_span
 #include <span>
 #endif
 #include <string>      // for string
@@ -162,7 +165,7 @@ public:
   std::vector<std::byte> ext_oneapi_get_backend_content() const {
     const auto view =
         device_image_plain::ext_oneapi_get_backend_content_view_impl();
-    return std::vector(view.first, view.second);
+    return std::vector<std::byte>(view.first, view.second);
   }
 
 #ifdef __cpp_lib_span
