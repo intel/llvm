@@ -296,6 +296,22 @@ static void printDeviceInfo(const device &Device, bool Verbose,
       std::cout << Prepend << "DeviceID          : " << "UNKNOWN" << std::endl;
     }
 
+    // Get and print the device's IGCA target, if it is available.
+    if (Device.has(aspect::ext_intel_igca)) {
+      namespace intel_info = sycl::ext::intel::info;
+      auto IGCA = Device.get_info<intel_info::device::igca>();
+      // A device normally supports either the compute or the render feature
+      // set, e.g. "igca_20c". The query does not report the exact ("a")
+      // variant.
+      std::string_view Suffix;
+      if (IGCA.feature_sets & intel_info::igca_feature_set_compute)
+        Suffix = "c";
+      else if (IGCA.feature_sets & intel_info::igca_feature_set_render)
+        Suffix = "r";
+      std::cout << Prepend << "IGCA              : igca_" << IGCA.target
+                << Suffix << std::endl;
+    }
+
     // Print sub and sub-sub devices.
     {
       auto DevCount = GetNumberOfSubAndSubSubDevices(Device);
