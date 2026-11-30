@@ -1622,7 +1622,13 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
     if (IGCA.isRenderExact())
       Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER_EXACT__", TT);
   }
-  if (Arch.isUnused() && LangOpts.SYCLIsDevice)
+  // DPC++ specific: Define a "generic" macro during device compilation (only
+  // SYCL supported so far) if no IGCA target was given.
+  // Checks for spirv-*-unknown to exclude e.g. AMDHSA SPIRV targets, which
+  // shouldn't get this macro.
+  const llvm::Triple &T = TI.getTriple();
+  if (Arch.isUnused() && LangOpts.SYCLIsDevice &&
+      T.isSPIROrSPIRV() && T.getOS() == llvm::Triple::UnknownOS)
     Builder.defineMacro("__OFFLOAD_ARCH_INTEL_GENERIC__", "1");
 
   if (TI.hasInt128Type() && LangOpts.CPlusPlus && LangOpts.GNUMode) {
