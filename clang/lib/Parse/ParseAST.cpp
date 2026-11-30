@@ -23,7 +23,6 @@
 #include "clang/Sema/SemaSYCL.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/TimeProfiler.h"
-#include <cstdio>
 #include <memory>
 
 using namespace clang;
