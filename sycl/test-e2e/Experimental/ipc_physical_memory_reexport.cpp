@@ -2,9 +2,6 @@
 // REQUIRES: aspect-ext_oneapi_ipc_physical_memory
 // REQUIRES: level_zero_v2_adapter
 
-// UNSUPPORTED: level_zero && windows
-// UNSUPPORTED-TRACKER: UMFW-348
-
 // RUN: %{build} -o %t.out
 // RUN: %{run} %t.out
 
