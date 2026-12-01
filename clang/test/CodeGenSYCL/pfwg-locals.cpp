@@ -54,9 +54,11 @@ NonTrivial makeNonTrivial() { return NonTrivial{}; }
 
 // The kernel object, which holds the captures, is placed in local memory. Its
 // captures are trivially destructible, so no destructor is registered for it.
+// The kernel function itself is not work group scope.
 // GLOBAL-DAG: @{{.*}}Kernel3PodE12__SYCLKernel = internal addrspace(3) global %class.anon undef, align 4
 // CHECK-LABEL: define weak_odr spir_kernel void @_ZTSZZ4mainENKUlRN4sycl3_V17handlerEE_clES2_E6Kernel(
-// CHECK-SAME: !work_group_scope
+// CHECK-NOT: !work_group_scope
+// CHECK-SAME: {{[{]$}}
 // CHECK: call void @llvm.memcpy.{{.*}}(ptr addrspace(4) align 4 addrspacecast (ptr addrspace(3) @{{.*}}Kernel3PodE12__SYCLKernel to ptr addrspace(4)),
 // CHECK: call spir_func void @_ZZZ4mainENKUlRN4sycl3_V17handlerEE_clES2_ENKUlNS0_5groupILi1EEEE_clES5_(ptr addrspace(4) {{.*}}addrspacecast (ptr addrspace(3) @{{.*}}Kernel3PodE12__SYCLKernel to ptr addrspace(4)),
 // CHECK: ret void

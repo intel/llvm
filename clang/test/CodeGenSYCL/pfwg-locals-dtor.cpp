@@ -1,13 +1,19 @@
-// RUN: %clang_cc1 -fsycl-is-device -internal-isystem %S/Inputs -triple spir64-unknown-unknown -disable-llvm-passes -Wno-sycl-work-group-dtor -emit-llvm %s -o %t.ll
+// RUN: %clang_cc1 -fsycl-is-device -internal-isystem %S/Inputs -triple spir64-unknown-unknown -disable-llvm-passes -emit-llvm %s -o %t.ll
 // RUN: FileCheck %s --check-prefix=GLOBAL < %t.ll
 // RUN: FileCheck %s --implicit-check-not=__cxa_atexit --implicit-check-not=_ZGV --implicit-check-not=llvm.global_ctors < %t.ll
 
 // This test checks the code generated for variables with a non-trivial
-// destructor declared at work group scope, which is diagnosed by
-// -Wsycl-work-group-dtor. These variables are placed in local memory, but keep
-// automatic storage duration: their destructor is called at the end of their
-// scope, and is never registered with __cxa_atexit. Variables at work group scope that do not need a destructor are checked in
+// destructor declared at work group scope. These variables are placed in local
+// memory, but keep automatic storage duration: their destructor is called at
+// the end of their scope, and is never registered with __cxa_atexit. Variables
+// at work group scope that do not need a destructor are checked in
 // pfwg-locals.cpp.
+//
+// The kernel object is also placed in local memory, but it is not lowered as
+// work group scope code: every work item copies it and destroys it. This is
+// allowed because a capture must be a legal kernel parameter (SYCL 2020
+// 4.12.4), so its copy is a bitwise copy and its destructor has no effect
+// (SYCL 2020 3.13.1 and 4.5.2).
 //
 // The SYCL lowering pass (LowerWGScope) always runs in clang for SYCL device
 // compilation, so the checks are on the lowered code: work group scope code is
@@ -64,16 +70,22 @@ int main() {
             // GLOBAL-DAG: @{{.*}}E6InLoop = internal addrspace(3) global %struct.NonTrivial undef, align 4
             NonTrivial InLoop;
           }
-          // FIXME: Captures with a non-trivial destructor are not tested: the
-          // kernel function is not lowered by LowerWGScope, so the destructor
-          // of the kernel object is called by every work item.
-          // See https://github.com/intel/llvm/issues/23700
         });
   });
   Q.submit([&](sycl::handler &CGH) {
     CGH.parallel_for_work_group<class KernelWGFunc>(
         sycl::range<1>{1}, sycl::range<1>{1},
         [=](sycl::group<1> G) { wg_func(G); });
+  });
+  // NonTrivial is a legal capture if it is declared device copyable, since its
+  // destructor has no effect.
+  NonTrivial CapDtor;
+  Q.submit([&](sycl::handler &CGH) {
+    CGH.parallel_for_work_group<class KernelCapture>(
+        sycl::range<1>{1}, sycl::range<1>{1}, [=](sycl::group<1> G) {
+          (void)CapDtor;
+          G.parallel_for_work_item();
+        });
   });
   return 0;
 }
@@ -95,4 +107,19 @@ int main() {
 // CHECK-NEXT: br label %wg_cf
 // CHECK: wg_cf:
 // CHECK-NEXT: call spir_func void @_Z22__spirv_ControlBarrieriii(
+// CHECK-NEXT: ret void
+
+// The kernel function of a kernel with a capture that has a non-trivial
+// destructor. The kernel function is not work group scope, so it is not
+// lowered: every work item copies the kernel object into local memory, calls
+// the parallel_for_work_group lambda, and destroys the kernel object.
+// CHECK-LABEL: define weak_odr spir_kernel void @_ZTSZZ4mainENKUlRN4sycl3_V17handlerEE1_clES2_E13KernelCapture(
+// CHECK-NOT: !work_group_scope
+// CHECK-SAME: {{[{]$}}
+// CHECK-NOT: call spir_func void @_Z22__spirv_ControlBarrieriii(
+// CHECK: call void @llvm.memcpy.p4.p4.i64(ptr addrspace(4) {{.*}}addrspacecast (ptr addrspace(3) @[[KOBJ:_ZZ[0-9]+_ZTSZZ4mainENKUlRN4sycl3_V17handlerEE1_clES2_E13KernelCapture10NonTrivialE12__SYCLKernel]] to ptr addrspace(4)), ptr addrspace(4) {{.*}}%_arg_CapDtor.ascast
+// CHECK-NOT: call spir_func void @_Z22__spirv_ControlBarrieriii(
+// CHECK: call spir_func void @_ZZZ4mainENKUlRN4sycl3_V17handlerEE1_clES2_ENKUlNS0_5groupILi1EEEE_clES5_(ptr addrspace(4) {{.*}}@[[KOBJ]]
+// CHECK-NOT: call spir_func void @_Z22__spirv_ControlBarrieriii(
+// CHECK: call spir_func void @_ZZZ4mainENKUlRN4sycl3_V17handlerEE1_clES2_ENUlNS0_5groupILi1EEEE_D1Ev(ptr addrspace(4) {{.*}}@[[KOBJ]]
 // CHECK-NEXT: ret void

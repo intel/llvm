@@ -882,12 +882,6 @@ static void addScopeAttrToLocalVars(SemaSYCL &SemaSYCLRef, FunctionDecl &F) {
       VD->addAttr(SYCLScopeAttr::CreateImplicit(
           F.getASTContext(), SYCLScopeAttr::Level::WorkItem));
     } else {
-      if (VD->needsDestruction(SemaSYCLRef.getASTContext()) ==
-          QualType::DK_cxx_destructor) {
-        SemaSYCLRef.Diag(VD->getLocation(),
-                         diag::warn_sycl_work_group_scope_dtor)
-            << 0 << VD << VD->getSourceRange();
-      }
       VD->addAttr(SYCLScopeAttr::CreateImplicit(
           F.getASTContext(), SYCLScopeAttr::Level::WorkGroup));
     }
@@ -3652,32 +3646,6 @@ class SyclKernelBodyCreator : public SyclKernelFieldHandler {
     // scope memory allocation.
     KernelObjClone->addAttr(SYCLScopeAttr::CreateImplicit(
         SemaSYCLRef.getASTContext(), SYCLScopeAttr::Level::WorkGroup));
-    if (!SemaSYCLRef.getDiagnostics().isIgnored(
-            diag::warn_sycl_work_group_scope_dtor,
-            KernelObjClone->getBeginLoc())) {
-      if (const CXXRecordDecl *RD =
-              KernelObjClone->getType()->getAsCXXRecordDecl();
-          RD && RD->isLambda()) {
-        for (const LambdaCapture &C : RD->captures()) {
-          if (C.capturesVariable() && C.getCaptureKind() == LCK_ByCopy &&
-              C.getCapturedVar()->getType().isDestructedType() ==
-                  QualType::DK_cxx_destructor) {
-            SemaSYCLRef.Diag(C.getCapturedVar()->getLocation(),
-                             diag::warn_sycl_work_group_scope_dtor)
-                << 1 << C.getCapturedVar()
-                << C.getCapturedVar()->getSourceRange();
-            // If this variable is implicitly captured it's worth pointing out
-            // where it is captured. Note: For explicit captures, the warning
-            // already indicates where the variable is captured, so we only add
-            // a note for implicit captures.
-            if (!C.isExplicit())
-              SemaSYCLRef.Diag(C.getLocation(),
-                               diag::note_var_explicitly_captured_here)
-                  << C.getCapturedVar() << /*explicitly*/ false;
-          }
-        }
-      }
-    }
 
     assert(CallOperator && "non callable object is passed as kernel obj");
     // Mark the function that it "works" in a work group scope:

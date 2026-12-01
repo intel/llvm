@@ -1,10 +1,12 @@
-// RUN: %{build} -Wno-error=deprecated-declarations -Wno-sycl-work-group-dtor -o %t.out
+// RUN: %{build} -Wno-error=deprecated-declarations -o %t.out
 // RUN: %{run} %t.out
-// RUN: %{build} -Wno-error=deprecated-declarations -Wno-sycl-work-group-dtor %O0 -o %t_O0.out
+// RUN: %{build} -Wno-error=deprecated-declarations %O0 -o %t_O0.out
 // RUN: %{run} %t_O0.out
 
 // Checks that destructors of work group scope variables are called once per
-// work group at the end of their scope.
+// work group at the end of their scope. Captures are not tested: a legal
+// kernel parameter has a bitwise copy and a destructor with no effect (SYCL
+// 2020 3.13.1 and 4.5.2), so how often they run is not observable.
 
 #include <sycl/atomic_ref.hpp>
 #include <sycl/detail/core.hpp>
@@ -68,10 +70,6 @@ int main() {
              Counter InLoop{&LoopCount[Id]};
              G.parallel_for_work_item([&](h_item<1>) { (void)InLoop; });
            }
-           // FIXME: Captures with a non-trivial destructor are not tested:
-           // the kernel function is not lowered by LowerWGScope, so the
-           // destructor of the kernel object is called by every work item.
-           // See https://github.com/intel/llvm/issues/23700
          });
    }).wait();
 
