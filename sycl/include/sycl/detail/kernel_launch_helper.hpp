@@ -117,6 +117,63 @@ template <typename KernelType> struct GetKhrKernelProperties {
 #endif
 };
 
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+// The sycl_ext_oneapi_kernel_properties equivalent of the
+// sycl_khr_kernel_properties property `Prop`.
+template <typename Prop> struct OneapiEquivalentKernelProperty;
+template <std::size_t... Dims>
+struct OneapiEquivalentKernelProperty<
+    khr::property::detail::work_group_size_property<Dims...>> {
+  using type = ext::oneapi::experimental::work_group_size_key::value_t<Dims...>;
+};
+template <std::size_t... Dims>
+struct OneapiEquivalentKernelProperty<
+    khr::property::detail::work_group_size_hint_property<Dims...>> {
+  using type =
+      ext::oneapi::experimental::work_group_size_hint_key::value_t<Dims...>;
+};
+template <std::uint32_t Size>
+struct OneapiEquivalentKernelProperty<
+    khr::property::detail::sub_group_size_property<Size>> {
+  using type = ext::oneapi::experimental::sub_group_size_key::value_t<Size>;
+};
+
+// The sycl_ext_oneapi_kernel_properties equivalent of the
+// sycl_khr_kernel_properties property list `PropertiesT`.
+template <typename PropertiesT> struct OneapiEquivalentKernelProperties;
+template <typename... Props>
+struct OneapiEquivalentKernelProperties<khr::properties<Props...>> {
+  using type = decltype(ext::oneapi::experimental::properties{
+      typename OneapiEquivalentKernelProperty<Props>::type{}...});
+};
+#endif // __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+
+// The properties embedded into the kernel function object, the last of `Rest`,
+// of a kernel with reductions. Reductions only accept
+// sycl_ext_oneapi_kernel_properties property lists, so the properties embedded
+// via the sycl_khr_kernel_properties getter are lowered to their
+// sycl_ext_oneapi_kernel_properties equivalents.
+template <typename... RestT>
+auto getReductionKernelProperties(const RestT &...Rest) {
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+  using KernelType = std::remove_cv_t<
+      std::tuple_element_t<sizeof...(RestT) - 1, std::tuple<RestT...>>>;
+  diagnoseKhrKernelProperties<KernelType>();
+  // A kernel function object with both getters is diagnosed above.
+  if constexpr (!ext::oneapi::experimental::detail::
+                    HasKernelPropertiesGetMethod<KernelType>::value)
+    return typename OneapiEquivalentKernelProperties<
+        typename khr::property::detail::embedded_kernel_properties<
+            KernelType>::properties_t>::type{};
+  else
+    return ext::oneapi::experimental::detail::
+        RetrieveGetMethodPropertiesOrEmpty(Rest...);
+#else
+  return ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
+      Rest...);
+#endif
+}
+
 struct KernelWrapperHelperFuncs {
 
 #ifdef SYCL_LANGUAGE_VERSION

@@ -204,6 +204,28 @@ struct DeclaredListGet {
       sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
+// Reductions lower the properties to sycl_ext_oneapi_kernel_properties ones.
+struct ReductionKernel {
+  template <typename Reducer>
+  void operator()(sycl::nd_item<1>, Reducer &Sum) const {
+    Sum += 1.0f;
+  }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return properties{kp::work_group_size<64>, kp::work_group_size_hint<64>,
+                      kp::sub_group_size<16>};
+  }
+};
+
+struct EmptyListReduction {
+  template <typename Reducer>
+  void operator()(sycl::item<1>, Reducer &Sum) const {
+    Sum += 1.0f;
+  }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return properties{};
+  }
+};
+
 void test(sycl::queue &q, float *data) {
   q.parallel_for(sycl::nd_range<1>{1024, 64}, Scale<64, 16>{data});
   q.single_task(SingleProperty{});
@@ -214,6 +236,11 @@ void test(sycl::queue &q, float *data) {
   q.parallel_for(sycl::range<1>{1024}, DeclaredListGet{});
   q.submit([&](sycl::handler &cgh) {
     cgh.parallel_for(sycl::nd_range<1>{1024, 64}, Scale<64, 16>{data});
+    cgh.parallel_for(sycl::nd_range<1>{1024, 64},
+                     sycl::reduction(data, sycl::plus<>()), ReductionKernel{});
+    cgh.parallel_for(sycl::range<1>{1024},
+                     sycl::reduction(data, sycl::plus<>()),
+                     EmptyListReduction{});
   });
 }
 #endif

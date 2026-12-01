@@ -7,12 +7,13 @@
 // Checks that the work_group_size and sub_group_size properties embedded via
 // sycl_khr_kernel_properties are applied to the kernel: a launch that matches
 // them succeeds, and one with another work-group size or on a device without
-// the sub-group size throws. The work_group_size_hint property
-// is only checked to compile and run.
+// the sub-group size throws, also for kernels with reductions. The
+// work_group_size_hint property is only checked to compile and run.
 
 #define __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 #include <sycl/detail/core.hpp>
 #include <sycl/khr/kernel_properties.hpp>
+#include <sycl/reduction.hpp>
 #include <sycl/sub_group.hpp>
 #include <sycl/usm.hpp>
 
@@ -28,6 +29,19 @@ template <std::size_t WGSize> struct WGKernel {
   void operator()(nd_item<1> It) const {
     if (It.get_global_linear_id() == 0)
       *Out = It.get_local_range(0);
+  }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<WGSize>;
+  }
+};
+
+template <std::size_t WGSize> struct WGReductionKernel {
+  std::size_t *Out;
+  template <typename Reducer>
+  void operator()(nd_item<1> It, Reducer &Sum) const {
+    if (It.get_global_linear_id() == 0)
+      *Out = It.get_local_range(0);
+    Sum += 1;
   }
   auto sycl_khr_kernel_properties(kp::tag::kernel) const {
     return kp::work_group_size<WGSize>;
@@ -99,6 +113,27 @@ int main() {
                        .wait();
                  }),
           "work_group_size negative");
+
+    int *Sum = malloc_shared<int>(1, Q);
+    *Sum = 0;
+    *Out = 0;
+    Q.submit([&](handler &CGH) {
+       CGH.parallel_for(nd_range<1>{WGSize * 4, WGSize},
+                        reduction(Sum, plus<>()),
+                        WGReductionKernel<WGSize>{Out});
+     }).wait();
+    Check(*Out == WGSize && *Sum == WGSize * 4,
+          "work_group_size reduction positive");
+    Check(throws(errc::nd_range,
+                 [&] {
+                   Q.submit([&](handler &CGH) {
+                      CGH.parallel_for(nd_range<1>{WGSize * 4, WGSize / 2},
+                                       reduction(Sum, plus<>()),
+                                       WGReductionKernel<WGSize>{Out});
+                    }).wait();
+                 }),
+          "work_group_size reduction negative");
+    free(Sum, Q);
   }
 
   Check(checkSG<8>(Q, Out), "sub_group_size<8>");
