@@ -9,7 +9,6 @@
 #include <thread>
 
 #include "unified-runtime/ur_api.h"
-#include "usm_pooling_disabled.hpp"
 #include "uur/utils.h"
 #include <uur/fixtures.h>
 
@@ -34,29 +33,17 @@ std::ostream &operator<<(std::ostream &os, EnqueueAllocTestParam param) {
   return os;
 }
 
-// Mirrors how the Level Zero adapter determines whether USM pooling is disabled.
+// Mirrors how the Level Zero adapter determines whether USM pooling is
+// disabled, via the UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP device info
+// query.
 bool isUsmPoolingDisabledForDevice(ur_device_handle_t device) {
-  uint32_t vendorId = 0;
-  if (urDeviceGetInfo(device, UR_DEVICE_INFO_VENDOR_ID, sizeof(vendorId),
-                      &vendorId, nullptr) != UR_RESULT_SUCCESS) {
+  ur_bool_t disabled = false;
+  if (urDeviceGetInfo(device, UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP,
+                      sizeof(disabled), &disabled,
+                      nullptr) != UR_RESULT_SUCCESS) {
     return false;
   }
-
-  uint32_t ipVersion = 0;
-  if (urDeviceGetInfo(device, UR_DEVICE_INFO_IP_VERSION, sizeof(ipVersion),
-                      &ipVersion, nullptr) != UR_RESULT_SUCCESS) {
-    return false;
-  }
-  constexpr uint32_t BMGMinIpVersion = 0x05004000;
-  bool isBMGOrNewer = (vendorId == 0x8086) && (ipVersion >= BMGMinIpVersion);
-  if (!isBMGOrNewer) {
-    return false;
-  }
-
-  // Mirror intel_driver_build(): the driver version string is
-  // Major.Minor.Build[+Hotfix]; Build is the Intel L0 driver build number.
-  const uint32_t build = std::get<2>(uur::getDriverVersion(device));
-  return build >= UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD;
+  return disabled;
 }
 
 struct urL0EnqueueAllocTest

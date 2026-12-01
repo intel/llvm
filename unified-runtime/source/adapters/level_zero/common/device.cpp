@@ -12,7 +12,6 @@
 #include "platform.hpp"
 #include "ur_pool_manager.hpp"
 #include "ur_util.hpp"
-#include "usm_pooling_disabled.hpp"
 #include <algorithm>
 #include <climits>
 #if defined(__linux__)
@@ -1621,6 +1620,8 @@ ur_result_t urDeviceGetInfo(
     return ReturnValue(false);
   case UR_DEVICE_INFO_IS_INTEGRATED_GPU:
     return ReturnValue(static_cast<ur_bool_t>(Device->isIntegrated() != 0));
+  case UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP:
+    return ReturnValue(static_cast<ur_bool_t>(Device->isUsmPoolingDisabled()));
   case UR_DEVICE_INFO_XE_STACK_COUNT:
     return ReturnValue(uint32_t{Device->ZeXEDeviceProperties->numXeStacks});
   case UR_DEVICE_INFO_XE_REGIONS_PER_STACK:

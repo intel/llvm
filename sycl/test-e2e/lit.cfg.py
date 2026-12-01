@@ -1126,7 +1126,7 @@ config.intel_driver_ver = {}
 # Minimum Intel L0 driver build starting from which the Level Zero adapter
 # disables USM pooling on Xe2 or newer Intel GPUs. Must be kept in sync with
 # UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD defined in
-# unified-runtime/source/adapters/level_zero/common/usm_pooling_disabled.hpp.
+# unified-runtime/source/adapters/level_zero/common/device.hpp.
 L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD = 41439
 for full_name, sycl_device in zip(
     config.sycl_devices, remove_level_zero_suffix(config.sycl_devices)
