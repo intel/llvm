@@ -726,16 +726,16 @@ ur_kernel_handle_t Scheduler::completeSpecConstMaterialization(
     [[maybe_unused]] const RTDeviceBinaryImage *BinImage,
     [[maybe_unused]] std::string_view KernelName,
     [[maybe_unused]] std::vector<unsigned char> &SpecConstBlob) {
-#if SYCL_EXT_JIT_ENABLE && !_WIN32
+#if SYCL_EXT_JIT_ENABLE
   return detail::jit_compiler::get_instance().materializeSpecConstants(
       Queue, BinImage, KernelName, SpecConstBlob);
-#else  // SYCL_EXT_JIT_ENABLE && !_WIN32
+#else  // SYCL_EXT_JIT_ENABLE
   if (detail::SYCLConfig<detail::SYCL_RT_WARNING_LEVEL>::get() > 0) {
     std::cerr << "WARNING: Materialization of spec constants not supported by "
                  "this build\n";
   }
   return nullptr;
-#endif // SYCL_EXT_JIT_ENABLE && !_WIN32
+#endif // SYCL_EXT_JIT_ENABLE
 }
 
 EventImplPtr Scheduler::addCommandGraphUpdate(
