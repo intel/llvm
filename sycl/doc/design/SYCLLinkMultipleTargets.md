@@ -65,9 +65,10 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
      `SYCLImage`s, which go into `Images[OFK_SYCL]` with their SYCL metadata as string data
      (`addSYCLImageStrings`). After the loop, all groups' images are written as **one** offload
      container ([L3314-L3334](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3314-L3334)), and the host compilation wraps it.
-   - default ([L3206-L3210](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3206-L3210)): `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)), which is
-     `wrapSYCLBinariesFromFile` ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) + `runCompile` ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363)), gives one host `.o`
-     **per group**.
+   - default ([L3206-L3210](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3206-L3210)): `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)) gives one host `.o` **per group**.
+     `wrapSYCLBinariesFromFile` ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) turns the group's split modules into `SYCLImage`s with
+     `createSYCLImages` ([L1248](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1248)), then calls `defineRegisterLibFuncs` ([L1100](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1100), [#23388](https://github.com/intel/llvm/issues/23388)), wraps
+     everything into one `Module` and writes `.bc`; `runCompile` ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363)) compiles that for the host.
 4. Besides the wrapper object per group, `runSYCLOffloadingPipeline` can add files to the host-link
    inputs through `WrappedOutputCallback`, before the branch in step 3 is chosen: a second wrapper
    object for `-fsycl-embed-ir` on NVPTX/AMDGCN ([L2306-L2319](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2306-L2319), produced before `compileDeviceAndBundle`
@@ -85,14 +86,8 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
 6. `main` requires exactly one output for `--sycl-device-link`, and emits an empty wrapper object when
    there is none ([#23545](https://github.com/intel/llvm/issues/23545)) ([L3945-L3956](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3945-L3956)).
 
-`wrapSYCLBinariesFromFile` ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) takes the group's triple and calls `createSYCLImages`
-([L1248](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1248)). That reads the post-link images (empty buffers under `--dry-run`, [L1276-L1278](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1276-L1278)), gives
-each image its target string (`llvm_<arch>` for embedded IR, [L1252-L1259](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1252-L1259)) and compresses them if
-requested ([L1205](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1205)). `wrapSYCLBinariesFromFile` then calls `defineRegisterLibFuncs` ([L1100](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1100),
-[#23388](https://github.com/intel/llvm/issues/23388)), wraps everything into one `Module` and writes `.bc`.
-
-The wrap step's only per-group inputs are the triple, and the triple and arch that
-`defineRegisterLibFuncs` reads from `Args` to define the `__sycl_registerlib_*` functions host
+In the default branch, the only per-group inputs of `wrapSYCLBinariesFromFile` are the triple, and the
+triple and arch that `defineRegisterLibFuncs` reads from `Args` to define the `__sycl_registerlib_*` functions host
 objects reference ([L3531-L3532](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3531-L3532)). Everything else it and `runCompile` use is global:
 `OPT_host_triple_EQ`, `OPT_compress` and `OPT_compression_level_eq` (the driver adds them once per
 invocation, [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378)), `OPT_print_wrapped_module`, `OPT_shared` and the dump dir.
