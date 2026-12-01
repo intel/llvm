@@ -53,10 +53,10 @@ bool isUsmPoolingDisabledForDevice(ur_device_handle_t device) {
     return false;
   }
 
-  auto [major, minor, patch] = uur::getDriverVersion(device);
-  return std::make_tuple(major, minor, patch) >=
-         std::make_tuple(UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR,
-                         UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MINOR, 0);
+  // Mirror intel_driver_build(): the driver version string is
+  // Major.Minor.Build[+Hotfix]; Build is the Intel L0 driver build number.
+  const uint32_t build = std::get<2>(uur::getDriverVersion(device));
+  return build >= UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD;
 }
 
 struct urL0EnqueueAllocTest
@@ -262,8 +262,8 @@ TEST_P(urL0EnqueueAllocTest, SuccessReuse) {
   ASSERT_SUCCESS(enqueueUSMAllocFunc(queue, nullptr, sizeof(DATA), nullptr, 1,
                                      &freeEvent, &ptr2, &allocEvent2));
   // Memory should normally be reused from the previous allocation. However,
-  // on Xe2-or-newer devices with L0 driver
-  // UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR.MINOR or newer, the adapter
+  // on Xe2-or-newer devices with Intel L0 driver build
+  // UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD or newer, the adapter
   // disables USM pooling and falls back to a UMF proxy pool (see
   // ur_device_handle_t_::isUsmPoolingDisabled()), which has no reuse
   // semantics, so the address is not guaranteed to be reused there.

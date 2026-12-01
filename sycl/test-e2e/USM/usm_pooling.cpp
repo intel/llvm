@@ -10,8 +10,8 @@
 
 // UNSUPPORTED: level_zero_usm_pooling_disabled
 // UNSUPPORTED-INTENDED: USM pooling is disabled in the Level Zero adapter on
-// Xe2 or newer devices with L0 driver at least
-// UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR.MINOR.
+// Xe2 or newer devices with Intel L0 driver build at least
+// UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD.
 
 // Allocate 2 items of 2MB. Free 2. Allocate 3 more of 2MB.
 

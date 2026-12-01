@@ -1123,12 +1123,11 @@ config.sycl_dev_features = {}
 
 # Version of the driver for a given device. Empty for non-Intel devices.
 config.intel_driver_ver = {}
-# Minimum L0 driver version starting from which the Level Zero adapter
+# Minimum Intel L0 driver build starting from which the Level Zero adapter
 # disables USM pooling on Xe2 or newer Intel GPUs. Must be kept in sync with
-# UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR/MINOR defined in
+# UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD defined in
 # unified-runtime/source/adapters/level_zero/common/usm_pooling_disabled.hpp.
-L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR = 1
-L0_USM_POOLING_DISABLED_MIN_DRIVER_MINOR = 17
+L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD = 41439
 for full_name, sycl_device in zip(
     config.sycl_devices, remove_level_zero_suffix(config.sycl_devices)
 ):
@@ -1165,15 +1164,14 @@ for full_name, sycl_device in zip(
             _, driver_str = line.split(":", 1)
             driver_str = driver_str.strip()
             if usm_pooling_disabled and sycl_device.startswith("level_zero"):
-                l0_ver = re.match(r"([0-9]+)\.([0-9]+)\.", driver_str)
+                # Driver string is Major.Minor.Build[+Hotfix]; Build is the
+                # Intel L0 driver build number (see intel_driver_build()).
+                l0_build = re.match(r"[0-9]+\.[0-9]+\.([0-9]+)", driver_str)
                 usm_pooling_disabled[-1] = bool(
                     usm_pooling_disabled[-1]
-                    and l0_ver
-                    and tuple(map(int, l0_ver.groups()))
-                    >= (
-                        L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR,
-                        L0_USM_POOLING_DISABLED_MIN_DRIVER_MINOR,
-                    )
+                    and l0_build
+                    and int(l0_build.group(1))
+                    >= L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD
                 )
             if sycl_device.endswith("cpu"):
                 intel_driver_ver["cpu"] = driver_str
@@ -1301,9 +1299,9 @@ for full_name, sycl_device in zip(
     features.update(device_name_features)
 
     # The Level Zero adapter disables USM pooling on Xe2 or newer Intel GPUs
-    # (IP version >= 20.1.0) with L0 driver
-    # L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR.MINOR or newer, so tests
-    # checking pooling behavior cannot pass there.
+    # (IP version >= 20.1.0) with Intel L0 driver build
+    # L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD or newer, so tests checking
+    # pooling behavior cannot pass there.
     if usm_pooling_disabled and all(usm_pooling_disabled):
         features.add("level_zero_usm_pooling_disabled")
         lit_config.note("USM pooling is disabled for {}".format(sycl_device))

@@ -2048,10 +2048,20 @@ ur_device_handle_t_::useImmediateCommandLists() {
   }
 }
 
+// Intel drivers report driverVersion = 0x01030000 + the build number.
+static uint32_t intel_driver_build(ze_driver_handle_t driver) {
+  constexpr uint32_t IntelDriverVersionBase = 0x01030000u;
+  ZeStruct<ze_driver_properties_t> props;
+  if (zeDriverGetProperties(driver, &props) != ZE_RESULT_SUCCESS ||
+      props.driverVersion < IntelDriverVersionBase) {
+    return 0;
+  }
+  return props.driverVersion - IntelDriverVersionBase;
+}
+
 bool ur_device_handle_t_::isUsmPoolingDisabled() {
-  return isBMGOrNewer() && Platform->isDriverVersionNewerOrSimilar(
-                               UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR,
-                               UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MINOR, 0);
+  return isBMGOrNewer() && intel_driver_build(Platform->ZeDriver) >=
+                               UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD;
 }
 
 bool isUsmPoolingDisabled(const ur_context_common_t *Context,
@@ -2074,10 +2084,9 @@ bool isUsmPoolingDisabled(const usm::pool_descriptor &Desc) {
 
   if (Disabled) {
     UR_LOG(DEBUG,
-           "USM pooling is disabled on Xe2 or newer devices with L0 driver "
-           "{}.{} or newer, desc:{}",
-           UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR,
-           UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MINOR,
+           "USM pooling is disabled on Xe2 or newer devices with Intel L0 "
+           "driver build {} or newer, desc:{}",
+           UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD,
            logger::makeStringFromStreamable(Desc));
   }
   return Disabled;

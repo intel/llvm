@@ -310,8 +310,8 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
   }
 
   // USM pooling in the adapter is disabled on Xe2 or newer devices with
-  // L0 driver UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_MAJOR.MINOR or newer
-  // (see usm_pooling_disabled.hpp).
+  // Intel L0 driver build UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD or
+  // newer (see usm_pooling_disabled.hpp).
   bool isUsmPoolingDisabled();
 
   bool isIntegrated() {
