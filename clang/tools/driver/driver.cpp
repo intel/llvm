@@ -197,17 +197,14 @@ static bool SetBackdoorDriverOutputsFromEnvVars(Driver &TheDriver) {
   return true;
 }
 
-static std::string GetDriverName(StringRef Path, bool IsDPCPPDriver) {
+static void FixupDiagPrefixExeName(TextDiagnosticPrinter *DiagClient,
+                                   const std::string &Path) {
   // If the clang binary happens to be named cl.exe for compatibility reasons,
-  // use clang-cl.exe as the name to avoid confusion between clang and MSVC.
+  // use clang-cl.exe as the prefix to avoid confusion between clang and MSVC.
   StringRef ExeBasename(llvm::sys::path::stem(Path));
   if (ExeBasename.equals_insensitive("cl"))
     ExeBasename = "clang-cl";
-
-  std::string DriverName = std::string(ExeBasename);
-  if (IsDPCPPDriver)
-    DriverName.insert(0, "dp");
-  return DriverName;
+  DiagClient->setPrefix(std::string(ExeBasename));
 }
 
 static int ExecuteCC1Tool(SmallVectorImpl<const char *> &ArgV,
@@ -345,7 +342,9 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
                            .Case("-fintegrated-cc1", false)
                            .Default(UseNewCC1Process);
 
-  std::string DriverName = GetDriverName(ProgName, IsDPCPPDriver);
+  std::string DriverName = ProgName;
+  if (IsDPCPPDriver)
+    DriverName = ("dp" + llvm::sys::path::stem(ProgName)).str();
   std::unique_ptr<DiagnosticOptions> DiagOpts = CreateAndPopulateDiagOpts(Args);
   // Driver's diagnostics don't use suppression mappings, so don't bother
   // parsing them. CC1 still receives full args, so this doesn't impact other
@@ -354,7 +353,7 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 
   TextDiagnosticPrinter *DiagClient =
       new TextDiagnosticPrinter(llvm::errs(), *DiagOpts);
-  DiagClient->setPrefix(DriverName);
+  FixupDiagPrefixExeName(DiagClient, DriverName);
 
   DiagnosticsEngine Diags(DiagnosticIDs::create(), *DiagOpts, DiagClient);
 

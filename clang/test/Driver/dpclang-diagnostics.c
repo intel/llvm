@@ -12,10 +12,12 @@
 // DIAG-DIRECT: {{^}}clang{{(-[0-9]+)?}}: error: no input files
 
 // RUN: %dpclang --help | FileCheck %s --check-prefix=HELP-C --implicit-check-not=dpcpp-driver
+// RUN: %dpclang --help-hidden | FileCheck %s --check-prefix=HELP-C --implicit-check-not=dpcpp-driver
 // RUN: %if clang++ %{ %dpclangxx --help | FileCheck %s --check-prefix=HELP-CXX --implicit-check-not=dpcpp-driver %}
 // RUN: %if clang-cl %{ %dpclang_cl -help | FileCheck %s --check-prefix=HELP-CL --implicit-check-not=dpcpp-driver %}
 // RUN: %if clang-cpp %{ %dpclang_cpp --help | FileCheck %s --check-prefix=HELP-CPP --implicit-check-not=dpcpp-driver %}
 // RUN: %clang --help | FileCheck %s --check-prefix=HELP-DIRECT --implicit-check-not=dpcpp-driver
+// RUN: %clang --help-hidden | FileCheck %s --check-prefix=HELP-DIRECT --implicit-check-not=dpcpp-driver
 
 // HELP-C: {{^}}USAGE: dpclang [options] file...
 // HELP-CXX: {{^}}USAGE: dpclang++ [options] file...
