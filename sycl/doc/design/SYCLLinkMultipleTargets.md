@@ -127,13 +127,17 @@ Producers:
      ([L1248](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1248)). It reads the post-link bitcode into memory there, before `compileDeviceAndBundle`
      replaces each `ModuleFilePath` with the compiled image ([L2337-L2342](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2337-L2342)), so these `llvm_<arch>`
      images keep the IR.
-  2. Return these images from `postLinkProcessModule` together with the split modules.
+  2. Return these images from `postLinkProcessModule` as a second list next to the split modules,
+     for example in a struct with `std::vector<module_split::SplitModule> Modules` and
+     `SmallVector<offloading::SYCLImage> EmbeddedIRImages`.
      `runSYCLOffloadingPipeline` calls it once per linked module, several times with `-fno-sycl-rdc`
-     ([L2453-L2468](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2453-L2468), [L2475-L2484](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2475-L2484)), so it gathers the images of all calls and returns them to the SYCL
-     branch with the split modules ([L3162-L3165](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3162-L3165)).
-  3. In the SYCL branch, the IR images go ahead of the group's regular images: into the group's slot
-     in the default branch, or into `Images[OFK_SYCL]` in the `EmitFatbinOnly` branch (§4.4). SYCLBIN
-     rejects `-fsycl-embed-ir` ([L3892-L3894](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3892-L3894)), so there are none there.
+     ([L2453-L2468](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2453-L2468), [L2475-L2484](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2475-L2484)), so it appends each call's two lists and returns the same struct to the
+     SYCL branch ([L3162-L3165](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3162-L3165)).
+  3. In the SYCL branch, the split modules become `SYCLImage`s as today, with
+     `createSYCLImages(Modules, LinkerArgs, /*IsEmbeddedIR=*/false, TargetTriple)`, and the IR images go
+     ahead of them: into the group's slot in the default branch, or into `Images[OFK_SYCL]` in the
+     `EmitFatbinOnly` branch (§4.4). `SYCLImage` is move-only ([`SYCLOffloadWrapper.h` L53-L56](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/llvm/include/llvm/Frontend/Offloading/SYCLOffloadWrapper.h#L53-L56)), so the two
+     lists are combined by moving. SYCLBIN rejects `-fsycl-embed-ir` ([L3892-L3894](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3892-L3894)), so there are none there.
 - NativeCPU native objects ([L2363-L2368](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2363-L2368)): unchanged. They still go directly to the host-link
   outputs. NativeCPU's descriptor images are collected by the default branch like any other target.
 - `EmitFatbinOnly` ([L3178-L3204](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3178-L3204)): unchanged apart from §4.4. `OutputSYCLBIN`: unchanged.
