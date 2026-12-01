@@ -8,7 +8,9 @@ Code references point to intel/llvm `sycl` at [`aee9e285a9a0`](https://github.co
 ## 1. Non-goals, anti-goals
 
 Non-goals
-- NG1. Making NativeCPU `-fsycl-link` work. It isn't supported by the old model.
+- NG1. Making NativeCPU `-fsycl-link` work. It isn't supported by the old model: its
+  `clang-offload-wrapper` fails, and [`separate_compile_test.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/DeviceLib/separate_compile_test.cpp) is
+  `XFAIL: target-native_cpu` ([#20142](https://github.com/intel/llvm/issues/20142)).
 - NG2. Claiming support for `-fsycl-embed-ir` together with `-fsycl-link`. No test exercises it in
   either model, and on AMDGCN and NVPTX the old model's `clang-offload-wrapper` crashes on it, so it isn't
   treated as supported.
@@ -91,19 +93,6 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
 - `-fsycl-link`: one `clang-offload-wrapper` call with a `-kind=sycl -target=<t> -batch <table>`
   group per target, then one host `-emit-obj`. That's one descriptor across all targets.
 - Normal link: one `clang-offload-wrapper` call per target, so N descriptors.
-
-### 2.4 NativeCPU `-fsycl-link` (run on a NativeCPU-enabled build of [`aee9e285a9a0`](https://github.com/intel/llvm/commit/aee9e285a9a04dcd4f8260fd80142a64e5fb1247))
-A single-step NativeCPU compile and run passes in both models.
-
-| Model | Targets | `-fsycl-link` result |
-|---|---|---|
-| old | `native_cpu` | `clang-offload-wrapper: error: '': No such file or directory` |
-| old | `native_cpu,spir64` | `clang-offload-wrapper` assertion in `SimpleTable::Row::getCell` ("column name not found") |
-| new | `native_cpu` | `Expect single output from the device linker.` |
-| new | `native_cpu,spir64` | `Expect single output from the device linker.` |
-
-The old model fails the same way for direct source input and for the `-c` then `-fsycl-link a.o`
-flow. [`sycl/test-e2e/DeviceLib/separate_compile_test.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/DeviceLib/separate_compile_test.cpp) is `XFAIL: target-native_cpu` ([#20142](https://github.com/intel/llvm/issues/20142)).
 
 ## 3. ABI and runtime compatibility (verified, no break)
 - **The format is unchanged.** The wrapper keeps emitting `BinDescStructVersion = 1` and
@@ -215,7 +204,8 @@ changes for every non-NativeCPU case.
 
 ### 5.3 NativeCPU + `-fsycl-link` diagnostic
 - Under `--sycl-device-link`, a SYCL group whose triple is `isNativeCPU()` returns a specific error
-  before device linking, like the existing `--emit-fatbin-only` NativeCPU error ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)).
+  before device linking, instead of today's generic "Expect single output from the device linker.",
+  like the existing `--emit-fatbin-only` NativeCPU error ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)).
   A driver diagnostic is out of scope (NG6).
 - Old model: unchanged (NG5).
 
