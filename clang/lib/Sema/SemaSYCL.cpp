@@ -40,7 +40,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/FileSystem.h"
-#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -951,15 +950,25 @@ class SingleDeviceFunctionTracker {
     //    scope.
     if (CurrentDecl->getIdentifier() &&
         CurrentDecl->getIdentifier()->getName() == "parallel_for_work_item" &&
-        isDeclaredInSYCLNamespace(CurrentDecl) &&
-        !CurrentDecl->hasAttr<SYCLScopeAttr>()) {
-      CurrentDecl->addAttr(SYCLScopeAttr::CreateImplicit(
-          Parent.SemaSYCLRef.getASTContext(), SYCLScopeAttr::Level::WorkItem));
-      FunctionDecl *Caller = CallStack.back();
-      if (!Caller->hasAttr<SYCLScopeAttr>()) {
-        Caller->addAttr(
-            SYCLScopeAttr::CreateImplicit(Parent.SemaSYCLRef.getASTContext(),
-                                          SYCLScopeAttr::Level::WorkGroup));
+        isDeclaredInSYCLNamespace(CurrentDecl)) {
+      ASTContext &Ctx = Parent.SemaSYCLRef.getASTContext();
+      if (!CurrentDecl->hasAttr<SYCLScopeAttr>())
+        CurrentDecl->addAttr(
+            SYCLScopeAttr::CreateImplicit(Ctx, SYCLScopeAttr::Level::WorkItem));
+      // Every function between the parallel_for_work_group body and this call
+      // runs in work-group scope, so mark the call stack.
+      for (FunctionDecl *Caller : llvm::reverse(CallStack)) {
+        // Stop at the kernel body: it is marked by
+        // annotateHierarchicalParallelismAPICalls, and nothing above it is
+        // work-group scope.
+        if (Caller == KernelBody || Caller == SYCLKernel)
+          break;
+        // An already-marked function (e.g. leaf, from an earlier path) may have
+        // callers on this path that still need marking, so keep walking.
+        if (Caller->hasAttr<SYCLScopeAttr>())
+          continue;
+        Caller->addAttr(SYCLScopeAttr::CreateImplicit(
+            Ctx, SYCLScopeAttr::Level::WorkGroup));
         addScopeAttrToLocalVars(Parent.SemaSYCLRef, *Caller);
       }
     }
@@ -8052,16 +8061,13 @@ void SYCLIntegrationHeader::emit(raw_ostream &O) {
 bool SYCLIntegrationHeader::emit(StringRef IntHeaderName) {
   if (IntHeaderName.empty())
     return false;
-  auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
-  int IntHeaderFD = 0;
-  std::error_code EC =
-      llvm::sys::fs::openFileForWrite(IntHeaderName, IntHeaderFD);
+  std::error_code EC;
+  llvm::raw_fd_ostream Out(IntHeaderName, EC);
   if (EC) {
     llvm::errs() << "Error: " << EC.message() << "\n";
     // compilation will fail on absent include file - don't need to fail here
     return false;
   }
-  llvm::raw_fd_ostream Out(IntHeaderFD, true /*close in destructor*/);
   emit(Out);
   return true;
 }
@@ -8156,16 +8162,13 @@ void SYCLIntegrationFooter::addVarDecl(const VarDecl *VD) {
 bool SYCLIntegrationFooter::emit(StringRef IntHeaderName) {
   if (IntHeaderName.empty())
     return false;
-  auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
-  int IntHeaderFD = 0;
-  std::error_code EC =
-      llvm::sys::fs::openFileForWrite(IntHeaderName, IntHeaderFD);
+  std::error_code EC;
+  llvm::raw_fd_ostream Out(IntHeaderName, EC);
   if (EC) {
     llvm::errs() << "Error: " << EC.message() << "\n";
     // compilation will fail on absent include file - don't need to fail here
     return false;
   }
-  llvm::raw_fd_ostream Out(IntHeaderFD, true /*close in destructor*/);
   return emit(Out);
 }
 

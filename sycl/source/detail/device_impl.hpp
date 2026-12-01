@@ -1772,6 +1772,7 @@ public:
   ur_native_handle_t getNative() const;
 
   bool isRootDevice() const { return MRootDevice == nullptr; }
+  ur_device_handle_t getRootDeviceHandle() const { return MRootDevice; }
 
   bool
   extOneapiArchitectureIs(ext::oneapi::experimental::architecture Arch) const {
@@ -2147,8 +2148,6 @@ public:
           {16, 16, 32, 0, 0, 0, matrix_type::bf16, matrix_type::bf16,
            matrix_type::fp32, matrix_type::fp32},
           {16, 16, 32, 0, 0, 0, matrix_type::fp16, matrix_type::fp16,
-           matrix_type::fp32, matrix_type::fp32},
-          {16, 16, 16, 0, 0, 0, matrix_type::tf32, matrix_type::tf32,
            matrix_type::fp32, matrix_type::fp32},
       };
     else if ((architecture::intel_gpu_pvc == DeviceArch) ||
