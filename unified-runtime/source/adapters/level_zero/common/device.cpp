@@ -235,6 +235,15 @@ supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
 #endif
 }
 
+static bool supportsDeviceIgcaTargetExtension(ur_platform_handle_t Platform) {
+  constexpr const char *ExtensionName = UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME;
+  constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
+
+  auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
+  return Extension != Platform->zeDriverExtensionMap.end() &&
+         Extension->second >= MinVersion;
+}
+
 static std::optional<uint64_t>
 getDeviceUsableMemSizeFromCore(ur_device_handle_t Device) {
 #ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
@@ -1262,7 +1271,8 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_COMMAND_BUFFER_SUBGRAPH_SUPPORT_EXP:
     return ReturnValue(false);
   case UR_DEVICE_INFO_BINDLESS_IMAGES_SUPPORT_EXP: {
-    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims1D > 0);
   }
   case UR_DEVICE_INFO_BINDLESS_IMAGES_SHARED_USM_SUPPORT_EXP: {
     // On L0 bindless images can not be backed by shared (managed) USM.
@@ -1323,29 +1333,24 @@ ur_result_t urDeviceGetInfo(
     // L0 does not support cubemap seamless filtering.
     return ReturnValue(false);
   }
-  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP: {
-    // L0 does support fetching 1D USM sampled image data.
-    return ReturnValue(true);
-  }
+  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP:
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_SUPPORT_EXP: {
-    // L0 does support fetching 1D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims1D > 0);
   }
-  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_USM_SUPPORT_EXP: {
-    // L0 does support fetching 2D USM sampled image data.
-    return ReturnValue(true);
-  }
+  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_USM_SUPPORT_EXP:
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_SUPPORT_EXP: {
-    // L0 does support fetching 2D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims2D > 0);
   }
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_3D_SUPPORT_EXP: {
-    // L0 does support fetching 3D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims3D > 0);
   }
   case UR_DEVICE_INFO_IMAGE_ARRAY_SUPPORT_EXP: {
-    // L0 does support image arrays
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageArraySlices >
+                           0);
   }
   case UR_DEVICE_INFO_BINDLESS_UNIQUE_ADDRESSING_PER_DIM_SUPPORT_EXP: {
     // L0 does not support unique addressing per dimension
@@ -1548,6 +1553,13 @@ ur_result_t urDeviceGetInfo(
         Device->ZeDeviceExternalMemoryProperties->memoryAllocationExportTypes !=
         0);
   }
+  case UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP: {
+    ur_exp_address_range_export_type_flags_t Types = 0;
+    if (Device->ZeDeviceMemRangeHandleProperties->rangeExportTypes &
+        ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF)
+      Types |= UR_EXP_ADDRESS_RANGE_EXPORT_TYPE_FLAG_DMA_BUF_FD;
+    return ReturnValue(Types);
+  }
   case UR_DEVICE_INFO_LUID:
   case UR_DEVICE_INFO_NODE_MASK: {
     // LUID and Device node mask are only available on Windows.
@@ -1624,11 +1636,26 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_MAX_LANES_PER_HW_THREAD:
     return ReturnValue(
         uint32_t{Device->ZeXEDeviceProperties->maxNumLanesPerHwThread});
-  // TODO: Level Zero does not report IGCA yet. Report the queries as
-  // unsupported until an extension to zeDeviceGetProperties exposes it.
   case UR_DEVICE_INFO_IGCA_TARGET:
-  case UR_DEVICE_INFO_IGCA_FEATURE_SET:
+  case UR_DEVICE_INFO_IGCA_FEATURE_SET: {
+    if (supportsDeviceIgcaTargetExtension(Device->Platform)) {
+      const auto &IgcaProperties = Device->ZeDeviceIgcaTargetProperties.get();
+      // A device implementing no IGCA feature set has no IGCA target.
+      if (IgcaProperties.featureSets != 0) {
+        if (ParamName == UR_DEVICE_INFO_IGCA_TARGET)
+          return ReturnValue(uint32_t{IgcaProperties.target});
+
+        ur_device_igca_feature_flags_t FeatureSets = 0;
+        if (IgcaProperties.featureSets &
+            UR_ZE_IGCA_FEATURE_SET_EXT_FLAG_COMPUTE)
+          FeatureSets |= UR_DEVICE_IGCA_FEATURE_FLAG_COMPUTE;
+        if (IgcaProperties.featureSets & UR_ZE_IGCA_FEATURE_SET_EXT_FLAG_RENDER)
+          FeatureSets |= UR_DEVICE_IGCA_FEATURE_FLAG_RENDER;
+        return ReturnValue(FeatureSets);
+      }
+    }
     return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  }
   default:
     UR_LOG(ERR, "Unsupported ParamName in urGetDeviceInfo");
     UR_LOG(ERR, "ParamNameParamName={}(0x{})", ParamName,
@@ -2049,43 +2076,43 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   // Note that we just describe here how to compute the data.
   // The real initialization is upon first access.
   //
-  auto ZeDevice = this->ZeDevice;
-  ZeDeviceProperties.Compute = [ZeDevice](ze_device_properties_t &Properties) {
-    ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &Properties));
+  auto ZeDev = this->ZeDevice;
+  ZeDeviceProperties.Compute = [ZeDev](ze_device_properties_t &Properties) {
+    ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &Properties));
   };
 
   ZeDeviceComputeProperties.Compute =
-      [ZeDevice](ze_device_compute_properties_t &Properties) {
-        ZE_CALL_NOCHECK(zeDeviceGetComputeProperties, (ZeDevice, &Properties));
+      [ZeDev](ze_device_compute_properties_t &Properties) {
+        ZE_CALL_NOCHECK(zeDeviceGetComputeProperties, (ZeDev, &Properties));
       };
 
   ZeDeviceIpVersionExt.Compute =
-      [ZeDevice](ze_device_ip_version_ext_t &Properties) {
+      [ZeDev](ze_device_ip_version_ext_t &Properties) {
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = (void *)&Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
   ZeDeviceImageProperties.Compute =
-      [ZeDevice](ze_device_image_properties_t &Properties) {
-        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDevice, &Properties));
+      [ZeDev](ze_device_image_properties_t &Properties) {
+        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDev, &Properties));
       };
 
   ZeDeviceModuleProperties.Compute =
-      [ZeDevice](ze_device_module_properties_t &Properties) {
-        ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDevice, &Properties));
+      [ZeDev](ze_device_module_properties_t &Properties) {
+        ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDev, &Properties));
       };
 
   ZeDeviceFloatAtomicExtProperties.Compute =
-      [ZeDevice,
+      [ZeDev,
        Platform = Platform](ze_float_atomic_ext_properties_t &Properties) {
         if (!Platform->zeDriverExtensionMap.count(ZE_FLOAT_ATOMICS_EXT_NAME))
           return; // leave zero-initialized flags
         ZeStruct<ze_device_module_properties_t> P;
         P.pNext = &Properties;
         ze_result_t ZeResult =
-            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDevice, &P));
+            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDev, &P));
         if (ZeResult != ZE_RESULT_SUCCESS)
           UR_LOG(DEBUG,
                  "zeDeviceGetModuleProperties failed to query float atomic "
@@ -2093,14 +2120,29 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
                  ZeResult);
       };
 
+  ZeDeviceIgcaTargetProperties.Compute =
+      [ZeDev, Platform = Platform](
+          ZexStruct<ur_ze_device_igca_target_ext_properties_t> &Properties) {
+        if (!supportsDeviceIgcaTargetExtension(Platform))
+          return; // leave the target and the feature sets zero-initialized
+        ZeStruct<ze_device_module_properties_t> P;
+        P.pNext = &Properties;
+        ze_result_t ZeResult =
+            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDev, &P));
+        if (ZeResult != ZE_RESULT_SUCCESS)
+          UR_LOG(DEBUG,
+                 "zeDeviceGetModuleProperties failed to query the IGCA target "
+                 "properties, error code: {}",
+                 ZeResult);
+      };
+
   ZeDeviceMemoryProperties.Compute =
-      [ZeDevice](
+      [ZeDev](
           std::pair<std::vector<ZeStruct<ze_device_memory_properties_t>>,
                     std::vector<ZeStruct<ze_device_memory_ext_properties_t>>>
               &Properties) {
         uint32_t Count = 0;
-        ZE_CALL_NOCHECK(zeDeviceGetMemoryProperties,
-                        (ZeDevice, &Count, nullptr));
+        ZE_CALL_NOCHECK(zeDeviceGetMemoryProperties, (ZeDev, &Count, nullptr));
 
         auto &PropertiesVector = Properties.first;
         auto &PropertiesExtVector = Properties.second;
@@ -2112,50 +2154,71 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
           PropertiesVector[I].pNext = (void *)&PropertiesExtVector[I];
 
         ZE_CALL_NOCHECK(zeDeviceGetMemoryProperties,
-                        (ZeDevice, &Count, PropertiesVector.data()));
+                        (ZeDev, &Count, PropertiesVector.data()));
       };
 
   ZeDeviceMemoryAccessProperties.Compute =
-      [ZeDevice](ze_device_memory_access_properties_t &Properties) {
+      [ZeDev](ze_device_memory_access_properties_t &Properties) {
         ZE_CALL_NOCHECK(zeDeviceGetMemoryAccessProperties,
-                        (ZeDevice, &Properties));
+                        (ZeDev, &Properties));
       };
 
   ZeDeviceExternalMemoryProperties.Compute =
-      [ZeDevice](ze_device_external_memory_properties_t &Properties) {
+      [ZeDev](ze_device_external_memory_properties_t &Properties) {
         // If the query fails, the export types remain zero-initialized and
         // no export support is reported.
         ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties,
-                        (ZeDevice, &Properties));
+                        (ZeDev, &Properties));
+      };
+
+  ZeDeviceMemRangeHandleProperties.Compute =
+      [ZeDev, Platform = Platform](
+          ZexStruct<ur_ze_intel_device_mem_range_handle_exp_properties_t>
+              &Properties) {
+        // Report support only when the driver also provides the function, so
+        // the query and the API always agree, and drivers that don't know
+        // the extension never see its structure. Otherwise the export types
+        // remain zero.
+        if (!Platform->ZeMemGetHandleForAddressRangeExt.Supported)
+          return;
+        ZeStruct<ze_device_external_memory_properties_t> P;
+        P.pNext = &Properties;
+        ze_result_t ZeResult =
+            ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties, (ZeDev, &P));
+        if (ZeResult != ZE_RESULT_SUCCESS) {
+          UR_LOG(DEBUG,
+                 "zeDeviceGetExternalMemoryProperties failed to query the "
+                 "address range handle properties, error code: {}",
+                 ZeResult);
+          Properties.rangeExportTypes = 0;
+        }
       };
 
   ZeDeviceCacheProperties.Compute =
-      [ZeDevice](ze_device_cache_properties_t &Properties) {
+      [ZeDev](ze_device_cache_properties_t &Properties) {
         // TODO: Since v1.0 there can be multiple cache properties.
         // For now remember the first one, if any.
         uint32_t Count = 0;
-        ZE_CALL_NOCHECK(zeDeviceGetCacheProperties,
-                        (ZeDevice, &Count, nullptr));
+        ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDev, &Count, nullptr));
         if (Count > 0)
           Count = 1;
         ZE_CALL_NOCHECK(zeDeviceGetCacheProperties,
-                        (ZeDevice, &Count, &Properties));
+                        (ZeDev, &Count, &Properties));
       };
 
   if (this->Platform->zeDriverExtensionMap.count(ZE_CACHELINE_SIZE_EXT_NAME)) {
     ZeDeviceCacheLinePropertiesExt.Compute =
-        [ZeDevice](ze_device_cache_line_size_ext_t &Properties) {
+        [ZeDev](ze_device_cache_line_size_ext_t &Properties) {
           // TODO: Since v1.0 there can be multiple cache properties.
           // For now remember the first one, if any.
           uint32_t Count = 0;
-          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties,
-                          (ZeDevice, &Count, nullptr));
+          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDev, &Count, nullptr));
           if (Count > 0)
             Count = 1;
           ze_device_cache_properties_t P;
           P.stype = ZE_STRUCTURE_TYPE_DEVICE_CACHE_PROPERTIES;
           P.pNext = &Properties;
-          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDevice, &Count, &P));
+          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDev, &Count, &P));
           if (Properties.cacheLineSize == 0) {
             // If cache line size is not set, use the default value.
             Properties.cacheLineSize =
@@ -2165,16 +2228,14 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   }
 
   ZeDeviceMutableCmdListsProperties.Compute =
-      [ZeDevice](
-          ZeStruct<ze_mutable_command_list_exp_properties_t> &Properties) {
+      [ZeDev](ZeStruct<ze_mutable_command_list_exp_properties_t> &Properties) {
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = &Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
-  ZeQueuePriorityRange.Compute = [this,
-                                  ZeDevice](ze_queue_priority_range &Range) {
+  ZeQueuePriorityRange.Compute = [this, ZeDev](ze_queue_priority_range &Range) {
     std::optional<std::pair<int32_t, int32_t>> DriverLevels;
     int32_t Lowest = 0, Highest = 0;
     auto GetPriorityLevels =
@@ -2184,7 +2245,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
     ze_device_handle_t DriverDevice = nullptr;
     if (GetPriorityLevels &&
         ZE_CALL_NOCHECK(zelLoaderTranslateHandle,
-                        (ZEL_HANDLE_DEVICE, ZeDevice,
+                        (ZEL_HANDLE_DEVICE, ZeDev,
                          reinterpret_cast<void **>(&DriverDevice))) ==
             ZE_RESULT_SUCCESS &&
         ZE_CALL_NOCHECK(GetPriorityLevels, (DriverDevice, &Lowest, &Highest)) ==
@@ -2198,17 +2259,17 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   };
 
   ZeDeviceBlockArrayProperties.Compute =
-      [ZeDevice](ZexStruct<ur_ze_intel_device_block_array_exp_properties_t>
-                     &Properties) {
+      [ZeDev](ZexStruct<ur_ze_intel_device_block_array_exp_properties_t>
+                  &Properties) {
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = &Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
   auto UrPlatform = this->Platform;
   ZeDeviceVectorWidthPropertiesExt.Compute =
-      [ZeDevice, UrPlatform](
+      [ZeDev, UrPlatform](
           ZeStruct<ze_device_vector_width_properties_ext_t> &Properties) {
         // Set default vector width properties
         Properties.preferred_vector_width_char = 16u;
@@ -2228,7 +2289,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
           uint32_t Count = 0;
           ZE_CALL_NOCHECK(UrPlatform->ZeDeviceVectorWidthExt
                               .zeDeviceGetVectorWidthPropertiesExt,
-                          (ZeDevice, &Count, nullptr));
+                          (ZeDev, &Count, nullptr));
 
           std::vector<ZeStruct<ze_device_vector_width_properties_ext_t>>
               PropertiesVector;
@@ -2239,7 +2300,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
 
           ZE_CALL_NOCHECK(UrPlatform->ZeDeviceVectorWidthExt
                               .zeDeviceGetVectorWidthPropertiesExt,
-                          (ZeDevice, &Count, PropertiesVector.data()));
+                          (ZeDev, &Count, PropertiesVector.data()));
           if (!PropertiesVector.empty()) {
             // Find the largest vector_width_size property
             uint32_t max_vector_width_size = 0;
@@ -2269,7 +2330,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
       };
 
   ZeXEDeviceProperties.Compute =
-      [ZeDevice](ur_ze_intel_xe_device_exp_properties_t &Properties) {
+      [ZeDev](ur_ze_intel_xe_device_exp_properties_t &Properties) {
         // Set up default values of 0
         Properties.numXeStacks = 0;
         Properties.numXeRegionsPerStack = 0;
@@ -2282,23 +2343,23 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = (void *)&Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
   ZeDevicePitchedAllocProperties.Compute =
-      [ZeDevice](ZeDevicePitchedAllocInfo &Properties) {
+      [ZeDev](ZeDevicePitchedAllocInfo &Properties) {
         ze_device_image_properties_t ImageProps = {};
         ImageProps.stype = ZE_STRUCTURE_TYPE_DEVICE_IMAGE_PROPERTIES;
         ImageProps.pNext = &Properties.AllocProps;
         Properties.AllocProps.pNext = &Properties.PitchInfo;
-        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDevice, &ImageProps));
+        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDev, &ImageProps));
       };
 
   ImmCommandListUsed = this->useImmediateCommandLists();
 
   uint32_t numQueueGroups = 0;
   ZE2UR_CALL(zeDeviceGetCommandQueueGroupProperties,
-             (ZeDevice, &numQueueGroups, nullptr));
+             (ZeDev, &numQueueGroups, nullptr));
   if (numQueueGroups == 0) {
     return UR_RESULT_ERROR_UNKNOWN;
   }
@@ -2309,7 +2370,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   std::vector<ZeStruct<ze_command_queue_group_properties_t>>
       QueueGroupProperties(numQueueGroups);
   ZE2UR_CALL(zeDeviceGetCommandQueueGroupProperties,
-             (ZeDevice, &numQueueGroups, QueueGroupProperties.data()));
+             (ZeDev, &numQueueGroups, QueueGroupProperties.data()));
 
   // Initialize ordinal and compute queue group properties
   for (uint32_t i = 0; i < numQueueGroups; i++) {

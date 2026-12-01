@@ -12,6 +12,7 @@
 ; O0-NEXT: function
 ; O0-NEXT:   expand-ir-insts<O0>
 ; O0-NEXT: nvvm-reflect
+; O0-NEXT: nvptx-canonicalize-dynamic-shared
 ; O0-NEXT: nvptx-assign-valid-global-names
 ; O0-NEXT: generic-to-nvvm
 ; O0-NEXT: expand-variadics
@@ -33,6 +34,7 @@
 ; O0-NEXT:   scalarize-masked-mem-intrin
 ; O0-NEXT:   expand-reductions
 ; O0-NEXT:   nvptx-lower-unreachable
+; O0-NEXT:   fpbuiltin-fn-selection
 ; O0-NEXT:   lower-invoke
 ; O0-NEXT:   unreachableblockelim
 ; O0-NEXT:   inline-asm-prepare
@@ -76,6 +78,7 @@
 ; O2-NEXT: function
 ; O2-NEXT:   expand-ir-insts<O2>
 ; O2-NEXT: nvvm-reflect
+; O2-NEXT: nvptx-canonicalize-dynamic-shared
 ; O2-NEXT: function
 ; O2-NEXT:   nvptx-image-optimizer
 ; O2-NEXT: nvptx-assign-valid-global-names
@@ -119,6 +122,7 @@
 ; O2-NEXT:   nvptx-tag-invariant-loads
 ; O2-NEXT:   nvptx-ir-peephole
 ; O2-NEXT:   nvptx-lower-unreachable
+; O2-NEXT:   fpbuiltin-fn-selection
 ; O2-NEXT:   codegenprepare
 ; O2-NEXT:   lower-invoke
 ; O2-NEXT:   unreachableblockelim
@@ -160,7 +164,6 @@
 ; O2-NEXT:     fixup-statepoint-caller-saved
 ; O2-NEXT:     branch-folder
 ; O2-NEXT:     post-ra-pseudos
-; O2-NEXT:     block-placement
 ; O2-NEXT:     fentry-insert
 ; O2-NEXT:     xray-instrumentation
 ; O2-NEXT:     live-debug-values

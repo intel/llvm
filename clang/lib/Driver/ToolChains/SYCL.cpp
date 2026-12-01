@@ -142,11 +142,20 @@ const char *SYCLInstallationDetector::findLibspirvPath(
 
   // Resource-dir libspirv libraries are laid out per architecture family,
   // not per subarch. Fall back to the subarch-stripped triple.
-  if (DeviceTriple.isAMDGCN() &&
-      DeviceTriple.getSubArch() != llvm::Triple::NoSubArch) {
-    llvm::Triple Family(DeviceTriple);
-    Family.setArch(llvm::Triple::amdgpu);
-    return TryTriple(Family);
+  if (DeviceTriple.isAMDGCN()) {
+    // Note that buildbot/configure.py uses amdgcn-amd-amdhsa-llvm,
+    // while plain CMake builds can use amdgcn-amd-amdhsa.
+    // Support both architecture spellings and libclc installation layouts
+    for (StringRef Arch : {"amdgpu", "amdgcn"}) {
+      llvm::Triple Family(DeviceTriple);
+      Family.setArchName(Arch);
+      Family.setOSAndEnvironmentName(DeviceTriple.getOSName());
+      if (const char *Path = TryTriple(Family))
+        return Path;
+      Family.setEnvironmentName("llvm");
+      if (const char *Path = TryTriple(Family))
+        return Path;
+    }
   }
 
   return nullptr;
@@ -921,6 +930,17 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
         return true;
       if (InputFilename.starts_with("libclang_rt.builtins"))
         return true;
+      if (InputFilename == "libc.bc") {
+        std::optional<std::string> StdlibPath = getToolChain().getStdlibPath();
+        if (StdlibPath) {
+          llvm::StringRef LibcDirPath = llvm::sys::path::parent_path(FileName);
+          bool IsSamePath = false;
+          auto EC =
+              llvm::sys::fs::equivalent(LibcDirPath, *StdlibPath, IsSamePath);
+          return (!EC && IsSamePath);
+        }
+        return false;
+      }
       StringRef LibSyclPrefix("libsycl-");
       if (!InputFilename.starts_with(LibSyclPrefix) ||
           !InputFilename.ends_with(LibPostfix))
@@ -1556,13 +1576,15 @@ SYCLToolChain::SYCLToolChain(const Driver &D, const llvm::Triple &Triple,
       // Native CPU can support options unsupported by other targets.
       if (SupportedByNativeCPU(getTriple(), Opt))
         continue;
-      // All sanitizer options are not currently supported, except
-      // AddressSanitizer and MemorySanitizer and ThreadSanitizer
-      if (A->getOption().getID() == options::OPT_fsanitize_EQ &&
-          A->getValues().size() == 1) {
-        std::string SanitizeVal = A->getValue();
-        if (SanitizeVal == "address" || SanitizeVal == "memory" ||
-            SanitizeVal == "thread")
+      // Sanitizers are not currently supported, except those returned by
+      // getSupportedSanitizers().
+      if (A->getOption().getID() == options::OPT_fsanitize_EQ) {
+        SanitizerMask Enabled;
+        for (StringRef Value : A->getValues())
+          Enabled |= expandSanitizerGroups(
+              parseSanitizerValue(Value, /*AllowGroups=*/true));
+        if (Enabled &&
+            !(Enabled & ~getSupportedSanitizers({}, Action::OFK_SYCL)))
           continue;
       }
       D.Diag(clang::diag::warn_drv_unsupported_option_for_target_host_only)
@@ -1589,8 +1611,11 @@ void SYCLToolChain::addClangTargetOptions(
     return;
 
   llvm::SmallVector<BitCodeLibraryInfo, 12> BCLibs;
-  BCLibs.append(
-      SYCLToolChain::getDeviceLibs(DriverArgs, BA, DeviceOffloadingKind));
+  // Compilations that stop at or before the compile phase (e.g. -E,
+  // -fsyntax-only) emit no IR, so they need no device libraries.
+  if (getDriver().getFinalPhase(DriverArgs) > phases::Compile)
+    BCLibs.append(
+        SYCLToolChain::getDeviceLibs(DriverArgs, BA, DeviceOffloadingKind));
   for (const auto &BCFile : BCLibs) {
     CC1Args.push_back(BCFile.ShouldInternalize ? "-mlink-builtin-bitcode"
                                                : "-mlink-bitcode-file");
@@ -2102,6 +2127,54 @@ SYCLToolChain::getDeviceLibs(
     else
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << DeviceLib.Path;
   }
+
+  bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
+                                          options::OPT_no_offloadlib, true);
+  // Link device libc for spirv64 target.
+  if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
+      !NoOffloadLib) {
+    bool LinkDeviceLibc = false;
+    if (std::optional<std::string> StdlibPath = getStdlibPath()) {
+      SmallString<128> FullLibcName(*StdlibPath);
+      llvm::sys::path::append(FullLibcName, "libc.bc");
+      if (getDriver().getVFS().exists(FullLibcName)) {
+        LinkDeviceLibc = true;
+        BCLibs.emplace_back(BitCodeLibraryInfo(FullLibcName, true));
+      }
+    }
+    if (!LinkDeviceLibc)
+      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libc.bc";
+  }
+
+  // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc) for spirv64.
+  // The builtins are target infrastructure rather than SYCL runtime, so they
+  // are only suppressed by --no-offloadlib.
+  if (getTriple().getArch() == llvm::Triple::spirv64 &&
+      DriverArgs.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                         true)) {
+    bool BuiltinsFound = false;
+    // Per-target layout: lib/<triple>/libclang_rt.builtins.bc.
+    if (std::optional<std::string> RuntimeDir = getRuntimePath()) {
+      SmallString<128> BCPath(*RuntimeDir);
+      llvm::sys::path::append(BCPath, "libclang_rt.builtins.bc");
+      if (getVFS().exists(BCPath)) {
+        BCLibs.emplace_back(std::string(BCPath), /*ShouldInternalize=*/true);
+        BuiltinsFound = true;
+      }
+    }
+    if (!BuiltinsFound) {
+      // Flat layout (LLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF):
+      // lib/<os>/libclang_rt.builtins-spirv64.bc.
+      SmallString<128> BCPath(HostTC.getCompilerRTPath());
+      llvm::sys::path::append(BCPath, "libclang_rt.builtins-spirv64.bc");
+      if (getVFS().exists(BCPath))
+        BCLibs.emplace_back(std::string(BCPath), /*ShouldInternalize=*/true);
+      // The builtins only exist if compiler-rt was built for spirv64, so a
+      // missing library is not an error, as with the OpenMP NVPTX and AMDGPU
+      // builtins.
+    }
+  }
+
   return BCLibs;
 }
 
