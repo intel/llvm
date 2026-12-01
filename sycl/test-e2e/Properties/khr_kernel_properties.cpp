@@ -1,9 +1,6 @@
 // RUN: %{build} -Wno-error=incorrect-sub-group-size -o %t.out
 // RUN: %{run} %t.out
 
-// XFAIL: target-native_cpu
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/20142
-
 // Checks that the work_group_size and sub_group_size properties embedded via
 // sycl_khr_kernel_properties are applied to the kernel: a launch that matches
 // them succeeds, and one with another work-group size or on a device without
