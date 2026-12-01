@@ -300,8 +300,6 @@ createTargetCodeGenInfo(CodeGenModule &CGM, const TargetInfo &Target,
     return createHexagonTargetCodeGenInfo(CGM);
   case llvm::Triple::lanai:
     return createLanaiTargetCodeGenInfo(CGM);
-  case llvm::Triple::r600:
-    return createAMDGPUTargetCodeGenInfo(CGM);
   case llvm::Triple::amdgpu:
     return createAMDGPUTargetCodeGenInfo(CGM);
   case llvm::Triple::sparc:
