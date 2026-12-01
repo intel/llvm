@@ -399,6 +399,16 @@ public:
     return MPostCompleteEvents;
   }
 
+  /// \return true if other events were attached to this one with
+  /// attachEventToComplete(). Waiting for such an event also waits for the
+  /// attached ones, which the backend knows nothing about (e.g. the host-task
+  /// partitions of an executable graph), so a UR-level wait on the queue or
+  /// device is not a substitute for waiting on the event itself.
+  bool hasPostCompleteEvents() {
+    std::lock_guard<std::mutex> Lock(MMutex);
+    return !MPostCompleteEvents.empty();
+  }
+
   void setEnqueued() { MIsEnqueued = true; }
 
   bool isHost() { return MIsHostEvent; }
