@@ -74,7 +74,7 @@ int main() {
   }
 
   // Test 2: updatable
-  if (!ExpectNative) {
+  if (!ExpectNative && Dev.has(aspect::ext_oneapi_graph)) {
     exp_ext::command_graph Graph{Ctx, Dev, GraphProps};
     Graph.begin_recording(Q);
 
