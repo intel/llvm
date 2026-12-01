@@ -1302,9 +1302,10 @@ struct updatable {
 } // namespace sycl::ext::oneapi::experimental
 ----
 
-The `get_info` method can be used to obtain information
-descriptors in the `info::graph` namespace to query such the graph's effective state, which may differ from the contents of the
-`property_list` the graph was constructed or finalized with.
+The `get_info` method can be used to obtain information descriptors in the
+`info::graph` namespace to query the graph's effective state, which may differ
+from the contents of the `property_list` the graph was constructed or finalized
+with.
 
 `info::graph::recording_mode` is valid in both the `graph_state::modifiable`
 and `graph_state::executable` states. `info::graph::updatable` is valid only in

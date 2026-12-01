@@ -14,9 +14,8 @@
 #include <sycl/ext/oneapi/experimental/graph/node.hpp> // for node class
 #include <sycl/property_list.hpp>                      // for property_list
 
-#include <cstdint> // for uint64_t
-#include <memory>  // for shared_ptr
-#include <vector>  // for vector
+#include <memory> // for shared_ptr
+#include <vector> // for vector
 
 namespace sycl {
 inline namespace _V1 {
@@ -74,8 +73,7 @@ public:
         "This info descriptor is not valid for a graph in "
         "the executable state.");
 
-    return static_cast<typename Param::return_type>(getInfoImpl(
-        detail::graph_info_desc<Param, graph_state::executable>::kind));
+    return get_info_impl<Param>();
   }
 
   /// Common Reference Semantics
@@ -100,7 +98,10 @@ protected:
   /// Creates a backend representation of the graph in \p impl member variable.
   void finalizeImpl();
 
-  uint64_t getInfoImpl(detail::graph_info_kind Kind) const noexcept;
+  /// Per-descriptor implementation of get_info(). Specialized in the runtime
+  /// library for each descriptor valid in the executable state.
+  template <typename Param>
+  typename Param::return_type get_info_impl() const noexcept;
 
   std::shared_ptr<detail::exec_graph_impl> impl;
 };

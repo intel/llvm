@@ -8,7 +8,6 @@
 
 #pragma once
 
-#include <cstdint>     // for uint32_t
 #include <type_traits> // for bool_constant
 
 namespace sycl {
@@ -45,28 +44,20 @@ struct updatable {
 
 namespace detail {
 
-/// The two types of items that can be queried with command_graph::get_info()
-enum class graph_info_kind : uint32_t {
-  recording_mode = 0,
-  updatable = 1,
-};
-
-/// Maps an info::graph descriptors to its query kind
+/// Reports whether an info::graph descriptor can be queried from a graph in
+/// the given state.
 template <typename Param, graph_state State> struct graph_info_desc {
   static constexpr bool valid = false;
-  static constexpr graph_info_kind kind{};
 };
 
 template <graph_state State>
 struct graph_info_desc<info::graph::recording_mode, State> {
   static constexpr bool valid = true;
-  static constexpr graph_info_kind kind = graph_info_kind::recording_mode;
 };
 
 template <>
 struct graph_info_desc<info::graph::updatable, graph_state::executable> {
   static constexpr bool valid = true;
-  static constexpr graph_info_kind kind = graph_info_kind::updatable;
 };
 
 template <typename Param>

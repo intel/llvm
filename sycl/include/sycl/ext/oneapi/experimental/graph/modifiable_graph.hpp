@@ -15,7 +15,6 @@
 #include <sycl/ext/oneapi/experimental/graph/node.hpp> // for node class
 #include <sycl/property_list.hpp>                      // for property_list
 
-#include <cstdint>    // for uint64_t
 #include <functional> // for function
 #include <memory>     // for shared_ptr
 #include <tuple>      // for tuple, apply
@@ -195,8 +194,7 @@ public:
         "This info descriptor is not valid for a graph in "
         "the modifiable state.");
 
-    return static_cast<typename Param::return_type>(getInfoImpl(
-        detail::graph_info_desc<Param, graph_state::modifiable>::kind));
+    return get_info_impl<Param>();
   }
 
   /// Common Reference Semantics
@@ -242,7 +240,10 @@ protected:
 
   void setDestructionCallbackImpl(std::function<void()> Callback);
 
-  uint64_t getInfoImpl(detail::graph_info_kind Kind) const noexcept;
+  /// Per-descriptor implementation of get_info(). Specialized in the runtime
+  /// library for each descriptor valid in the modifiable state.
+  template <typename Param>
+  typename Param::return_type get_info_impl() const noexcept;
 
   std::shared_ptr<detail::graph_impl> impl;
 

@@ -2382,20 +2382,13 @@ size_t modifiable_command_graph::get_id() const noexcept {
   return impl->getID();
 }
 
-uint64_t modifiable_command_graph::getInfoImpl(
-    detail::graph_info_kind Kind) const noexcept {
-  switch (Kind) {
-  case detail::graph_info_kind::recording_mode: {
-    const bool IsNative = isNativeRecordingEnabledForGraph(*impl);
-    return static_cast<uint64_t>(IsNative ? graph_recording_mode::native
-                                          : graph_recording_mode::runtime);
-  }
-  case detail::graph_info_kind::updatable:
-    // not valid in modifiable state
-    break;
-  }
-  assert(false && "Unhandled graph info descriptor");
-  return 0;
+template <>
+__SYCL_EXPORT graph_recording_mode
+modifiable_command_graph::get_info_impl<info::graph::recording_mode>()
+    const noexcept {
+  return isNativeRecordingEnabledForGraph(*impl)
+             ? graph_recording_mode::native
+             : graph_recording_mode::runtime;
 }
 
 void modifiable_command_graph::checkNodePropertiesAndThrow(
@@ -2479,19 +2472,20 @@ size_t executable_command_graph::get_required_mem_size() const {
   return impl->getGraphImpl()->getMemPool().getMemUseCurrent();
 }
 
-uint64_t executable_command_graph::getInfoImpl(
-    detail::graph_info_kind Kind) const noexcept {
-  switch (Kind) {
-  case detail::graph_info_kind::recording_mode: {
-    const bool IsNative = isNativeRecordingEnabledForGraph(*impl);
-    return static_cast<uint64_t>(IsNative ? graph_recording_mode::native
-                                          : graph_recording_mode::runtime);
-  }
-  case detail::graph_info_kind::updatable:
-    return static_cast<uint64_t>(impl->isUpdatable());
-  }
-  assert(false && "Unhandled graph info descriptor");
-  return 0;
+template <>
+__SYCL_EXPORT graph_recording_mode
+executable_command_graph::get_info_impl<info::graph::recording_mode>()
+    const noexcept {
+  return isNativeRecordingEnabledForGraph(*impl)
+             ? graph_recording_mode::native
+             : graph_recording_mode::runtime;
+}
+
+template <>
+__SYCL_EXPORT bool
+executable_command_graph::get_info_impl<info::graph::updatable>()
+    const noexcept {
+  return impl->isUpdatable();
 }
 } // namespace detail
 } // namespace experimental
