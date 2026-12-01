@@ -23,8 +23,7 @@ Non-goals
 - NG5. Changes to the old offload model.
 - NG6. Driver changes. This design covers the `clang-linker-wrapper` pipeline only. Until the driver
   is changed separately, it keeps rejecting `-fno-sycl-rdc` with `-fsycl-embed-ir`
-  ([`Driver.cpp` L1585-L1596](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1585-L1596)), so §6.4 is reachable only by invoking `clang-linker-wrapper`
-  directly, and NativeCPU with `-fsycl-link` is diagnosed only by `clang-linker-wrapper` (§6.3).
+  ([`Driver.cpp` L1585-L1596](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1585-L1596)).
 
 Anti-goals (would be a failure even if the issue's repro passes)
 - Any change to the descriptor format or the SYCL runtime ABI.
