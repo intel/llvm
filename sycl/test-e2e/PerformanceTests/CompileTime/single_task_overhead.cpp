@@ -1,5 +1,5 @@
-// RUN: python3 %S/../perf_compile.py --benchmark-name "single_task 400 kernels, device syntax-only" -- %{build} -fsycl-device-only -fsyntax-only
-// RUN: python3 %S/../perf_compile.py --benchmark-name "single_task 400 kernels, device syntax-only, submit" -- %{build} -fsycl-device-only -fsyntax-only -DSUBMIT
+// RUN: %{perf_compile} --benchmark-name "single_task 400 kernels, device syntax-only" -- %{build} -fsycl-device-only -fsyntax-only
+// RUN: %{perf_compile} --benchmark-name "single_task 400 kernels, device syntax-only, submit" -- %{build} -fsycl-device-only -fsyntax-only -DSUBMIT
 
 #include <sycl/detail/core.hpp>
 

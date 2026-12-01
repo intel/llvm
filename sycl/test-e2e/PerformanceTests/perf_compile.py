@@ -1,26 +1,19 @@
 #!/usr/bin/env python3
-"""Times a compiler command and prints PERF_RESULT lines. See README.md.
+"""Times a compiler command and prints a PERF_RESULT line. See README.md.
 
 Usage:
   perf_compile.py --benchmark-name "<name>" [--reps N] [--warmup N] -- <command...>
 
-The command is run warmup + reps times. Two lines are printed: the wall time
-"<name>" and the CPU time "<name>, CPU time" (user + sys of the whole child
-process tree, less sensitive to machine load). Exits nonzero if any run fails.
+The command is run warmup + reps times and the wall time of the timed runs is
+printed. Exits nonzero if any run fails.
 """
 
 import argparse
 import json
-import resource
 import statistics
 import subprocess
 import sys
 import time
-
-
-def child_cpu_seconds():
-    r = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return r.ru_utime + r.ru_stime
 
 
 def result_line(name, values):
@@ -52,15 +45,13 @@ def main(argv):
             "perf_compile.py: error: need --reps >= 1, --warmup >= 0 and a command"
         )
 
-    wall, cpu = [], []
+    wall = []
     for i in range(args.warmup + args.reps):
-        cpu_start = child_cpu_seconds()
         start = time.perf_counter()
         proc = subprocess.run(
             command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
         )
         elapsed = time.perf_counter() - start
-        cpu_elapsed = child_cpu_seconds() - cpu_start
         if proc.returncode != 0 or (i == 0 and proc.stdout):
             sys.stderr.write(proc.stdout)
         if proc.returncode != 0:
@@ -70,10 +61,8 @@ def main(argv):
             )
         if i >= args.warmup:
             wall.append(elapsed)
-            cpu.append(cpu_elapsed)
 
-    print(result_line(args.benchmark_name, wall))
-    print(result_line(args.benchmark_name + ", CPU time", cpu), flush=True)
+    print(result_line(args.benchmark_name, wall), flush=True)
 
 
 if __name__ == "__main__":

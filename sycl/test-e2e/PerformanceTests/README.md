@@ -33,13 +33,12 @@ int main() {
 ```
 
 `measure` first calibrates a batch size so that one sample takes at least
-1 ms (this is the first warm-up run), then takes `reps` timed samples and
+1 ms (this doubles as the warm-up), then takes `reps` timed samples and
 prints their median, sample standard deviation and minimum.
 
 | `perf::Opts` setter | Default | Meaning |
 |---|---|---|
 | `.reps(N)` | 10 | Timed samples. Use a small value for slow operations. |
-| `.warmup(N)` | 1 | Untimed runs before sampling (at least 1, the calibration). |
 | `.unit(perf::Unit::u)` | `ms` | `s`, `ms`, `us` or `ns`. |
 
 If one source is built with several flags, pass a label on the `%{run}` line
@@ -50,10 +49,9 @@ and append it to the name (see `RunTime/parallel_for_range_roundup.cpp`).
 Prefix the compile command on the RUN line with the script:
 
 ```
-// RUN: python3 %S/../perf_compile.py --benchmark-name "my_header.hpp, full build" -- %{build} -o %t.out
+// RUN: %{perf_compile} --benchmark-name "my_header.hpp, full build" -- %{build} -o %t.out
 ```
 
 It runs the command `--warmup` (default 1) + `--reps` (default 10) times and
-prints two `PERF_RESULT` lines in seconds: the wall time (`<name>`) and the
-CPU time of the whole compiler process tree (`<name>, CPU time`), which is
-less sensitive to machine load. A failing compile fails the test.
+prints one `PERF_RESULT` line with the wall time in seconds. A failing compile
+fails the test.

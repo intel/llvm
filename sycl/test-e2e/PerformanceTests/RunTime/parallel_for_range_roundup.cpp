@@ -44,24 +44,27 @@ int main(int argc, char **argv) {
          });
    }).wait_and_throw();
 
-  perf::measure("range<2> 1888x788, 1000 submits, " + Variant, [&] {
-    for (size_t i{0}; i < iterations; ++i) {
-      q.submit([&](sycl::handler &cgh) {
-         cgh.parallel_for<Compute>(
-             sycl::range<2>{height, width}, [=](sycl::id<2> id) {
-               unsigned int row{static_cast<unsigned int>(id[0])};
-               unsigned int col{static_cast<unsigned int>(id[1])};
-               unsigned int ix{row * static_cast<unsigned int>(width) + col};
-               if (ix >= static_cast<unsigned int>(N)) {
-                 return;
-               }
-               if (A[ix] > B[ix]) {
-                 C[ix] = A[ix];
-               } else {
-                 C[ix] = B[ix];
-               }
-             });
-       }).wait_and_throw();
-    }
-  });
+  perf::measure("range<2> 1888x788, 1000 submits" +
+                    (Variant.empty() ? "" : ", " + Variant),
+                [&] {
+                  for (size_t i{0}; i < iterations; ++i) {
+                    q.submit([&](sycl::handler &cgh) {
+                       cgh.parallel_for<Compute>(
+                           sycl::range<2>{height, width}, [=](sycl::id<2> id) {
+                             unsigned int row{static_cast<unsigned int>(id[0])};
+                             unsigned int col{static_cast<unsigned int>(id[1])};
+                             unsigned int ix{
+                                 row * static_cast<unsigned int>(width) + col};
+                             if (ix >= static_cast<unsigned int>(N)) {
+                               return;
+                             }
+                             if (A[ix] > B[ix]) {
+                               C[ix] = A[ix];
+                             } else {
+                               C[ix] = B[ix];
+                             }
+                           });
+                     }).wait_and_throw();
+                  }
+                });
 }
