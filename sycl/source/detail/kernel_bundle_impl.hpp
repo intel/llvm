@@ -1159,20 +1159,28 @@ public:
 
     // First try and get images in current bundle state
     const bundle_state BundleState = get_bundle_state();
+    detail::ProgramManager &PM = detail::ProgramManager::getInstance();
     std::vector<DevImgPlainWithDeps> NewDevImgs =
-        detail::ProgramManager::getInstance().getSYCLDeviceImages(
-            MContext, {Dev}, {KernelID}, BundleState);
+        PM.getSYCLDeviceImagesWithCompatibleState(MContext, {Dev}, BundleState,
+                                                  {KernelID});
 
     // No images found so we report as not inserted
     if (NewDevImgs.empty())
       return false;
 
-    // Propagate already set specialization constants to the new images
+    // Propagate already set specialization constants to the new images before
+    // bringing them to the bundle state, so that a build done on the way sees
+    // the values. This matters for images whose specialization constants are
+    // native, e.g. AOT-compiled modules built in --offload-arch mode: those
+    // are already in executable state, so they are built right here, and the
+    // values cannot be applied after the build.
     for (DevImgPlainWithDeps &DevImgWithDeps : NewDevImgs)
       for (device_image_plain &DevImg : DevImgWithDeps)
         for (auto SpecConst : MSpecConstValues)
           getSyclObjImpl(DevImg)->set_specialization_constant_raw_value(
               SpecConst.first.c_str(), SpecConst.second.data());
+
+    PM.bringSYCLDeviceImagesToState(NewDevImgs, BundleState);
 
     // Add the images to the collection
     MDeviceImages.insert(MDeviceImages.end(), NewDevImgs.begin(),

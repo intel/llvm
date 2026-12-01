@@ -934,7 +934,8 @@ Managed<ur_program_handle_t> ProgramManager::getBuiltURProgram(
         getOrCreateURProgram(MainImg, ImgWithDeps.getAll(), ContextImpl, Devs,
                              CompileOpts + LinkOpts, SpecConsts);
 
-    if (!DeviceCodeWasInCache && MainImg.supportsSpecConstants()) {
+    if (!DeviceCodeWasInCache &&
+        MainImg.supportsSpecConstants(ContextImpl.getBackend())) {
       enableITTAnnotationsIfNeeded(NativePrg, Adapter);
       if (DevImgWithDeps)
         setSpecializationConstants(*getSyclObjImpl(DevImgWithDeps->getMain()),
@@ -954,7 +955,7 @@ Managed<ur_program_handle_t> ProgramManager::getBuiltURProgram(
         Managed<ur_program_handle_t> NativePrg =
             createURProgram(*BinImg, ContextImpl, Devs);
 
-        if (BinImg->supportsSpecConstants()) {
+        if (BinImg->supportsSpecConstants(ContextImpl.getBackend())) {
           enableITTAnnotationsIfNeeded(NativePrg, Adapter);
           if (DevImgWithDeps)
             setSpecializationConstants(
@@ -2620,14 +2621,14 @@ ProgramManager::compile(const DevImgPlainWithDeps &ImgWithDeps,
   for (const device_image_plain &DeviceImage : ImgWithDeps.getAll()) {
     device_image_impl &InputImpl = *getSyclObjImpl(DeviceImage);
 
-    adapter_impl &Adapter =
-        getSyclObjImpl(InputImpl.get_context())->getAdapter();
+    context_impl &InputContextImpl = *getSyclObjImpl(InputImpl.get_context());
+    adapter_impl &Adapter = InputContextImpl.getAdapter();
 
     Managed<ur_program_handle_t> Prog =
-        createURProgram(*InputImpl.get_bin_image_ref(),
-                        *getSyclObjImpl(InputImpl.get_context()), Devs);
+        createURProgram(*InputImpl.get_bin_image_ref(), InputContextImpl, Devs);
 
-    if (InputImpl.get_bin_image_ref()->supportsSpecConstants())
+    if (InputImpl.get_bin_image_ref()->supportsSpecConstants(
+            InputContextImpl.getBackend()))
       setSpecializationConstants(InputImpl, Prog, Adapter);
 
     KernelNameSetT KernelNames = InputImpl.getKernelNames();
