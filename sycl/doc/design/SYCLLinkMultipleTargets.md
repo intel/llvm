@@ -10,7 +10,9 @@ Code references point to intel/llvm `sycl` at [`aee9e285a9a0`](https://github.co
 Non-goals
 - NG1. Making NativeCPU `-fsycl-link` work. It isn't supported by the old model.
 - NG2. Claiming support for `-fsycl-embed-ir` together with `-fsycl-link`. No test exercises it in
-  either model, so it isn't treated as supported. This design adds no code or tests specific to it.
+  either model, and on AMDGCN the old model's `clang-offload-wrapper` crashes on it (the same
+  `SimpleTable` assertion as for NativeCPU, observed on a build of `28b12d1636f2`), so it isn't
+  treated as supported. This design adds no code or tests specific to it.
 - NG3. Moving SYCL onto `bundleLinkedOutput`/`wrapDeviceImages` (NOM7). This design must not make that
   harder.
 - NG4. Lifting the driver restriction on `-fno-sycl-rdc` with more than one SYCL target triple
@@ -20,6 +22,10 @@ Non-goals
   driver's job graph. On the `clang-linker-wrapper` side, `--emit-fatbin-only`
   already packages all groups into one container ([#23552](https://github.com/intel/llvm/issues/23552)).
 - NG5. Changes to the old offload model.
+- NG6. Driver changes. This design covers the `clang-linker-wrapper` pipeline only. Until the driver
+  is changed separately, it keeps rejecting `-fno-sycl-rdc` with `-fsycl-embed-ir`
+  ([`Driver.cpp` L1585-L1596](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1585-L1596)), so §6.4 is reachable only by invoking `clang-linker-wrapper`
+  directly, and NativeCPU with `-fsycl-link` is diagnosed only by `clang-linker-wrapper` (§6.3).
 
 Anti-goals (would be a failure even if the issue's repro passes)
 - Any change to the descriptor format or the SYCL runtime ABI.
@@ -42,7 +48,7 @@ entry per image ([L951-L952](https://github.com/llvm/llvm-project/blob/0b773d2e3
 `__sycl_register_lib(start, size)` ([`OffloadWrapper.cpp` L652-L665](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/llvm/lib/Frontend/Offloading/OffloadWrapper.cpp#L652-L665)), for a normal link, for `-r` and for `--emit-fatbin-only`.
 
 Device code is linked ahead of time with a relocatable link
-(`clang++ -fsycl -r`, [`SYCLSupport.md` L110-L125](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/docs/SYCLSupport.md#L110-L125).
+(`clang++ -fsycl -r`, [`SYCLSupport.md` L110-L125](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/docs/SYCLSupport.md#L110-L125)).
 
 What this design takes from upstream: link each target group separately, then register all images of
 a kind once, which is what upstream SYCL does with its merged offload binary.
@@ -65,11 +71,17 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
    - default ([L3206-L3210](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3206-L3210)): `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)), which is
      `wrapSYCLBinariesFromFile` ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) + `runCompile` ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363)), gives one host `.o`
      **per group**.
-4. Extra outputs go through `WrappedOutputCallback` during the pipeline:
+4. Besides the wrapper object per group, `runSYCLOffloadingPipeline` adds files to the host-link
+   inputs through `WrappedOutputCallback`. It runs before the branch in step 3 is chosen, so this
+   doesn't depend on the mode:
    - `-fsycl-embed-ir` on NVPTX/AMDGCN: a second wrapper object ([L2306-L2319](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2306-L2319)), produced before
      `compileDeviceAndBundle` rewrites `ModuleFilePath`.
-   - NativeCPU: the compiled native kernel object(s) ([L2363-L2368](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2363-L2368)). These are real host objects that
-     must reach the host linker.
+   - NativeCPU: the compiled native kernel objects ([L2363-L2368](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2363-L2368)), real host code that must reach
+     the host linker.
+
+   Today only the default branch reaches these: `--emit-fatbin-only` rejects both cases beforehand
+   ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)), and SYCLBIN rejects `-fsycl-embed-ir` ([L3892-L3894](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3892-L3894)). In this design the
+   embedded-IR images stop being extra outputs in every mode (§6.1, §6.4); only NativeCPU objects stay.
 5. After the loop, SYCL is skipped by the community bundle/wrap unless `EmitFatbinOnly` is set
    ([L3299-L3300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3299-L3300)).
 6. `main` requires exactly one output for `--sycl-device-link`, and emits an empty wrapper object when
@@ -129,7 +141,7 @@ and `clang-linker-wrapper --emit-fatbin-only` ([L3119-L3128](https://github.com/
 
 No test covers either combination in either model ([`sycl-no-rdc-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-no-rdc-new-driver.cpp) checks only
 that the old-model driver accepts NativeCPU). This design supports `-fsycl-embed-ir` with `-fno-sycl-rdc`
-(§6.4). NativeCPU stays rejected: its kernel objects are host code, which the container can't carry.
+in `clang-linker-wrapper` (§6.4; the driver side is out of scope, NG6). NativeCPU stays rejected: its kernel objects are host code, which the container can't carry.
 
 ## 4. ABI and runtime compatibility (verified, no break)
 - **The format is unchanged.** The wrapper keeps emitting `BinDescStructVersion = 1` and
@@ -222,14 +234,9 @@ if there are any. The `--sycl-device-link` check in `main` ([L3945-L3956](https:
 changes for every non-NativeCPU case.
 
 ### 6.3 NativeCPU + `-fsycl-link` diagnostic
-- **Driver (primary).** In the `-fsycl-link` validation ([`Driver.cpp` L1337-L1344](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1337-L1344)): when the new offload
-  model is in use and any SYCL offload toolchain triple `isNativeCPU()`, emit an error such as
-  "'-fsycl-link' is not supported with '-fsycl-targets=native_cpu'". This follows the pattern of
-  `err_drv_sycl_no_rdc_unsupported` ([`Driver.cpp` L1585-L1596](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1585-L1596)), which rejects NativeCPU with
-  `-fno-sycl-rdc` (after §6.4, NativeCPU only).
-- **`clang-linker-wrapper` (backstop for direct invocations).** Under `--sycl-device-link`, a SYCL
-  group whose triple is `isNativeCPU()` returns a specific error before device linking, like the
-  existing `--emit-fatbin-only` NativeCPU error ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)).
+- Under `--sycl-device-link`, a SYCL group whose triple is `isNativeCPU()` returns a specific error
+  before device linking, like the existing `--emit-fatbin-only` NativeCPU error ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)).
+  A driver diagnostic is out of scope (NG6).
 - Old model: unchanged (NG5).
 
 ### 6.4 `-fsycl-embed-ir` with `-fno-sycl-rdc`
@@ -238,14 +245,11 @@ group's images into one offload container that the host compile wraps ([`ModuleL
 finalized: they are not device-linked again. The embedded-IR images fit that: the runtime uses them
 as JIT input, not an offline link (`llvm_amdgcn` / `llvm_nvptx64` are accepted targets,
 [`program_manager.cpp` L3616](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/program_manager/program_manager.cpp#L3616)). Changes:
-1. **Driver:** drop the `-fsycl-embed-ir` case of `err_drv_sycl_no_rdc_unsupported` ([`Driver.cpp` L1585-L1596](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1585-L1596)),
-   and keep the NativeCPU case. The compile-step `clang-linker-wrapper` job already gets
-   `-sycl-embed-ir` ([`Clang.cpp` L12463](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/Clang.cpp#L12463)).
-2. **`clang-linker-wrapper`:** drop the `--sycl-embed-ir` rejection under `--emit-fatbin-only`
+1. **`clang-linker-wrapper`:** drop the `--sycl-embed-ir` rejection under `--emit-fatbin-only`
    ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)), and keep the NativeCPU one.
-3. **`EmitFatbinOnly` branch** ([L3178-L3204](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3178-L3204)): add the group's embedded-IR images (§6.1) to `Images[OFK_SYCL]`
+2. **`EmitFatbinOnly` branch** ([L3178-L3204](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3178-L3204)): add the group's embedded-IR images (§6.1) to `Images[OFK_SYCL]`
    the same way as the regular images, with the group's `triple` and `arch` and `addSYCLImageStrings`.
-4. **Container round trip and host compile:** no change. `addSYCLImageStrings` / `readSYCLImages` keep
+3. **Container round trip and host compile:** no change. `addSYCLImageStrings` / `readSYCLImages` keep
    each image's target string and format ([`SYCLOffloadWrapper.cpp` L821-L879](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/llvm/lib/Frontend/Offloading/SYCLOffloadWrapper.cpp#L821-L879)), so an `llvm_<arch>` entry stays
    one, and the host compile puts every entry into one descriptor.
 
@@ -254,7 +258,7 @@ embedded-IR and regular images in the container is unspecified. That's fine: the
 select by registration order (§4).
 
 ### 6.5 What doesn't change
-- The driver side of `-fsycl-link` (`--sycl-device-link` is still passed as today, [`Clang.cpp` L12337-L12338](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/Clang.cpp#L12337-L12338)).
+- The driver (NG6).
 - The SYCL runtime, the descriptor format, and `SYCLOffloadWrapper`.
 - The SYCLBIN path, the `--emit-fatbin-only` path apart from §6.4, the non-SYCL offload kinds, and the
   `Images` loop.
@@ -266,8 +270,8 @@ select by registration order (§4).
 - **Build pipeline:** wrap and host compile run once, after all device links, instead of N times in
   parallel. Device link and compile stay parallel.
 - **`-fsycl-embed-ir`:** the `llvm_<arch>` and native images share one descriptor instead of two.
-- **`-fno-sycl-rdc` with `-fsycl-embed-ir`:** accepted; the container holds both images of each group,
-  and the host compile registers them in one descriptor.
+- **`--emit-fatbin-only` with `--sycl-embed-ir`:** accepted by `clang-linker-wrapper`; the container
+  holds both images of each group, and the host compile registers them in one descriptor.
 - **`--save-temps`/`--dry-run` output:** one `offload-wrapper:` line and one wrapper `clang -c` per
   invocation.
 
@@ -287,12 +291,6 @@ select by registration order (§4).
   still rejected.
 - **LIT, host compile** ([`sycl-no-rdc-embed-binary.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/CodeGen/sycl-no-rdc-embed-binary.cpp)): a container with an `llvm_<arch>` entry
   gives a descriptor with that image.
-- **Driver LIT, [`sycl-offload-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-offload-new-driver.cpp):**
-  - Multi-target `-fsycl-link` gives one `clang-linker-wrapper` job with `--sycl-device-link`.
-  - `-fsycl-targets=native_cpu` and `native_cpu,spir64` with `-fsycl-link` give the new driver error.
-- **Driver LIT, [`sycl-no-rdc-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-no-rdc-new-driver.cpp):** `-fno-sycl-rdc -fsycl-embed-ir` is accepted and
-  passes `-sycl-embed-ir` to the compile-step `clang-linker-wrapper` job; `-fno-sycl-rdc` with
-  `native_cpu` is still rejected.
 - **Existing tests:** update those that check the SYCL wrapper commands or output names:
   [`linker-wrapper-sycl.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl.cpp), [`linker-wrapper-sycl-image.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl-image.cpp),
   [`linker-wrapper-sycl-archive-extract.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl-archive-extract.cpp) and [`linker-wrapper-verbose.c`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-verbose.c).
@@ -300,7 +298,6 @@ select by registration order (§4).
   - New: a new-model multi-target `-fsycl-link` test modeled on
     [`separate_compile_test.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/DeviceLib/separate_compile_test.cpp) (link the host
     object with `dev.o` and run), for a target pair available in CI.
-  - New: a `-fno-sycl-rdc` RUN in [`AmdNvidiaJIT/kernel_and_bundle.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/AmdNvidiaJIT/kernel_and_bundle.cpp) (NVIDIA/AMD CI only).
   - New: a new-model normal-link NativeCPU + SPIR-V run (for example `native_cpu,spir64`, run on the
     native_cpu device), covering the one mixed layout no test has exercised so far (§4).
   - Existing new-model multi-target and embed-ir E2E tests must keep passing:
@@ -319,23 +316,18 @@ select by registration order (§4).
 - How the group index reaches the parallel lambda (`&Input - LinkerInputFiles.data()`, or iterate
   over indices).
 - Helper names and the exact format of the verbose/dry-run line.
-- Wording of the two new diagnostics.
+- Wording of the new diagnostic.
 - Whether `runWrapperAndCompile` and `wrapSYCLBinariesFromFile` stay as thin wrappers or are removed.
 - How the work is split into PRs. Suggested order: (1) collect and wrap once, plus LIT; (2) NativeCPU
   diagnostics; (3) E2E.
 
 ## 10. Related gaps (tracked separately)
 - NativeCPU `-fsycl-link` support.
-- `-fsycl-embed-ir` + `-fsycl-link` (untested in both models; on AMDGCN the old model's
-  `clang-offload-wrapper` hits the same `SimpleTable` assertion as for NativeCPU, observed on a build of
-  `28b12d1636f2`).
+- `-fsycl-embed-ir` + `-fsycl-link` (NG2).
 - NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (§3.5).
-- **New-model AMD target strings (prerequisite for AMD embedded IR at run time).** The new model
-  registers AMD images as `amdgpu9.0a` and `llvm_amdgpu9.0a` (from the resolved triple's arch name in
-  `createSYCLImages`, [L1252-L1259](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1252-L1259)), while the runtime only accepts `amdgcn` and `llvm_amdgcn`
-  ([`compiler.hpp` L31](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/compiler.hpp#L31), [`compiler.hpp` L35](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/compiler.hpp#L35)). The images carry no `compile_target` property,
-  so they are matched by that string ([`program_manager.cpp` L3600](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/program_manager/program_manager.cpp#L3600), [`program_manager.cpp` L3649](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/program_manager/program_manager.cpp#L3649)). Seen in the wrapped module of a build
-  of `28b12d1636f2`; not run, and NVPTX not checked.
+- Driver side (NG6): accept `-fno-sycl-rdc` with `-fsycl-embed-ir` once §6.4 is in, plus an end-to-end
+  `-fno-sycl-rdc` RUN in `AmdNvidiaJIT/kernel_and_bundle.cpp`; optionally diagnose NativeCPU with
+  `-fsycl-link` in the driver.
 - `-fno-sycl-rdc` with multiple SYCL targets in the new model ([`Driver.cpp` L1573-L1584](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1573-L1584), [#23526](https://github.com/intel/llvm/issues/23526)).
 - NOM7 / U1b: move SYCL onto `bundleLinkedOutput`/`wrapDeviceImages`. Upstream SYCL already
   registers all targets at once (llvm/llvm-project#239010); what's missing is intel/llvm runtime support
