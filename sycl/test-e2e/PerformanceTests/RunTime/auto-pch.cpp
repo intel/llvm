@@ -7,9 +7,9 @@
 #include <sycl/detail/core.hpp>
 #include <sycl/kernel_bundle.hpp>
 
-#include <chrono>
+#include "../perf_harness.hpp"
+
 #include <filesystem>
-#include <iostream>
 #include <sstream>
 #include <string_view>
 
@@ -53,47 +53,37 @@ void iota(float start, float *ptr) {
 
   sycl::queue q;
 
-  auto Run = [&](auto props) {
-    for (int i = 0; i < 5; ++i) {
+  std::string Headers = ExtraHeaders.empty() ? "<none>" : "";
+  for (std::string_view Header : ExtraHeaders)
+    Headers += (Headers.empty() ? "" : " ") + std::string(Header);
+
+  // The warm-up call is the first build, so the persistent PCH is created
+  // there and reused by the timed builds.
+  auto Run = [&](const char *Pch, auto props) {
+    int i = 0;
+    perf::measure("create+build, headers=" + Headers + ", pch=" + Pch, [&] {
       std::string src_str =
-          preamble + "#define VAL " + std::to_string(i) + "\n" + body;
-      auto t1 = std::chrono::high_resolution_clock::now();
+          preamble + "#define VAL " + std::to_string(i++) + "\n" + body;
       sycl::kernel_bundle<sycl::bundle_state::ext_oneapi_source> kb_src =
           syclexp::create_kernel_bundle_from_source(
               q.get_context(), syclexp::source_language::sycl, src_str);
       sycl::kernel_bundle<sycl::bundle_state::executable> kb_exe =
           syclexp::build(kb_src, props);
-      auto t2 = std::chrono::high_resolution_clock::now();
-      std::chrono::duration<double, std::milli> iter_duration = t2 - t1;
-      std::cout << static_cast<int>(iter_duration.count()) << "ms" << " ";
-    }
+    });
   };
 
-  if (ExtraHeaders.empty())
-    std::cout << "<none> ";
-  for (std::string_view Header : ExtraHeaders)
-    std::cout << Header << " ";
-  std::cout << "| ";
-  Run(syclexp::properties{});
-  std::cout << "| ";
-  Run(syclexp::properties{
-      syclexp::build_options{std::vector<std::string>{"--auto-pch"}}});
+  Run("none", syclexp::properties{});
+  Run("auto", syclexp::properties{syclexp::build_options{
+                  std::vector<std::string>{"--auto-pch"}}});
   std::error_code ec;
   std::filesystem::remove_all(PCH_DIR, ec);
 
-  std::cout << "| ";
-  Run(syclexp::properties{syclexp::build_options{
-      std::vector<std::string>{"--persistent-auto-pch=" PCH_DIR}}});
-  std::cout << std::endl;
+  Run("persistent",
+      syclexp::properties{syclexp::build_options{
+          std::vector<std::string>{"--persistent-auto-pch=" PCH_DIR}}});
 }
 
-int main(int argc, char **argv) {
-  // So that output could be copy-pasted into GH comments and rendered as a
-  // table:
-  std::cout << "Extra Headers | Without PCH | With Auto-PCH | With Persistent "
-               "Auto-PCH"
-            << std::endl;
-  std::cout << "-|-|-|-" << std::endl;
+int main() {
   run({});
   run({"sycl/half_type.hpp"});
   run({"sycl/ext/oneapi/bfloat16.hpp"});

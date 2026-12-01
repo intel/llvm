@@ -3,20 +3,17 @@
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/17872
 // RUN: %{build} -o %t.out
 // RUN: %{run} %t.out
-#include <iostream>
+#include "../perf_harness.hpp"
 
 #include <sycl/detail/core.hpp>
 #include <sycl/sub_group.hpp>
 
 #include <sycl/ext/oneapi/experimental/user_defined_reductions.hpp>
 
-#include <iomanip>
-
 using namespace sycl;
 namespace sycl_exp = sycl::ext::oneapi::experimental;
 
-template <typename T> void test() {
-  std::cout << std::setw(50) << __PRETTY_FUNCTION__ << ", time:";
+template <typename T> void test(const char *TypeName) {
   constexpr int WG_SIZE = 32 + 16 + 8 + 4;
   constexpr int GLOBAL_SIZE = WG_SIZE * 1;
 
@@ -24,8 +21,7 @@ template <typename T> void test() {
 
   buffer<T, 1> b{GLOBAL_SIZE};
 
-  for (int i = 0; i < 5; ++i) {
-    auto start = std::chrono::high_resolution_clock::now();
+  perf::measure(std::string("reduce_over_group sub-group ") + TypeName, [&] {
     q.submit([&](handler &cgh) {
        accessor acc{b, cgh};
        size_t temp_memory_size = WG_SIZE * sizeof(T);
@@ -49,33 +45,25 @@ template <typename T> void test() {
              acc[ndi.get_global_linear_id()] = val;
            });
      }).wait();
-    if (i == 0)
-      continue; // skip first iteration's overheads.
-    auto end = std::chrono::high_resolution_clock::now();
-    auto time =
-        std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
-            .count();
-    std::cout << " " << std::setw(6) << time << "ms";
-  }
-  std::cout << std::endl;
+  });
 }
 
 int main() {
-  test<uint8_t>();
-  test<uint16_t>();
-  test<uint32_t>();
-  test<uint64_t>();
+  test<uint8_t>("uint8_t");
+  test<uint16_t>("uint16_t");
+  test<uint32_t>("uint32_t");
+  test<uint64_t>("uint64_t");
 
-  test<int8_t>();
-  test<int16_t>();
-  test<int32_t>();
-  test<int64_t>();
+  test<int8_t>("int8_t");
+  test<int16_t>("int16_t");
+  test<int32_t>("int32_t");
+  test<int64_t>("int64_t");
 
   if (device{}.has(aspect::fp16))
-    test<half>();
-  test<float>();
+    test<half>("half");
+  test<float>("float");
   if (device{}.has(aspect::fp64))
-    test<double>();
+    test<double>("double");
 
   return 0;
 }
