@@ -16,9 +16,10 @@
 //
 // Old-model objects (device libraries linked at link time, not compile
 // time) for testing clang-linker-wrapper's old-model device-lib fallback.
-// RUN: %clang %s -fsycl -fsycl-targets=spir64-unknown-unknown -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_jit_old.o
-// RUN: %clang %s -fsycl -fsycl-targets=intel_gpu_pvc -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_aot_gpu_old.o
-// RUN: %clang %s -fsycl -fsycl-targets=spir64_x86_64 -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_aot_cpu_old.o
+// RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=spir64-unknown-unknown -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_jit_old.o
+// RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=intel_gpu_pvc -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_aot_gpu_old.o
+// RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=spir64_x86_64 -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_aot_cpu_old.o
+// RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=spir64_gen-unknown-unknown -c --no-offload-new-driver --no-offloadlib -fno-sycl-instrument-device-code -o %t_aot_gpu_nodevice_old.o
 //
 // Generate .bc file as SYCL device library file.
 //
@@ -342,24 +343,40 @@
 // CHK-CMDS-DEFAULT-LIBS-NEXT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} {{[^ ]*}}.libdir/libsycl-crt.bc {{[^ ]*}}.libdir/libsycl-cmath.bc {{[^ ]*}}.libdir/libsycl-imf.bc
 
 /// Check ITT instrumentation libraries, bfloat16 (native for AOT pvc,
-/// fallback for JIT), device sanitizer libraries, and libclang_rt.builtins.bc
-/// (resolved from -sycl-compiler-rt-dir=) are all added for old-model
-/// objects by default, and that forwarding --no-offloadlib and
-/// -fno-sycl-instrument-device-code via --device-compiler=<arch>=<value>
-/// (the same per-arch mechanism used for e.g. ocloc options) suppresses the
-/// libraries they control.
+/// fallback for JIT), device sanitizer libraries, libc.bc (resolved from
+/// -sycl-libc-dir=), and libclang_rt.builtins.bc (resolved from
+/// -sycl-compiler-rt-dir=) are all added for old-model objects by default,
+/// and that forwarding --no-offloadlib and -fno-sycl-instrument-device-code
+/// via --device-compiler=<arch>=<value> (the same per-arch mechanism used
+/// for e.g. ocloc options) suppresses the libraries they control.
 // RUN: touch %t.libdir/libsycl-itt-user-wrappers.bc %t.libdir/libsycl-itt-compiler-wrappers.bc %t.libdir/libsycl-itt-stubs.bc
 // RUN: touch %t.libdir/libsycl-native-bfloat16.bc %t.libdir/libsycl-fallback-bfloat16.bc
 // RUN: touch %t.libdir/libsycl-asan.bc %t.libdir/libsycl-asan-pvc.bc
 // RUN: mkdir -p %t.rtdir
 // RUN: touch %t.rtdir/libclang_rt.builtins.bc
-// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld -o /dev/null %t_jit_old.o -sycl-device-library-location=%t.libdir -sycl-compiler-rt-dir=%t.rtdir --device-compiler=spir64=-fsanitize=address --dry-run 2>&1 | FileCheck -check-prefix=CHK-DEFAULT-LIBS-JIT %s
-// CHK-DEFAULT-LIBS-JIT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} {{[^ ]*}}.libdir/libsycl-crt.bc {{[^ ]*}}.libdir/libsycl-cmath.bc {{[^ ]*}}.libdir/libsycl-imf.bc {{[^ ]*}}.libdir/libsycl-itt-user-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-compiler-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-stubs.bc {{[^ ]*}}.libdir/libsycl-asan.bc {{[^ ]*}}.rtdir/libclang_rt.builtins.bc
+// RUN: mkdir -p %t.libcdir
+// RUN: touch %t.libcdir/libc.bc
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld -o /dev/null %t_jit_old.o -sycl-device-library-location=%t.libdir -sycl-compiler-rt-dir=%t.rtdir -sycl-libc-dir=%t.libcdir --device-compiler=spir64=-fsanitize=address --dry-run 2>&1 | FileCheck -check-prefix=CHK-DEFAULT-LIBS-JIT %s
+// CHK-DEFAULT-LIBS-JIT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} {{[^ ]*}}.libdir/libsycl-crt.bc {{[^ ]*}}.libdir/libsycl-cmath.bc {{[^ ]*}}.libdir/libsycl-imf.bc {{[^ ]*}}.libdir/libsycl-itt-user-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-compiler-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-stubs.bc {{[^ ]*}}.libdir/libsycl-asan.bc {{[^ ]*}}.libcdir/libc.bc {{[^ ]*}}.rtdir/libclang_rt.builtins.bc
 // CHK-DEFAULT-LIBS-JIT-NOT: bfloat16.bc
 
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld -o /dev/null %t_aot_gpu_old.o -sycl-device-library-location=%t.libdir --dry-run 2>&1 | FileCheck -check-prefix=CHK-DEFAULT-LIBS-PVC %s
 // CHK-DEFAULT-LIBS-PVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} {{[^ ]*}}.libdir/libsycl-crt.bc {{[^ ]*}}.libdir/libsycl-cmath.bc {{[^ ]*}}.libdir/libsycl-imf.bc {{[^ ]*}}.libdir/libsycl-itt-user-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-compiler-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-stubs.bc {{[^ ]*}}.libdir/libsycl-native-bfloat16.bc
 // CHK-DEFAULT-LIBS-PVC-NOT: fallback-bfloat16
+
+/// %t_aot_gpu_nodevice_old.o's bundle triple has no device (AOT-targeted via
+/// -Xsycl-target-backend "-device pvc", not -fsycl-targets=intel_gpu_pvc).
+/// --device-linker=...--ocloc-options=-device/pvc recovers it, still
+/// picking native over fallback bfloat16.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld -o /dev/null %t_aot_gpu_nodevice_old.o -sycl-device-library-location=%t.libdir --device-linker=spir64_gen-unknown-unknown=--ocloc-options=-device --device-linker=spir64_gen-unknown-unknown=--ocloc-options=pvc --dry-run 2>&1 | FileCheck -check-prefix=CHK-DEFAULT-LIBS-PVC-VIA-BACKEND %s
+// CHK-DEFAULT-LIBS-PVC-VIA-BACKEND: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} {{[^ ]*}}.libdir/libsycl-crt.bc {{[^ ]*}}.libdir/libsycl-cmath.bc {{[^ ]*}}.libdir/libsycl-imf.bc {{[^ ]*}}.libdir/libsycl-itt-user-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-compiler-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-stubs.bc {{[^ ]*}}.libdir/libsycl-native-bfloat16.bc
+// CHK-DEFAULT-LIBS-PVC-VIA-BACKEND-NOT: fallback-bfloat16
+
+/// Check the AOT_CPU sanitizer family (spir64_x86_64) picks libsycl-asan-cpu.bc.
+// RUN: touch %t.libdir/libsycl-asan-cpu.bc
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld -o /dev/null %t_aot_cpu_old.o -sycl-device-library-location=%t.libdir --device-compiler=spir64_x86_64=-fsanitize=address --dry-run 2>&1 | FileCheck -check-prefix=CHK-DEFAULT-LIBS-CPU %s
+// CHK-DEFAULT-LIBS-CPU: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} {{[^ ]*}}.libdir/libsycl-crt.bc {{[^ ]*}}.libdir/libsycl-cmath.bc {{[^ ]*}}.libdir/libsycl-imf.bc {{[^ ]*}}.libdir/libsycl-itt-user-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-compiler-wrappers.bc {{[^ ]*}}.libdir/libsycl-itt-stubs.bc {{[^ ]*}}.libdir/libsycl-fallback-bfloat16.bc {{[^ ]*}}.libdir/libsycl-asan-cpu.bc
+// CHK-DEFAULT-LIBS-CPU-NOT: libsycl-asan.bc
 
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld -o /dev/null %t_jit_old.o -sycl-device-library-location=%t.libdir --device-compiler=spir64=--no-offloadlib --device-compiler=spir64=-fno-sycl-instrument-device-code --dry-run 2>&1 | FileCheck -check-prefix=CHK-DEFAULT-LIBS-NONE %s
 // CHK-DEFAULT-LIBS-NONE-NOT: llvm-link{{.*}} --only-needed

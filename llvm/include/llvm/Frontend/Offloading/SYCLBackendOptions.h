@@ -33,6 +33,11 @@ inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
   return {};
 }
 
+// Intel GPU device names with native bfloat16 hardware support.
+inline constexpr StringLiteral SYCLGPUArchsWithNativeBF16[] = {
+    "pvc",   "acm_g10", "acm_g11", "acm_g12", "bmg_g21", "lnl_m", "ptl_h",
+    "ptl_u", "wcl",     "cri",     "nvl_s",   "nvl_u",   "nvl_p"};
+
 } // namespace llvm::offloading
 
 #endif // LLVM_FRONTEND_OFFLOADING_SYCLBACKENDOPTIONS_H

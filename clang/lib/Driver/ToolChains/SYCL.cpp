@@ -11,9 +11,9 @@
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
-#include "clang/Driver/SyclGPUArchs.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/Frontend/Offloading/SYCLBackendOptions.h"
 #include "llvm/SYCLLowerIR/DeviceConfigFile.hpp"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -395,7 +395,8 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
       StringRef IntelGPUDevice = SYCL::gen::resolveGenDevice(Target);
       if (IntelGPUDevice.empty())
         return false;
-      return llvm::is_contained(SYCLGPUArchsWithNativeBF16, IntelGPUDevice);
+      return llvm::is_contained(llvm::offloading::SYCLGPUArchsWithNativeBF16,
+                                IntelGPUDevice);
     };
 
     size_t DevicesPos = Params.find("-device ");

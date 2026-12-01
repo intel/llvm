@@ -166,8 +166,12 @@ def sycl_device_library_location_EQ : Joined<["--", "-"],
 
 def sycl_compiler_rt_dir_EQ : Joined<["--", "-"],
   "sycl-compiler-rt-dir=">, Flags<[WrapperOnlyOption]>,
-  HelpText<"Location of libclang_rt.builtins.bc for SYCL device sanitizer "
-           "libraries">;
+  HelpText<"Location of libclang_rt.builtins.bc for SYCL SPIR/SPIR-V device "
+           "code">;
+
+def sycl_libc_dir_EQ : Joined<["--", "-"],
+  "sycl-libc-dir=">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Location of libc.bc for SYCL SPIR/SPIR-V device code">;
 
 def sycl_post_link_options_EQ : Joined<["--", "-"], "sycl-post-link-options=">,
   Flags<[WrapperOnlyOption]>, MetaVarName<"[<kind>:][<triple>=]<value>">,

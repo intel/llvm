@@ -17,7 +17,6 @@
 #include "clang/Basic/Cuda.h"
 #include "clang/Basic/TargetID.h"
 #include "clang/Basic/Version.h"
-#include "clang/Driver/SyclGPUArchs.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
@@ -1857,7 +1856,8 @@ static SYCLSanitizerAOTFamily getSanitizerAOTFamily(const llvm::Triple &Triple,
 /// SYCLToolChain::getDeviceLibNames/addSYCLDeviceSanitizerLibs
 /// (clang/lib/Driver/ToolChains/SYCL.cpp).
 static SmallVector<std::string, 8>
-getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args) {
+getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
+                             StringRef FallbackDevice) {
   assert(Triple.isSPIROrSPIRV() && "caller must only resolve default device "
                                    "libs for SPIR/SPIR-V targets");
   SYCLDeviceLibSelectors Sel = parseSYCLDeviceLibSelectors(Args);
@@ -1878,39 +1878,61 @@ getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args) {
     Libs.push_back("libsycl-itt-stubs.bc");
   }
 
+  // --arch= is empty for old-model objects AOT-targeted via
+  // -Xsycl-target-backend "-device <X>"; FallbackDevice recovers it.
   StringRef Device = Args.getLastArgValue(OPT_arch_EQ);
+  if (Device.empty())
+    Device = FallbackDevice;
 
   // Plain spir64 JIT (NoSubArch) defers bfloat16 support to the runtime.
   if (!Sel.NoOffloadLib && Triple.getSubArch() != llvm::Triple::NoSubArch) {
-    bool UseNative =
-        Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen &&
-        llvm::is_contained(clang::driver::SYCLGPUArchsWithNativeBF16, Device);
+    bool UseNative = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen &&
+                     llvm::is_contained(
+                         llvm::offloading::SYCLGPUArchsWithNativeBF16, Device);
     Libs.push_back(UseNative ? "libsycl-native-bfloat16.bc"
                              : "libsycl-fallback-bfloat16.bc");
   }
 
   // Device sanitizer libraries are independent of --no-offloadlib.
   if (!Sel.SanitizeKind.empty()) {
-    auto Family = static_cast<size_t>(getSanitizerAOTFamily(Triple, Device));
-    static constexpr llvm::StringLiteral AsanLibs[] = {
-        "libsycl-asan.bc", "libsycl-asan-cpu.bc", "libsycl-asan-dg2.bc",
-        "libsycl-asan-pvc.bc"};
-    static constexpr llvm::StringLiteral MsanLibs[] = {
-        "libsycl-msan.bc", "libsycl-msan-cpu.bc",
-        // Currently only PVC and CPU have AOT msan libdevice; DG2 uses the
-        // JIT library as a placeholder, mirroring the driver.
-        "libsycl-msan.bc", "libsycl-msan-pvc.bc"};
-    static constexpr llvm::StringLiteral TsanLibs[] = {
-        "libsycl-tsan.bc", "libsycl-tsan-cpu.bc",
-        // Same DG2 placeholder note as msan above.
-        "libsycl-tsan.bc", "libsycl-tsan-pvc.bc"};
+    // Using a switch (rather than indexing a same-order array by Family)
+    // means a new SYCLSanitizerAOTFamily case not handled below is a
+    // compiler warning instead of a silent off-by-one.
+    auto PickLib = [Family = getSanitizerAOTFamily(Triple, Device)](
+                       StringRef JIT, StringRef CPU, StringRef DG2,
+                       StringRef PVC) -> StringRef {
+      switch (Family) {
+      case SYCLSanitizerAOTFamily::JIT:
+        return JIT;
+      case SYCLSanitizerAOTFamily::AOT_CPU:
+        return CPU;
+      case SYCLSanitizerAOTFamily::AOT_DG2:
+        return DG2;
+      case SYCLSanitizerAOTFamily::AOT_PVC:
+        return PVC;
+      }
+      llvm_unreachable("unhandled SYCLSanitizerAOTFamily");
+    };
     if (Sel.SanitizeKind == "address")
-      Libs.push_back(AsanLibs[Family].str());
+      Libs.push_back(PickLib("libsycl-asan.bc", "libsycl-asan-cpu.bc",
+                             "libsycl-asan-dg2.bc", "libsycl-asan-pvc.bc")
+                         .str());
     else if (Sel.SanitizeKind == "memory")
-      Libs.push_back(MsanLibs[Family].str());
+      // Currently only PVC and CPU have AOT msan libdevice; DG2 uses the
+      // JIT library as a placeholder, mirroring the driver.
+      Libs.push_back(PickLib("libsycl-msan.bc", "libsycl-msan-cpu.bc",
+                             "libsycl-msan.bc", "libsycl-msan-pvc.bc")
+                         .str());
     else if (Sel.SanitizeKind == "thread")
-      Libs.push_back(TsanLibs[Family].str());
+      // Same DG2 placeholder note as msan above.
+      Libs.push_back(PickLib("libsycl-tsan.bc", "libsycl-tsan-cpu.bc",
+                             "libsycl-tsan.bc", "libsycl-tsan-pvc.bc")
+                         .str());
   }
+
+  // libc.bc covers every 64-bit SPIR/SPIR-V triple; see -sycl-libc-dir=.
+  if (!Sel.NoOffloadLib && Triple.isSPIROrSPIRV() && Triple.isArch64Bit())
+    Libs.push_back("libc.bc");
 
   if (!Sel.NoOffloadLib)
     Libs.push_back("libclang_rt.builtins.bc");
@@ -1933,7 +1955,8 @@ getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args) {
 /// \return Path to the final linked device file
 static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
                                       const ArgList &Args,
-                                      bool NeedsDeviceLibResolution) {
+                                      bool NeedsDeviceLibResolution,
+                                      StringRef FallbackDevice = {}) {
   // Non-RDC callers process one user module at a time. Only skip the user
   // module link; device-library resolution below is needed in both modes.
   assert((!Args.hasArg(OPT_no_sycl_rdc) || InputFiles.size() == 1) &&
@@ -1983,8 +2006,10 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
     StringRef DeviceLibDir =
         Args.getLastArgValue(OPT_sycl_device_library_location_EQ);
     StringRef CompilerRTDir = Args.getLastArgValue(OPT_sycl_compiler_rt_dir_EQ);
-    for (StringRef LibName : getDefaultSYCLDeviceLibNames(Triple, Args)) {
-      for (StringRef Location : {DeviceLibDir, CompilerRTDir}) {
+    StringRef LibcDir = Args.getLastArgValue(OPT_sycl_libc_dir_EQ);
+    for (StringRef LibName :
+         getDefaultSYCLDeviceLibNames(Triple, Args, FallbackDevice)) {
+      for (StringRef Location : {DeviceLibDir, CompilerRTDir, LibcDir}) {
         if (Location.empty())
           continue;
         SmallString<128> LibPath(Location);
@@ -2631,9 +2656,17 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   BackendOptions.split(CompileArgsSplit, ' ');
   for (StringRef Arg : AOTDeviceArgs)
     Arg.split(CompileArgsSplit, ' ');
+  auto DeviceTok =
+      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device");
   bool IsDevicePassedWithSyclTargetBackend =
-      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device") !=
-      CompileArgsSplit.end();
+      DeviceTok != CompileArgsSplit.end();
+  // Recovers the device old-model objects lose this way (see
+  // getDefaultSYCLDeviceLibNames's FallbackDevice).
+  StringRef FallbackDevice =
+      IsDevicePassedWithSyclTargetBackend &&
+              std::next(DeviceTok) != CompileArgsSplit.end()
+          ? *std::next(DeviceTok)
+          : StringRef();
 
   // Note: pipeline can skip linking due to -fno-sycl-rdc option.
   // In that case, we apply sycl processing to several modules.
@@ -2643,15 +2676,15 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     // for each one just as in the RDC pipeline.
     Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
     for (StringRef &Module : Modules) {
-      auto LinkedFile =
-          sycl::linkDevice({Module}, LinkerArgs, NeedsDeviceLibResolution);
+      auto LinkedFile = sycl::linkDevice(
+          {Module}, LinkerArgs, NeedsDeviceLibResolution, FallbackDevice);
       if (!LinkedFile)
         return LinkedFile.takeError();
       Module = *LinkedFile;
     }
   } else {
-    Expected<StringRef> OutputOrErr =
-        sycl::linkDevice(InputModules, LinkerArgs, NeedsDeviceLibResolution);
+    Expected<StringRef> OutputOrErr = sycl::linkDevice(
+        InputModules, LinkerArgs, NeedsDeviceLibResolution, FallbackDevice);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
 
