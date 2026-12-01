@@ -77,7 +77,7 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
    | Mode | `-fsycl-embed-ir` (NVPTX/AMDGCN) | NativeCPU |
    |---|---|---|
    | SYCLBIN | rejected ("can't be used together", [L3892-L3894](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3892-L3894)) | not rejected; the kernel objects reach the SYCLBIN output and `mergeSYCLBIN` asserts `Files.size() == 1` ([L1454-L1464](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1454-L1464)) |
-   | `--emit-fatbin-only` | rejected before device linking ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)) | rejected before device linking ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)) |
+   | `--emit-fatbin-only` | rejected before device linking ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)). Old model (`-fno-sycl-rdc`): might work, but not tested. | rejected before device linking ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)). Old model (`-fno-sycl-rdc`): the driver crashes. |
    | default | the second wrapper object goes to the host link | the kernel objects go to the host link |
 
 5. After the loop, SYCL is skipped by the community bundle/wrap unless `EmitFatbinOnly` is set
@@ -125,21 +125,6 @@ Nothing tests this combination. The only E2E test using `-fsycl-embed-ir`,
 `-fsycl-embed-ir` ([`sycl-embed-ir.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-embed-ir.cpp), [`sycl-no-rdc-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-no-rdc-new-driver.cpp),
 [`sycl-specific-args-diagnostics.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-specific-args-diagnostics.cpp), [`sycl-offload-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-offload-new-driver.cpp)) never combine it with
 `-fsycl-link`. So it's treated as unsupported (NG2).
-
-### 3.5 `-fno-sycl-rdc` with NativeCPU or `-fsycl-embed-ir`
-The new model rejects both: the driver with `err_drv_sycl_no_rdc_unsupported` ([`Driver.cpp` L1585-L1596](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1585-L1596)),
-and `clang-linker-wrapper --emit-fatbin-only` ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)). The old model, observed on a build of
-`28b12d1636f2` (AMDGCN `gfx90a`, build only; NVPTX needs CUDA's `ptxas`, and nothing could run here):
-
-| Case | Old model |
-|---|---|
-| NativeCPU, single step or `-c` then link | the driver crashes (`SmallVector::operator[]` assertion); only `-c` alone succeeds |
-| `-fsycl-embed-ir`, single step | builds; registers the `llvm_amdgcn` and `amdgcn` images in two wrapper objects, as a normal link does |
-| `-fsycl-embed-ir`, `-c` then link | fails with "linked binaries do not contain expected 'amdgcn-amd-amdhsa-gfx90a' target", also without `-fsycl-embed-ir` |
-
-No test covers either combination in either model ([`sycl-no-rdc-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-no-rdc-new-driver.cpp) checks only
-that the old-model driver accepts NativeCPU). This design supports `-fsycl-embed-ir` with `-fno-sycl-rdc`
-in `clang-linker-wrapper` (§6.4; the driver side is out of scope, NG6). NativeCPU stays rejected: its kernel objects are host code, which the container can't carry.
 
 ## 4. ABI and runtime compatibility (verified, no break)
 - **The format is unchanged.** The wrapper keeps emitting `BinDescStructVersion = 1` and
@@ -330,7 +315,7 @@ select by registration order (§4).
 ## 10. Related gaps (tracked separately)
 - NativeCPU `-fsycl-link` support.
 - `-fsycl-embed-ir` + `-fsycl-link` (NG2).
-- NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (§3.5).
+- NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (current state, step 4).
 - NativeCPU with SYCLBIN output: `clang-linker-wrapper` asserts in `mergeSYCLBIN` (current state, step 4).
 - Driver side (NG6): accept `-fno-sycl-rdc` with `-fsycl-embed-ir` once §6.4 is in, plus an end-to-end
   `-fno-sycl-rdc` RUN in `AmdNvidiaJIT/kernel_and_bundle.cpp`; optionally diagnose NativeCPU with
