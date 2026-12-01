@@ -159,8 +159,10 @@ empty:
    it keeps images in an `unordered_multimap` keyed by kernel ID and filters them by target ([`program_manager.cpp` L1327-L1346](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/program_manager/program_manager.cpp#L1327-L1346)), and
    the adapter then picks by target type (for example the OpenCL adapter, [`device.cpp` L1920-L1935](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/unified-runtime/source/adapters/opencl/device.cpp#L1920-L1935)). New-model
    normal links already don't keep `-fsycl-targets` order either.
-2. Build one wrapper module (the part of `wrapSYCLBinariesFromFile` after `createSYCLImages`,
-   [L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)), with the top-level `Args`. That's safe: apart from the group's target (below),
+2. Build one wrapper module with the top-level `Args`, by turning `wrapSYCLBinariesFromFile`
+   ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) into a function that takes the collected images and targets instead of split
+   modules (its part after `createSYCLImages`). `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)) has no
+   callers left and is removed. Using the top-level `Args` is safe: apart from the group's target (below),
    everything the wrap step and `runCompile` read from `Args` is global (`OPT_host_triple_EQ`,
    `OPT_compress` and `OPT_compression_level_eq`, which the driver adds once per invocation,
    [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378); `OPT_print_wrapped_module`, `OPT_shared` and the dump dir). The triple
@@ -246,7 +248,9 @@ select by registration order (§4.2).
   gives a descriptor with that image.
 - **Existing tests:** update those that check the SYCL wrapper commands or output names:
   [`linker-wrapper-sycl.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl.cpp), [`linker-wrapper-sycl-image.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl-image.cpp),
-  [`linker-wrapper-sycl-archive-extract.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl-archive-extract.cpp) and [`linker-wrapper-verbose.c`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-verbose.c).
+  [`linker-wrapper-sycl-archive-extract.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl-archive-extract.cpp) and [`linker-wrapper-verbose.c`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-verbose.c). If the combined wrap is renamed, also update the comment in
+  [`sycl-offload-new-driver-compression.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-offload-new-driver-compression.cpp#L5) that names
+  `wrapSYCLBinariesFromFile`.
 - **E2E:**
   - New: a new-model multi-target `-fsycl-link` test modeled on
     [`separate_compile_test.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/DeviceLib/separate_compile_test.cpp) (link the host
@@ -268,9 +272,9 @@ select by registration order (§4.2).
   ignores it).
 - How the group index, which addresses the group's slot, reaches the parallel lambda
   (`&Input - LinkerInputFiles.data()`, or iterate over indices).
-- Helper names and the exact format of the verbose/dry-run line.
+- Helper names, including whether the combined wrap keeps the name `wrapSYCLBinariesFromFile` (it no
+  longer reads files), and the exact format of the verbose/dry-run line.
 - Wording of the new diagnostic.
-- Whether `runWrapperAndCompile` and `wrapSYCLBinariesFromFile` stay as thin wrappers or are removed.
 - How the work is split into PRs. Suggested order: (1) collect and wrap once, plus LIT; (2) NativeCPU
   diagnostics; (3) E2E.
 
