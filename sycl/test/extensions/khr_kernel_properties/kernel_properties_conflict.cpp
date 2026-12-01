@@ -41,6 +41,16 @@ struct AttributeOnly {
   }
 };
 
+// Template-dependent attribute arguments are checked once instantiated.
+template <size_t WGSize> struct DependentAttribute {
+  // expected-error@+1 {{'sycl::reqd_work_group_size' attribute arguments '32' do not match the value '64' of kernel property 'work_group_size'}}
+  [[sycl::reqd_work_group_size(WGSize)]] void
+  operator()(sycl::nd_item<1>) const {}
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<64>;
+  }
+};
+
 // The getter is forwarded by the range rounding wrapper.
 struct RangeKernel {
   // expected-error@+1 {{'sycl::reqd_work_group_size' attribute arguments '16' do not match the value '8' of kernel property 'work_group_size'}}
@@ -54,5 +64,7 @@ void test(sycl::queue &q) {
   q.parallel_for(sycl::nd_range<1>{1024, 64}, AttributeMismatch{});
   q.parallel_for(sycl::nd_range<1>{1024, 64}, AttributeMatch{});
   q.parallel_for(sycl::nd_range<1>{1024, 64}, AttributeOnly{});
+  q.parallel_for(sycl::nd_range<1>{1024, 64}, DependentAttribute<64>{});
+  q.parallel_for(sycl::nd_range<1>{1024, 64}, DependentAttribute<32>{});
   q.parallel_for(sycl::range<1>{1000}, RangeKernel{});
 }

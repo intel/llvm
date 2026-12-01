@@ -108,6 +108,29 @@ struct ReductionConflict {
   }
 };
 
+struct ListConflict {
+  void operator()(sycl::nd_item<1>) const {}
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size<64>;
+  }
+};
+
+struct ReductionListConflict {
+  template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
+    sum += 1;
+  }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::sub_group_size<16>;
+  }
+};
+
+struct PropertyConflict {
+  void operator()(sycl::nd_item<1>) const {}
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::sub_group_size<16>;
+  }
+};
+
 struct BothGettersSame {
   void operator()(sycl::nd_item<1>) const {}
   auto sycl_khr_kernel_properties(kp::tag::kernel) const {
@@ -142,15 +165,31 @@ void test(sycl::queue &q, int *sum) {
     cgh.parallel_for(sycl::nd_range<1>{1024, 64},
                      sycl::reduction(sum, sycl::plus<int>()),
                      ReductionBothGetters{});
-    // The embedded properties are merged with the properties passed alongside
-    // the reductions.
-    // expected-error-re@*:* {{static assertion failed due to requirement {{.*}}Failed to merge property lists due to conflicting properties.}}
+    // No properties may be passed alongside reductions if the kernel function
+    // object embeds properties.
+    // expected-error-re@*:* 2 {{static assertion failed due to requirement {{.*}}Kernel properties must not be passed alongside reductions if the kernel function object embeds kernel properties via sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).}}
     // expected-warning-re@+1 2 {{'parallel_for{{.*}}' is deprecated}}
     cgh.parallel_for(sycl::nd_range<1>{1024, 64},
                      sycl::ext::oneapi::experimental::properties{
                          sycl::ext::oneapi::experimental::work_group_size<32>},
                      sycl::reduction(sum, sycl::plus<int>()),
                      ReductionConflict{});
+    // expected-warning-re@+1 2 {{'parallel_for{{.*}}' is deprecated}}
+    cgh.parallel_for(
+        sycl::nd_range<1>{1024, 64}, properties{kp::work_group_size<64>},
+        sycl::reduction(sum, sycl::plus<int>()), ReductionListConflict{});
+    // The embedded properties must not also be passed explicitly.
+    // expected-error-re@*:* {{static assertion failed due to requirement {{.*}}A kernel property embedded via sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must not also be specified as a sycl_ext_oneapi_kernel_properties property.}}
+    // expected-warning-re@+1 2 {{'parallel_for{{.*}}' is deprecated}}
+    cgh.parallel_for(sycl::nd_range<1>{1024, 64},
+                     sycl::ext::oneapi::experimental::properties{
+                         sycl::ext::oneapi::experimental::sub_group_size<16>},
+                     PropertyConflict{});
+    // Even with another value.
+    // expected-error-re@*:* {{static assertion failed due to requirement {{.*}}A kernel property embedded via sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must not also be passed to the kernel invocation function.}}
+    // expected-warning-re@+1 2 {{'parallel_for{{.*}}' is deprecated}}
+    cgh.parallel_for(sycl::nd_range<1>{1024, 64},
+                     properties{kp::work_group_size<32>}, ListConflict{});
   });
 }
 

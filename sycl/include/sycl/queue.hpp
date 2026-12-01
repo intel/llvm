@@ -4217,7 +4217,7 @@ auto submit_kernel_direct_parallel_for(const queue &Queue, range<Dims> Range,
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
   // The range rounding wrapper forwards only a valid KHR getter, and the
   // unwrapped kernel is not instantiated if range rounding is forced.
-  ext::oneapi::experimental::detail::diagnoseKhrKernelProperties<KernelType>();
+  detail::diagnoseKhrKernelProperties<KernelType>();
 #endif
 
   // Range rounding can be disabled by the user.

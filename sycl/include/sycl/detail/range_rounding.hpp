@@ -15,6 +15,7 @@
 #include <sycl/id.hpp>
 #include <sycl/item.hpp>
 #include <sycl/kernel_handler.hpp>
+#include <sycl/khr/kernel_properties.hpp>
 #include <sycl/range.hpp>
 
 #include <limits>

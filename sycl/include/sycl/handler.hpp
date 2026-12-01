@@ -865,8 +865,7 @@ private:
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
     // The range rounding wrapper forwards only a valid KHR getter, and the
     // unwrapped kernel is not instantiated if range rounding is forced.
-    ext::oneapi::experimental::detail::diagnoseKhrKernelProperties<
-        KernelType>();
+    detail::diagnoseKhrKernelProperties<KernelType>();
 #endif
 
     // Range rounding can be disabled by the user.
@@ -1532,7 +1531,7 @@ public:
                     "of type launch_config or a kernel functor with a "
                     "get(sycl::ext::oneapi::experimental::properties_tag) "
                     "member function instead.")
-  std::enable_if_t<ext::oneapi::experimental::is_property_list<
+  std::enable_if_t<detail::is_kernel_property_list<
       PropertiesT>::value> single_task(PropertiesT Props,
                                        const KernelType &KernelFunc) {
     wrap_kernel<detail::WrapAs::single_task, KernelName>(KernelFunc, Props,
@@ -1545,7 +1544,7 @@ public:
                     "of type launch_config or a kernel functor with a "
                     "get(sycl::ext::oneapi::experimental::properties_tag) "
                     "member function instead.")
-  std::enable_if_t<ext::oneapi::experimental::is_property_list<
+  std::enable_if_t<detail::is_kernel_property_list<
       PropertiesT>::value> parallel_for(range<1> NumWorkItems,
                                         PropertiesT Props,
                                         const KernelType &KernelFunc) {
@@ -1559,7 +1558,7 @@ public:
                     "of type launch_config or a kernel functor with a "
                     "get(sycl::ext::oneapi::experimental::properties_tag) "
                     "member function instead.")
-  std::enable_if_t<ext::oneapi::experimental::is_property_list<
+  std::enable_if_t<detail::is_kernel_property_list<
       PropertiesT>::value> parallel_for(range<2> NumWorkItems,
                                         PropertiesT Props,
                                         const KernelType &KernelFunc) {
@@ -1573,7 +1572,7 @@ public:
                     "of type launch_config or a kernel functor with a "
                     "get(sycl::ext::oneapi::experimental::properties_tag) "
                     "member function instead.")
-  std::enable_if_t<ext::oneapi::experimental::is_property_list<
+  std::enable_if_t<detail::is_kernel_property_list<
       PropertiesT>::value> parallel_for(range<3> NumWorkItems,
                                         PropertiesT Props,
                                         const KernelType &KernelFunc) {
@@ -1587,7 +1586,7 @@ public:
                     "of type launch_config or a kernel functor with a "
                     "get(sycl::ext::oneapi::experimental::properties_tag) "
                     "member function instead.")
-  std::enable_if_t<ext::oneapi::experimental::is_property_list<
+  std::enable_if_t<detail::is_kernel_property_list<
       PropertiesT>::value> parallel_for(nd_range<Dims> Range,
                                         PropertiesT Properties,
                                         const KernelType &KernelFunc) {
@@ -1613,7 +1612,7 @@ public:
                     "member function instead.")
   std::enable_if_t<(sizeof...(RestT) > 1) &&
                    detail::AreAllButLastReductions<RestT...>::value &&
-                   ext::oneapi::experimental::is_property_list<
+                   detail::is_kernel_property_list<
                        PropertiesT>::value> parallel_for(range<1> Range,
                                                          PropertiesT Properties,
                                                          RestT &&...Rest) {
@@ -1622,9 +1621,7 @@ public:
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
     detail::reduction_parallel_for<KernelName>(
-        *this, Range,
-        ext::oneapi::experimental::detail::MergeKhrGetMethodProperties<
-            RestT...>(Properties),
+        *this, Range, detail::getReductionKernelProperties(Properties, Rest...),
         std::forward<RestT>(Rest)...);
   }
 
@@ -1636,7 +1633,7 @@ public:
                     "member function instead.")
   std::enable_if_t<(sizeof...(RestT) > 1) &&
                    detail::AreAllButLastReductions<RestT...>::value &&
-                   ext::oneapi::experimental::is_property_list<
+                   detail::is_kernel_property_list<
                        PropertiesT>::value> parallel_for(range<2> Range,
                                                          PropertiesT Properties,
                                                          RestT &&...Rest) {
@@ -1645,9 +1642,7 @@ public:
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
     detail::reduction_parallel_for<KernelName>(
-        *this, Range,
-        ext::oneapi::experimental::detail::MergeKhrGetMethodProperties<
-            RestT...>(Properties),
+        *this, Range, detail::getReductionKernelProperties(Properties, Rest...),
         std::forward<RestT>(Rest)...);
   }
 
@@ -1659,7 +1654,7 @@ public:
                     "member function instead.")
   std::enable_if_t<(sizeof...(RestT) > 1) &&
                    detail::AreAllButLastReductions<RestT...>::value &&
-                   ext::oneapi::experimental::is_property_list<
+                   detail::is_kernel_property_list<
                        PropertiesT>::value> parallel_for(range<3> Range,
                                                          PropertiesT Properties,
                                                          RestT &&...Rest) {
@@ -1668,9 +1663,7 @@ public:
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
     detail::reduction_parallel_for<KernelName>(
-        *this, Range,
-        ext::oneapi::experimental::detail::MergeKhrGetMethodProperties<
-            RestT...>(Properties),
+        *this, Range, detail::getReductionKernelProperties(Properties, Rest...),
         std::forward<RestT>(Rest)...);
   }
 
@@ -1678,6 +1671,9 @@ public:
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)>
   parallel_for(range<1> Range, RestT &&...Rest) {
+    // TODO: Reductions currently only accept oneapi property lists. Need to
+    // figure out a clean way to make them work with khr kernel property lists as
+    // well.
     parallel_for<KernelName>(
         Range,
         ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
@@ -1689,6 +1685,9 @@ public:
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)>
   parallel_for(range<2> Range, RestT &&...Rest) {
+    // TODO: Reductions currently only accept oneapi property lists. Need to
+    // figure out a clean way to make them work with khr kernel property lists as
+    // well.
     parallel_for<KernelName>(
         Range,
         ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
@@ -1700,6 +1699,9 @@ public:
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)>
   parallel_for(range<3> Range, RestT &&...Rest) {
+    // TODO: Reductions currently only accept oneapi property lists. Need to
+    // figure out a clean way to make them work with khr kernel property lists as
+    // well.
     parallel_for<KernelName>(
         Range,
         ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
@@ -1715,7 +1717,7 @@ public:
                     "member function instead.")
   std::enable_if_t<(sizeof...(RestT) > 1) &&
                    detail::AreAllButLastReductions<RestT...>::value &&
-                   ext::oneapi::experimental::is_property_list<
+                   detail::is_kernel_property_list<
                        PropertiesT>::value> parallel_for(nd_range<Dims> Range,
                                                          PropertiesT Properties,
                                                          RestT &&...Rest) {
@@ -1724,9 +1726,7 @@ public:
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
     detail::reduction_parallel_for<KernelName>(
-        *this, Range,
-        ext::oneapi::experimental::detail::MergeKhrGetMethodProperties<
-            RestT...>(Properties),
+        *this, Range, detail::getReductionKernelProperties(Properties, Rest...),
         std::forward<RestT>(Rest)...);
   }
 
@@ -1735,6 +1735,9 @@ public:
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)> // variant with reductions
   parallel_for(nd_range<Dims> Range, RestT &&...Rest) {
+    // TODO: Reductions currently only accept oneapi property lists. Need to
+    // figure out a clean way to make them work with khr kernel property lists as
+    // well.
     parallel_for<KernelName>(
         Range,
         ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(

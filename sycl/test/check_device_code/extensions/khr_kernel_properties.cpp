@@ -2,8 +2,7 @@
 //
 // Checks that the kernel properties embedded via
 // sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) are lowered to
-// the same IR attributes as the equivalent sycl_ext_oneapi_kernel_properties
-// properties, for each kind of kernel invocation.
+// IR attributes, for each kind of kernel invocation.
 
 #define __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 #include <sycl/sycl.hpp>
@@ -42,12 +41,31 @@ struct ReductionKernel {
   }
 };
 
-struct ReductionPropsKernel {
-  template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
+struct RangeReductionKernel {
+  template <typename T> void operator()(sycl::id<1>, T &sum) const { sum += 1; }
+  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+    return kp::work_group_size_hint<8>;
+  }
+};
+
+struct MultiReductionKernel {
+  template <typename T, typename U>
+  void operator()(sycl::nd_item<1>, T &sum, U &max) const {
     sum += 1;
+    max.combine(1);
   }
   auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<64>;
+    return kp::sub_group_size<16>;
+  }
+};
+
+struct ListKernel {
+  void operator()(sycl::nd_item<1>) const {}
+};
+
+struct ListReductionKernel {
+  template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
+    sum += 1;
   }
 };
 
@@ -67,14 +85,26 @@ void test(sycl::queue &q, int *sum) {
     cgh.parallel_for<class ReductionKernel>(
         sycl::nd_range<1>{1024, 64}, sycl::reduction(sum, sycl::plus<int>()),
         ReductionKernel{});
-    // The embedded properties are merged with the properties passed alongside
-    // the reductions.
-    // CHECK-DAG: spir_kernel void @{{.*}}ReductionPropsKernel{{.*}} #[[ReductionPropsAttrs:[0-9]+]]
-    cgh.parallel_for<class ReductionPropsKernel>(
+    // CHECK-DAG: spir_kernel void @{{.*}}RangeReductionKernel{{.*}} #[[RangeReductionAttrs:[0-9]+]]
+    cgh.parallel_for<class RangeReductionKernel>(
+        sycl::range<1>{1000}, sycl::reduction(sum, sycl::plus<int>()),
+        RangeReductionKernel{});
+    // CHECK-DAG: spir_kernel void @{{.*}}MultiReductionKernel{{.*}} #[[MultiReductionAttrs:[0-9]+]]
+    cgh.parallel_for<class MultiReductionKernel>(
+        sycl::nd_range<1>{1024, 64}, sycl::reduction(sum, sycl::plus<int>()),
+        sycl::reduction(sum + 1, sycl::maximum<int>()), MultiReductionKernel{});
+    // The properties can also be passed to the kernel invocation function,
+    // also alongside reductions.
+    // CHECK-DAG: spir_kernel void @{{.*}}ListKernel{{.*}} #[[ListAttrs:[0-9]+]]
+    cgh.parallel_for<class ListKernel>(
         sycl::nd_range<1>{1024, 64},
-        sycl::ext::oneapi::experimental::properties{
-            sycl::ext::oneapi::experimental::sub_group_size<16>},
-        sycl::reduction(sum, sycl::plus<int>()), ReductionPropsKernel{});
+        sycl::khr::properties{kp::work_group_size<64>, kp::sub_group_size<16>},
+        ListKernel{});
+    // CHECK-DAG: spir_kernel void @{{.*}}ListReductionKernel{{.*}} #[[ListReductionAttrs:[0-9]+]]
+    cgh.parallel_for<class ListReductionKernel>(
+        sycl::nd_range<1>{1024, 64},
+        sycl::khr::properties{kp::sub_group_size<8>},
+        sycl::reduction(sum, sycl::plus<int>()), ListReductionKernel{});
   });
 }
 
@@ -83,4 +113,7 @@ void test(sycl::queue &q, int *sum) {
 // CHECK-DAG: attributes #[[RangeAttrs]] = { {{.*}}"sycl-work-group-size"="1,2,3"
 // CHECK-DAG: attributes #[[RoundedRangeAttrs]] = { {{.*}}"sycl-work-group-size"="1,2,3"
 // CHECK-DAG: attributes #[[ReductionAttrs]] = { {{.*}}"sycl-sub-group-size"="32"
-// CHECK-DAG: attributes #[[ReductionPropsAttrs]] = { {{.*}}"sycl-sub-group-size"="16"{{.*}}"sycl-work-group-size"="64"
+// CHECK-DAG: attributes #[[RangeReductionAttrs]] = { {{.*}}"sycl-work-group-size-hint"="8"
+// CHECK-DAG: attributes #[[MultiReductionAttrs]] = { {{.*}}"sycl-sub-group-size"="16"
+// CHECK-DAG: attributes #[[ListAttrs]] = { {{.*}}"sycl-sub-group-size"="16"{{.*}}"sycl-work-group-size"="64"
+// CHECK-DAG: attributes #[[ListReductionAttrs]] = { {{.*}}"sycl-sub-group-size"="8"

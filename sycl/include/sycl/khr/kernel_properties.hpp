@@ -13,10 +13,8 @@
 // a `sycl_khr_kernel_properties(khr::property::tag::kernel) const` member
 // function.
 //
-// The embedded properties are converted to their
-// sycl_ext_oneapi_kernel_properties counterparts and merged with the other
-// kernel properties, so the existing device lowering and kernel information
-// queries apply unchanged.
+// The device compiler lowers the kernel properties to the IR attributes given
+// by `kernel_property_ir_attribute` below.
 //
 //===----------------------------------------------------------------------===//
 
@@ -24,8 +22,6 @@
 
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 
-#include <sycl/ext/oneapi/free_function_kernel_properties.hpp>
-#include <sycl/ext/oneapi/properties.hpp>
 #include <sycl/feature_test.hpp> // for SYCL_KHR_KERNEL_PROPERTIES
 #include <sycl/khr/properties.hpp>
 
@@ -118,23 +114,6 @@ struct is_property_key_for<property::key::sub_group_size, property::tag::kernel>
 
 namespace property::detail {
 
-// Maps each khr kernel property to the equivalent
-// sycl_ext_oneapi_kernel_properties property.
-template <typename Property> struct to_oneapi_kernel_property;
-template <std::size_t... Dims>
-struct to_oneapi_kernel_property<work_group_size_property<Dims...>> {
-  using type = ext::oneapi::experimental::work_group_size_key::value_t<Dims...>;
-};
-template <std::size_t... Dims>
-struct to_oneapi_kernel_property<work_group_size_hint_property<Dims...>> {
-  using type =
-      ext::oneapi::experimental::work_group_size_hint_key::value_t<Dims...>;
-};
-template <std::uint32_t Size>
-struct to_oneapi_kernel_property<sub_group_size_property<Size>> {
-  using type = ext::oneapi::experimental::sub_group_size_key::value_t<Size>;
-};
-
 // Return type of `declval<T>().sycl_khr_kernel_properties(tag::kernel{})`, if
 // well formed, without cv-qualifiers: `sycl_khr_kernel_properties` may be
 // declared to return the type of a property variable, e.g.
@@ -150,20 +129,16 @@ struct has_kernel_properties_get<
           std::declval<tag::kernel>()))>;
 };
 
-// The sycl_ext_oneapi_kernel_properties property list equivalent to the khr
-// property or property list `R`.
-template <typename R, typename = void> struct to_oneapi_kernel_properties {
-  using type = ext::oneapi::experimental::empty_properties_t;
+// The property or property list `R` as a property list.
+template <typename R, typename = void> struct as_properties {
+  using type = properties<>;
 };
-template <typename... Ps>
-struct to_oneapi_kernel_properties<properties<Ps...>> {
-  using type = decltype(ext::oneapi::experimental::properties{
-      typename to_oneapi_kernel_property<Ps>::type{}...});
+template <typename... Ps> struct as_properties<properties<Ps...>> {
+  using type = properties<Ps...>;
 };
 template <typename R>
-struct to_oneapi_kernel_properties<R, std::enable_if_t<is_property_v<R>>> {
-  using type = decltype(ext::oneapi::experimental::properties{
-      typename to_oneapi_kernel_property<R>::type{}});
+struct as_properties<R, std::enable_if_t<is_property_v<R>>> {
+  using type = properties<R>;
 };
 
 // The kernel properties embedded in the (decayed) kernel function object type
@@ -189,10 +164,9 @@ public:
       is_property_or_list_for_v<return_type, tag::kernel>;
   static constexpr bool has_valid_get = const_get::value && is_valid;
 
-  // The equivalent sycl_ext_oneapi_kernel_properties property list. Empty if
-  // there is no (valid) getter, so that only the diagnostics below are
-  // reported.
-  using oneapi_properties_t = typename to_oneapi_kernel_properties<
+  // The embedded properties as a property list. Empty if there is no (valid)
+  // getter, so that only the diagnostics below are reported.
+  using properties_t = typename as_properties<
       std::conditional_t<is_valid, return_type, properties<>>>::type;
 };
 
@@ -218,6 +192,71 @@ constexpr void diagnose_embedded_kernel_properties() {
       "sycl::khr::is_property_or_list_for_v<R, "
       "sycl::khr::property::tag::kernel> is true.");
 }
+
+constexpr std::size_t num_decimal_digits(std::size_t Value) {
+  std::size_t NumDigits = 1;
+  for (; Value >= 10; Value /= 10)
+    ++NumDigits;
+  return NumDigits;
+}
+
+// The comma-separated decimal representation of `Values`, e.g. "8,4".
+template <std::size_t... Values> struct size_list_str {
+private:
+  // Including the commas and the null terminator.
+  static constexpr std::size_t size = ((num_decimal_digits(Values) + 1) + ...);
+  struct storage {
+    char data[size] = {};
+  };
+  static constexpr storage make() {
+    storage Str;
+    const std::size_t List[] = {Values...};
+    std::size_t Pos = 0;
+    for (std::size_t Value : List) {
+      if (Pos != 0)
+        Str.data[Pos++] = ',';
+      Pos += num_decimal_digits(Value);
+      std::size_t End = Pos;
+      do {
+        Str.data[--End] = static_cast<char>('0' + Value % 10);
+        Value /= 10;
+      } while (Value != 0);
+    }
+    return Str;
+  }
+  // The device compiler reads IR attribute values from char arrays
+  // initialized with character constants.
+  template <char... Chars> struct chars {
+    static constexpr char value[] = {Chars...};
+  };
+  template <std::size_t... Is>
+  static constexpr const char *value_of(std::index_sequence<Is...>) {
+    return chars<make().data[Is]...>::value;
+  }
+
+public:
+  static constexpr const char *value =
+      value_of(std::make_index_sequence<size>{});
+};
+
+// The name and value of the IR attribute the kernel property `Property` is
+// lowered to.
+template <typename Property> struct kernel_property_ir_attribute;
+template <std::size_t... Dims>
+struct kernel_property_ir_attribute<work_group_size_property<Dims...>> {
+  static constexpr const char *name = "sycl-work-group-size";
+  static constexpr const char *value = size_list_str<Dims...>::value;
+};
+template <std::size_t... Dims>
+struct kernel_property_ir_attribute<work_group_size_hint_property<Dims...>> {
+  static constexpr const char *name = "sycl-work-group-size-hint";
+  static constexpr const char *value = size_list_str<Dims...>::value;
+};
+template <std::uint32_t Size>
+struct kernel_property_ir_attribute<sub_group_size_property<Size>> {
+  static constexpr const char *name = "sycl-sub-group-size";
+  static constexpr std::uint32_t value = Size;
+};
 
 } // namespace property::detail
 } // namespace khr

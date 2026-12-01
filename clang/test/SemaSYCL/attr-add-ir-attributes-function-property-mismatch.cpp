@@ -47,6 +47,15 @@ template <typename... Props> struct WrapperWithFilter {
   }
 };
 
+// Kernel attributes with template-dependent arguments are checked once
+// instantiated.
+template <int WGSize, int SGSize> struct DependentKernel {
+  // expected-error@+2 {{'sycl::reqd_work_group_size' attribute arguments '4,4' do not match the value '8,4' of kernel property 'work_group_size'}}
+  // expected-error@+1 {{'sycl::reqd_sub_group_size' attribute arguments '32' do not match the value '16' of kernel property 'sub_group_size'}}
+  [[sycl::reqd_work_group_size(WGSize, 4)]] [[sycl::reqd_sub_group_size(SGSize)]]
+  void operator()() const {}
+};
+
 using AllProps = Wrapper<Prop<WGSize, V8_4>, Prop<WGSizeHint, V2_2_2>,
                          Prop<SGSize, V16>>;
 
@@ -74,6 +83,10 @@ int main() {
   WrapperWithImplicit<Prop<WGSize, V8>>{}.kernel_single_task<class K5>(
       // expected-error@+1 {{'sycl::reqd_work_group_size' attribute arguments '16' do not match the value '8' of kernel property 'work_group_size'}}
       []() [[sycl::reqd_work_group_size(16)]] {});
+
+  // Template-dependent attribute arguments.
+  AllProps{}.kernel_single_task<class K7>(DependentKernel<8, 16>{});
+  AllProps{}.kernel_single_task<class K8>(DependentKernel<4, 32>{});
 
   // Properties removed by the filter are not checked.
   WrapperWithFilter<Prop<WGSize, V8>, Prop<SGSize, V16>>{}
