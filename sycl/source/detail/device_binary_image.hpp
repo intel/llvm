@@ -9,6 +9,7 @@
 
 #include "ur_utils.hpp"
 #include <detail/compiler.hpp>
+#include <sycl/backend_types.hpp>
 #include <sycl/detail/common.hpp>
 #include <sycl/detail/os_util.hpp>
 #include <sycl/detail/ur.hpp>
@@ -154,8 +155,17 @@ public:
 
   virtual ~RTDeviceBinaryImage() {}
 
-  bool supportsSpecConstants() const {
-    return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV;
+  /// Returns true if specialization constant values can be passed to the
+  /// backend when a program is created from this image on \p Backend.
+  ///
+  /// That is the case for SPIR-V images. It is also the case for modules built
+  /// in `--offload-arch` mode on Level Zero: their specialization constants
+  /// are always native, even when the module holds AOT-compiled native code,
+  /// because `zeModuleCreate` recompiles from the SPIR-V sub-module embedded
+  /// next to it when non-default values are passed.
+  bool supportsSpecConstants(backend Backend) const {
+    return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV ||
+           (!IgcaMetadata.empty() && Backend == backend::ext_oneapi_level_zero);
   }
 
   const sycl_device_binary_struct &getRawData() const { return *get(); }

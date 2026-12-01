@@ -430,13 +430,23 @@ public:
     assert(hasRTDeviceBinaryImage() &&
            "native_specialization_constant() called for unimplemented case");
 
+    // Modules built in --offload-arch mode always use native specialization
+    // constants on Level Zero, even when they hold AOT-compiled native code:
+    // the backend recompiles from the embedded SPIR-V sub-module when
+    // non-default values are passed. If that sub-module was dropped via
+    // --no-offload-embed-virtual-arch, the backend fails the build and the
+    // failure is reported to the user.
+    const RTDeviceBinaryImage *BinImage = get_bin_image_ref();
+    if (!BinImage->getIgcaMetadata().empty())
+      return MContext.get_backend() == backend::ext_oneapi_level_zero;
+
     auto IsJITSPIRVTarget = [](const char *Target) {
       return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0 ||
               strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV32) == 0);
     };
     return (MContext.get_backend() == backend::opencl ||
             MContext.get_backend() == backend::ext_oneapi_level_zero) &&
-           IsJITSPIRVTarget(get_bin_image_ref()->getRawData().DeviceTargetSpec);
+           IsJITSPIRVTarget(BinImage->getRawData().DeviceTargetSpec);
   }
 
   bool has_specialization_constant(const char *SpecName) const noexcept {
