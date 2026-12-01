@@ -106,26 +106,27 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
 ## 4. Design
 
 ### 4.1 Collect images instead of wrapping, inside the parallel loop
-Add a per-invocation collection, protected by a mutex, next to `SYCLBINModules`:
+Before `parallelForEachError`, create a vector with one slot per input group
+(`LinkerInputFiles.size()` entries). Each group's worker writes only its own slot, so no lock is
+needed, and the slots are already in group order. Slots of non-SYCL groups stay empty.
 
 ```cpp
 struct SYCLWrapGroup {
-  size_t GroupIndex;                          // position in LinkerInputFiles; deterministic order
   OffloadFile::TargetID Target;               // the group's triple and arch, from its binary metadata
   SmallVector<offloading::SYCLImage> Images;  // from createSYCLImages
 };
 ```
 
 Producers:
-- Default branch ([L3206-L3210](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3206-L3210)): push
-  `{GroupIndex, Target, createSYCLImages(Modules, LinkerArgs, /*IsEmbeddedIR=*/false, TargetTriple)}`
-  instead of calling `runWrapperAndCompile`.
+- Default branch ([L3206-L3210](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3206-L3210)): store
+  `{Target, createSYCLImages(Modules, LinkerArgs, /*IsEmbeddedIR=*/false, TargetTriple)}` in the
+  group's slot instead of calling `runWrapperAndCompile`.
 - `-fsycl-embed-ir` in `postLinkProcessModule` ([L2306-L2319](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2306-L2319)): return the result of
   `createSYCLImages(SplitModules, LinkerArgs, /*IsEmbeddedIR=*/true, Triple)` to the SYCL branch,
   together with the split modules, instead of calling `runWrapperAndCompile` and the callback.
   `createSYCLImages` reads the files at that point, before `compileDeviceAndBundle` rewrites
   `ModuleFilePath`, so nothing needs to be copied. The default branch puts these images in the
-  group's entry ahead of the regular ones; the `EmitFatbinOnly` branch adds them to
+  group's slot ahead of the regular ones; the `EmitFatbinOnly` branch adds them to
   `Images[OFK_SYCL]` (§4.4).
 - NativeCPU native objects ([L2363-L2368](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2363-L2368)): unchanged. They still go directly to the host-link
   outputs. NativeCPU's descriptor images are collected by the default branch like any other target.
@@ -140,9 +141,9 @@ Compared with current state (step 4), per mode:
 | default | **no extra output**: the images go into the shared descriptor (§4.2) | unchanged: the kernel objects go to the host link |
 
 ### 4.2 Wrap once after the loop
-After `parallelForEachError`, next to the SYCLBIN packaging ([L3291-L3296](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3291-L3296)), if the collection
-isn't empty:
-1. Stable-sort by `GroupIndex`. Within a group, the embedded-IR images come first, because the SYCL
+After `parallelForEachError`, next to the SYCLBIN packaging ([L3291-L3296](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3291-L3296)), if any slot isn't
+empty:
+1. Take the slots in order. Within a slot, the embedded-IR images come first, because the SYCL
    branch adds them before the regular images. This order is deterministic. It isn't the
    `-fsycl-targets` order, and that's intentional. The runtime doesn't select by registration order:
    it keeps images in an `unordered_multimap` keyed by kernel ID and filters them by target ([`program_manager.cpp` L1327-L1346](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/program_manager/program_manager.cpp#L1327-L1346)), and
@@ -255,8 +256,8 @@ select by registration order (§4.2).
 ## 7. Left to the builder
 - The `OffloadingImage` image kind for embedded-IR entries in the container (`readSYCLImages`
   ignores it).
-- How the group index reaches the parallel lambda (`&Input - LinkerInputFiles.data()`, or iterate
-  over indices).
+- How the group index, which addresses the group's slot, reaches the parallel lambda
+  (`&Input - LinkerInputFiles.data()`, or iterate over indices).
 - Helper names and the exact format of the verbose/dry-run line.
 - Wording of the new diagnostic.
 - Whether `runWrapperAndCompile` and `wrapSYCLBinariesFromFile` stay as thin wrappers or are removed.
