@@ -87,12 +87,6 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
 6. `main` requires exactly one output for `--sycl-device-link`, and emits an empty wrapper object when
    there is none ([#23545](https://github.com/intel/llvm/issues/23545)) ([L3945-L3956](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3945-L3956)).
 
-In the default branch, the only per-group inputs of `wrapSYCLBinariesFromFile` are the triple, and the
-triple and arch that `defineRegisterLibFuncs` reads from `Args` to define the `__sycl_registerlib_*` functions host
-objects reference ([L3531-L3532](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3531-L3532)). Everything else it and `runCompile` use is global:
-`OPT_host_triple_EQ`, `OPT_compress` and `OPT_compression_level_eq` (the driver adds them once per
-invocation, [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378)), `OPT_print_wrapped_module`, `OPT_shared` and the dump dir.
-
 ### 3.2 Old model (from `-###`, observed on a build of [`aee9e285a9a0`](https://github.com/intel/llvm/commit/aee9e285a9a04dcd4f8260fd80142a64e5fb1247))
 - `-fsycl-link`: one `clang-offload-wrapper` call with a `-kind=sycl -target=<t> -batch <table>`
   group per target, then one host `-emit-obj`. That's one descriptor across all targets.
@@ -169,7 +163,7 @@ Add a per-invocation collection, protected by a mutex, next to `SYCLBINModules`:
 ```cpp
 struct SYCLWrapGroup {
   size_t GroupIndex;                          // position in LinkerInputFiles; deterministic order
-  OffloadFile::TargetID Target;               // the group's triple and arch
+  OffloadFile::TargetID Target;               // the group's triple and arch, from its binary metadata
   SmallVector<offloading::SYCLImage> Images;  // from createSYCLImages
 };
 ```
@@ -205,10 +199,20 @@ isn't empty:
    `-fsycl-targets` order, and that's intentional: the runtime doesn't select by registration order
    (§4), and new-model normal links already don't keep `-fsycl-targets` order.
 2. Build one wrapper module (the part of `wrapSYCLBinariesFromFile` after `createSYCLImages`,
-   [L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)), with the top-level `Args`:
-   - call `defineRegisterLibFuncs` for **every** collected `Target`. Today it reads the triple and arch
-     from the per-group `Args` ([L1100](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1100)), so it has to take the target as a
-     parameter instead (keeping its `generic` default for an empty arch);
+   [L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)), with the top-level `Args`. That's safe: apart from the group's target (below),
+   everything the wrap step and `runCompile` read from `Args` is global (`OPT_host_triple_EQ`,
+   `OPT_compress` and `OPT_compression_level_eq`, which the driver adds once per invocation,
+   [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378); `OPT_print_wrapped_module`, `OPT_shared` and the dump dir). The triple
+   `createSYCLImages` needs is used in the loop (§6.1).
+   - call `defineRegisterLibFuncs` for **every** collected `Target`. It defines the
+     `__sycl_registerlib_*` functions recorded for each input device binary whose triple and arch,
+     from its offload-binary metadata ([L3527-L3532](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3527-L3532)), are compatible with the target. Today it gets
+     the target from `OPT_triple_EQ` / `OPT_arch_EQ` in the group's `LinkerArgs` ([L1100-L1106](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1100-L1106)), which
+     `getLinkerArgs` fills from the group's binary metadata ([L2908-L2912](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2908-L2912)). The top-level `Args` has
+     neither, so `defineRegisterLibFuncs` has to take the target as a parameter. Pass the group's
+     target from the binary metadata, where an arch-less image is `generic`: today `getLinkerArgs`
+     turns `generic` into an empty arch ([L2909-L2910](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2909-L2910)) and `defineRegisterLibFuncs` turns it back
+     ([L1104-L1106](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1104-L1106));
    - call `wrapSYCLBinaries` once with all images;
    - honor `print_wrapped_module`, and write the bitcode.
 3. Call `runCompile` once ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363), top-level `Args`) and push the `.o` to `WrappedOutput`.
