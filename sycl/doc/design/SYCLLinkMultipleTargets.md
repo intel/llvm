@@ -64,22 +64,22 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
    - `EmitFatbinOnly` ([L3178-L3204](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3178-L3204), [#23552](https://github.com/intel/llvm/issues/23552)): `createSYCLImages` turns the modules into
      `SYCLImage`s, which go into `Images[OFK_SYCL]` with their SYCL metadata as string data
      (`addSYCLImageStrings`). After the loop, all groups' images are written as **one** offload
-     container ([L3314-L3334](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3314-L3334)), and the host compilation wraps it. NativeCPU and NVPTX/AMDGCN
-     `--sycl-embed-ir` are rejected in this mode ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)).
+     container ([L3314-L3334](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3314-L3334)), and the host compilation wraps it.
    - default ([L3206-L3210](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3206-L3210)): `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)), which is
      `wrapSYCLBinariesFromFile` ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) + `runCompile` ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363)), gives one host `.o`
      **per group**.
-4. Besides the wrapper object per group, `runSYCLOffloadingPipeline` adds files to the host-link
-   inputs through `WrappedOutputCallback`. It runs before the branch in step 3 is chosen, so this
-   doesn't depend on the mode:
-   - `-fsycl-embed-ir` on NVPTX/AMDGCN: a second wrapper object ([L2306-L2319](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2306-L2319)), produced before
-     `compileDeviceAndBundle` rewrites `ModuleFilePath`.
-   - NativeCPU: the compiled native kernel objects ([L2363-L2368](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2363-L2368)), real host code that must reach
-     the host linker.
+4. Besides the wrapper object per group, `runSYCLOffloadingPipeline` can add files to the host-link
+   inputs through `WrappedOutputCallback`, before the branch in step 3 is chosen: a second wrapper
+   object for `-fsycl-embed-ir` on NVPTX/AMDGCN ([L2306-L2319](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2306-L2319), produced before `compileDeviceAndBundle`
+   rewrites `ModuleFilePath`), and the compiled NativeCPU kernel objects ([L2363-L2368](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2363-L2368)), which are host
+   code. By mode:
 
-   Today only the default branch reaches these: `--emit-fatbin-only` rejects both cases beforehand
-   ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)), and SYCLBIN rejects `-fsycl-embed-ir` ([L3892-L3894](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3892-L3894)). In this design the
-   embedded-IR images stop being extra outputs in every mode (§6.1, §6.4); only NativeCPU objects stay.
+   | Mode | `-fsycl-embed-ir` (NVPTX/AMDGCN) | NativeCPU |
+   |---|---|---|
+   | SYCLBIN | rejected ("can't be used together", [L3892-L3894](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3892-L3894)) | not rejected; the kernel objects reach the SYCLBIN output and `mergeSYCLBIN` asserts `Files.size() == 1` ([L1454-L1464](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1454-L1464)) |
+   | `--emit-fatbin-only` | rejected before device linking ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)) | rejected before device linking ([L3119-L3128](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3119-L3128)) |
+   | default | the second wrapper object goes to the host link | the kernel objects go to the host link |
+
 5. After the loop, SYCL is skipped by the community bundle/wrap unless `EmitFatbinOnly` is set
    ([L3299-L3300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3299-L3300)).
 6. `main` requires exactly one output for `--sycl-device-link`, and emits an empty wrapper object when
@@ -208,6 +208,14 @@ Producers:
   outputs. NativeCPU's descriptor images are collected by the default branch like any other target.
 - `EmitFatbinOnly` ([L3178-L3204](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3178-L3204)): unchanged apart from §6.4. `OutputSYCLBIN`: unchanged.
 
+Compared with current state (step 4), per mode:
+
+| Mode | `-fsycl-embed-ir` (NVPTX/AMDGCN) | NativeCPU |
+|---|---|---|
+| SYCLBIN | unchanged (rejected) | unchanged (§10) |
+| `--emit-fatbin-only` | **accepted**: the images go into the container (§6.4) | unchanged (rejected) |
+| default | **no extra output**: the images go into the shared descriptor (§6.2) | unchanged: the kernel objects go to the host link |
+
 ### 6.2 Wrap once after the loop
 After `parallelForEachError`, next to the SYCLBIN packaging ([L3291-L3296](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3291-L3296)), if the collection
 isn't empty:
@@ -323,6 +331,7 @@ select by registration order (§4).
 - NativeCPU `-fsycl-link` support.
 - `-fsycl-embed-ir` + `-fsycl-link` (NG2).
 - NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (§3.5).
+- NativeCPU with SYCLBIN output: `clang-linker-wrapper` asserts in `mergeSYCLBIN` (current state, step 4).
 - Driver side (NG6): accept `-fno-sycl-rdc` with `-fsycl-embed-ir` once §6.4 is in, plus an end-to-end
   `-fno-sycl-rdc` RUN in `AmdNvidiaJIT/kernel_and_bundle.cpp`; optionally diagnose NativeCPU with
   `-fsycl-link` in the driver.
