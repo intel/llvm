@@ -91,9 +91,6 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
 - `-fsycl-link`: one `clang-offload-wrapper` call with a `-kind=sycl -target=<t> -batch <table>`
   group per target, then one host `-emit-obj`. That's one descriptor across all targets.
 - Normal link: one `clang-offload-wrapper` call per target, so N descriptors.
-- `-fsycl-embed-ir`: the `llvm_<arch>` image gets a separate wrapper call. With `-fsycl-link`, the final
-  call embeds that compiled wrapper `.o` as an `nvptx64` image, the same object-as-image pattern that
-  fails for NativeCPU (§2.4).
 
 ### 2.4 NativeCPU `-fsycl-link` (run on a NativeCPU-enabled build of [`aee9e285a9a0`](https://github.com/intel/llvm/commit/aee9e285a9a04dcd4f8260fd80142a64e5fb1247))
 A single-step NativeCPU compile and run passes in both models.
@@ -107,14 +104,6 @@ A single-step NativeCPU compile and run passes in both models.
 
 The old model fails the same way for direct source input and for the `-c` then `-fsycl-link a.o`
 flow. [`sycl/test-e2e/DeviceLib/separate_compile_test.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/DeviceLib/separate_compile_test.cpp) is `XFAIL: target-native_cpu` ([#20142](https://github.com/intel/llvm/issues/20142)).
-
-### 2.5 `-fsycl-embed-ir` + `-fsycl-link` test coverage
-Nothing tests this combination. The only E2E test using `-fsycl-embed-ir`,
-[`sycl/test-e2e/AmdNvidiaJIT/kernel_and_bundle.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/AmdNvidiaJIT/kernel_and_bundle.cpp), is a single-step build. `%{embed-ir}` in
-[`sycl/test-e2e/NewOffloadDriver/lit.local.cfg`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/NewOffloadDriver/lit.local.cfg) and the driver LIT tests that use
-`-fsycl-embed-ir` ([`sycl-embed-ir.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-embed-ir.cpp), [`sycl-no-rdc-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-no-rdc-new-driver.cpp),
-[`sycl-specific-args-diagnostics.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-specific-args-diagnostics.cpp), [`sycl-offload-new-driver.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/Driver/sycl-offload-new-driver.cpp)) never combine it with
-`-fsycl-link`. So it's treated as unsupported (NG2).
 
 ## 3. ABI and runtime compatibility (verified, no break)
 - **The format is unchanged.** The wrapper keeps emitting `BinDescStructVersion = 1` and
