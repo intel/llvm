@@ -34,27 +34,18 @@ this design changes.
 Upstream `clang-linker-wrapper` handles every offload kind in two steps in `linkAndWrapDeviceFiles`
 ([L1182](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1182)):
 1. **Link each target group, in parallel, without wrapping** ([L1195](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1195)).
-2. **After the loop, bundle and wrap all images of a kind once** ([L1279-L1325](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1279-L1325)). For example,
-   OpenMP puts every target's image into one `__tgt_bin_desc` (`createBinDesc`,
+2. **After the loop, bundle and wrap all images of a kind once** ([L1279-L1325](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1279-L1325)). OpenMP puts every target's image into one `__tgt_bin_desc` (`createBinDesc`,
    [`OffloadWrapper.cpp` L129-L197](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/llvm/lib/Frontend/Offloading/OffloadWrapper.cpp#L129-L197)), and CUDA/HIP into one fat binary
-   ([L1004-L1027](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1004-L1027), [L1030-L1054](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1030-L1054)).
-
-For SYCL, `bundleSYCL` ([L941-L1001](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L941-L1001)) merges all link outputs into **one** `OffloadBinary` with one
-entry per image ("The SYCL runtime registers one offload binary per wrapper",
-[L951-L952](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L951-L952); [llvm/llvm-project#239010](https://github.com/llvm/llvm-project/pull/239010), 2026-11-23). `wrapSYCLBinaries`
+   ([L1004-L1027](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1004-L1027), [L1030-L1054](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1030-L1054)). For SYCL, `bundleSYCL` ([L941-L1001](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L941-L1001)) merges all link outputs into **one** `OffloadBinary` with one
+entry per image ([L951-L952](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L951-L952); [llvm/llvm-project#239010](https://github.com/llvm/llvm-project/pull/239010)). `wrapSYCLBinaries`
 ([`OffloadWrapper.cpp` L776](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/llvm/lib/Frontend/Offloading/OffloadWrapper.cpp#L776)) embeds that binary once and registers it with
-`__sycl_register_lib(start, size)` ([`OffloadWrapper.cpp` L652-L665](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/llvm/lib/Frontend/Offloading/OffloadWrapper.cpp#L652-L665)). Checked with a build of
-`0b773d2e365c`: two SYCL target groups give two device links and one wrapped offload binary with two
-entries, for a normal link, for `-r` and for `--emit-fatbin-only`.
+`__sycl_register_lib(start, size)` ([`OffloadWrapper.cpp` L652-L665](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/llvm/lib/Frontend/Offloading/OffloadWrapper.cpp#L652-L665)), for a normal link, for `-r` and for `--emit-fatbin-only`.
 
-Upstream has no `-fsycl-link`. Device code is linked ahead of time with a relocatable link instead
-(`clang++ -fsycl -r`, [`SYCLSupport.md` L110-L125](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/docs/SYCLSupport.md#L110-L125); SYCL support since
-[llvm/llvm-project#242098](https://github.com/llvm/llvm-project/pull/242098)). It doesn't replace `-fsycl-link`: its output also contains the host code,
-and it isn't supported for COFF ([L312](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L312)).
+Device code is linked ahead of time with a relocatable link
+(`clang++ -fsycl -r`, [`SYCLSupport.md` L110-L125](https://github.com/llvm/llvm-project/blob/0b773d2e365cbaa46f28d87be3803711865e0f83/clang/docs/SYCLSupport.md#L110-L125).
 
 What this design takes from upstream: link each target group separately, then register all images of
-a kind once, which is what upstream SYCL does with its merged offload binary. It doesn't take
-upstream's SYCL registration format itself (§5, U1b).
+a kind once, which is what upstream SYCL does with its merged offload binary.
 
 ### intel/llvm new model, `linkAndWrapDeviceFiles` ([L3044](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3044))
 1. `main` calls `linkAndWrapDeviceFiles` ([L3935](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3935)). The input groups come from `getDeviceInput`
