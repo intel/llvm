@@ -10,8 +10,8 @@ Code references point to intel/llvm `sycl` at [`aee9e285a9a0`](https://github.co
 Non-goals
 - NG1. Making NativeCPU `-fsycl-link` work. It isn't supported by the old model.
 - NG2. Claiming support for `-fsycl-embed-ir` together with `-fsycl-link`. No test exercises it in
-  either model, and on AMDGCN the old model's `clang-offload-wrapper` crashes on it (the same
-  `SimpleTable` assertion as for NativeCPU, observed on a build of `28b12d1636f2`), so it isn't
+  either model, and on AMDGCN and NVPTX the old model's `clang-offload-wrapper` crashes on it (the
+  same `SimpleTable` assertion as for NativeCPU, observed on a build of `28b12d1636f2`), so it isn't
   treated as supported. This design adds no code or tests specific to it.
 - NG3. Moving SYCL onto `bundleLinkedOutput`/`wrapDeviceImages` (NOM7). This design must not make that
   harder.
