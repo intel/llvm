@@ -134,6 +134,25 @@ OffloadTargetInfo::OffloadTargetInfo(const StringRef Target,
   this->OffloadKind = Components.front();
   ArrayRef<StringRef> TripleSlice{&Components[1], /*length=*/4};
   llvm::Triple T = llvm::Triple(llvm::join(TripleSlice, "-"));
+
+  // SYCL bundle entry IDs use a 3-component triple followed by the target ID,
+  // e.g. sycl-spir64_gen-unknown-unknown-pvc, so the last component is the
+  // target ID rather than the environment. For spir64_gen, the bundler does not
+  // validate the device, which may not be known as an OffloadArch (e.g. ptl_u),
+  // so do not require it to be known by OffloadArch.
+  bool IsSPIRGen =
+      T.isSPIR() && T.getSubArch() == llvm::Triple::SPIRSubArch_gen;
+  if (this->OffloadKind == "sycl" && Components.size() == 5 &&
+      T.getEnvironment() == llvm::Triple::UnknownEnvironment &&
+      (IsSPIRGen ||
+       !clang::StringToOffloadArch(Components.back().split(':').first)
+            .isUnknown())) {
+    this->TargetID = Components.back();
+    this->Triple =
+        llvm::Triple(T.getArchName(), T.getVendorName(), T.getOSName());
+    return;
+  }
+
   this->Triple = llvm::Triple(T.getArchName(), T.getVendorName(), T.getOSName(),
                               T.getEnvironmentName());
 }
@@ -1688,11 +1707,8 @@ Error OffloadBundler::ListBundleIDsInFile(
   return Error::success();
 }
 
-/// @brief Checks if a code object \p CodeObjectInfo is compatible with a given
-/// target \p TargetInfo.
-/// @link https://clang.llvm.org/docs/ClangOffloadBundler.html#bundle-entry-id
-bool isCodeObjectCompatible(const OffloadTargetInfo &CodeObjectInfo,
-                            const OffloadTargetInfo &TargetInfo) {
+bool clang::isCodeObjectCompatible(const OffloadTargetInfo &CodeObjectInfo,
+                                   const OffloadTargetInfo &TargetInfo) {
 
   // Compatible in case of exact match.
   if (CodeObjectInfo == TargetInfo) {
@@ -1712,6 +1728,18 @@ bool isCodeObjectCompatible(const OffloadTargetInfo &CodeObjectInfo,
                << CodeObjectInfo.str() << "]\t:\t[Target: " << TargetInfo.str()
                << "]\n");
     return false;
+  }
+
+  // SYCL device code without a target ID (e.g. -fsycl-targets=spir64_gen)
+  // stays compatible with any target ID of the same triple.
+  if (CodeObjectInfo.OffloadKind == "sycl" &&
+      (CodeObjectInfo.TargetID.empty() || TargetInfo.TargetID.empty())) {
+    DEBUG_WITH_TYPE("CodeObjectCompatibility",
+                    dbgs() << "Compatible: SYCL code object without target ID "
+                              "\t[CodeObject: "
+                           << CodeObjectInfo.str()
+                           << "]\t:\t[Target: " << TargetInfo.str() << "]\n");
+    return true;
   }
 
   // Incompatible if Processors mismatch.
@@ -1954,6 +1982,41 @@ Error OffloadBundler::UnbundleFiles() {
     if (Error Err = FH->ReadHeader(Input.getBuffer()))
       return Err;
 
+    // A SYCL code object without a target ID is compatible with any target ID
+    // of the same triple (see isCodeObjectCompatible). Only use such a match
+    // when the blob has no entry with an exactly matching target ID, so that
+    // the result does not depend on the order of the entries.
+    // The IDs may point into storage owned by the handler (for an archive,
+    // the keys of its bundle map), so keep the handler alive while they are
+    // used.
+    Expected<std::unique_ptr<FileHandler>> IDHandlerOrErr =
+        CreateFileHandler(Input, BundlerConfig);
+    if (!IDHandlerOrErr)
+      return IDHandlerOrErr.takeError();
+    std::unique_ptr<FileHandler> IDHandler = std::move(*IDHandlerOrErr);
+    std::set<StringRef> BundleIDs;
+    if (Error Err = IDHandler->getBundleIDs(Input, BundleIDs))
+      return Err;
+    // Returns false only if exactly one of the SYCL bundle entry (CodeObject)
+    // and the requested -targets ID (Target) has a target ID, e.g. entry
+    // sycl-spir64_gen-unknown-unknown and target
+    // sycl-spir64_gen-unknown-unknown-pvc. Such a match relies on the ID-less
+    // fallback. Only whether a target ID is present is checked, not its value.
+    auto TargetIDPresenceMatches = [](const OffloadTargetInfo &CodeObject,
+                                      const OffloadTargetInfo &Target) {
+      return CodeObject.OffloadKind != "sycl" ||
+             CodeObject.TargetID.empty() == Target.TargetID.empty();
+    };
+    // Returns true if the blob has an entry that matches \p Target without the
+    // ID-less fallback.
+    auto HasExactEntry = [&](const OffloadTargetInfo &Target) {
+      return llvm::any_of(BundleIDs, [&](StringRef ID) {
+        OffloadTargetInfo CodeObject(ID, BundlerConfig);
+        return TargetIDPresenceMatches(CodeObject, Target) &&
+               isCodeObjectCompatible(CodeObject, Target);
+      });
+    };
+
     // Drain worklist entries satisfied by this blob.
     while (!Worklist.empty()) {
       Expected<std::optional<StringRef>> CurTripleOrErr =
@@ -1971,27 +2034,49 @@ Error OffloadBundler::UnbundleFiles() {
         return createStringError(errc::invalid_argument,
                                  "invalid bundle id read from the bundle");
 
-      auto Output = Worklist.begin();
-      for (auto E = Worklist.end(); Output != E; Output++) {
-        if (isCodeObjectCompatible(
-                OffloadTargetInfo(CurTriple, BundlerConfig),
-                OffloadTargetInfo((*Output).first(), BundlerConfig)))
-          break;
+      OffloadTargetInfo CodeObject(CurTriple, BundlerConfig);
+      // First, look for a requested -targets ID (Target) that this bundle
+      // entry (CodeObject) matches exactly, e.g. entry
+      // sycl-spir64_gen-unknown-unknown-pvc for target
+      // sycl-spir64_gen-unknown-unknown-pvc.
+      SmallVector<StringRef, 4> MatchedTargets;
+      auto Exact = llvm::find_if(Worklist, [&](const auto &W) {
+        OffloadTargetInfo Target(W.first(), BundlerConfig);
+        return TargetIDPresenceMatches(CodeObject, Target) &&
+               isCodeObjectCompatible(CodeObject, Target);
+      });
+      if (Exact != Worklist.end())
+        MatchedTargets.push_back(Exact->first());
+      // Then, an ID-less SYCL entry (e.g. sycl-spir64_gen-unknown-unknown) is
+      // used for every target with a target ID, or the reverse, for which the
+      // blob has no exact entry.
+      for (const auto &W : Worklist) {
+        OffloadTargetInfo Target(W.first(), BundlerConfig);
+        if (!TargetIDPresenceMatches(CodeObject, Target) &&
+            isCodeObjectCompatible(CodeObject, Target) &&
+            !HasExactEntry(Target))
+          MatchedTargets.push_back(W.first());
       }
 
-      if (Output == Worklist.end())
+      if (MatchedTargets.empty())
         continue;
 
-      // Check if the output file can be opened and copy the bundle to it.
-      std::error_code EC;
-      raw_fd_ostream OutputFile((*Output).second, EC, sys::fs::OF_None);
-      if (EC)
-        return createFileError((*Output).second, EC);
-      if (Error Err = FH->ReadBundle(OutputFile, Input))
+      SmallVector<char, 0> Bundle;
+      raw_svector_ostream BundleOS(Bundle);
+      if (Error Err = FH->ReadBundle(BundleOS, Input))
         return Err;
       if (Error Err = FH->ReadBundleEnd(Input))
         return Err;
-      Worklist.erase(Output);
+      for (StringRef TargetID : MatchedTargets) {
+        StringRef OutputFileName = Worklist.lookup(TargetID);
+        // Check if the output file can be opened and copy the bundle to it.
+        std::error_code EC;
+        raw_fd_ostream OutputFile(OutputFileName, EC, sys::fs::OF_None);
+        if (EC)
+          return createFileError(OutputFileName, EC);
+        OutputFile << BundleOS.str();
+        Worklist.erase(TargetID);
+      }
 
       // Record if we found the host bundle.
       auto OffloadInfo = OffloadTargetInfo(CurTriple, BundlerConfig);

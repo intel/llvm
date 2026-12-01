@@ -1683,12 +1683,12 @@ ur_result_t waitForDependencies(ur_exp_command_buffer_handle_t CommandBuffer,
   UR_CALL(TmpWaitList.createAndRetainUrZeEventList(
       NumEventsInWaitList, EventWaitList, Queue, UseCopyEngine));
 
-  // Update the WaitList of the Wait Event
-  // Events are appended to the WaitList if the WaitList is not empty
-  if (CommandBuffer->WaitEvent->WaitList.isEmpty())
-    CommandBuffer->WaitEvent->WaitList = TmpWaitList;
-  else
-    CommandBuffer->WaitEvent->WaitList.insert(TmpWaitList);
+  // The previous submission has already completed (see
+  // waitForOngoingExecution), so the events it waited for are no longer needed.
+  // Keeping them would make the barrier below wait on one more event with every
+  // submission.
+  CommandBuffer->WaitEvent->WaitList.releaseAndDestroyUrZeEventList();
+  CommandBuffer->WaitEvent->WaitList = TmpWaitList;
 
   if (!CommandBuffer->WaitEvent->WaitList.isEmpty()) {
     // Create command-list to execute before `CommandListPtr` and will signal
@@ -1738,15 +1738,14 @@ ur_result_t appendProfilingQueries(ur_exp_command_buffer_handle_t CommandBuffer,
   // before completing the command-buffer execution, and then attach this
   // memory to the event returned to users to allow the profiling
   // engine to recover these timestamps.
-  // Both allocations are owned locally until the query has been appended
+  // The allocation is owned locally until the query has been appended
   // successfully, at which point ownership is transferred to ProfilingEvent,
-  // which frees them on release.
+  // which frees it on release.
   auto Profiling = std::make_unique<command_buffer_profiling_t>();
 
   Profiling->NumEvents = CommandBuffer->ZeEventsList.size();
-  auto Timestamps =
+  Profiling->Timestamps =
       std::make_unique<ze_kernel_timestamp_result_t[]>(Profiling->NumEvents);
-  Profiling->Timestamps = Timestamps.get();
 
   uint32_t NumWaitEvents = WaitEvent ? 1 : 0;
   ze_event_handle_t *ZeWaitEventList =
@@ -1755,10 +1754,10 @@ ur_result_t appendProfilingQueries(ur_exp_command_buffer_handle_t CommandBuffer,
       SignalEvent ? SignalEvent->ZeEvent : nullptr;
   ZE2UR_CALL(zeCommandListAppendQueryKernelTimestamps,
              (CommandList, CommandBuffer->ZeEventsList.size(),
-              CommandBuffer->ZeEventsList.data(), (void *)Profiling->Timestamps,
-              0, ZeSignalEvent, NumWaitEvents, ZeWaitEventList));
+              CommandBuffer->ZeEventsList.data(),
+              (void *)Profiling->Timestamps.get(), 0, ZeSignalEvent,
+              NumWaitEvents, ZeWaitEventList));
 
-  Timestamps.release();
   ProfilingEvent->CommandData = static_cast<void *>(Profiling.release());
 
   return UR_RESULT_SUCCESS;

@@ -1209,6 +1209,15 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
   if (auto Path = getPathForTriple(T))
     return *Path;
 
+  if (T.isSPIROrSPIRV() && T.isArch64Bit()) {
+    // SYCL compiles device code for 64-bit SPIR triples (spir64, spir64_gen,
+    // spir64_x86_64), but libc is built for spirv64-unknown-unkwon only,
+    // so fall back to that directory. This also covers 64-bit SPIR-V.
+    // TODO: Remove this when SYCL device compilation uses spirv64 triples.
+    if (auto Path = getPathForTriple(llvm::Triple("spirv64-unknown-unknown")))
+      return *Path;
+  }
+
   if (T.isAMDGCN()) {
     // Clear the subarch as a fallback.
     // TODO: Remove this when libc and compiler-rt builds are migrated.
@@ -1369,6 +1378,14 @@ Tool *ToolChain::SelectTool(const JobAction &JA) const {
 
 std::string ToolChain::GetFilePath(const char *Name) const {
   return D.GetFilePath(Name, *this);
+}
+
+std::optional<std::string>
+ToolChain::GetFilePathIfExists(const char *Name) const {
+  std::string Path = D.GetFilePath(Name, *this);
+  if (Path == Name)
+    return std::nullopt;
+  return Path;
 }
 
 std::string ToolChain::GetProgramPath(const char *Name) const {
@@ -1547,7 +1564,7 @@ ObjCRuntime ToolChain::getDefaultObjCRuntime(bool isNonFragile) const {
 
 llvm::ExceptionHandling
 ToolChain::GetExceptionModel(const llvm::opt::ArgList &Args) const {
-  return llvm::ExceptionHandling::None;
+  return llvm::ExceptionHandling::Default;
 }
 
 bool ToolChain::isThreadModelSupported(const StringRef Model) const {
@@ -1612,6 +1629,7 @@ std::string ToolChain::ComputeLLVMTriple(const ArgList &Args, BoundArch BA,
     llvm::Triple Triple = getTriple();
     tools::arm::setArchNameInTriple(getDriver(), Args, InputType, Triple);
     tools::arm::setFloatABIInTriple(getDriver(), Args, Triple);
+    tools::arm::setEABIInTriple(getDriver(), Args, Triple);
     return Triple.getTriple();
   }
   }

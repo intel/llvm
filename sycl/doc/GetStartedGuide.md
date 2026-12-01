@@ -94,8 +94,18 @@ The easiest way to get started is to use the buildbot
 [configure](https://github.com/intel/llvm/blob/sycl/buildbot/configure.py) and
 [compile](https://github.com/intel/llvm/blob/sycl/buildbot/compile.py) scripts.
 
-In case you want to configure CMake manually the up-to-date reference for
-variables is in these files. Note that the CMake variables set by default by the [configure.py](../../buildbot/configure.py) script are the ones commonly used by
+In case you want to configure CMake manually, the default configuration is
+available as a CMake cache file
+[DPCPP.cmake](../cmake/caches/DPCPP.cmake), which is also used by
+`configure.py`:
+
+```bash
+cmake -G Ninja -C $DPCPP_HOME/llvm/sycl/cmake/caches/DPCPP.cmake \
+  -S $DPCPP_HOME/llvm/llvm -B $DPCPP_HOME/llvm/build
+```
+
+Any of the defaults can be overridden with `-D` options. The up-to-date
+reference for variables is in these files. Note that the CMake variables set by default by the [configure.py](../../buildbot/configure.py) script are the ones commonly used by
  DPC++ developers and might not necessarily suffice for your project-specific needs.
 
 **Linux**:
@@ -730,7 +740,7 @@ specify the target architecture.  The examples provided use a supported
 alias for the target, representing a full triple.  Additional details can
 be found in the [Users Manual](UsersManual.md#generic-options).
 
-```-fsycl-targets=spir64_gen``` for GPU,
+```-fsycl-targets=intel_gpu_<arch>``` (e.g. ```intel_gpu_pvc```) for GPU,
 ```-fsycl-targets=spir64_x86_64``` for CPU.
 
 Multiple target architectures are supported.
@@ -739,7 +749,7 @@ E.g., this command builds simple-sycl-app for GPU and CPU devices in
 ahead of time mode:
 
 ```bash
-clang++ -fsycl -fsycl-targets=spir64_gen,spir64_x86_64 simple-sycl-app.cpp -o simple-sycl-app-aot.exe
+clang++ -fsycl -fsycl-targets=intel_gpu_pvc,spir64_x86_64 simple-sycl-app.cpp -o simple-sycl-app-aot.exe
 ```
 
 Additionally, user can pass specific options of AOT compiler to

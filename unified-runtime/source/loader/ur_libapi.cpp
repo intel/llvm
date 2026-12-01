@@ -1580,6 +1580,7 @@ ur_result_t UR_APICALL urContextSetExtendedDeleter(
 ///       UR_IMAGE_CHANNEL_TYPE_UNSIGNED_INT32}, {UR_IMAGE_CHANNEL_ORDER_RGBA,
 ///       UR_IMAGE_CHANNEL_TYPE_HALF_FLOAT}, {UR_IMAGE_CHANNEL_ORDER_RGBA,
 ///       UR_IMAGE_CHANNEL_TYPE_FLOAT}.
+///     - See also ::ur_mem_alloc_properties_t.
 ///
 /// @remarks
 ///   _Analogues_
@@ -1600,6 +1601,9 @@ ur_result_t UR_APICALL urContextSetExtendedDeleter(
 ///         + `NULL == phMem`
 ///     - ::UR_RESULT_ERROR_INVALID_CONTEXT
 ///     - ::UR_RESULT_ERROR_INVALID_VALUE
+///     - ::UR_RESULT_ERROR_INVALID_DEVICE
+///         + `::ur_mem_alloc_properties_t::hDevice` is not a device of
+///         `hContext`
 ///     - ::UR_RESULT_ERROR_INVALID_IMAGE_FORMAT_DESCRIPTOR
 ///         + `pImageDesc && UR_STRUCTURE_TYPE_IMAGE_DESC != pImageDesc->stype`
 ///         + `pImageDesc && UR_MEM_TYPE_IMAGE1D_ARRAY < pImageDesc->type`
@@ -1648,6 +1652,7 @@ ur_result_t UR_APICALL urMemImageCreate(
 /// @details
 ///     - See also ::ur_buffer_channel_properties_t.
 ///     - See also ::ur_buffer_alloc_location_properties_t.
+///     - See also ::ur_mem_alloc_properties_t.
 ///
 /// @remarks
 ///   _Analogues_
@@ -1666,6 +1671,9 @@ ur_result_t UR_APICALL urMemImageCreate(
 ///         + `NULL == phBuffer`
 ///     - ::UR_RESULT_ERROR_INVALID_CONTEXT
 ///     - ::UR_RESULT_ERROR_INVALID_VALUE
+///     - ::UR_RESULT_ERROR_INVALID_DEVICE
+///         + `::ur_mem_alloc_properties_t::hDevice` is not a device of
+///         `hContext`
 ///     - ::UR_RESULT_ERROR_INVALID_BUFFER_SIZE
 ///         + `size == 0`
 ///     - ::UR_RESULT_ERROR_INVALID_HOST_PTR
@@ -4038,6 +4046,8 @@ ur_result_t UR_APICALL urQueueCreateWithNativeHandle(
 ///         + `NULL == hQueue`
 ///     - ::UR_RESULT_ERROR_INVALID_QUEUE
 ///     - ::UR_RESULT_ERROR_OUT_OF_HOST_MEMORY
+///     - ::UR_RESULT_ERROR_GRAPH_CAPTURE_UNSUPPORTED
+///         + `hQueue` is in graph capture mode.
 ur_result_t UR_APICALL urQueueFinish(
     /// [in] handle of the queue to be finished.
     ur_queue_handle_t hQueue) try {
@@ -4207,6 +4217,12 @@ ur_result_t UR_APICALL urEventGetProfilingInfo(
 ///     - ::UR_RESULT_ERROR_INVALID_CONTEXT
 ///     - ::UR_RESULT_ERROR_OUT_OF_HOST_MEMORY
 ///     - ::UR_RESULT_ERROR_OUT_OF_RESOURCES
+///     - ::UR_RESULT_ERROR_GRAPH_CAPTURE_UNSUPPORTED
+///         + An event in `phEventWaitList` is signaled by a command recorded by
+///         an active graph capture.
+///     - ::UR_RESULT_ERROR_GRAPH_INTERNAL_EVENT
+///         + An event in `phEventWaitList` is signaled by a command recorded
+///         into a graph whose capture has ended.
 ur_result_t UR_APICALL urEventWait(
     /// [in] number of events in the event list
     uint32_t numEvents,
@@ -9245,6 +9261,94 @@ ur_result_t UR_APICALL urProgramLinkExp(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Get an OS handle to the memory backing a device memory address range
+///
+/// @details
+///     - `pMem` may point anywhere inside a device USM allocation of
+///       `hContext`, or into a virtual memory range of `hContext` that is
+///       mapped to physical memory. Neither `pMem` nor `size` needs to be
+///       aligned.
+///     - The returned handle names device addresses [`pExport->base`,
+///       `pExport->base` + `pExport->size`), which may extend beyond the
+///       requested range, e.g. when the allocation is sub-allocated from a
+///       larger object. The handle is therefore not an isolation boundary.
+///     - On success, if [`pMem`, `pMem` + `size`) lies within a single device
+///       USM allocation, the handle covers the whole requested range. Otherwise
+///       the handle may cover only a prefix of it; the remainder can be
+///       obtained by calling this function again with `pExport->base` +
+///       `pExport->size`.
+///     - The caller owns the returned handle. A DMA-BUF file descriptor is
+///       released with the OS `close()` function, or by passing it to an API
+///       that takes ownership of it. The handle may be closed before or after
+///       the memory is freed, but must not be used to access the memory after
+///       the memory has been freed or unmapped.
+///     - Device writes to the memory are visible through the handle once the
+///       host has synchronized with the commands that performed them. Writes
+///       made through the handle are visible to commands enqueued after those
+///       writes have completed.
+///     - No commands that access device memory of the device owning `pMem` may
+///       be executing during the call. The implementation may need to transform
+///       the whole object backing the range, e.g. decompress it, which affects
+///       unrelated allocations that share that object.
+///     - The application must not free or unmap the memory while the handle, or
+///       anything created from it, is in use. After the memory is freed, it may
+///       be reused by subsequent allocations.
+///     - The application may call this function from simultaneous threads.
+///
+/// @returns
+///     - ::UR_RESULT_SUCCESS
+///     - ::UR_RESULT_ERROR_UNINITIALIZED
+///     - ::UR_RESULT_ERROR_DEVICE_LOST
+///     - ::UR_RESULT_ERROR_ADAPTER_SPECIFIC
+///     - ::UR_RESULT_ERROR_INVALID_NULL_HANDLE
+///         + `NULL == hContext`
+///     - ::UR_RESULT_ERROR_INVALID_ENUMERATION
+///         + `::UR_EXP_ADDRESS_RANGE_EXPORT_TYPE_DMA_BUF_FD < exportType`
+///         + `NULL != pProperties && ::UR_EXP_ADDRESS_RANGE_HANDLE_FLAGS_MASK &
+///         pProperties->flags`
+///     - ::UR_RESULT_ERROR_INVALID_NULL_POINTER
+///         + `NULL == pExport`
+///         + `NULL == pMem`
+///     - ::UR_RESULT_ERROR_INVALID_CONTEXT
+///     - ::UR_RESULT_ERROR_INVALID_SIZE
+///         + `size == 0`
+///     - ::UR_RESULT_ERROR_UNSUPPORTED_FEATURE
+///         + The device owning `pMem` does not report `exportType` in
+///         ::UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP
+///         + `NULL != pProperties && pProperties->flags != 0`
+///     - ::UR_RESULT_ERROR_INVALID_ARGUMENT
+///         + `pMem` is not device memory of `hContext`
+///         + The memory backing the range cannot be exported, e.g. it is split
+///         across several objects, maps only part of an object, or is
+///         compressed and cannot be decompressed
+///     - ::UR_RESULT_ERROR_OUT_OF_HOST_MEMORY
+///     - ::UR_RESULT_ERROR_OUT_OF_RESOURCES
+ur_result_t UR_APICALL urUSMGetHandleForAddressRangeExp(
+    /// [in] handle of the context object
+    ur_context_handle_t hContext,
+    /// [in] start of the address range
+    const void *pMem,
+    /// [in] size in bytes of the address range
+    size_t size,
+    /// [in] type of the handle to return
+    ur_exp_address_range_export_type_t exportType,
+    /// [in][optional] address range handle properties
+    const ur_exp_address_range_handle_properties_t *pProperties,
+    /// [out] the OS handle and the location of `pMem` within the object it
+    /// names
+    ur_exp_address_range_export_t *pExport) try {
+  auto pfnGetHandleForAddressRangeExp =
+      ur_lib::getContext()->urDdiTable.USMExp.pfnGetHandleForAddressRangeExp;
+  if (nullptr == pfnGetHandleForAddressRangeExp)
+    return UR_RESULT_ERROR_UNINITIALIZED;
+
+  return pfnGetHandleForAddressRangeExp(hContext, pMem, size, exportType,
+                                        pProperties, pExport);
+} catch (...) {
+  return exceptionToResult(std::current_exception());
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Perform a synchronous, blocking memcpy operation between USM
 ///        allocations.
 ///
@@ -11416,6 +11520,33 @@ ur_result_t UR_APICALL urGraphCreateExp(
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Begin graph capture on the specified queue.
 ///
+/// @details
+///     - While a queue is in graph capture mode, commands enqueued to it are
+///       recorded into the graph instead of being submitted for execution.
+///     - Operations that synchronize the host with recorded work are not
+///       supported during graph capture and return
+///       ::UR_RESULT_ERROR_GRAPH_CAPTURE_UNSUPPORTED. This includes
+///       ::urQueueFinish on a capturing queue, ::urEventWait on an event
+///       signaled by a recorded command, and blocking enqueue operations.
+///     - If an event signaled by a recorded command is in the wait list of a
+///       command enqueued to a queue that is not capturing, that queue also
+///       enters graph capture mode. This is called a fork. Each fork must be
+///       joined before the capture is ended, by making a command enqueued to
+///       the queue on which the capture began wait on an event signaled by the
+///       last command enqueued to the forked queue.
+///     - A command enqueued to a queue that is already in graph capture mode
+///       returns ::UR_RESULT_ERROR_GRAPH_CAPTURE_MERGE_ATTEMPT if it waits on
+///       an event signaled by a command recorded by a different, still active,
+///       graph capture.
+///     - Events signaled by recorded commands are internal to the graph. After
+///       the capture has ended, using them outside of the graph, for example
+///       waiting on them from a queue or from the host, returns
+///       ::UR_RESULT_ERROR_GRAPH_INTERNAL_EVENT.
+///     - Depending on the driver, a command recorded into a graph that waits on
+///       an event signaled by a command that is not part of the same capture,
+///       for example a command submitted before the capture began, may also
+///       return ::UR_RESULT_ERROR_GRAPH_INTERNAL_EVENT.
+///
 /// @returns
 ///     - ::UR_RESULT_SUCCESS
 ///     - ::UR_RESULT_ERROR_UNINITIALIZED
@@ -11439,6 +11570,10 @@ ur_result_t UR_APICALL urQueueBeginGraphCaptureExp(
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Begin capturing commands into an existing graph on the specified
 ///        queue.
+///
+/// @details
+///     - The same rules as for ::urQueueBeginGraphCaptureExp apply while the
+///       queue is in graph capture mode.
 ///
 /// @returns
 ///     - ::UR_RESULT_SUCCESS
@@ -11466,6 +11601,14 @@ ur_result_t UR_APICALL urQueueBeginCaptureIntoGraphExp(
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief End graph capture on the specified queue.
 ///
+/// @details
+///     - Graph capture is ended on `hQueue` and on all queues that were forked
+///       from it.
+///     - If ::UR_RESULT_ERROR_GRAPH_UNJOINED_FORKS is returned, graph capture
+///       is still ended and `phGraph` is still set to the recorded graph. That
+///       graph is invalid: it cannot be instantiated, and the application must
+///       destroy it with ::urGraphDestroyExp.
+///
 /// @returns
 ///     - ::UR_RESULT_SUCCESS
 ///     - ::UR_RESULT_ERROR_UNINITIALIZED
@@ -11475,6 +11618,11 @@ ur_result_t UR_APICALL urQueueBeginCaptureIntoGraphExp(
 ///         + `NULL == hQueue`
 ///     - ::UR_RESULT_ERROR_INVALID_NULL_POINTER
 ///         + `NULL == phGraph`
+///     - ::UR_RESULT_ERROR_COMMAND_LIST_NOT_CAPTURING
+///         + `hQueue` is not in graph capture mode.
+///     - ::UR_RESULT_ERROR_GRAPH_UNJOINED_FORKS
+///         + A queue forked from `hQueue` during the capture was not joined
+///         back before the capture was ended.
 ur_result_t UR_APICALL urQueueEndGraphCaptureExp(
     /// [in] Handle of the queue on which to end graph capture.
     ur_queue_handle_t hQueue,
@@ -11504,6 +11652,12 @@ ur_result_t UR_APICALL urQueueEndGraphCaptureExp(
 ///         + `NULL == hGraph`
 ///     - ::UR_RESULT_ERROR_INVALID_NULL_POINTER
 ///         + `NULL == phExecGraph`
+///     - ::UR_RESULT_ERROR_INVALID_GRAPH
+///         + The capture of `hGraph` ended with
+///         ::UR_RESULT_ERROR_GRAPH_UNJOINED_FORKS.
+///     - ::UR_RESULT_ERROR_INVALID_ARGUMENT
+///         + The capture of `hGraph` has not ended, because it was never
+///         started or is still active.
 ur_result_t UR_APICALL urGraphInstantiateGraphExp(
     /// [in] Handle of the recorded graph to instantiate.
     ur_exp_graph_handle_t hGraph,
@@ -11679,6 +11833,8 @@ ur_result_t UR_APICALL urQueueGetGraphExp(
 ///     - ::UR_RESULT_ERROR_INVALID_NULL_POINTER
 ///         + `NULL == pResult`
 ///     - ::UR_RESULT_ERROR_INVALID_GRAPH
+///         + `hGraph` is invalid, for example because its capture ended with
+///         ::UR_RESULT_ERROR_GRAPH_UNJOINED_FORKS.
 ur_result_t UR_APICALL urGraphIsEmptyExp(
     /// [in] Handle of the graph to query.
     ur_exp_graph_handle_t hGraph,
