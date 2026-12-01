@@ -190,15 +190,6 @@ struct MatchingAttribute {
   }
 };
 
-struct ReductionKernel {
-  template <typename T> void operator()(sycl::nd_item<1>, T &sum) const {
-    sum += 1;
-  }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<64>;
-  }
-};
-
 // A declared-only `sycl_khr_kernel_properties` returning the type of a property
 // variable, which is const.
 struct DeclaredGet {
@@ -213,7 +204,7 @@ struct DeclaredListGet {
       sycl_khr_kernel_properties(kp::tag::kernel) const;
 };
 
-void test(sycl::queue &q, float *data, int *sum) {
+void test(sycl::queue &q, float *data) {
   q.parallel_for(sycl::nd_range<1>{1024, 64}, Scale<64, 16>{data});
   q.single_task(SingleProperty{});
   q.parallel_for(sycl::range<1>{1024}, RangeKernel{});
@@ -223,9 +214,6 @@ void test(sycl::queue &q, float *data, int *sum) {
   q.parallel_for(sycl::range<1>{1024}, DeclaredListGet{});
   q.submit([&](sycl::handler &cgh) {
     cgh.parallel_for(sycl::nd_range<1>{1024, 64}, Scale<64, 16>{data});
-    cgh.parallel_for(sycl::nd_range<1>{1024, 64},
-                     sycl::reduction(sum, sycl::plus<int>()),
-                     ReductionKernel{});
   });
 }
 #endif

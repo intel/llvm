@@ -34,27 +34,6 @@ namespace detail {
 
 enum class WrapAs { single_task, parallel_for, parallel_for_work_group };
 
-// True if `T` is a property list that can be passed to a kernel invocation
-// function: a sycl_ext_oneapi_kernel_properties one, or a
-// sycl_khr_kernel_properties one.
-template <typename T>
-struct is_kernel_property_list
-    : ext::oneapi::experimental::is_property_list<T> {};
-#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
-template <typename... Props>
-struct is_kernel_property_list<khr::properties<Props...>>
-    : khr::property::detail::is_property_list_for<khr::properties<Props...>,
-                                                  khr::property::tag::kernel> {
-};
-#endif
-
-// The sycl_ext_oneapi_kernel_properties properties in the kernel property list
-// `PropertiesT`.
-template <typename PropertiesT>
-using OneapiKernelProperties = std::conditional_t<
-    ext::oneapi::experimental::is_property_list_v<PropertiesT>, PropertiesT,
-    ext::oneapi::experimental::empty_properties_t>;
-
 // The name and value of the IR attribute the compile-time kernel property
 // `Prop` is lowered to.
 template <typename Prop, typename = void>
@@ -94,37 +73,13 @@ constexpr bool isConflictingKhrKernelProperty() {
                                 KernelPropertyMetaInfo<Props>::name) ||
           ...);
 }
-
-// True if none of the sycl_khr_kernel_properties properties in the
-// `std::tuple` `KhrPropsT` conflicts with the other kernel properties `Props`.
-template <typename KhrPropsT, typename... Props>
-struct NoKhrKernelPropertyConflicts;
-template <typename... KhrProps, typename... Props>
-struct NoKhrKernelPropertyConflicts<std::tuple<KhrProps...>, Props...>
-    : std::bool_constant<(
-          !isConflictingKhrKernelProperty<KhrProps, Props...>() && ...)> {};
-
-template <typename KhrProp, typename... KhrProps>
-constexpr int countSameIRAttributeName() {
-  return (int(isSameIRAttributeName(KernelPropertyMetaInfo<KhrProp>::name,
-                                    KernelPropertyMetaInfo<KhrProps>::name)) +
-          ... + 0);
-}
-
-// True if no two of the sycl_khr_kernel_properties properties `KhrProps`, from
-// the getter and the kernel invocation function, are lowered to the same IR
-// attribute.
-template <typename... KhrProps>
-struct HasUniqueKhrKernelProperties
-    : std::bool_constant<(
-          (countSameIRAttributeName<KhrProps, KhrProps...>() == 1) && ...)> {};
 #endif // __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 
 // Helper for merging properties with ones defined in an optional kernel functor
 // getter.
 template <typename KernelType, typename PropertiesT, typename Cond = void>
 struct GetMergedKernelProperties {
-  using type = OneapiKernelProperties<PropertiesT>;
+  using type = PropertiesT;
 };
 template <typename KernelType, typename PropertiesT>
 struct GetMergedKernelProperties<
@@ -139,73 +94,28 @@ struct GetMergedKernelProperties<
       "get(sycl::ext::oneapi::experimental::properties_tag) member in kernel "
       "functor class must return a valid property list.");
   using type = ext::oneapi::experimental::detail::merged_properties_t<
-      OneapiKernelProperties<PropertiesT>, get_method_properties>;
+      PropertiesT, get_method_properties>;
 };
 
-// The sycl_khr_kernel_properties properties of a kernel, as a `std::tuple`:
-// those embedded via the getter of the kernel function object type
-// `KernelType`, and those in the kernel property list `PropertiesT`.
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
-template <typename PropertiesT> struct KhrPropertiesAsTuple {
-  using type = std::tuple<>;
-};
+template <typename PropertiesT> struct KhrPropertiesAsTuple;
 template <typename... Props>
 struct KhrPropertiesAsTuple<khr::properties<Props...>> {
   using type = std::tuple<Props...>;
 };
-template <typename KernelType, typename PropertiesT>
-struct GetKhrKernelProperties {
-  using type = decltype(std::tuple_cat(
-      std::declval<typename KhrPropertiesAsTuple<
-          typename khr::property::detail::embedded_kernel_properties<
-              KernelType>::properties_t>::type>(),
-      std::declval<typename KhrPropertiesAsTuple<PropertiesT>::type>()));
-};
-#else
-template <typename KernelType, typename PropertiesT>
-struct GetKhrKernelProperties {
-  using type = std::tuple<>;
-};
-#endif // __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
-
-// The kernel properties of the kernels of a reduction, whose kernel function
-// object is the last of `Rest`, for the kernel properties `Props` passed
-// alongside the reductions. Reductions wrap the kernel function object, so the
-// properties embedded via its sycl_khr_kernel_properties getter are passed in
-// place of `Props`.
-// TODO: Reductions currently only accept oneapi property lists. Need to
-// figure out a clean way to make them work with khr kernel property lists as
-// well.
-template <typename PropertiesT, typename... RestT>
-auto getReductionKernelProperties(const PropertiesT &Props,
-                                  [[maybe_unused]] const RestT &...Rest) {
-#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
-  auto Identity = [](const auto &x) -> decltype(auto) { return x; };
-  const auto &KernelObj = (Identity(Rest), ...);
-  using KernelType =
-      std::remove_cv_t<std::remove_reference_t<decltype(KernelObj)>>;
-  using EmbeddedProps =
-      khr::property::detail::embedded_kernel_properties<KernelType>;
-  diagnoseKhrKernelProperties<KernelType>();
-  if constexpr (EmbeddedProps::has_valid_get &&
-                !ext::oneapi::experimental::detail::
-                    HasKernelPropertiesGetMethod<KernelType>::value) {
-    static_assert(
-        std::is_same_v<PropertiesT,
-                       ext::oneapi::experimental::empty_properties_t>,
-        "Kernel properties must not be passed alongside reductions if the "
-        "kernel function object embeds kernel properties via "
-        "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).");
-    auto EmbeddedPropsOrList =
-        KernelObj.sycl_khr_kernel_properties(khr::property::tag::kernel{});
-    if constexpr (khr::is_property_v<decltype(EmbeddedPropsOrList)>)
-      return khr::properties{EmbeddedPropsOrList};
-    else
-      return EmbeddedPropsOrList;
-  } else
 #endif
-    return Props;
-}
+
+// The properties embedded via the sycl_khr_kernel_properties getter of the
+// kernel function object type `KernelType`, as a `std::tuple`.
+template <typename KernelType> struct GetKhrKernelProperties {
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+  using type = typename KhrPropertiesAsTuple<
+      typename khr::property::detail::embedded_kernel_properties<
+          KernelType>::properties_t>::type;
+#else
+  using type = std::tuple<>;
+#endif
+};
 
 struct KernelWrapperHelperFuncs {
 
@@ -349,14 +259,13 @@ struct KernelWrapperHelperFuncs {
 // the one provided via `sycl_ext_oneapi_kernel_properties` extension by
 // embedding them into the kernel's type).
 
-template <
-    WrapAs WrapAsVal, typename KernelName, typename KernelType,
-    typename ElementType,
-    typename PropertiesT = ext::oneapi::experimental::empty_properties_t,
-    typename MergedPropertiesT = typename detail::GetMergedKernelProperties<
-        KernelType, PropertiesT>::type,
-    typename KhrPropertiesT =
-        typename detail::GetKhrKernelProperties<KernelType, PropertiesT>::type>
+template <WrapAs WrapAsVal, typename KernelName, typename KernelType,
+          typename ElementType,
+          typename PropertiesT = ext::oneapi::experimental::empty_properties_t,
+          typename MergedPropertiesT = typename detail::
+              GetMergedKernelProperties<KernelType, PropertiesT>::type,
+          typename KhrPropertiesT =
+              typename detail::GetKhrKernelProperties<KernelType>::type>
 struct KernelWrapper;
 template <WrapAs WrapAsVal, typename KernelName, typename KernelType,
           typename ElementType, typename PropertiesT, typename... MergedProps,
@@ -389,17 +298,13 @@ struct KernelWrapper<
             KernelType>::value &&
         khr::property::detail::has_kernel_properties_get<KernelType>::value;
     static_assert(
-        HasTwoGetters || NoKhrKernelPropertyConflicts<std::tuple<KhrProps...>,
-                                                      MergedProps...>::value,
+        HasTwoGetters ||
+            (!isConflictingKhrKernelProperty<KhrProps, MergedProps...>() &&
+             ...),
         "A kernel property embedded via "
         "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must "
         "not also be specified as a sycl_ext_oneapi_kernel_properties "
         "property.");
-    static_assert(
-        HasUniqueKhrKernelProperties<KhrProps...>::value,
-        "A kernel property embedded via "
-        "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) "
-        "must not also be passed to the kernel invocation function.");
 #endif
     auto L = [&](auto &&...args) {
       if constexpr (WrapAsVal == WrapAs::single_task) {
@@ -604,16 +509,6 @@ extractKernelProperties(PropertiesT Props) {
 
   return KernelPropertyHolderStructTy(Props);
 }
-
-#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
-// sycl_khr_kernel_properties properties are applied through the kernel's IR
-// attributes only.
-template <bool IsESIMDKernel = false, typename... Props>
-constexpr KernelPropertyHolderStructTy
-extractKernelProperties(const khr::properties<Props...> &) {
-  return {};
-}
-#endif
 } // namespace kernel_launch_properties_v1
 
 } // namespace detail

@@ -251,6 +251,18 @@ SYCL implementations may introduce additional kernel properties. If any
 combinations of kernel attributes are invalid, this must be clearly documented
 as part of the new kernel property definition.
 
+If a kernel is decorated with the `reqd_work_group_size`,
+`work_group_size_hint` or `reqd_sub_group_size` attribute and is also launched
+with the corresponding `work_group_size`, `work_group_size_hint` or
+`sub_group_size` property, the arguments of the attribute must match the
+values of the property. A mismatch is diagnosed as a compile-time error. If the
+values match, the attribute and the property are redundant, and no diagnostic
+is issued.
+
+NOTE: Previous versions of {dpcpp} diagnosed such a mismatch with a warning,
+and also warned when the values matched. A mismatch is now an error, and
+matching values are accepted silently.
+
 === Kernel Properties for the CUDA backend
 
 The kernel properties specified in this section may only be used to decorate
