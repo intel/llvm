@@ -13,6 +13,7 @@
 
 #ifdef __linux__
 #include <cerrno>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -153,7 +154,10 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
   // Give each IPC handle its own duplicate instead: that keeps handles
   // independent of each other, so releasing one with urIPCPutPhysMemHandleExp
   // does not invalidate the others or any handle exported afterwards.
-  int HandleFd = dup(ExportFd.fd);
+  // Duplicate with close-on-exec set so the fd is not inherited by programs
+  // this process executes; consumers obtain it through pidfd_getfd(2), not
+  // inheritance.
+  int HandleFd = fcntl(ExportFd.fd, F_DUPFD_CLOEXEC, 0);
   if (HandleFd < 0)
     return UR_RESULT_ERROR_OUT_OF_RESOURCES;
 
