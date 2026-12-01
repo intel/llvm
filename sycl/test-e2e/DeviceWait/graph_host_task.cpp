@@ -14,10 +14,9 @@
 //   FastHostTask -> Kernel
 // which makes three partitions: [SlowHostTask], [FastHostTask], [Kernel]. The
 // event of the last one, [Kernel], stands for the whole execution and the
-// event of [SlowHostTask] is only attached to it. Once FastHostTask is done
-// the kernel partition is enqueued to the backend, so the execution event is a
-// regular backend event by the time wait is called, while SlowHostTask is
-// still running.
+// event of [SlowHostTask] is only attached to it. The test calls wait once
+// the kernel partition has completed on the backend, so the execution event
+// is a finished backend event by then, while SlowHostTask is still running.
 
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/experimental/graph.hpp>
@@ -44,6 +43,7 @@ int runTest(bool InOrder, bool DeviceWait) {
   // an in-order queue would chain the three nodes.
   sycl::queue RecordQueue{Ctx, Dev};
 
+  std::atomic<bool> KernelPartitionDone{false};
   std::atomic<bool> SlowHostTaskDone{false};
   int *Data = sycl::malloc_device<int>(N, Queue);
 
@@ -51,8 +51,12 @@ int runTest(bool InOrder, bool DeviceWait) {
   Graph.begin_recording(RecordQueue);
   RecordQueue.submit([&](sycl::handler &CGH) {
     CGH.host_task([&] {
-      std::this_thread::sleep_for(2s);
-      SlowHostTaskDone = true;
+      // Keep running until the kernel partition is done, and then long enough
+      // for the wait call under test to be made.
+      while (!KernelPartitionDone.load())
+        std::this_thread::sleep_for(1ms);
+      std::this_thread::sleep_for(1s);
+      SlowHostTaskDone.store(true);
     });
   });
   sycl::event FastHostTask =
@@ -66,10 +70,20 @@ int runTest(bool InOrder, bool DeviceWait) {
   Graph.end_recording(RecordQueue);
   auto ExecGraph = Graph.finalize();
 
-  Queue.ext_oneapi_graph(ExecGraph);
+  sycl::event ExecEvent = Queue.ext_oneapi_graph(ExecGraph);
 
-  // Let the kernel partition reach the backend.
-  std::this_thread::sleep_for(500ms);
+  // The execution status is the one of the kernel partition alone; it does not
+  // account for the attached host-task partition.
+  bool KernelCompleted = false;
+  const auto Deadline = std::chrono::steady_clock::now() + 30s;
+  while (!KernelCompleted && std::chrono::steady_clock::now() < Deadline) {
+    KernelCompleted =
+        ExecEvent.get_info<sycl::info::event::command_execution_status>() ==
+        sycl::info::event_command_status::complete;
+    if (!KernelCompleted)
+      std::this_thread::sleep_for(1ms);
+  }
+  KernelPartitionDone.store(true);
 
   if (DeviceWait)
     Dev.ext_oneapi_wait();
@@ -77,18 +91,21 @@ int runTest(bool InOrder, bool DeviceWait) {
     Queue.wait();
   const bool Done = SlowHostTaskDone.load();
 
+  const char *QueueKind = InOrder ? "in-order" : "out-of-order";
+  if (!KernelCompleted)
+    std::cout << "The kernel partition of a graph submitted to an " << QueueKind
+              << " queue did not complete in time" << std::endl;
   if (!Done) {
     std::cout << (DeviceWait ? "device::ext_oneapi_wait()" : "queue::wait()")
               << " returned while a host task of a graph submitted to an "
-              << (InOrder ? "in-order" : "out-of-order")
-              << " queue was still running" << std::endl;
+              << QueueKind << " queue was still running" << std::endl;
     // The host task references locals of this function.
-    while (!SlowHostTaskDone)
+    while (!SlowHostTaskDone.load())
       std::this_thread::sleep_for(10ms);
   }
   Queue.wait();
   sycl::free(Data, Queue);
-  return Done ? 0 : 1;
+  return (Done && KernelCompleted) ? 0 : 1;
 }
 
 int main() {

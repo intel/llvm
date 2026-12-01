@@ -404,7 +404,7 @@ public:
   /// attached ones, which the backend knows nothing about (e.g. the host-task
   /// partitions of an executable graph), so a UR-level wait on the queue or
   /// device is not a substitute for waiting on the event itself.
-  bool hasPostCompleteEvents() {
+  bool hasPostCompleteEvents() const {
     std::lock_guard<std::mutex> Lock(MMutex);
     return !MPostCompleteEvents.empty();
   }
@@ -506,7 +506,7 @@ protected:
   // HostEventState enum.
   std::atomic<int> MState;
 
-  std::mutex MMutex;
+  mutable std::mutex MMutex;
   std::condition_variable cv;
 
   /// Store the command graph associated with this event, if any.
