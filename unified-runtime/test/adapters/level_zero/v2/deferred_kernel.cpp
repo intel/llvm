@@ -100,9 +100,10 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
   ASSERT_SUCCESS(urEventCreateWithNativeHandle(
       reinterpret_cast<ur_native_handle_t>(zeGate.get()), context, nullptr,
       gate.ptr()));
-  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
-                                      nullptr,
-                                      UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE};
+  ur_queue_properties_t properties = {
+      UR_STRUCTURE_TYPE_QUEUE_PROPERTIES, nullptr,
+      UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE |
+          UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE};
   uur::raii::Queue otherQueue;
   ASSERT_SUCCESS(urQueueCreate(context, device, &properties, otherQueue.ptr()));
 
@@ -137,6 +138,11 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
                                  sizeof(references), &references, nullptr));
   EXPECT_EQ(references, numCommandLists + 1);
 
+  uur::raii::Event completed;
+  ASSERT_SUCCESS(
+      urEnqueueEventsWaitWithBarrier(queue, 0, nullptr, completed.ptr()));
+  ASSERT_SUCCESS(urEventWait(1, completed.ptr()));
+
   // The next launch on each list synchronizes and clears its retained kernels,
   // including the previous reference to the kernel being reused.
   ASSERT_SUCCESS(urEnqueueEventsWaitWithBarrier(queue, 1, gate.ptr(), nullptr));
@@ -147,12 +153,13 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
   });
   EXPECT_EQ(launch.wait_for(std::chrono::milliseconds(50)),
             std::future_status::timeout);
-  // Another queue must be able to enqueue the same kernel before the host
-  // signals the gate. Signal even on timeout so a regression cannot hang.
+  // The out-of-order queue queries the producer's capture state even for a
+  // completed dependency. That query must not wait for the producer's
+  // submission lock while it synchronizes. Signal even on timeout.
   auto otherLaunch = std::async(std::launch::async, [&] {
     return urEnqueueKernelLaunchWithArgsExp(
         otherQueue, kernels.front(), 1, &global_offset, &global_size, nullptr,
-        GetNumArgs(), GetArgs(), nullptr, 0, nullptr, nullptr);
+        GetNumArgs(), GetArgs(), nullptr, 1, completed.ptr(), nullptr);
   });
   EXPECT_EQ(otherLaunch.wait_for(std::chrono::seconds(1)),
             std::future_status::ready);
