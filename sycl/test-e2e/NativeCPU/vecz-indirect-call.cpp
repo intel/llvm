@@ -4,7 +4,8 @@
 
 // Check that an indirect call whose callee differs between work-items calls
 // the right function for each work-item once the kernel has been vectorized.
-// The matching device-code check lives in
+// The callees are chosen in a separate kernel so that the optimizer cannot
+// devirtualize the call. The matching device-code check lives in
 // sycl/test/check_device_code/native_cpu/vecz-indirect-call.cpp.
 
 #include <iostream>
@@ -23,16 +24,22 @@ int main() {
     for (int i = 0; i < 16; ++i)
       s[i] = wanted[i];
   }
+  sycl::buffer<fn_t, 1> fns(sycl::range<1>(16));
   sycl::buffer<int, 1> out(sycl::range<1>(16));
   q.submit([&](sycl::handler &h) {
     sycl::accessor s(sel, h, sycl::read_only);
+    sycl::accessor f(fns, h, sycl::write_only);
+    h.parallel_for<class PickCallee>(
+        sycl::range<1>(16), [=](sycl::id<1> i) { f[i] = s[i] ? add1 : mul2; });
+  });
+  q.submit([&](sycl::handler &h) {
+    sycl::accessor f(fns, h, sycl::read_only);
     sycl::accessor o(out, h, sycl::write_only);
     h.parallel_for<class IndirectCall>(
         sycl::nd_range<1>(sycl::range<1>(16), sycl::range<1>(8)),
         [=](sycl::nd_item<1> item) {
           sycl::id<1> i = item.get_global_id();
-          fn_t f = s[i] ? add1 : mul2;
-          o[i] = f(i[0] + 3); // + 3 because 1 + 1 == 1 * 2
+          o[i] = f[i](i[0] + 3); // + 3 because 1 + 1 == 1 * 2
         });
   });
   sycl::host_accessor o(out, sycl::read_only);
