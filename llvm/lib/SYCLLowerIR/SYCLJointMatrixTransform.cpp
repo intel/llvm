@@ -110,7 +110,7 @@ bool transformAccessChain(Function *F) {
     // instruction, but a zero GEP. This zero GEP is no-op, but can confuse a
     // SPIR-V consumer, so lets remove it here.
     auto *Unique = CI->getUniqueUndroppableUser();
-    if (Unique && sycl::utils::isZeroGEP(Unique)) {
+    if (Unique && sycl::utils::isZeroOffsetAddress(Unique)) {
       auto *Inst = cast<Instruction>(Unique);
       Inst->replaceAllUsesWith(CI);
       Inst->dropAllReferences();

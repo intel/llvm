@@ -74,8 +74,9 @@ void traverseCallgraphUp(
 /// Tells if this value is a bit cast or address space cast.
 bool isCast(const Value *V);
 
-/// Tells if this value is a GEP instructions with all zero indices.
-bool isZeroGEP(const Value *V);
+/// Tells if this value is an address with all zero offset (e.g., GEP with all
+/// zero indices).
+bool isZeroOffsetAddress(const Value *V);
 
 /// Returns the type an address computation indexes into: the GEP source
 /// element type or other GEP-like instructions. Returns nullptr for anything
