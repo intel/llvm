@@ -210,13 +210,6 @@ The container's images are sorted by triple and arch only ([L3303-L3313](https:/
 embedded-IR and regular images in the container is unspecified. That's fine: the runtime doesn't
 select by registration order (§4.1).
 
-### 4.5 What doesn't change
-- The driver (NG6).
-- The SYCL runtime, the descriptor format, and `SYCLOffloadWrapper`.
-- The SYCLBIN path, the `--emit-fatbin-only` path apart from §4.4, the non-SYCL offload kinds, and the
-  `Images` loop.
-- The `main` single-output check.
-
 ## 5. Behavioral impact
 - **Normal multi-target links:** one SYCL descriptor and one registration constructor instead of N.
   The same images get registered.
