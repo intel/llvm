@@ -211,8 +211,6 @@ embedded-IR and regular images in the container is unspecified. That's fine: the
 select by registration order (§4.1).
 
 ## 5. Left to the builder
-- The `OffloadingImage` image kind for embedded-IR entries in the container (`readSYCLImages`
-  ignores it).
 - How the group index, which addresses the group's slot, reaches the parallel lambda
   (`&Input - LinkerInputFiles.data()`, or iterate over indices).
 - Helper names, including whether the combined wrap keeps the name `wrapSYCLBinariesFromFile` (it no
