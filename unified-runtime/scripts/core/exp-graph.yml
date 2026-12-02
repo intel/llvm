@@ -34,6 +34,8 @@ etors:
       desc: |
             [$x_bool_t] Returns true if the device supports recording graph-external
             event waits and signals with $X_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL.
+            If true, $X_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP and
+            $X_DEVICE_INFO_REUSABLE_EVENTS_SUPPORT_EXP are true as well.
 --- #--------------------------------------------------------------------------
 type: enum
 extend: true
@@ -49,7 +51,11 @@ etors:
             recorded as graph-external: when the graph is executed, the
             command waits on events signaled outside of the graph and signals
             *phEvent so that it can be waited on outside of the graph, for
-            example from the host. The event objects are not changed, so the
+            example from the host. If phEvent is NULL, only the wait is
+            recorded as graph-external. To signal an event, *phEvent must be a
+            reusable event created by $xEventCreateExp. If phEventWaitList is
+            empty and phEvent is NULL, the command does nothing. The event
+            objects are not changed, so the
             same event may be used as a graph-internal event by other recorded
             commands. The graph keeps referring to these events, so the
             lifetime rule described for $X_EXP_EVENT_FLAG_UNPOOLED applies.

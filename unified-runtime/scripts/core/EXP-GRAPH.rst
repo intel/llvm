@@ -69,13 +69,23 @@ event passed in ``*phEvent`` are recorded as graph-external: each time the
 graph is executed, the command waits on events signaled outside of the graph
 and signals ``*phEvent`` so that it can be waited on outside of the graph.
 
+* If ``phEvent`` is ``NULL``, only the wait is recorded as graph-external.
+* To signal an event, ``*phEvent`` must be a reusable event created by
+  ${x}EventCreateExp. If ``*phEvent`` is ``NULL``,
+  ${x}EnqueueEventsWaitWithBarrierExt returns ${X}_RESULT_ERROR_INVALID_VALUE.
+* If ``phEventWaitList`` is empty and ``phEvent`` is ``NULL``, there is nothing
+  to record: the command does nothing and returns ${X}_RESULT_SUCCESS, unless
+  one of the errors below applies.
+
 The flag applies to this one command, not to the event objects, so the same
 event may be used as a graph-internal event by other recorded commands. The
 graph keeps referring to the events recorded this way, so the lifetime rule
 described for ${X}_EXP_EVENT_FLAG_UNPOOLED applies to them.
 
 The flag is only supported if the device reports
-${X}_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP as true, otherwise
+${X}_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP as true, which implies that
+${X}_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP and
+${X}_DEVICE_INFO_REUSABLE_EVENTS_SUPPORT_EXP are true as well; otherwise
 ${x}EnqueueEventsWaitWithBarrierExt returns
 ${X}_RESULT_ERROR_UNSUPPORTED_FEATURE. If the queue is not in graph capture
 mode, it returns ${X}_RESULT_ERROR_COMMAND_LIST_NOT_CAPTURING.
@@ -154,7 +164,8 @@ Adapters which support this experimental feature *must* return true for the new
 ``${X}_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP`` device info query.
 
 Adapters which also support graph-external events *must* return true for the
-``${X}_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP`` device info query.
+``${X}_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP`` and
+``${X}_DEVICE_INFO_REUSABLE_EVENTS_SUPPORT_EXP`` device info queries.
 
 Contributors
 --------------------------------------------------------------------------------
