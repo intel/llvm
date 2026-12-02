@@ -135,18 +135,24 @@ public:
     return TargetInfo::CharPtrBuiltinVaList;
   }
 
+  // StringToOffloadArch also recognizes other vendors' GPUs, so accept only an
+  // NVPTX one.
   bool isValidCPUName(StringRef Name) const override {
-    return !StringToOffloadArch(Name).isUnknown();
+    return StringToOffloadArch(Name).isNVPTX();
   }
 
   void fillValidCPUList(SmallVectorImpl<StringRef> &Values) const override {
-    fillValidOffloadArchList(Values);
+#define NVPTX_GPU(NAME, KIND, VIRTUAL, SM_ID, MIN_VER, MAX_VER, SUFFIX)        \
+  Values.push_back(NAME);
+#include "llvm/TargetParser/NVPTXTargetParser.def"
   }
 
   bool setCPU(StringRef Name) override {
     GPU = StringToOffloadArch(Name);
-    return !GPU.isUnknown();
+    return GPU.isNVPTX();
   }
+  void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+              const TargetInfo *Aux) override;
 
   void setSupportedOpenCLOpts() override {
     auto &Opts = getSupportedOpenCLOpts();
@@ -205,13 +211,6 @@ public:
     if (HostTarget)
       return HostTarget->checkCallingConvention(CC);
     return CC == CC_DeviceKernel ? CCCR_OK : CCCR_Warning;
-  }
-
-  void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
-              const TargetInfo *Aux) override {
-    TargetInfo::adjust(Diags, Opts, Aux);
-    // FIXME: Needed for compiling SYCL to PTX.
-    TLSSupported = TLSSupported || Opts.SYCLIsDevice;
   }
 
   bool hasBitIntType() const override { return true; }

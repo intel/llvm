@@ -35,7 +35,7 @@ enum class Group;
 // Size of each of the diagnostic categories.
 enum {
   DIAG_SIZE_COMMON = 300,
-  DIAG_SIZE_DRIVER = 420,
+  DIAG_SIZE_DRIVER = 440,
   DIAG_SIZE_FRONTEND = 300,
   DIAG_SIZE_CODEGEN = 100,
   DIAG_SIZE_SERIALIZATION = 120,
@@ -515,6 +515,12 @@ private:
   diag::Severity
   getDiagnosticSeverity(unsigned DiagID, SourceLocation Loc,
                         const DiagnosticsEngine &Diag) const LLVM_READONLY;
+
+  /// Given a collection of diagnostic IDs, get the 'highest' severity of them
+  /// at the provided location for this DiagnosticsEngine.
+  diag::Severity getDiagnosticListHighestSeverity(
+      llvm::ArrayRef<diag::kind> DiagIDs, SourceLocation Loc,
+      const DiagnosticsEngine &Diag) const LLVM_READONLY;
 
   Class getDiagClass(unsigned DiagID) const;
 

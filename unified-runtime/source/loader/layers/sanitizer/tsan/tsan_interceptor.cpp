@@ -170,8 +170,8 @@ ur_result_t TsanInterceptor::allocateMemory(ur_context_handle_t Context,
     auto DI = getDeviceInfo(Device);
     DI->insertAllocInfo(std::move(AI));
   } else {
-    for (const auto &Device : CI->DeviceList) {
-      auto DI = getDeviceInfo(Device);
+    for (const auto &CtxDevice : CI->DeviceList) {
+      auto DI = getDeviceInfo(CtxDevice);
       DI->insertAllocInfo(AI);
     }
   }
@@ -195,6 +195,35 @@ ur_result_t TsanInterceptor::releaseMemory(ur_context_handle_t Context,
   }
 
   UR_CALL(getContext()->urDdiTable.USM.pfnFree(Context, Ptr));
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t TsanInterceptor::registerMemory(ur_context_handle_t Context,
+                                            ur_device_handle_t Device,
+                                            uptr Addr, size_t Size) {
+  auto AI = TsanAllocInfo{Addr, Size};
+  // For updating shadow memory
+  if (Device) {
+    getDeviceInfo(Device)->insertAllocInfo(std::move(AI));
+  } else {
+    auto CI = getContextInfo(Context);
+    for (const auto &CtxDevice : CI->DeviceList)
+      getDeviceInfo(CtxDevice)->insertAllocInfo(AI);
+  }
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t TsanInterceptor::unregisterMemory(ur_context_handle_t Context,
+                                              uptr Addr) {
+  auto CI = getContextInfo(Context);
+  for (const auto &Device : CI->DeviceList) {
+    auto DI = getDeviceInfo(Device);
+    std::scoped_lock<ur_shared_mutex> Guard(DI->AllocInfosMutex);
+    auto It = std::find_if(DI->AllocInfos.begin(), DI->AllocInfos.end(),
+                           [&](auto &P) { return P.AllocBegin == Addr; });
+    if (It != DI->AllocInfos.end())
+      DI->AllocInfos.erase(It);
+  }
   return UR_RESULT_SUCCESS;
 }
 
