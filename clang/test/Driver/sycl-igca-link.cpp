@@ -6,11 +6,11 @@
 // UNSUPPORTED: system-windows
 
 // RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-uh-a.o
+// RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-uh-a.o
 // RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-h,xe-mtl-u -c %s -o %t-uh-b.o
+// RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-h,xe-mtl-u -c %s -o %t-uh-b.o
 // RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u -c %s -o %t-u.o
+// RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u -c %s -o %t-u.o
 
 /// xe-mtl-u and xe-mtl-h share igca_30r, so the SYCL device code of both
 /// objects is linked together.
