@@ -163,15 +163,13 @@ bool transformAccessChain(Function *F) {
     // insert GEP to get pointer to target exention type and use it instead of
     // pointer to sycl::joint_matrix class object when it is passed to
     // __spirv_AccessChain
-    // First we check if the argument came from a GEP instruction
-    GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(
+    Type *ResultElementTy = sycl::utils::getAddressResultElementType(
         stripPointerCastsAndOffsets(CI->getArgOperand(0), /*StopOnGEP=*/true));
-    if (!GEP)
+    if (!ResultElementTy)
       continue;
 
-    // Check if GEP return type is a pointer to sycl::joint_matrix class object
-    StructType *WrapperMatrixTy =
-        dyn_cast<StructType>(GEP->getResultElementType());
+    // Check if returned type is a pointer to sycl::joint_matrix class object
+    StructType *WrapperMatrixTy = dyn_cast<StructType>(ResultElementTy);
     if (!extractMatrixType(WrapperMatrixTy))
       continue;
 
