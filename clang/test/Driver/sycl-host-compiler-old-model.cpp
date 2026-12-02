@@ -39,7 +39,14 @@
 // RUN: %clangxx -fsycl --no-offload-new-driver -fsycl-host-compiler=g++ -fno-sycl-rdc -c %s -### 2>&1 \
 // RUN:  | FileCheck -check-prefix=HOST_DEFINES_NO_RDC %s
 // HOST_DEFINES_NO_RDC: g++{{.*}} "-D" "__SYCL_EXTERNAL_HOST_COMPILER__"
-// HOST_DEFINES_NO_RDC-NOT: "SYCL_EXTERNAL=
+// HOST_DEFINES_NO_RDC-NOT: SYCL_EXTERNAL=
+// RUN: %clang_cl -fsycl --no-offload-new-driver -fsycl-host-compiler=cl -c %s -### 2>&1 \
+// RUN:  | FileCheck -check-prefix=HOST_DEFINES_RDC_CL %s
+// HOST_DEFINES_RDC_CL: cl{{.*}} "/D" "__SYCL_EXTERNAL_HOST_COMPILER__" "/D" "SYCL_EXTERNAL="
+// RUN: %clang_cl -fsycl --no-offload-new-driver -fsycl-host-compiler=cl -fno-sycl-rdc -c %s -### 2>&1 \
+// RUN:  | FileCheck -check-prefix=HOST_DEFINES_NO_RDC_CL %s
+// HOST_DEFINES_NO_RDC_CL: cl{{.*}} "/D" "__SYCL_EXTERNAL_HOST_COMPILER__"
+// HOST_DEFINES_NO_RDC_CL-NOT: SYCL_EXTERNAL=
 
 /// preprocessing
 // RUN: %clangxx -fsycl --no-offload-new-driver -fsycl-host-compiler=g++ -E %s -### 2>&1 \

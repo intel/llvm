@@ -5367,7 +5367,8 @@ static bool ContainsWrapperAction(const Action *A) {
 void Clang::ConstructHostCompilerJob(Compilation &C, const JobAction &JA,
                                      const InputInfo &Output,
                                      const InputInfoList &Inputs,
-                                     const llvm::opt::ArgList &TCArgs) const {
+                                     const llvm::opt::ArgList &TCArgs,
+                                     bool IsRDCMode) const {
 
   // The Host compilation step that occurs here is constructed based on the
   // input from the user.  This consists of the compiler to call and the
@@ -5436,9 +5437,7 @@ void Clang::ConstructHostCompilerJob(Compilation &C, const JobAction &JA,
   // SYCL_EXTERNAL is only defined when external linkage is supported (RDC).
   // The external host compiler doesn't run clang's InitPreprocessor, so
   // provide the host-side (empty) definition here to match it.
-  // -fsycl-rdc is an alias of -fgpu-rdc; SYCL defaults to RDC.
-  if (TCArgs.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
-                     /*Default=*/true)) {
+  if (IsRDCMode) {
     HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
     HostCompileArgs.push_back("SYCL_EXTERNAL=");
   }
@@ -5759,7 +5758,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // requested.
   if (Args.hasArg(options::OPT_fsycl_host_compiler_EQ) && IsSYCL &&
       !IsSYCLDevice) {
-    ConstructHostCompilerJob(C, JA, Output, Inputs, Args);
+    ConstructHostCompilerJob(C, JA, Output, Inputs, Args, IsRDCMode);
     return;
   }
 

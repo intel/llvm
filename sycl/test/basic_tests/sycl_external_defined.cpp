@@ -28,7 +28,7 @@ void use_kernel(sycl::queue &q) {
 }
 #endif
 
-#ifndef EXPECT
+#if !defined(EXPECT) || (EXPECT != 0 && EXPECT != 1)
 #error "EXPECT must be defined to 0 or 1"
 #endif
 

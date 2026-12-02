@@ -93,14 +93,14 @@
 // RUN: %clangxx -### -fsycl --offload-new-driver -ccc-install-dir %{clang_install_dir} -fsycl-host-compiler=g++ -fno-sycl-rdc -c %s 2>&1 \
 // RUN:  | FileCheck -check-prefix=HOST_DEFINES_NO_RDC %s
 // HOST_DEFINES_NO_RDC: g++{{.*}} "-D" "__SYCL_EXTERNAL_HOST_COMPILER__"
-// HOST_DEFINES_NO_RDC-NOT: "SYCL_EXTERNAL=
+// HOST_DEFINES_NO_RDC-NOT: SYCL_EXTERNAL=
 // RUN: %clang_cl -### -fsycl --offload-new-driver -ccc-install-dir %{clang_install_dir} -fsycl-host-compiler=cl -c %s 2>&1 \
 // RUN:  | FileCheck -check-prefix=HOST_DEFINES_RDC_CL %s
 // HOST_DEFINES_RDC_CL: cl{{.*}} "/D" "__SYCL_EXTERNAL_HOST_COMPILER__" "/D" "SYCL_EXTERNAL="
 // RUN: %clang_cl -### -fsycl --offload-new-driver -ccc-install-dir %{clang_install_dir} -fsycl-host-compiler=cl -fno-sycl-rdc -c %s 2>&1 \
 // RUN:  | FileCheck -check-prefix=HOST_DEFINES_NO_RDC_CL %s
 // HOST_DEFINES_NO_RDC_CL: cl{{.*}} "/D" "__SYCL_EXTERNAL_HOST_COMPILER__"
-// HOST_DEFINES_NO_RDC_CL-NOT: "SYCL_EXTERNAL=
+// HOST_DEFINES_NO_RDC_CL-NOT: SYCL_EXTERNAL=
 
 // Zc:__cplusplus, Zc:__cplusplus- check.
 // RUN: %clang_cl -### -fsycl-host-compiler=cl -fsycl --offload-new-driver -ccc-install-dir %{clang_install_dir} %s 2>&1 | FileCheck -check-prefix=CHECK-ZC-CPLUSPLUS %s
