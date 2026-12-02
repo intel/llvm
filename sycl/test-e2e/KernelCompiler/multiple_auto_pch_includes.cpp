@@ -15,20 +15,17 @@
 #include <sycl/detail/core.hpp>
 #include <sycl/kernel_bundle.hpp>
 
-#include <chrono>
-#include <iostream>
-#include <sstream>
-#include <string_view>
+#include <array>
 
 using namespace std::string_view_literals;
 namespace syclexp = sycl::ext::oneapi::experimental;
 
-int main(int argc, char **argv) {
+int main() {
   auto Test = [](std::string src) {
     sycl::queue q;
-    std::vector<std::string> cpp_standards = {"-std=c++17", "-std=c++20",
-                                              "-std=c++23"};
-    for (int j = 0; j < 2; j++) {
+    const std::array<std::string, 3> cpp_standards = {
+        "-std=c++17", "-std=c++20", "-std=c++23"};
+    for (const std::string &cpp_standard : cpp_standards) {
       // Two iterations to test pch creation/use:
       for (int i = 0; i < 2; ++i) {
         sycl::kernel_bundle<sycl::bundle_state::ext_oneapi_source> kb_src =
@@ -38,7 +35,7 @@ int main(int argc, char **argv) {
             syclexp::build(
                 kb_src,
                 syclexp::properties{syclexp::build_options{
-                    std::vector<std::string>{"--auto-pch", cpp_standards[j]}}}
+                    std::vector<std::string>{"--auto-pch", cpp_standard}}}
 
             );
       }
