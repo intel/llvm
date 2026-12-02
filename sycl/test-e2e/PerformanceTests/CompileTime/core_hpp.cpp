@@ -1,5 +1,5 @@
-// RUN: time -f "Elapsed real time: %es" %{build} -fsycl-device-only -fsyntax-only
-// RUN: time -f "Elapsed real time: %es" %{build} -o %t.out
+// RUN: %{perf_compile} --benchmark-name "core.hpp, device syntax-only" -- %{build} -fsycl-device-only -fsyntax-only
+// RUN: %{perf_compile} --benchmark-name "core.hpp, full build" -- %{build} -o %t.out
 
 #include <sycl/detail/core.hpp>
 

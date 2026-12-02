@@ -23,8 +23,9 @@ extern "C++" {
 // Device assertions on Windows do not work properly so we define these wrappers
 // around the STL assertion headers cassert and assert.h where we redefine
 // the assert macro to call __devicelib_assert_fail directly and bypass
-// _wassert.
-#if defined(_WIN32) && defined(assert)
+// _wassert. NVPTX and AMDGCN provide their own native assertion paths.
+#if defined(_WIN32) && defined(assert) && !defined(__NVPTX__) &&               \
+    !defined(__AMDGCN__)
 extern "C" __DPCPP_SYCL_EXTERNAL void
 __devicelib_assert_fail(const char *, const char *, int32_t, const char *,
                         uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
