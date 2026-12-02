@@ -25,8 +25,8 @@
 // the fill result is checked as a sanity check.
 //
 // E2E cannot inspect zeCommandListAppendBarrier's numWaitEvents the way the
-// UR adapter test does, so the iteration count is set past the overflow
-// threshold instead.
+// UR adapter test does, so the accumulated wait-event count is pushed past
+// the overflow threshold instead.
 
 #include "../graph_common.hpp"
 
@@ -36,8 +36,12 @@ int main() {
 
   constexpr size_t AllocSize = 1024;
   constexpr int Pattern = 42;
-  // Past the ~13000 LinearStream overflow threshold from URLZA-786.
-  constexpr size_t NumSubmissions = 16000;
+  // The barrier's wait list grew by the size of each submission's wait list,
+  // and duplicate events are not filtered, so one event repeated
+  // DepsPerSubmission times passes the ~13000-event LinearStream overflow in
+  // far fewer submissions (300 * 64 = 19200 events).
+  constexpr size_t DepsPerSubmission = 64;
+  constexpr size_t NumSubmissions = 300;
 
   int *Ptr = malloc_device<int>(AllocSize, GraphQueue);
   GraphQueue.fill(Ptr, int{0}, AllocSize).wait();
@@ -53,8 +57,9 @@ int main() {
     // Cross-queue dependency so each graph enqueue carries a non-empty wait
     // list into urEnqueueCommandBufferExp (same pattern as the UR CTS).
     event Dep = DepQueue.ext_oneapi_submit_barrier();
+    std::vector<event> Deps(DepsPerSubmission, Dep);
     GraphQueue.submit([&](handler &CGH) {
-      CGH.depends_on(Dep);
+      CGH.depends_on(Deps);
       CGH.ext_oneapi_graph(GraphExec);
     });
   }
