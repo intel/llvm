@@ -163,8 +163,7 @@ empty:
    callers left and is removed. Using the top-level `Args` is safe: apart from the group's target (below),
    everything the wrap step and `runCompile` read from `Args` is global (`OPT_host_triple_EQ`,
    `OPT_compress` and `OPT_compression_level_eq`, which the driver adds once per invocation,
-   [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378); `OPT_print_wrapped_module`, `OPT_shared` and the dump dir). The triple
-   `createSYCLImages` needs is used in the loop (§4.1).
+   [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378); `OPT_print_wrapped_module`, `OPT_shared` and the dump dir).
    - call `defineRegisterLibFuncs` for **every** collected `Target`. It defines the
      `__sycl_registerlib_*` functions recorded for each input device binary whose triple and arch,
      from its offload-binary metadata ([L3527-L3532](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3527-L3532)), are compatible with the target. Today it gets
