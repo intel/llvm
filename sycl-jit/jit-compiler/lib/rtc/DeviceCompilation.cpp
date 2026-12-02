@@ -808,7 +808,8 @@ static void getDeviceLibraries(const ArgList &Args,
 #if defined(_WIN32)
       "libsycl-msvc-math",
 #endif
-      "libsycl-imf",       "libc",          "libclang_rt.builtins"};
+      "libsycl-imf",       "libc",          "libm",
+      "libclang_rt.builtins"};
 
   StringRef LibSuffix = ".bc";
   auto AddLibraries = [&](const SYCLDeviceLibsList &LibsList) {
@@ -868,7 +869,7 @@ Error jit_compiler::linkDeviceLibraries(llvm::Module &Module,
     std::string LibPath;
     if (LibName.find("libspirv") != std::string::npos)
       LibPath = (TC.getLibclcDir() + TripleName + "/" + LibName).str();
-    else if (LibName == "libc.bc")
+    else if ((LibName == "libc.bc") || (LibName == "libm.bc"))
       LibPath = (TC.getLibDir() + "/" + TripleName + "/" + LibName).str();
     else if (LibName == "libclang_rt.builtins.bc")
       LibPath =

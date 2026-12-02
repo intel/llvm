@@ -11,6 +11,20 @@
 #include "device.h"
 #ifdef __LIBDEVICE_TARGET_SUPPORT
 
+#if !defined(__SPIR__) && !defined(__SPIR__)
+static inline double __devicelib_scalbln(double x, long int y) {
+  return __spirv_ocl_ldexp(x, (int)y);
+}
+
+static inline double __devicelib_remainder(double x, double y) {
+  return __spirv_ocl_remainder(x, y);
+}
+
+static inline double __devicelib_scalbn(double x, int exp) {
+  return __spirv_ocl_ldexp(x, exp);
+}
+#endif
+
 static inline double __devicelib_fabs(double x) { return x < 0 ? -x : x; }
 
 static inline double __devicelib_ceil(double x) { return __spirv_ocl_ceil(x); }
@@ -21,10 +35,6 @@ static inline double __devicelib_copysign(double x, double y) {
 
 static inline double __devicelib_cospi(double x) {
   return __spirv_ocl_cospi(x);
-}
-
-static inline double __devicelib_scalbln(double x, long int y) {
-  return __spirv_ocl_ldexp(x, (int)y);
 }
 
 static inline double __devicelib_fmax(double x, double y) {
@@ -119,10 +129,6 @@ static inline double __devicelib_fmod(double x, double y) {
   return __spirv_ocl_fmod(x, y);
 }
 
-static inline double __devicelib_remainder(double x, double y) {
-  return __spirv_ocl_remainder(x, y);
-}
-
 static inline double __devicelib_remquo(double x, double y, int *q) {
   return __spirv_ocl_remquo(x, y, q);
 }
@@ -175,9 +181,5 @@ static inline double __devicelib_asinh(double x) {
 
 static inline double __devicelib_atanh(double x) {
   return __spirv_ocl_atanh(x);
-}
-
-static inline double __devicelib_scalbn(double x, int exp) {
-  return __spirv_ocl_ldexp(x, exp);
 }
 #endif // __LIBDEVICE_TARGET_SUPPORT
