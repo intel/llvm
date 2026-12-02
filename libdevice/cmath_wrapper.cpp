@@ -11,12 +11,12 @@
 #include "fallback-cmath-fp64.hpp"
 #include "fallback-cmath.hpp"
 
-#ifdef __LIBDEVICE_TARGET_SUPPORT
-
 // For math and complex functions, AMDGCN and NVPTX won't use libdevice.
 #if defined(__AMDGCN__) || defined(__NVPTX__)
 #error "cmath libdevice shouldn't be built for AMDGCN or NVPTX!"
 #endif
+
+#ifdef __LIBDEVICE_TARGET_SUPPORT
 
 DEVICE_EXTERN_C_INLINE
 float fabsf(float x) { return __devicelib_fabsf(x); }
