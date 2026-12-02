@@ -17,7 +17,6 @@
 
 #include <array>
 
-using namespace std::string_view_literals;
 namespace syclexp = sycl::ext::oneapi::experimental;
 
 int main() {
