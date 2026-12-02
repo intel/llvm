@@ -188,10 +188,11 @@ ur_result_t urDeviceGetInfo(ur_device_handle_t hDevice,
     CL_RETURN_ON_FAILURE(clGetDeviceInfo(Device->CLDevice, info_name, CLSize,
                                          CLValue.data(), nullptr));
 
-    /* The OpenCL implementation returns a value of 0 if no properties are
-     * supported. UR will return a size of 0 for now.
+    /* If device partitioning is not supported, OpenCL may return either a size
+     * of 0 or an array containing a single 0. UR reports a size of 0 in both
+     * cases.
      */
-    if (pPropSizeRet && CLValue[0] == 0) {
+    if (pPropSizeRet && (CLSize == 0 || CLValue[0] == 0)) {
       *pPropSizeRet = 0;
       return UR_RESULT_SUCCESS;
     }
@@ -1606,6 +1607,8 @@ ur_result_t urDeviceGetInfo(ur_device_handle_t hDevice,
   case UR_DEVICE_INFO_USM_CONTEXT_MEMCPY_SUPPORT_EXP:
   case UR_DEVICE_INFO_MEMORY_EXPORT_EXPORTABLE_DEVICE_MEM_EXP:
     return ReturnValue(false);
+  case UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP:
+    return ReturnValue(ur_exp_address_range_export_type_flags_t{0});
   case UR_DEVICE_INFO_IMAGE_PITCH_ALIGN_EXP:
   case UR_DEVICE_INFO_MAX_IMAGE_LINEAR_WIDTH_EXP:
   case UR_DEVICE_INFO_MAX_IMAGE_LINEAR_HEIGHT_EXP:

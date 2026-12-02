@@ -830,6 +830,20 @@ ur_result_t ur_platform_handle_t_::initialize() {
 
   ZeQueuePriorityExt.Supported =
       ZeQueuePriorityExt.zeDeviceGetPriorityLevels != nullptr;
+
+  const auto MemGetHandleForAddressRangeExtension = zeDriverExtensionMap.find(
+      UR_ZE_INTEL_MEM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP_NAME);
+  if (MemGetHandleForAddressRangeExtension != zeDriverExtensionMap.end() &&
+      MemGetHandleForAddressRangeExtension->second >= ZE_MAKE_VERSION(1, 0)) {
+    ZE_CALL_NOCHECK(
+        zeDriverGetExtensionFunctionAddress,
+        (ZeDriver, "zeIntelMemGetHandleForAddressRange",
+         reinterpret_cast<void **>(&ZeMemGetHandleForAddressRangeExt
+                                        .zeIntelMemGetHandleForAddressRange)));
+  }
+  ZeMemGetHandleForAddressRangeExt.Supported =
+      ZeMemGetHandleForAddressRangeExt.zeIntelMemGetHandleForAddressRange !=
+      nullptr;
   return UR_RESULT_SUCCESS;
 }
 
@@ -874,18 +888,18 @@ bool ur_platform_handle_t_::isDriverVersionNewerOrSimilar(
     DriverVersionMinor = (DriverVersion & 0x00FF0000) >> 16;
     DriverVersionBuild = DriverVersion & 0x0000FFFF;
   } else {
-    std::string ZeDriverVersion;
+    std::string DriverVersionStr;
     size_t sizeOfDriverString = 0;
     ZeDriverVersionString.getDriverVersionString(ZeDriverHandleExpTranslated,
                                                  nullptr, &sizeOfDriverString);
-    ZeDriverVersion.resize(sizeOfDriverString);
+    DriverVersionStr.resize(sizeOfDriverString);
     ZeDriverVersionString.getDriverVersionString(ZeDriverHandleExpTranslated,
-                                                 ZeDriverVersion.data(),
+                                                 DriverVersionStr.data(),
                                                  &sizeOfDriverString);
 
     // Intel driver version string is in the format:
     // Major.Minor.Build+Hotfix where hotfix is optional.
-    std::stringstream VersionString(ZeDriverVersion);
+    std::stringstream VersionString(DriverVersionStr);
 
     std::string VersionValue;
     std::vector<std::string> VersionValues;
@@ -944,6 +958,26 @@ ur_platform_handle_t_::getDeviceFromNativeHandle(ze_device_handle_t ZeDevice) {
   return nullptr;
 }
 
+ur_result_t
+ur_platform_handle_t_::getRootDevice(ze_device_handle_t Device,
+                                     ze_device_handle_t *RootDevice) const {
+  *RootDevice = nullptr;
+  // Older loaders may report UNINITIALIZED for a missing driver entry point.
+  // Avoid the query based on the driver's advertised API version rather than
+  // treating every UNINITIALIZED error as an unsupported feature.
+  if (ZeApiVersion < ZE_API_VERSION_1_7)
+    return UR_RESULT_SUCCESS;
+
+  const auto Result =
+      ZE_CALL_NOCHECK(zeDeviceGetRootDevice, (Device, RootDevice));
+  if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+      Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION) {
+    *RootDevice = nullptr;
+    return UR_RESULT_SUCCESS;
+  }
+  return ze2urResult(Result);
+}
+
 // Check the device cache and load it if necessary.
 ur_result_t ur_platform_handle_t_::populateDeviceCacheIfNeeded() {
   std::scoped_lock<ur_shared_mutex> Lock(URDevicesCacheMutex);
@@ -977,10 +1011,10 @@ ur_result_t ur_platform_handle_t_::populateDeviceCacheIfNeeded() {
 
       // Wrap the Level Zero sub-devices into PI sub-devices, and add them to
       // cache.
-      for (uint32_t I = 0; I < SubDevicesCount; ++I) {
+      for (uint32_t SubI = 0; SubI < SubDevicesCount; ++SubI) {
         std::unique_ptr<ur_device_handle_t_> UrSubDevice(
-            new ur_device_handle_t_(ZeSubdevices[I], (ur_platform_handle_t)this,
-                                    Device.get()));
+            new ur_device_handle_t_(ZeSubdevices[SubI],
+                                    (ur_platform_handle_t)this, Device.get()));
         auto Result = UrSubDevice->initialize();
         if (Result != UR_RESULT_SUCCESS) {
           delete[] ZeSubdevices;
@@ -1026,7 +1060,7 @@ ur_result_t ur_platform_handle_t_::populateDeviceCacheIfNeeded() {
             for (uint32_t K = 0;
                  K < QueueGroupProperties[Ordinals[J]].numQueues; ++K) {
               std::unique_ptr<ur_device_handle_t_> URSubSubDevice(
-                  new ur_device_handle_t_(ZeSubdevices[I],
+                  new ur_device_handle_t_(ZeSubdevices[SubI],
                                           (ur_platform_handle_t)this,
                                           UrSubDevice.get()));
               UR_CALL(URSubSubDevice->initialize(Ordinals[J], K));
@@ -1051,16 +1085,7 @@ ur_result_t ur_platform_handle_t_::populateDeviceCacheIfNeeded() {
       // handle too, such that it is readily visible to the
       // urDeviceCreateWithNativeHandle.
       ze_device_handle_t RootDevice = nullptr;
-      // We cannot use ZE2UR_CALL because under some circumstances this call may
-      // return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, and ZE2UR_CALL will abort
-      // because it's not UR_RESULT_SUCCESS. Instead, we use ZE_CALL_NOCHECK and
-      // we check manually that the result is either ZE_RESULT_SUCCESS or
-      // ZE_RESULT_ERROR_UNSUPPORTED_FEATURE.
-      auto errc = ZE_CALL_NOCHECK(zeDeviceGetRootDevice,
-                                  (Device->ZeDevice, &RootDevice));
-      if (errc != ZE_RESULT_SUCCESS &&
-          errc != ZE_RESULT_ERROR_UNSUPPORTED_FEATURE)
-        return ze2urResult(errc);
+      UR_CALL(getRootDevice(Device->ZeDevice, &RootDevice));
 
       if (RootDevice) {
         if (std::find_if(URDevicesCache.begin(), URDevicesCache.end(),

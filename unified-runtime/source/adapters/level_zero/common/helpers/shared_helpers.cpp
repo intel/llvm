@@ -320,6 +320,11 @@ template <>
 ze_structure_type_t getZeStructureType<ze_device_memory_access_properties_t>() {
   return ZE_STRUCTURE_TYPE_DEVICE_MEMORY_ACCESS_PROPERTIES;
 }
+template <>
+ze_structure_type_t
+getZeStructureType<ze_device_external_memory_properties_t>() {
+  return ZE_STRUCTURE_TYPE_DEVICE_EXTERNAL_MEMORY_PROPERTIES;
+}
 template <> ze_structure_type_t getZeStructureType<ze_module_properties_t>() {
   return ZE_STRUCTURE_TYPE_MODULE_PROPERTIES;
 }
@@ -376,6 +381,12 @@ getZexStructureType<ur_ze_intel_device_block_array_exp_properties_t>() {
 
 template <>
 ur_ze_structure_type_ext_t
+getZexStructureType<ur_ze_device_igca_target_ext_properties_t>() {
+  return UR_ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES;
+}
+
+template <>
+ur_ze_structure_type_ext_t
 getZexStructureType<ur_ze_intel_xe_device_exp_properties_t>() {
   return UR_ZE_STRUCTURE_TYPE_INTEL_XE_DEVICE_EXP_PROPERTIES;
 }
@@ -394,6 +405,16 @@ template <>
 ur_ze_structure_type_ext_t
 getZexStructureType<ze_record_replay_graph_ext_properties_t>() {
   return ZE_STRUCTURE_TYPE_RECORD_REPLAY_GRAPH_EXT_PROPERTIES;
+}
+template <>
+ur_ze_structure_type_ext_t
+getZexStructureType<ur_ze_intel_mem_range_location_exp_properties_t>() {
+  return UR_ZE_INTEL_STRUCTURE_TYPE_MEM_RANGE_LOCATION_EXP_PROPERTIES;
+}
+template <>
+ur_ze_structure_type_ext_t
+getZexStructureType<ur_ze_intel_device_mem_range_handle_exp_properties_t>() {
+  return UR_ZE_INTEL_STRUCTURE_TYPE_DEVICE_MEM_RANGE_HANDLE_EXP_PROPERTIES;
 }
 template <>
 ur_ze_structure_type_ext_t getZexStructureType<ur_ze_queue_priority_desc_t>() {

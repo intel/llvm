@@ -50,6 +50,7 @@
 #include "SPIRVModule.h"
 #include "SPIRVToLLVMDbgTran.h"
 #include "SPIRVToOCL.h"
+#include "SPIRVToolsUtil.h"
 #include "SPIRVType.h"
 #include "SPIRVUtil.h"
 #include "SPIRVValue.h"
@@ -57,6 +58,7 @@
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/BinaryFormat/Dwarf.h"
@@ -75,6 +77,7 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/PassManagerImpl.h"
 #include "llvm/IR/PassInstrumentation.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/TypedPointerType.h"
 #include "llvm/Support/Casting.h"
@@ -93,6 +96,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #define DEBUG_TYPE "spirv"
 
@@ -1108,6 +1112,15 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
     const bool IsOldConvertFToFOp =
         OC == internal::OpClampConvertFToFINTEL ||
         OC == internal::OpClampStochasticRoundFToFINTEL;
+    // These opcodes accept no explicit FPRoundingMode.
+    // Nothing else is restricted here.
+    if (OC == internal::OpClampConvertFToSINTEL ||
+        OC == internal::OpStochasticRoundFToFINTEL ||
+        OC == internal::OpClampStochasticRoundFToFINTEL ||
+        OC == internal::OpClampStochasticRoundFToSINTEL)
+      BM->getErrorLog().checkError(
+          !BC->hasFPRoundingMode(), SPIRVEC_InvalidInstruction,
+          "FPRoundingMode: not supported on this conversion.\n");
     {
       auto SPVOps = BC->getOperands();
       auto *SPVSrcTy = SPVOps[0]->getType();
@@ -1242,7 +1255,7 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
         if (BB) {
           Src = CastInst::CreatePointerCast(Src, IntTy, "", BB);
         } else {
-          Src = ConstantExpr::getPointerCast(dyn_cast<Constant>(Src), IntTy);
+          Src = ConstantExpr::getPointerCast(cast<Constant>(Src), IntTy);
         }
       } else {
         CO = Instruction::PtrToInt;
@@ -1339,7 +1352,7 @@ Value *SPIRVToLLVM::transShiftLogicalBitwiseInst(SPIRVValue *BV, BasicBlock *BB,
   Value *Op0 = transValue(BBN->getOperand(0), F, BB);
   Value *Op1 = transValue(BBN->getOperand(1), F, BB);
 
-  IRBuilder<> Builder(*Context);
+  IRBuilder<> Builder(*M);
   if (BB) {
     Builder.SetInsertPoint(BB);
   }
@@ -1363,7 +1376,7 @@ Value *SPIRVToLLVM::transCmpInst(SPIRVValue *BV, BasicBlock *BB, Function *F) {
   Value *Op0 = transValue(BC->getOperand(0), F, BB);
   Value *Op1 = transValue(BC->getOperand(1), F, BB);
 
-  IRBuilder<> Builder(*Context);
+  IRBuilder<> Builder(*M);
   if (BB) {
     Builder.SetInsertPoint(BB);
   }
@@ -1396,10 +1409,9 @@ Value *SPIRVToLLVM::mapValue(SPIRVValue *BV, Value *V) {
   if (Loc != ValueMap.end()) {
     if (Loc->second == V)
       return V;
-    auto *LD = dyn_cast<LoadInst>(Loc->second);
-    auto *Placeholder = dyn_cast<GlobalVariable>(LD->getPointerOperand());
-    assert(LD && Placeholder &&
-           Placeholder->getName().starts_with(KPlaceholderPrefix) &&
+    auto *LD = cast<LoadInst>(Loc->second);
+    auto *Placeholder = cast<GlobalVariable>(LD->getPointerOperand());
+    assert(Placeholder->getName().starts_with(KPlaceholderPrefix) &&
            "A value is translated twice");
     // Replaces placeholders for PHI nodes
     LD->replaceAllUsesWith(V);
@@ -2023,6 +2035,9 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
         transValue(BR->getCondition(), F, BB),
         cast<BasicBlock>(transValue(BR->getTrueLabel(), F, BB)),
         cast<BasicBlock>(transValue(BR->getFalseLabel(), F, BB)), BB);
+    const std::vector<SPIRVWord> &Weights = BR->getBranchWeights();
+    if (Weights.size() == 2)
+      setBranchWeights(*BC, {Weights[0], Weights[1]}, /*IsExpected=*/false);
     // Loop metadata will be translated in the end of function translation.
     return mapValue(BV, BC);
   }
@@ -2165,7 +2180,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
 
   case OpSelect: {
     SPIRVSelect *BS = static_cast<SPIRVSelect *>(BV);
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -2567,7 +2582,15 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
       V = GEP;
     } else {
       auto *CT = cast<Constant>(Base);
-      V = ConstantExpr::getGetElementPtr(BaseTy, CT, Index, IsInbound);
+      SmallVector<Constant *, 4> ConstIndexList =
+          map_to_vector(Index, [](Value *V) { return cast<Constant>(V); });
+      V = ConstantExpr::getGetElementPtr(M->getDataLayout(), BaseTy, CT,
+                                         ConstIndexList, IsInbound);
+      if (!BM->getErrorLog().checkError(
+              V != nullptr, SPIRVEC_InvalidInstruction,
+              "OpAccessChain cannot be represented as a "
+              "canonical constant ptradd"))
+        return nullptr;
     }
     return mapValue(BV, V);
   }
@@ -2681,7 +2704,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
 
   case OpCompositeExtract: {
     SPIRVCompositeExtract *CE = static_cast<SPIRVCompositeExtract *>(BV);
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -2710,7 +2733,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
 
   case OpCompositeInsert: {
     auto *CI = static_cast<SPIRVCompositeInsert *>(BV);
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -2775,7 +2798,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
       else
         Components.push_back(ConstantInt::get(Int32Ty, I));
     }
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -2936,7 +2959,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
   }
 
   case OpSNegate: {
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -2976,7 +2999,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
     //   r = srem(a, b)
     //   needs_fixing = ((a < 0) != (b < 0) && r != 0)
     //   result = needs_fixing ? r + b : r
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -3007,7 +3030,7 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
 
   case OpNot:
   case OpLogicalNot: {
-    IRBuilder<> Builder(*Context);
+    IRBuilder<> Builder(*M);
     if (BB) {
       Builder.SetInsertPoint(BB);
     }
@@ -4037,7 +4060,7 @@ Instruction *SPIRVToLLVM::transBuiltinFromInst(const std::string &FuncName,
       Func->addFnAttr(Attribute::NoUnwind);
     if (isGroupOpCode(OC) || isGroupNonUniformOpcode(OC) ||
         isIntelSubgroupOpCode(OC) || isSplitBarrierINTELOpCode(OC) ||
-        OC == OpControlBarrier)
+        OC == OpSubgroupBitcastShuffleINTEL || OC == OpControlBarrier)
       Func->addFnAttr(Attribute::Convergent);
   }
   CallInst *Call;
@@ -4219,6 +4242,7 @@ Instruction *SPIRVToLLVM::transSPIRVBuiltinFromInst(SPIRVInstruction *BI,
   case internal::OpClampConvertFToSINTEL:
   case internal::OpStochasticRoundFToFINTEL:
   case internal::OpClampStochasticRoundFToSINTEL:
+  case OpSubgroupBitcastShuffleINTEL:
   // Old opcodes, for backward compatibility.
   case internal::OpClampConvertFToFINTEL:
   case internal::OpClampStochasticRoundFToFINTEL:
@@ -4232,13 +4256,14 @@ Instruction *SPIRVToLLVM::transSPIRVBuiltinFromInst(SPIRVInstruction *BI,
   }
 
   bool IsRetSigned = true;
-  switch (OC) {
+  switch (static_cast<size_t>(OC)) {
   case OpConvertFToU:
   case OpSatConvertSToU:
   case OpUConvert:
   case OpUDotKHR:
   case OpUDotAccSatKHR:
   case OpReadClockKHR:
+  case OpSubgroupBitcastShuffleINTEL:
     IsRetSigned = false;
     break;
   case OpImageRead:
@@ -4330,9 +4355,6 @@ bool SPIRVToLLVM::translate() {
   transGeneratorMD();
   if (!lowerBuiltins(BM, M))
     return false;
-  // Only AMD targets emit these helpers, so only AMD targets reconstruct them.
-  if (M->getTargetTriple().getVendor() == Triple::AMD)
-    lowerAtomicWrapCalls(M);
   if (BM->getDesiredBIsRepresentation() == BIsRepresentation::SPIRVFriendlyIR) {
     SPIRVWord SrcLangVer = 0;
     BM->getSourceLanguage(&SrcLangVer);
@@ -4345,6 +4367,12 @@ bool SPIRVToLLVM::translate() {
   for (SPIRVExtInst *EI : BM->getAuxDataInstVec()) {
     transAuxDataInst(EI);
   }
+
+  // Only AMD targets emit these helpers, so only AMD targets reconstruct them.
+  // Runs after AuxData: ValueMap still points at the helper calls, and
+  // copyMetadata carries their restored metadata to the atomicrmw.
+  if (M->getTargetTriple().getVendor() == Triple::AMD)
+    lowerAtomicWrapCalls(M);
 
   eraseUselessFunctions(M);
 
@@ -4879,13 +4907,18 @@ static llvm::MDNode *transDecorationsToMetadataList(
       OPs.push_back(StrMD);
       break;
     }
-    case DecorationUniformId: {
-      SPIRVId ScopeId = Deco->getVecLiteral()[0];
-      auto *ScopeConst =
-          static_cast<SPIRVConstant *>(Deco->getModule()->getValue(ScopeId));
-      auto *const ScopeMD = ConstantAsMetadata::get(ConstantInt::get(
-          Type::getInt32Ty(*Context), ScopeConst->getZExtIntValue()));
-      OPs.push_back(ScopeMD);
+    case DecorationUniformId:
+    case DecorationAlignmentId:
+    case DecorationMaxByteOffsetId: {
+      SPIRVId ValId = Deco->getVecLiteral()[0];
+      SPIRVValue *Val = Deco->getModule()->getValue(ValId);
+      if (Val->getOpCode() != OpConstant)
+        continue;
+      auto *ValConst = static_cast<SPIRVConstant *>(Val);
+      auto *const ValMD = ConstantAsMetadata::get(ConstantInt::get(
+          Type::getIntNTy(*Context, Val->getType()->getIntegerBitWidth()),
+          ValConst->getZExtIntValue()));
+      OPs.push_back(ValMD);
       break;
     }
     default: {
@@ -5781,6 +5814,45 @@ void SPIRVToLLVM::transAuxDataInst(SPIRVExtInst *BC) {
   assert(BC->getExtSetKind() == SPIRV::SPIRVEIS_NonSemantic_AuxData);
   if (!BC->getModule()->preserveAuxData())
     return;
+  auto Args = BC->getArguments();
+
+  // Metadata Value operands start at Args[2].
+  auto TransMDValues = [&]() {
+    SmallVector<Metadata *> MetadataArgs;
+    for (size_t CurArg = 2; CurArg < Args.size(); CurArg++) {
+      auto *Arg = BC->getModule()->get<SPIRVEntry>(Args[CurArg]);
+      // For metadata, the metadata values can be either values or strings.
+      if (Arg->getOpCode() == OpString) {
+        auto *ArgAsStr = static_cast<SPIRVString *>(Arg);
+        MetadataArgs.push_back(MDString::get(*Context, ArgAsStr->getStr()));
+      } else {
+        auto *ArgAsVal = static_cast<SPIRVValue *>(Arg);
+        auto *TranslatedMD = transValue(ArgAsVal, nullptr, nullptr);
+        MetadataArgs.push_back(ValueAsMetadata::get(TranslatedMD));
+      }
+    }
+    return MDNode::get(*Context, MetadataArgs);
+  };
+
+  // InstructionMetadata targets an instruction, not a global object, so it
+  // is handled separately before the GlobalObject-based switch below.
+  if (BC->getExtOp() == NonSemanticAuxData::InstructionMetadata) {
+    auto *Target = BC->getModule()->getValue(Args[0]);
+    Value *V = getTranslatedValue(Target);
+    if (auto *Inst = dyn_cast_or_null<Instruction>(V)) {
+      const std::string &MDName =
+          BC->getModule()->get<SPIRVString>(Args[1])->getStr();
+      // If this metadata is already attached, skip it.
+      if (Inst->hasMetadata(MDName))
+        return;
+      Inst->setMetadata(MDName, TransMDValues());
+    } else {
+      LLVM_DEBUG(dbgs() << "InstructionMetadata target is not an Instruction; "
+                           "ignoring.\n");
+    }
+    return;
+  }
+
   switch (BC->getExtOp()) {
   case NonSemanticAuxData::FunctionAttribute:
   case NonSemanticAuxData::GlobalVariableAttribute:
@@ -5791,7 +5863,6 @@ void SPIRVToLLVM::transAuxDataInst(SPIRVExtInst *BC) {
   default:
     return;
   }
-  auto Args = BC->getArguments();
   // Arg 0 is common to all instructions in this set: it identifies the
   // global object the auxiliary data is attached to.
   auto *Arg0 = BC->getModule()->getValue(Args[0]);
@@ -5842,22 +5913,7 @@ void SPIRVToLLVM::transAuxDataInst(SPIRVExtInst *BC) {
     // If this metadata was specially handled and added elsewhere, skip it.
     if (GO->hasMetadata(AttrOrMDName))
       return;
-    SmallVector<Metadata *> MetadataArgs;
-    // Process the metadata values.
-    for (size_t CurArg = 2; CurArg < Args.size(); CurArg++) {
-      auto *Arg = BC->getModule()->get<SPIRVEntry>(Args[CurArg]);
-      // For metadata, the metadata values can be either values or strings.
-      if (Arg->getOpCode() == OpString) {
-        auto *ArgAsStr = static_cast<SPIRVString *>(Arg);
-        MetadataArgs.push_back(
-            MDString::get(GO->getContext(), ArgAsStr->getStr()));
-      } else {
-        auto *ArgAsVal = static_cast<SPIRVValue *>(Arg);
-        auto *TranslatedMD = transValue(ArgAsVal, nullptr, nullptr);
-        MetadataArgs.push_back(ValueAsMetadata::get(TranslatedMD));
-      }
-    }
-    GO->setMetadata(AttrOrMDName, MDNode::get(*Context, MetadataArgs));
+    GO->setMetadata(AttrOrMDName, TransMDValues());
     break;
   }
   case NonSemanticAuxData::Linkage: {
@@ -6148,7 +6204,22 @@ std::unique_ptr<SPIRVModule> readSpirvModule(std::istream &IS,
   std::unique_ptr<SPIRVModule> BM(
       SPIRVModule::createSPIRVModule(*EffectiveOpts));
 
-  IS >> *BM;
+  const bool ValidateSPIRV = EffectiveOpts->isSPIRVValidationEnabled();
+  if (ValidateSPIRV && !isSPIRVValidationAvailable(ErrMsg))
+    return nullptr;
+
+  if (ValidateSPIRV && !SPIRVUseTextFormat) {
+    std::string Binary;
+    Binary.assign(std::istreambuf_iterator<char>(IS),
+                  std::istreambuf_iterator<char>());
+    if (!validateSPIRVBinary(Binary, ErrMsg))
+      return nullptr;
+
+    std::istringstream ValidatedInput(Binary, std::ios::in | std::ios::binary);
+    ValidatedInput >> *BM;
+  } else {
+    IS >> *BM;
+  }
   if (!BM->isModuleValid()) {
     BM->getError(ErrMsg);
     return nullptr;

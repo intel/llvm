@@ -17,6 +17,8 @@
 __attribute__((weak)) DeviceGlobal<uint64_t[RAND_NEXT_LEN]> RandNext;
 
 #ifdef __LIBDEVICE_TARGET_SUPPORT
+
+#if !defined(__SPIR__) && !defined(__SPIRV__)
 DEVICE_EXTERN_C_INLINE
 void *memcpy(void *dest, const void *src, size_t n) {
   return __devicelib_memcpy(dest, src, n);
@@ -133,6 +135,7 @@ void srand(unsigned int seed) {
       (global_size > RAND_NEXT_LEN) ? (gid & (RAND_NEXT_LEN - 1)) : gid;
   RAND_NEXT_ACC[gid1] = seed;
 }
+#endif // !__SPIR__ && !__SPIRV__
 
 #if defined(__NVPTX__) || defined(__AMDGCN__)
 DEVICE_EXTERN_C void __assertfail(const char *__message, const char *__file,
