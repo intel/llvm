@@ -548,17 +548,32 @@ static const char *getUrDeviceTarget(const char *URDeviceTarget) {
   return UR_DEVICE_BINARY_TARGET_UNKNOWN;
 }
 
+// Returns the compile_target of an AOT image, or an empty view if it has none.
+static std::string_view getCompileTarget(const RTDeviceBinaryImage &Img) {
+  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
+  auto PropIt = std::find_if(Range.begin(), Range.end(), [](const auto &Prop) {
+    return Prop->Name == std::string_view("compile_target");
+  });
+  return PropIt == Range.end() ? std::string_view{}
+                               : DeviceBinaryProperty(*PropIt).asStringView();
+}
+
 // An image with a compile_target was built for that device architecture only,
 // so it only matches a device of that architecture. Images without a
 // compile_target are not filtered here.
 static bool doesCompileTargetMatchDevice(const RTDeviceBinaryImage &Img,
                                          const device_impl &Dev) {
-  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
-  const bool HasCompileTarget =
-      std::any_of(Range.begin(), Range.end(), [](const auto &Prop) {
-        return Prop->Name == std::string_view("compile_target");
-      });
-  return !HasCompileTarget || doesImageTargetMatchDevice(Img, Dev);
+  return getCompileTarget(Img).empty() || doesImageTargetMatchDevice(Img, Dev);
+}
+
+// A device may accept images built for several architectures (e.g. an
+// intel_gpu_mtl_u device accepts intel_gpu_mtl images too), but images linked
+// together must all be built for the same one.
+static bool doesCompileTargetMatchImage(const RTDeviceBinaryImage &DepImg,
+                                        const RTDeviceBinaryImage &MainImg) {
+  std::string_view DepTarget = getCompileTarget(DepImg);
+  std::string_view MainTarget = getCompileTarget(MainImg);
+  return DepTarget.empty() || MainTarget.empty() || DepTarget == MainTarget;
 }
 
 static bool compatibleWithDevice(const RTDeviceBinaryImage *BinImage,
@@ -709,7 +724,8 @@ ProgramManager::collectDeviceImageDepsForImportedSymbols(
     for (auto It = Range.first; It != Range.second; ++It) {
       const RTDeviceBinaryImage *Img = It->second;
 
-      if (!doesDevSupportDeviceRequirements(Dev, *Img) ||
+      if (!doesCompileTargetMatchImage(*Img, MainImg) ||
+          !doesDevSupportDeviceRequirements(Dev, *Img) ||
           !compatibleWithDevice(Img, Dev))
         continue;
 
@@ -809,7 +825,8 @@ ProgramManager::collectDependentDeviceImagesForVirtualFunctions(
         // "dummy" version to avoid link errors about unresolved external
         // symbols.
         if (doesDevSupportDeviceRequirements(Dev, *BinImage) &&
-            doesCompileTargetMatchDevice(*BinImage, Dev))
+            doesCompileTargetMatchDevice(*BinImage, Dev) &&
+            doesCompileTargetMatchImage(*BinImage, Img))
           DeviceImagesToLink.insert(BinImage);
       }
     }
@@ -1858,20 +1875,22 @@ void ProgramManager::addImage(sycl_device_binary RawImg,
        EntriesIt = EntriesIt->Increment()) {
 
     auto name = EntriesIt->GetName();
+    const std::string KernelName{name};
 
     // Skip creating device kernel information if it is an exported device
     // function. Exported device functions appear in the offload entries
     // among kernels, but are identifiable by being listed in properties.
-    if (m_ExportedSymbolImages.find(name) != m_ExportedSymbolImages.end())
+    if (m_ExportedSymbolImages.find(KernelName) != m_ExportedSymbolImages.end())
       continue;
 
-    auto It = m_DeviceKernelInfoMap.find(name);
+    auto It = m_DeviceKernelInfoMap.find(KernelName);
     if (It == m_DeviceKernelInfoMap.end()) {
       sycl::kernel_id KernelID = detail::createSyclObjFromImpl<sycl::kernel_id>(
-          std::make_shared<detail::kernel_id_impl>(name));
+          std::make_shared<detail::kernel_id_impl>(KernelName));
       CompileTimeKernelInfoTy DefaultCompileTimeInfo{std::string_view(name)};
       It = m_DeviceKernelInfoMap
-               .emplace(std::piecewise_construct, std::forward_as_tuple(name),
+               .emplace(std::piecewise_construct,
+                        std::forward_as_tuple(KernelName),
                         std::forward_as_tuple(DefaultCompileTimeInfo, KernelID))
                .first;
     }
