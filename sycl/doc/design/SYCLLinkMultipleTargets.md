@@ -108,7 +108,10 @@ a kind once, which is what upstream SYCL does with its merged offload binary.
 ### 4.1 Collect images instead of wrapping, inside the parallel loop
 Before `parallelForEachError`, create a vector with one slot per input group
 (`LinkerInputFiles.size()` entries). Each group's worker writes only its own slot, so no lock is
-needed, and the slots are already in group order. Slots of non-SYCL groups stay empty.
+needed, and the slots are already in group order. Slots of non-SYCL groups stay empty. Within a
+slot, the embedded-IR images come first. This order is deterministic, but it isn't the
+`-fsycl-targets` order, which is fine: the runtime doesn't select by registration order, and
+new-model normal links already don't keep `-fsycl-targets` order either.
 
 ```cpp
 struct SYCLWrapGroup {
@@ -153,18 +156,16 @@ Compared with current state (step 4), per mode:
 ### 4.2 Wrap once after the loop
 After `parallelForEachError`, next to the SYCLBIN packaging ([L3291-L3296](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3291-L3296)), if any slot isn't
 empty:
-1. Take the slots in order. Within a slot, the embedded-IR images come first, because the SYCL
-   branch adds them before the regular images. This order is deterministic. It isn't the
-   `-fsycl-targets` order, and that's intentional. The runtime doesn't select by registration order. New-model
-   normal links already don't keep `-fsycl-targets` order either.
-2. Build one wrapper module with the top-level `Args`, by turning `wrapSYCLBinariesFromFile`
-   ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) into a function that takes the collected images and targets instead of split
-   modules (its part after `createSYCLImages`). `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)) has no
-   callers left and is removed. Using the top-level `Args` is safe: apart from the group's target (below),
+1. Call the modified `wrapSYCLBinariesFromFile` ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) **once**, with the slots and the
+   top-level `Args`. It now takes the slots instead of split modules (it keeps its part after
+   `createSYCLImages`), skips empty slots, and wraps the images in slot order.
+   `runWrapperAndCompile` ([L1689](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1689)) has no callers left and is removed. Using the top-level
+   `Args` is safe: apart from the group's target (below),
    everything the wrap step and `runCompile` read from `Args` is global (`OPT_host_triple_EQ`,
    `OPT_compress` and `OPT_compression_level_eq`, which the driver adds once per invocation,
    [`CommonArgs.cpp` L3378](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/ToolChains/CommonArgs.cpp#L3378); `OPT_print_wrapped_module`, `OPT_shared` and the dump dir).
-   - call `defineRegisterLibFuncs` for **every** collected `Target`. It defines the
+   In that call:
+   - `defineRegisterLibFuncs` runs for **every** non-empty slot's `Target`. It defines the
      `__sycl_registerlib_*` functions recorded for each input device binary whose triple and arch,
      from its offload-binary metadata ([L3527-L3532](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3527-L3532)), are compatible with the target. Today it gets
      the target from `OPT_triple_EQ` / `OPT_arch_EQ` in the group's `LinkerArgs` ([L1100-L1106](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1100-L1106)), which
@@ -173,10 +174,10 @@ empty:
      target from the binary metadata, where an arch-less image is `generic`: today `getLinkerArgs`
      turns `generic` into an empty arch ([L2909-L2910](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L2909-L2910)) and `defineRegisterLibFuncs` turns it back
      ([L1104-L1106](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1104-L1106));
-   - call `wrapSYCLBinaries` once with all images;
-   - honor `print_wrapped_module`, and write the bitcode.
-3. Call `runCompile` once ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363), top-level `Args`) and push the `.o` to `WrappedOutput`.
-4. Print the `--dry-run`/`-v` `offload-wrapper: output: ..., input: ...` line once, listing every
+   - `wrapSYCLBinaries` runs once with all images;
+   - `print_wrapped_module` is honored, and the bitcode is written.
+2. Call `runCompile` once ([L1363](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1363), top-level `Args`) and push the `.o` to `WrappedOutput`.
+3. Print the `--dry-run`/`-v` `offload-wrapper: output: ..., input: ...` line once, listing every
    input with its target string. Under `--dry-run`, `createSYCLImages` already substitutes empty
    buffers ([L1276-L1278](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1276-L1278)), so collecting still works.
 
@@ -207,7 +208,7 @@ as JIT input, not an offline link (`llvm_amdgcn` / `llvm_nvptx64` are accepted t
 
 The container's images are sorted by triple and arch only ([L3303-L3313](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3303-L3313)), so the order of a group's
 embedded-IR and regular images in the container is unspecified. That's fine: the runtime doesn't
-select by registration order (§4.2).
+select by registration order (§4.1).
 
 ### 4.5 What doesn't change
 - The driver (NG6).
