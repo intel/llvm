@@ -149,7 +149,7 @@ Compared with current state (step 4), per mode:
 
 | Mode | `-fsycl-embed-ir` (NVPTX/AMDGCN) | NativeCPU |
 |---|---|---|
-| SYCLBIN | unchanged (rejected) | unchanged (§5) |
+| SYCLBIN | unchanged (rejected) | unchanged |
 | `--emit-fatbin-only` | **accepted**: the images go into the container (§4.4) | unchanged (rejected) |
 | default | **no extra output**: the images go into the shared descriptor (§4.2) | unchanged: the kernel objects go to the host link |
 
@@ -209,16 +209,3 @@ as JIT input, not an offline link (`llvm_amdgcn` / `llvm_nvptx64` are accepted t
 The container's images are sorted by triple and arch only ([L3303-L3313](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L3303-L3313)), so the order of a group's
 embedded-IR and regular images in the container is unspecified. That's fine: the runtime doesn't
 select by registration order (§4.1).
-
-## 5. Related gaps (tracked separately)
-- NativeCPU `-fsycl-link` support.
-- `-fsycl-embed-ir` + `-fsycl-link` (NG2).
-- NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (current state, step 4).
-- NativeCPU with SYCLBIN output: `clang-linker-wrapper` asserts in `mergeSYCLBIN` (current state, step 4).
-- Driver side (NG6): accept `-fno-sycl-rdc` with `-fsycl-embed-ir` once §4.4 is in, plus an end-to-end
-  `-fno-sycl-rdc` RUN in `AmdNvidiaJIT/kernel_and_bundle.cpp`; optionally diagnose NativeCPU with
-  `-fsycl-link` in the driver.
-- `-fno-sycl-rdc` with multiple SYCL targets in the new model ([`Driver.cpp` L1573-L1584](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/lib/Driver/Driver.cpp#L1573-L1584), [#23526](https://github.com/intel/llvm/issues/23526)).
-- NOM7 / U1b: move SYCL onto `bundleLinkedOutput`/`wrapDeviceImages`. Upstream SYCL already
-  registers all targets at once (llvm/llvm-project#239010); what's missing is intel/llvm runtime support
-  for upstream's registration format (§3).
