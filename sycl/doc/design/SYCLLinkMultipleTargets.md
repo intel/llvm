@@ -155,9 +155,7 @@ After `parallelForEachError`, next to the SYCLBIN packaging ([L3291-L3296](https
 empty:
 1. Take the slots in order. Within a slot, the embedded-IR images come first, because the SYCL
    branch adds them before the regular images. This order is deterministic. It isn't the
-   `-fsycl-targets` order, and that's intentional. The runtime doesn't select by registration order:
-   it keeps images in an `unordered_multimap` keyed by kernel ID and filters them by target ([`program_manager.cpp` L1327-L1346](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/source/detail/program_manager/program_manager.cpp#L1327-L1346)), and
-   the adapter then picks by target type (for example the OpenCL adapter, [`device.cpp` L1920-L1935](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/unified-runtime/source/adapters/opencl/device.cpp#L1920-L1935)). New-model
+   `-fsycl-targets` order, and that's intentional. The runtime doesn't select by registration order. New-model
    normal links already don't keep `-fsycl-targets` order either.
 2. Build one wrapper module with the top-level `Args`, by turning `wrapSYCLBinariesFromFile`
    ([L1300](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp#L1300)) into a function that takes the collected images and targets instead of split
