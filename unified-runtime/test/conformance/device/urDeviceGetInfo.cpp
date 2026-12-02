@@ -2611,13 +2611,21 @@ TEST_P(urDeviceGetInfoTest, SuccessGraphExternalEventsSupport) {
   bool casted_value = static_cast<bool>(property_value);
   ASSERT_TRUE(casted_value == false || casted_value == true);
 
-  // Graph-external events are a part of graph record and replay.
+  // Graph-external events are a part of graph record and replay, and signal
+  // reusable events.
   if (casted_value) {
     ur_bool_t graph_supported = false;
     ASSERT_SUCCESS(urDeviceGetInfo(
         device, UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP,
         sizeof(graph_supported), &graph_supported, nullptr));
     ASSERT_TRUE(graph_supported);
+
+    ur_bool_t reusable_events_supported = false;
+    ASSERT_SUCCESS(urDeviceGetInfo(device,
+                                   UR_DEVICE_INFO_REUSABLE_EVENTS_SUPPORT_EXP,
+                                   sizeof(reusable_events_supported),
+                                   &reusable_events_supported, nullptr));
+    ASSERT_TRUE(reusable_events_supported);
   }
 }
 
