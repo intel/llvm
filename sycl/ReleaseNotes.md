@@ -17,6 +17,13 @@
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
 
+### Unified Runtime
+
+- Fixed the CUDA and HIP adapters not waiting for the dependencies of
+  `ext_codeplay_enqueue_native_command` on the native stream, which could make
+  the native work read buffer data before it was copied to the device.
+  intel/llvm#24020
+
 ### Component A
 
 - Improved handling of ... intel/llvm#pr

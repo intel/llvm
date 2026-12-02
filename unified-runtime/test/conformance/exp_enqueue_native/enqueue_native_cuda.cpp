@@ -3,7 +3,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+#include <chrono>
 #include <cuda.h>
+#include <thread>
 #include <uur/fixtures.h>
 #include <uur/known_failure.h>
 #include <vector>
@@ -115,6 +117,54 @@ TEST_P(urCudaEnqueueNativeCommandTest, DependenciesURBefore) {
   for (auto &i : host_vec) {
     ASSERT_EQ(i, val);
   }
+}
+
+// Stall a stream so that the work enqueued after this is still pending when
+// a dependent command is enqueued.
+void interop_func_stall(ur_queue_handle_t hQueue, void *) {
+  CUstream stream;
+  ASSERT_SUCCESS(
+      urQueueGetNativeHandle(hQueue, nullptr, (ur_native_handle_t *)&stream));
+  ASSERT_EQ(cuLaunchHostFunc(
+                stream,
+                [](void *) {
+                  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                },
+                nullptr),
+            CUDA_SUCCESS);
+}
+
+// The dependency is on a different queue, so it cannot be satisfied by
+// reusing the stream it was enqueued to.
+TEST_P(urCudaEnqueueNativeCommandTest, DependenciesOtherQueue) {
+  ur_queue_handle_t other_queue = nullptr;
+  ASSERT_SUCCESS(urQueueCreate(context, device, nullptr, &other_queue));
+
+  constexpr T zero = 0;
+  ASSERT_SUCCESS(urEnqueueUSMFill(queue, device_ptr, sizeof(zero), &zero,
+                                  allocation_size, 0, nullptr, nullptr));
+  ASSERT_SUCCESS(urQueueFinish(queue));
+
+  ur_event_handle_t event_1, event_2;
+  ASSERT_SUCCESS(urEnqueueNativeCommandExp(
+      other_queue, &interop_func_stall, nullptr, 0, nullptr /*phMemList=*/,
+      nullptr /*pProperties=*/, 0, nullptr /*phEventWaitList=*/, nullptr));
+  ASSERT_SUCCESS(urEnqueueUSMFill(other_queue, device_ptr, sizeof(val), &val,
+                                  allocation_size, 0,
+                                  nullptr /*phEventWaitList=*/, &event_1));
+
+  InteropData2 data_2{device_ptr, host_vec.data()};
+  ASSERT_SUCCESS(urEnqueueNativeCommandExp(
+      queue, &interop_func_2, &data_2, 0, nullptr /*phMemList=*/,
+      nullptr /*pProperties=*/, 1, &event_1, &event_2));
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  for (auto &i : host_vec) {
+    ASSERT_EQ(i, val);
+  }
+  ASSERT_SUCCESS(urQueueFinish(other_queue));
+  ASSERT_SUCCESS(urEventRelease(event_1));
+  ASSERT_SUCCESS(urEventRelease(event_2));
+  ASSERT_SUCCESS(urQueueRelease(other_queue));
 }
 
 TEST_P(urCudaEnqueueNativeCommandTest, DependenciesURAfter) {
