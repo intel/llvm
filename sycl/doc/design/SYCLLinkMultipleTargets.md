@@ -149,7 +149,7 @@ Compared with current state (step 4), per mode:
 
 | Mode | `-fsycl-embed-ir` (NVPTX/AMDGCN) | NativeCPU |
 |---|---|---|
-| SYCLBIN | unchanged (rejected) | unchanged (§8) |
+| SYCLBIN | unchanged (rejected) | unchanged (§7) |
 | `--emit-fatbin-only` | **accepted**: the images go into the container (§4.4) | unchanged (rejected) |
 | default | **no extra output**: the images go into the shared descriptor (§4.2) | unchanged: the kernel objects go to the host link |
 
@@ -210,18 +210,7 @@ The container's images are sorted by triple and arch only ([L3303-L3313](https:/
 embedded-IR and regular images in the container is unspecified. That's fine: the runtime doesn't
 select by registration order (§4.1).
 
-## 5. Behavioral impact
-- **Normal multi-target links:** one SYCL descriptor and one registration constructor instead of N.
-  The same images get registered.
-- **Build pipeline:** wrap and host compile run once, after all device links, instead of N times in
-  parallel. Device link and compile stay parallel.
-- **`-fsycl-embed-ir`:** the `llvm_<arch>` and native images share one descriptor instead of two.
-- **`--emit-fatbin-only` with `--sycl-embed-ir`:** accepted by `clang-linker-wrapper`; the container
-  holds both images of each group, and the host compile registers them in one descriptor.
-- **`--save-temps`/`--dry-run` output:** one `offload-wrapper:` line and one wrapper `clang -c` per
-  invocation.
-
-## 6. Testing
+## 5. Testing
 - **LIT, [`linker-wrapper-sycl.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/clang/test/OffloadTools/clang-linker-wrapper/linker-wrapper-sycl.cpp) (`--dry-run`):**
   - Two SYCL groups (for example `spir64_gen` pvc + `spir64_gen` dg2, and `spir64` +
     `spir64_x86_64`), with and without `--sycl-device-link`.
@@ -258,7 +247,7 @@ select by registration order (§4.1).
     multi-target program; they exercise the `__sycl_registerlib_*` functions),
     [`SeparateCompile/empty_device_link.cpp`](https://github.com/intel/llvm/blob/aee9e285a9a04dcd4f8260fd80142a64e5fb1247/sycl/test-e2e/SeparateCompile/empty_device_link.cpp).
 
-## 7. Left to the builder
+## 6. Left to the builder
 - The `OffloadingImage` image kind for embedded-IR entries in the container (`readSYCLImages`
   ignores it).
 - How the group index, which addresses the group's slot, reaches the parallel lambda
@@ -269,7 +258,7 @@ select by registration order (§4.1).
 - How the work is split into PRs. Suggested order: (1) collect and wrap once, plus LIT; (2) NativeCPU
   diagnostics; (3) E2E.
 
-## 8. Related gaps (tracked separately)
+## 7. Related gaps (tracked separately)
 - NativeCPU `-fsycl-link` support.
 - `-fsycl-embed-ir` + `-fsycl-link` (NG2).
 - NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (current state, step 4).
