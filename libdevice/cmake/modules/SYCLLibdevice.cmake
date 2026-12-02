@@ -448,9 +448,11 @@ add_devicelibs(libsycl-crt
 # builtin library provides __mulsc3/__muldc3/__divsc3/__divdc3 which meet this
 # requirement. Clang will emit these builtin calls when seeing complex number
 # mul/div expression with '-fno-fast-math' applied.
+# NVPTX and AMDGCN don't need libsycl-cmath, skip these 2 arch in build.
+set(cmath_build_archs)
 add_devicelibs(libsycl-cmath
   SRC cmath_wrapper.cpp
-  BUILD_ARCHS ${full_build_archs}
+  BUILD_ARCHS ${cmath_build_archs}
   DEPENDENCIES ${cmath_obj_deps}
   EXTRA_OPTS -fno-fast-math)
 if(MSVC)

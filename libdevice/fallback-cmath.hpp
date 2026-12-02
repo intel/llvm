@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #pragma once
-#if defined(__SPIR__) || defined(__SPIRV__)
+
+#ifdef __LIBDEVICE_TARGET_SUPPORT
 
 static inline float __devicelib_fabsf(float x) { return x < 0 ? -x : x; }
 
@@ -121,13 +122,9 @@ static inline float __devicelib_fmaf(float x, float y, float z) {
   return __spirv_ocl_fma(x, y, z);
 }
 
-#if defined(__SPIR__) || defined(__SPIRV__)
 static inline float __devicelib_sinf(float x) {
   return (x == 0.0f) ? x : __spirv_ocl_sin(x);
 }
-#else
-static inline float __devicelib_sinf(float x) { return __spirv_ocl_sin(x); }
-#endif
 
 static inline float __devicelib_cosf(float x) { return __spirv_ocl_cos(x); }
 
@@ -159,4 +156,4 @@ static inline float __devicelib_asinhf(float x) { return __spirv_ocl_asinh(x); }
 
 static inline float __devicelib_atanhf(float x) { return __spirv_ocl_atanh(x); }
 
-#endif // __SPIR__ || __SPIRV__
+#endif // __LIBDEVICE_TARGET_SUPPORT
