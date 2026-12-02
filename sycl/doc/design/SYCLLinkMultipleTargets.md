@@ -149,7 +149,7 @@ Compared with current state (step 4), per mode:
 
 | Mode | `-fsycl-embed-ir` (NVPTX/AMDGCN) | NativeCPU |
 |---|---|---|
-| SYCLBIN | unchanged (rejected) | unchanged (§6) |
+| SYCLBIN | unchanged (rejected) | unchanged (§5) |
 | `--emit-fatbin-only` | **accepted**: the images go into the container (§4.4) | unchanged (rejected) |
 | default | **no extra output**: the images go into the shared descriptor (§4.2) | unchanged: the kernel objects go to the host link |
 
@@ -210,14 +210,7 @@ The container's images are sorted by triple and arch only ([L3303-L3313](https:/
 embedded-IR and regular images in the container is unspecified. That's fine: the runtime doesn't
 select by registration order (§4.1).
 
-## 5. Left to the builder
-- Helper names, including whether the combined wrap keeps the name `wrapSYCLBinariesFromFile` (it no
-  longer reads files), and the exact format of the verbose/dry-run line.
-- Wording of the new diagnostic.
-- How the work is split into PRs. Suggested order: (1) collect and wrap once, plus LIT; (2) NativeCPU
-  diagnostics; (3) E2E.
-
-## 6. Related gaps (tracked separately)
+## 5. Related gaps (tracked separately)
 - NativeCPU `-fsycl-link` support.
 - `-fsycl-embed-ir` + `-fsycl-link` (NG2).
 - NativeCPU with `-fno-sycl-rdc`: the old-model driver crashes and the new model rejects it (current state, step 4).
