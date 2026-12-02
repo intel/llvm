@@ -2595,6 +2595,8 @@ typedef enum ur_device_info_t {
   UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP = 0x2080,
   /// [::ur_bool_t] Returns true if the device supports recording graph-external
   /// event waits and signals with ::UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL.
+  /// If true, ::UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP and
+  /// ::UR_DEVICE_INFO_REUSABLE_EVENTS_SUPPORT_EXP are true as well.
   UR_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP = 0x2081,
   /// [::ur_bool_t] returns true if the device supports registering host
   /// memory ranges.
@@ -14132,11 +14134,14 @@ typedef enum ur_exp_enqueue_ext_flag_t {
   /// phEventWaitList and the reusable event passed in *phEvent are recorded
   /// as graph-external: when the graph is executed, the command waits on
   /// events signaled outside of the graph and signals *phEvent so that it
-  /// can be waited on outside of the graph, for example from the host. The
-  /// event objects are not changed, so the same event may be used as a
-  /// graph-internal event by other recorded commands. The graph keeps
-  /// referring to these events, so the lifetime rule described for
-  /// ::UR_EXP_EVENT_FLAG_UNPOOLED applies.
+  /// can be waited on outside of the graph, for example from the host. If
+  /// phEvent is NULL, only the wait is recorded as graph-external. To
+  /// signal an event, *phEvent must be a reusable event created by
+  /// ::urEventCreateExp. If phEventWaitList is empty and phEvent is NULL,
+  /// the command does nothing. The event objects are not changed, so the
+  /// same event may be used as a graph-internal event by other recorded
+  /// commands. The graph keeps referring to these events, so the lifetime
+  /// rule described for ::UR_EXP_EVENT_FLAG_UNPOOLED applies.
   UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL = UR_BIT(12),
   /// @cond
   UR_EXP_ENQUEUE_EXT_FLAG_FORCE_UINT32 = 0x7fffffff
@@ -14193,6 +14198,8 @@ typedef struct ur_exp_enqueue_ext_properties_t {
 ///     - ::UR_RESULT_ERROR_IN_EVENT_LIST_EXEC_STATUS
 ///         + An event in `phEventWaitList` has ::UR_EVENT_STATUS_ERROR.
 ///     - ::UR_RESULT_ERROR_INVALID_VALUE
+///         + `pProperties->flags` has ::UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL
+///         set, `phEvent` is not NULL and `*phEvent` is NULL.
 ///     - ::UR_RESULT_ERROR_OUT_OF_HOST_MEMORY
 ///     - ::UR_RESULT_ERROR_OUT_OF_RESOURCES
 ///     - ::UR_RESULT_ERROR_UNSUPPORTED_FEATURE
