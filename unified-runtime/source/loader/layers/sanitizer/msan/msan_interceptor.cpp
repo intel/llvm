@@ -88,8 +88,6 @@ ur_result_t MsanInterceptor::allocateMemory(ur_context_handle_t Context,
 
   *ResultPtr = Allocated;
 
-  ContextInfo->CleanShadowSize = std::max(ContextInfo->CleanShadowSize, Size);
-
   bool IsHostOrSharedUSM =
       Type == AllocType::HOST_USM || Type == AllocType::SHARED_USM;
   bool DontCheckHostOrSharedUSM =
@@ -125,18 +123,31 @@ ur_result_t MsanInterceptor::allocateMemory(ur_context_handle_t Context,
     for (ur_device_handle_t Device : Devices) {
       ManagedQueue Queue(Context, Device);
       std::shared_ptr<DeviceInfo> DI = getDeviceInfo(Device);
-      DI->Shadow->EnqueuePoisonShadowWithOrigin(Queue, (uptr)Allocated, Size,
-                                                DontCheckHostOrSharedUSM
-                                                    ? &kMemInitializedMagic
-                                                    : &kMemUninitializedMagic,
-                                                HeapOrigin.rawId());
+      UR_CALL(DI->Shadow->EnqueuePoisonShadowWithOrigin(
+          Queue, (uptr)Allocated, Size,
+          DontCheckHostOrSharedUSM ? &kMemInitializedMagic
+                                   : &kMemUninitializedMagic,
+          HeapOrigin.rawId()));
     }
+    return UR_RESULT_SUCCESS;
   };
-  if (Device) { // shared/device USM
-    EnqueuePoison({Device});
-  } else { // host USM
-    EnqueuePoison(ContextInfo->DeviceList);
+  // Device is null for host USM
+  ur_result_t URes =
+      Device ? EnqueuePoison({Device}) : EnqueuePoison(ContextInfo->DeviceList);
+  if (URes != UR_RESULT_SUCCESS) {
+    // The memory can't be sanitized (e.g. its shadow can't be mapped), so
+    // release it rather than hand it out unchecked
+    if (Type == AllocType::EXPORTABLE_MEM) {
+      getContext()->urDdiTable.MemoryExportExp.pfnFreeExportableMemoryExp(
+          Context, Device, Allocated);
+    } else {
+      getContext()->urDdiTable.USM.pfnFree(Context, Allocated);
+    }
+    *ResultPtr = nullptr;
+    return URes;
   }
+
+  ContextInfo->CleanShadowSize = std::max(ContextInfo->CleanShadowSize, Size);
 
   UR_LOG_L(getContext()->logger, INFO,
            "AllocInfo {} (Size={}, Type={}, Origin={})", (void *)Allocated,
