@@ -15,7 +15,7 @@
 
 // For math and complex functions, AMDGCN and NVPTX won't use libdevice.
 #if defined(__AMDGCN__) || defined(__NVPTX__)
- #error "cmath libdevice shouldn't be built for AMDGCN or NVPTX!"
+#error "cmath libdevice shouldn't be built for AMDGCN or NVPTX!"
 #endif
 
 DEVICE_EXTERN_C_INLINE
