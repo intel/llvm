@@ -15,11 +15,6 @@ Every measurement is printed as one line (`-a` shows them under lit):
 PERF_RESULT {"name":"<name>","unit":"<s|ms|us|ns>","value":<median>,"stddev":<s>,"min":<m>,"reps":<n>}
 ```
 
-The nightly benchmark job also runs these tests and plots every `PERF_RESULT`
-on the [performance dashboard](https://intel.github.io/llvm/benchmarks) (see
-`devops/scripts/benchmarks/README.md`). The `name` identifies a result's
-history there, so keep names stable.
-
 ## Runtime tests: `perf_harness.hpp`
 
 Wrap the code to time in `perf::measure(name, fn[, opts])`; everything else
