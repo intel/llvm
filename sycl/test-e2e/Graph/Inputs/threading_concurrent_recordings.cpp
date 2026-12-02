@@ -1,5 +1,7 @@
 // Tests graphs recorded, finalized and executed concurrently, one per thread.
 // Each thread submits a different number of times to expose misdirected work.
+// The user provides the string "in_order" or "out_of_order" as a command
+// line argument to select the test queue type.
 
 #include "../graph_threading_common.hpp"
 
