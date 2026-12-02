@@ -1,8 +1,8 @@
 // REQUIRES: aspect-ext_oneapi_device_wait, aspect-ext_oneapi_limited_graph
 
 // RUN: %{build} -o %t.out
-// The two host tasks of the graph have to run concurrently, which the default
-// host task thread pool of one thread does not allow.
+// The test needs a host task thread pool of exactly two threads: one for the
+// host task that stays blocked, and one for everything else, in order.
 // RUN: env SYCL_QUEUE_THREAD_POOL_SIZE=2 %{run} %t.out
 
 // Tests that device::ext_oneapi_wait() and queue::wait() wait for every
@@ -10,13 +10,15 @@
 // event is reported to the queue.
 //
 // The graph has two independent chains:
-//   SlowHostTask
+//   BlockedHostTask
 //   FastHostTask -> Kernel
-// which makes three partitions: [SlowHostTask], [FastHostTask], [Kernel]. The
-// event of the last one, [Kernel], stands for the whole execution and the
-// event of [SlowHostTask] is only attached to it. The test calls wait once
-// the kernel partition has completed on the backend, so the execution event
-// is a finished backend event by then, while SlowHostTask is still running.
+// which makes three partitions: [BlockedHostTask], [FastHostTask], [Kernel].
+// The event of the last one, [Kernel], stands for the whole execution and the
+// event of [BlockedHostTask] is only attached to it. The wait under test is
+// called once the kernel partition has been enqueued to the backend, so the
+// execution event is a regular backend event by then, while BlockedHostTask
+// is still running. BlockedHostTask is released only after the test has seen
+// whether the wait returned without it.
 
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/experimental/graph.hpp>
@@ -26,6 +28,7 @@
 #include <atomic>
 #include <chrono>
 #include <iostream>
+#include <memory>
 #include <thread>
 
 namespace exp_ext = sycl::ext::oneapi::experimental;
@@ -33,30 +36,58 @@ using namespace std::chrono_literals;
 
 constexpr size_t N = 16;
 
-int runTest(bool InOrder, bool DeviceWait) {
+// State the blocked host task works with. It is shared, not a local of the
+// test function, so that a host task the runtime failed to wait for does not
+// end up with dangling references.
+struct HostTaskState {
+  std::atomic<bool> Release{false};
+  std::atomic<int> Finished{0};
+};
+
+enum class WaitKind {
+  Queue,
+  Device,
+  // queue::wait() after the caller dropped the execution event and the same
+  // graph was submitted to another queue. The graph only keeps the events of
+  // an execution until the next one.
+  QueueAfterResubmit
+};
+
+const char *toString(WaitKind Kind) {
+  switch (Kind) {
+  case WaitKind::Queue:
+    return "queue::wait()";
+  case WaitKind::Device:
+    return "device::ext_oneapi_wait()";
+  case WaitKind::QueueAfterResubmit:
+    return "queue::wait() after a resubmission to another queue";
+  }
+  return "";
+}
+
+int runTest(bool InOrder, WaitKind Kind) {
   sycl::device Dev;
   sycl::context Ctx{Dev};
-  sycl::queue Queue =
-      InOrder ? sycl::queue{Ctx, Dev, sycl::property::queue::in_order{}}
-              : sycl::queue{Ctx, Dev};
+  auto MakeQueue = [&] {
+    return InOrder ? sycl::queue{Ctx, Dev, sycl::property::queue::in_order{}}
+                   : sycl::queue{Ctx, Dev};
+  };
+  sycl::queue Queue = MakeQueue();
+  sycl::queue OtherQueue = MakeQueue();
   // The graph is recorded on an out-of-order queue in both cases: recording on
   // an in-order queue would chain the three nodes.
   sycl::queue RecordQueue{Ctx, Dev};
 
-  std::atomic<bool> KernelPartitionDone{false};
-  std::atomic<bool> SlowHostTaskDone{false};
+  auto State = std::make_shared<HostTaskState>();
   int *Data = sycl::malloc_device<int>(N, Queue);
 
   exp_ext::command_graph Graph{Ctx, Dev};
   Graph.begin_recording(RecordQueue);
   RecordQueue.submit([&](sycl::handler &CGH) {
-    CGH.host_task([&] {
-      // Keep running until the kernel partition is done, and then long enough
-      // for the wait call under test to be made.
-      while (!KernelPartitionDone.load())
+    CGH.host_task([State] {
+      while (!State->Release.load())
         std::this_thread::sleep_for(1ms);
-      std::this_thread::sleep_for(1s);
-      SlowHostTaskDone.store(true);
+      State->Finished++;
     });
   });
   sycl::event FastHostTask =
@@ -70,48 +101,58 @@ int runTest(bool InOrder, bool DeviceWait) {
   Graph.end_recording(RecordQueue);
   auto ExecGraph = Graph.finalize();
 
-  sycl::event ExecEvent = Queue.ext_oneapi_graph(ExecGraph);
+  // The execution event is dropped on purpose.
+  Queue.ext_oneapi_graph(ExecGraph);
 
-  // The execution status is the one of the kernel partition alone; it does not
-  // account for the attached host-task partition.
-  bool KernelCompleted = false;
-  const auto Deadline = std::chrono::steady_clock::now() + 30s;
-  while (!KernelCompleted && std::chrono::steady_clock::now() < Deadline) {
-    KernelCompleted =
-        ExecEvent.get_info<sycl::info::event::command_execution_status>() ==
-        sycl::info::event_command_status::complete;
-    if (!KernelCompleted)
-      std::this_thread::sleep_for(1ms);
+  // One of the two pool threads is held by BlockedHostTask. The other one runs
+  // FastHostTask, enqueues the kernel partition that was waiting for it, and
+  // only then picks up this host task. So once it is done, the kernel
+  // partition has reached the backend.
+  RecordQueue.submit([](sycl::handler &CGH) { CGH.host_task([] {}); }).wait();
+
+  int Executions = 1;
+  if (Kind == WaitKind::QueueAfterResubmit) {
+    OtherQueue.ext_oneapi_graph(ExecGraph);
+    Executions = 2;
   }
-  KernelPartitionDone.store(true);
 
-  if (DeviceWait)
-    Dev.ext_oneapi_wait();
-  else
-    Queue.wait();
-  const bool Done = SlowHostTaskDone.load();
+  std::atomic<bool> WaitReturned{false};
+  std::thread Waiter([&] {
+    if (Kind == WaitKind::Device)
+      Dev.ext_oneapi_wait();
+    else
+      Queue.wait();
+    WaitReturned.store(true);
+  });
 
-  const char *QueueKind = InOrder ? "in-order" : "out-of-order";
-  if (!KernelCompleted)
-    std::cout << "The kernel partition of a graph submitted to an " << QueueKind
-              << " queue did not complete in time" << std::endl;
-  if (!Done) {
-    std::cout << (DeviceWait ? "device::ext_oneapi_wait()" : "queue::wait()")
-              << " returned while a host task of a graph submitted to an "
-              << QueueKind << " queue was still running" << std::endl;
-    // The host task references locals of this function.
-    while (!SlowHostTaskDone.load())
-      std::this_thread::sleep_for(10ms);
-  }
+  // A wait that does not account for BlockedHostTask returns right away. Give
+  // it plenty of time to do so; the host task stays blocked meanwhile.
+  const auto Deadline = std::chrono::steady_clock::now() + 1s;
+  while (!WaitReturned.load() && std::chrono::steady_clock::now() < Deadline)
+    std::this_thread::sleep_for(1ms);
+  const bool ReturnedEarly = WaitReturned.load();
+
+  State->Release.store(true);
+  Waiter.join();
+  // Do not rely on the waits under test for the cleanup.
+  while (State->Finished.load() != Executions)
+    std::this_thread::sleep_for(1ms);
   Queue.wait();
+  OtherQueue.wait();
   sycl::free(Data, Queue);
-  return (Done && KernelCompleted) ? 0 : 1;
+
+  if (ReturnedEarly)
+    std::cout << toString(Kind) << " returned while a host task of a graph "
+              << "submitted to an " << (InOrder ? "in-order" : "out-of-order")
+              << " queue was still running" << std::endl;
+  return ReturnedEarly ? 1 : 0;
 }
 
 int main() {
   int Failures = 0;
   for (bool InOrder : {false, true})
-    for (bool DeviceWait : {false, true})
-      Failures += runTest(InOrder, DeviceWait);
+    for (WaitKind Kind :
+         {WaitKind::Queue, WaitKind::Device, WaitKind::QueueAfterResubmit})
+      Failures += runTest(InOrder, Kind);
   return Failures;
 }

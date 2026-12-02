@@ -791,26 +791,41 @@ EventImplPtr Scheduler::addCommandGraphUpdate(
   return NewCmdEvent;
 }
 
+static bool isEventSafeForSchedulerBypass(event_impl &Event,
+                                          context_impl &Context) {
+  // Events that don't have an initialized context are throwaway events that
+  // don't represent actual dependencies. Calling getContextImpl() would set
+  // their context, which we wish to avoid as it is expensive.
+  // NOP events also don't represent actual dependencies.
+  if (Event.isDefaultConstructed() || Event.isNOP())
+    return true;
+
+  if (Event.isHost())
+    return Event.isCompleted();
+
+  // Cross-context dependencies can't be passed to the backend directly.
+  if (&Event.getContextImpl() != &Context)
+    return false;
+
+  // A nullptr here means that the commmand does not produce a UR event or it
+  // hasn't been enqueued yet.
+  if (Event.getHandle() == nullptr)
+    return false;
+
+  // The event may stand for more work than its own command (the event of an
+  // executable graph execution has the events of the graph's other final
+  // partitions attached). The backend only knows about the event itself, so
+  // the attached events have to be safe on their own.
+  for (const EventImplPtr &Attached : Event.getPostCompleteEvents())
+    if (!isEventSafeForSchedulerBypass(*Attached, Context))
+      return false;
+  return true;
+}
+
 bool Scheduler::areEventsSafeForSchedulerBypass(events_range DepEvents,
                                                 context_impl &Context) {
   return all_of(DepEvents, [&Context](sycl::detail::event_impl &Event) {
-    // Events that don't have an initialized context are throwaway events that
-    // don't represent actual dependencies. Calling getContextImpl() would set
-    // their context, which we wish to avoid as it is expensive.
-    // NOP events also don't represent actual dependencies.
-    if (Event.isDefaultConstructed() || Event.isNOP())
-      return true;
-
-    if (Event.isHost())
-      return Event.isCompleted();
-
-    // Cross-context dependencies can't be passed to the backend directly.
-    if (&Event.getContextImpl() != &Context)
-      return false;
-
-    // A nullptr here means that the commmand does not produce a UR event or it
-    // hasn't been enqueued yet.
-    return Event.getHandle() != nullptr;
+    return isEventSafeForSchedulerBypass(Event, Context);
   });
 }
 

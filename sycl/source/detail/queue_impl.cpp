@@ -298,23 +298,38 @@ static bool needsTrackingForWait(event_impl &Event) {
          Event.hasPostCompleteEvents();
 }
 
+// Appends to \p Events the weak references wait() needs for \p EventImpl.
+// Completion attachments are tracked on their own as well: nothing keeps the
+// event they are attached to alive once the caller drops it (an executable
+// graph only holds on to it until its next execution), and the attached work
+// can still be running then.
+static void
+collectEventsToTrackForWait(const EventImplPtr &EventImpl,
+                            std::vector<std::weak_ptr<event_impl>> &Events) {
+  if (needsTrackingForWait(*EventImpl))
+    Events.emplace_back(EventImpl);
+  for (const EventImplPtr &Attached : EventImpl->getPostCompleteEvents())
+    if (needsTrackingForWait(*Attached))
+      Events.emplace_back(Attached);
+}
+
 void queue_impl::addEvent(const detail::EventImplPtr &EventImpl) {
   if (!EventImpl)
     return;
-  if (needsTrackingForWait(*EventImpl)) {
-    std::weak_ptr<event_impl> EventWeakPtr{EventImpl};
+  std::vector<std::weak_ptr<event_impl>> Events;
+  collectEventsToTrackForWait(EventImpl, Events);
+  if (!Events.empty()) {
     std::lock_guard<std::mutex> Lock{MMutex};
-    MEventsWeak.push_back(std::move(EventWeakPtr));
+    MEventsWeak.insert(MEventsWeak.end(),
+                       std::make_move_iterator(Events.begin()),
+                       std::make_move_iterator(Events.end()));
   }
 }
 
 void queue_impl::addEventUnlocked(const detail::EventImplPtr &EventImpl) {
   if (!EventImpl)
     return;
-  if (needsTrackingForWait(*EventImpl)) {
-    std::weak_ptr<event_impl> EventWeakPtr{EventImpl};
-    MEventsWeak.push_back(std::move(EventWeakPtr));
-  }
+  collectEventsToTrackForWait(EventImpl, MEventsWeak);
 }
 
 detail::EventImplPtr
