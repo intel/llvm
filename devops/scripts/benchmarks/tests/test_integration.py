@@ -253,6 +253,17 @@ class TestE2E(unittest.TestCase):
             {"memory", "latency", "L0", "micro"},
         )
 
+    def test_sycl_perf(self):
+        name = "sycl_perf RunTime/aspect_queries"
+        proc = self.app.run_main("--filter", name + "$", "--preset", "SYCLPerf")
+        self.assertEqual(proc.returncode, 0, "Subprocess did not exit cleanly")
+
+        out = self.app.get_benchmark_output_data()
+        self._checkResultsExist(name + " aspect::gpu", out)
+        metadata = out.metadata[name]
+        self.assertEqual(set(metadata.tags), {"SYCL", "micro", "latency"})
+        self._checkGroup("RunTime/aspect_queries", metadata, out)
+
     @skipIfNoOffload
     def test_submit_kernel_ol(self):
         self._checkCase(

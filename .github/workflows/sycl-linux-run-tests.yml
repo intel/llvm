@@ -263,7 +263,9 @@ jobs:
         sparse-checkout: |
           devops/actions
           devops/scripts
+          llvm/utils/lit
           sycl/cts_exclude_filter
+          sycl/test-e2e
     - name: Register cleanup after job is finished
       uses: ./devops/actions/cleanup
     - name: Reset Intel GPU
