@@ -58,6 +58,7 @@ recordDriverExportFd(ur::level_zero::ur_physical_mem_handle_t_ &PhysMem,
 // (GSD-14472).
 static void
 closeDriverExportFd(ur::level_zero::ur_physical_mem_handle_t_ &PhysMem) {
+  std::scoped_lock<ur_shared_mutex> Lock(PhysMem.Mutex);
   if (PhysMem.ZeExportFd < 0)
     return;
   struct stat St;

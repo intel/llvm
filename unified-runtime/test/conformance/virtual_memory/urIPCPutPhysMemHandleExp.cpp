@@ -6,6 +6,7 @@
 #include "urIPCPhysMemHandleExpFixtures.hpp"
 
 #if defined(__linux__)
+#include <cstring>
 #include <dirent.h>
 #endif
 
@@ -29,14 +30,20 @@ TEST_P(urIPCPutPhysMemHandleExpTest, InvalidNullPointerIPCHandleData) {
 }
 
 #if defined(__linux__)
-static size_t countOpenFds() {
-  size_t Count = 0;
-  if (DIR *Dir = opendir("/proc/self/fd")) {
-    while (readdir(Dir))
+// Counts the file descriptors this process has open. Returns false if they
+// cannot be listed, e.g. because /proc is not mounted.
+static bool countOpenFds(size_t &Count) {
+  DIR *Dir = opendir("/proc/self/fd");
+  if (!Dir)
+    return false;
+  Count = 0;
+  while (const dirent *Entry = readdir(Dir)) {
+    if (std::strcmp(Entry->d_name, ".") != 0 &&
+        std::strcmp(Entry->d_name, "..") != 0)
       ++Count;
-    closedir(Dir);
   }
-  return Count;
+  closedir(Dir);
+  return true;
 }
 
 using urIPCPhysMemExportLifetimeTest = urIPCPhysMemTest;
@@ -64,10 +71,15 @@ TEST_P(urIPCPhysMemExportLifetimeTest, NoFdLeakAfterRelease) {
 
   // Run once first so anything opened lazily is not counted as a leak.
   UUR_RETURN_ON_FATAL_FAILURE(ExportAndRelease());
-  size_t fds_before = countOpenFds();
+  size_t fds_before = 0;
+  if (!countOpenFds(fds_before)) {
+    GTEST_SKIP() << "Cannot list open file descriptors in /proc/self/fd.";
+  }
   for (int i = 0; i < 16; ++i) {
     UUR_RETURN_ON_FATAL_FAILURE(ExportAndRelease());
   }
-  ASSERT_EQ(countOpenFds(), fds_before);
+  size_t fds_after = 0;
+  ASSERT_TRUE(countOpenFds(fds_after));
+  ASSERT_EQ(fds_after, fds_before);
 }
 #endif // defined(__linux__)
