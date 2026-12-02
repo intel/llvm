@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "device.h"
+
 #ifdef __LIBDEVICE_TARGET_SUPPORT
 
 static inline float __devicelib_fabsf(float x) { return x < 0 ? -x : x; }
