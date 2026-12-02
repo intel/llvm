@@ -18,7 +18,7 @@ from utils.utils import download, run
 
 
 benchmark_tags = [
-    BenchmarkTag("SYCL", "Benchmark uses SYCL runtime"),
+    BenchmarkTag("SYCL", "Benchmark uses SYCL"),
     BenchmarkTag("UR", "Benchmark uses Unified Runtime API"),
     BenchmarkTag("L0", "Benchmark uses Level Zero API directly"),
     BenchmarkTag("OFFLOAD", "Benchmark uses the LLVM Offload API directly"),
@@ -37,7 +37,6 @@ benchmark_tags = [
     BenchmarkTag("image", "Image processing benchmark"),
     BenchmarkTag("simulation", "Physics or scientific simulation benchmark"),
     BenchmarkTag("pytorch", "Tests workloads close to Pytorch ones"),
-    BenchmarkTag("compile", "Compile time measurements"),
 ]
 
 benchmark_tags_dict = {tag.name: tag for tag in benchmark_tags}

@@ -88,9 +88,7 @@ class SyclPerfBench(Benchmark):
         return f"sycl/test-e2e/PerformanceTests/{self.test_id}.cpp"
 
     def get_tags(self) -> list[str]:
-        if self.test_id.startswith("CompileTime/"):
-            return ["SYCL", "compile"]
-        return ["SYCL", "micro", "latency"]
+        return ["SYCL"]
 
     def traceable(self) -> bool:
         return False

@@ -261,7 +261,7 @@ class TestE2E(unittest.TestCase):
         out = self.app.get_benchmark_output_data()
         self._checkResultsExist(name + " aspect::gpu", out)
         metadata = out.metadata[name]
-        self.assertEqual(set(metadata.tags), {"SYCL", "micro", "latency"})
+        self.assertEqual(set(metadata.tags), {"SYCL"})
         self._checkGroup("RunTime/aspect_queries", metadata, out)
 
     @skipIfNoOffload
