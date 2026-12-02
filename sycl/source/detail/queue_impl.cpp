@@ -398,7 +398,7 @@ queue_impl::submit_impl(const detail::type_erased_cgfo_ty &CGF,
   }
 
   // TODO Avoid event creation in the first place if it's not needed
-  return CallerNeedsEvent ? EventImpl : nullptr;
+  return CallerNeedsEvent ? std::move(EventImpl) : nullptr;
 }
 
 EventImplPtr queue_impl::submit_kernel_scheduler_bypass(
