@@ -82,6 +82,7 @@ inline target launch_igca_kernel(sycl::queue &Q) {
     Q.submit([&](sycl::handler &CGH) {
       sycl::accessor Acc(Buf, CGH, sycl::write_only);
       CGH.single_task<class igca_kernel>([=] {
+        Acc[0] = target{};
 #ifdef __OFFLOAD_ARCH_IGCA__
         Acc[0].number = __OFFLOAD_ARCH_IGCA__;
 #endif

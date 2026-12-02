@@ -22,6 +22,7 @@ int main() {
     Q.submit([&](sycl::handler &CGH) {
       sycl::accessor Acc(Buf, CGH, sycl::write_only);
       CGH.single_task([=] {
+        Acc[0] = 0;
 #ifdef __OFFLOAD_ARCH_INTEL_GENERIC__
         Acc[0] = __OFFLOAD_ARCH_INTEL_GENERIC__;
 #endif
