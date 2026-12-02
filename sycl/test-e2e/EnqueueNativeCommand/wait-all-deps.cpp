@@ -1,10 +1,10 @@
 // RUN-IF: target-nvidia && cuda_dev_kit, %{build} -DUSE_CUDA_IN_TEST -o %t.cuda.out %cuda_options
-// RUN-IF: target-nvidia && cuda_dev_kit, %{run} %t.cuda.out
+// RUN-IF: target-nvidia, %{run} %t.cuda.out
 
 // RUN-IF: target-amd && hip_dev_kit, %{build} -Wno-error=deprecated-pragma -DUSE_HIP_IN_TEST -o %t.hip.out %hip_options
-// RUN-IF: target-amd && hip_dev_kit, %{run} %t.hip.out
+// RUN-IF: target-amd, %{run} %t.hip.out
 
-// REQUIRES: (target-nvidia && cuda_dev_kit) || (target-amd && hip_dev_kit)
+// REQUIRES: (target-nvidia && (cuda_dev_kit || !build-mode)) || (target-amd && (hip_dev_kit || !build-mode))
 
 // Checks that native commands wait for all declared dependencies, including
 // dependencies spanning compute commands and the transfer stream.
