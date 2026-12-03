@@ -808,8 +808,7 @@ static void getDeviceLibraries(const ArgList &Args,
 #if defined(_WIN32)
       "libsycl-msvc-math",
 #endif
-      "libsycl-imf",       "libc",          "libm",
-      "libclang_rt.builtins"};
+      "libsycl-imf",       "libc",          "libm", "libclang_rt.builtins"};
 
   StringRef LibSuffix = ".bc";
   auto AddLibraries = [&](const SYCLDeviceLibsList &LibsList) {
