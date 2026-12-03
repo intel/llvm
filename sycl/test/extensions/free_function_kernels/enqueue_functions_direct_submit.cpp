@@ -4,7 +4,7 @@
 // RUN:       --implicit-check-not=7handler
 
 // This test checks that the queue enqueue functions launch a free function
-// kernel whose parameters are all bound as their own bytes without a handler:
+// kernel whose parameters are all processed trivially without a handler:
 // the host code calls the direct submit entry point and never builds a command
 // group. The check covers the whole module, so every launch in this file has to
 // take the direct path.

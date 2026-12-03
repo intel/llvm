@@ -195,7 +195,7 @@ template <typename LCRangeT, typename LCPropertiesT> struct LaunchConfigAccess {
 template <typename T>
 using unqualified_arg_t = std::remove_cv_t<std::remove_reference_t<T>>;
 
-// An argument that is bound as its own bytes with no further interpretation or
+// An argument that is processed trivially with no further interpretation or
 // special captures. Excludes arguments of types Accessors, Stream, etc.
 template <typename T>
 inline constexpr bool is_scalar_kernel_arg_v =
@@ -212,7 +212,7 @@ inline constexpr bool is_direct_kernel_arg_v =
     std::is_same_v<ArgT, raw_kernel_arg>;
 
 // The free function kernel parameter types that `handler::set_arg` does not
-// bind as their own bytes. The handler decomposes structs with special members.
+// process trivially. The handler decomposes structs with special members.
 template <typename T>
 inline constexpr bool is_special_free_function_param_v =
     sycl::detail::acc_properties::is_accessor_v<T> ||
@@ -223,9 +223,9 @@ inline constexpr bool is_special_free_function_param_v =
     std::is_same_v<T, sampler> || std::is_same_v<T, stream> ||
     is_struct_with_special_type<T>::value;
 
-// A free function kernel parameter that `handler::set_arg` binds as its own
-// bytes, so that it can be bound without a handler: a direct kernel argument,
-// or a trivially copyable class that is not special.
+// A free function kernel parameter that `handler::set_arg` processes
+// trivially, so that it can be bound without a handler: a direct kernel
+// argument, or a trivially copyable class that is not special.
 template <typename T, typename ParamT = unqualified_arg_t<T>>
 inline constexpr bool is_direct_free_function_param_v =
     is_direct_kernel_arg_v<ParamT> ||
@@ -411,7 +411,7 @@ namespace detail {
 // cost of free function kernels under MSVC. `Func` is spelled exactly once, in
 // getDeviceKernelInfo<Func>() at the call site. See CMPLRLLVM-77222.
 //
-// When every kernel parameter can be bound as its own bytes, the kernel is
+// When every kernel parameter can be processed trivially, the kernel is
 // launched without a handler, which is considerably cheaper per submission.
 // The arguments are converted to the parameter types first, as setKernelArgs
 // does for the handler path.
