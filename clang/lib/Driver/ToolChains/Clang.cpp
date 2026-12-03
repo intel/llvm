@@ -5367,7 +5367,8 @@ static bool ContainsWrapperAction(const Action *A) {
 void Clang::ConstructHostCompilerJob(Compilation &C, const JobAction &JA,
                                      const InputInfo &Output,
                                      const InputInfoList &Inputs,
-                                     const llvm::opt::ArgList &TCArgs) const {
+                                     const llvm::opt::ArgList &TCArgs,
+                                     bool IsRDCMode) const {
 
   // The Host compilation step that occurs here is constructed based on the
   // input from the user.  This consists of the compiler to call and the
@@ -5424,6 +5425,21 @@ void Clang::ConstructHostCompilerJob(Compilation &C, const JobAction &JA,
   if (TCArgs.hasArg(options::OPT_fpreview_breaking_changes)) {
     HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
     HostCompileArgs.push_back("__INTEL_PREVIEW_BREAKING_CHANGES");
+  }
+
+  // Tell the SYCL headers that this is the host pass of a
+  // -fsycl-host-compiler build, matching the device compilation. Command-line
+  // defines are seen before the integration header, so this is in effect
+  // before any SYCL header is processed.
+  HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
+  HostCompileArgs.push_back("__SYCL_EXTERNAL_HOST_COMPILER__");
+
+  // SYCL_EXTERNAL is only defined when external linkage is supported (RDC).
+  // The external host compiler doesn't run clang's InitPreprocessor, so
+  // provide the host-side (empty) definition here to match it.
+  if (IsRDCMode) {
+    HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
+    HostCompileArgs.push_back("SYCL_EXTERNAL=");
   }
 
   // FIXME: Reuse existing toolchains which are already supported to put
@@ -5742,7 +5758,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // requested.
   if (Args.hasArg(options::OPT_fsycl_host_compiler_EQ) && IsSYCL &&
       !IsSYCLDevice) {
-    ConstructHostCompilerJob(C, JA, Output, Inputs, Args);
+    ConstructHostCompilerJob(C, JA, Output, Inputs, Args, IsRDCMode);
     return;
   }
 
