@@ -1,5 +1,5 @@
 // RUN-IF: target-nvidia && cuda_dev_kit, %{build} -o %t.out %cuda_options
-// RUN-IF: target-nvidia && run-mode %{run} %t.out
+// RUN-IF: target-nvidia && run-mode, %{run} %t.out
 
 // REQUIRES: target-nvidia
 
