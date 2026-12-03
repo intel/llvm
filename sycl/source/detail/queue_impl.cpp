@@ -1002,32 +1002,17 @@ makeKernelArgView(const ext::oneapi::experimental::raw_kernel_arg &Arg) {
 } // namespace
 
 template <typename ArgT>
-void queue_impl::submit_kernel_obj_direct_impl(
-    const detail::nd_range_view &RangeView,
-    const std::shared_ptr<detail::kernel_impl> &KernelImpl,
+void queue_impl::submit_kernel_args_direct_impl(
+    KernelData &KData, const std::shared_ptr<detail::kernel_impl> &KernelImpl,
     sycl::span<const ArgT> Args, const detail::code_location &CodeLoc,
     bool IsTopCodeLoc) {
-
-  KernelData KData;
-  KData.setDeviceKernelInfoPtr(&KernelImpl->getDeviceKernelInfo());
-  KData.setNDRDesc(NDRDescT(RangeView));
   KData.getArgs().reserve(Args.size());
 
   // The kernel may have come from a bundle, and the bundle has to travel with
   // it the way the handler path lets it: it is what lets enqueueImpKernel
   // initialize the device globals a bundle keeps to itself.
   std::shared_ptr<detail::kernel_bundle_impl> KernelBundleImpl =
-      KernelImpl->get_kernel_bundle();
-
-  // This overload carries no properties, so a kernel that needs work group
-  // scratch memory can never have been given a size. The handler path reports
-  // that in handler.cpp, so report it here too rather than launching a kernel
-  // whose scratch allocation is missing.
-  if (KData.getDeviceKernelInfoPtr()->getWorkGroupDynamicLocalMem())
-    throw sycl::exception(
-        sycl::make_error_code(sycl::errc::memory_allocation),
-        "Kernel allocates work group scratch memory but an allocation size "
-        "has not been specified through the work_group_scratch_size property!");
+      KernelImpl ? KernelImpl->get_kernel_bundle() : nullptr;
 
   auto SubmitKernelFunc = [&](detail::CG::StorageInitHelper &&CGData)
       -> std::pair<EventImplPtr, bool> {
@@ -1092,6 +1077,56 @@ void queue_impl::submit_kernel_obj_direct_impl(
   submit_direct(/*CallerNeedsEvent*/ false, /*DepEvents*/ {}, SubmitKernelFunc,
                 detail::CGType::Kernel,
                 /*InsertBarrierForInOrderCommand*/ false);
+}
+
+template <typename ArgT>
+void queue_impl::submit_kernel_obj_direct_impl(
+    const detail::nd_range_view &RangeView,
+    const std::shared_ptr<detail::kernel_impl> &KernelImpl,
+    sycl::span<const ArgT> Args, const detail::code_location &CodeLoc,
+    bool IsTopCodeLoc) {
+  KernelData KData;
+  KData.setDeviceKernelInfoPtr(&KernelImpl->getDeviceKernelInfo());
+  KData.setNDRDesc(NDRDescT(RangeView));
+
+  // This overload carries no properties, so a kernel that needs work group
+  // scratch memory can never have been given a size. The handler path reports
+  // that in handler.cpp, so report it here too rather than launching a kernel
+  // whose scratch allocation is missing.
+  if (KData.getDeviceKernelInfoPtr()->getWorkGroupDynamicLocalMem())
+    throw sycl::exception(
+        sycl::make_error_code(sycl::errc::memory_allocation),
+        "Kernel allocates work group scratch memory but an allocation size "
+        "has not been specified through the work_group_scratch_size property!");
+
+  submit_kernel_args_direct_impl(KData, KernelImpl, Args, CodeLoc,
+                                 IsTopCodeLoc);
+}
+
+void queue_impl::submit_free_function_direct_without_event(
+    const detail::nd_range_view &RangeView,
+    detail::DeviceKernelInfo *DeviceKernelInfo,
+    sycl::span<const sycl::detail::KernelArgView> Args,
+    const detail::KernelPropertyHolderStructTy &Props,
+    const detail::code_location &CodeLoc, bool IsTopCodeLoc) {
+  KernelData KData;
+  KData.setDeviceKernelInfoPtr(DeviceKernelInfo);
+  KData.setNDRDesc(NDRDescT(RangeView));
+  KData.validateAndSetKernelLaunchProperties(Props, hasCommandGraph(),
+                                             getDeviceImpl());
+
+  if (!Props.get<sycl::ext::oneapi::experimental::work_group_scratch_size>()
+           ->MProperty &&
+      DeviceKernelInfo->getWorkGroupDynamicLocalMem())
+    throw sycl::exception(
+        sycl::make_error_code(sycl::errc::memory_allocation),
+        "Kernel allocates work group scratch memory but an allocation size "
+        "has not been specified through the work_group_scratch_size property!");
+
+  // A free function kernel is resolved by name, like a kernel function object
+  // on the submit_kernel_direct path, so there is no kernel object to pass.
+  submit_kernel_args_direct_impl(KData, /*KernelImpl*/ nullptr, Args, CodeLoc,
+                                 IsTopCodeLoc);
 }
 
 void queue_impl::submit_kernel_obj_direct_without_event(
