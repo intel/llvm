@@ -1,6 +1,7 @@
-// RUN: %{build} -o %t.out %cuda_options
+// REQUIRES: target-nvidia
+
+// RUN-IF: cuda_dev_kit, %{build} -o %t.out %cuda_options
 // RUN: %{run} %t.out
-// REQUIRES: target-nvidia, cuda_dev_kit
 
 #include <cuda.h>
 #include <sycl/backend.hpp>
