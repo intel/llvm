@@ -1314,8 +1314,8 @@ the `graph_state::executable` state.
 The `graph_recording_mode` enumerators have the following meaning:
 
 * `graph_recording_mode::runtime` indicates that the SYCL runtime manages the
-  graph's nodes and edges. It is the value reported for any graph that does not use
-  native recording.
+  graph's nodes and edges. It is the value reported for any graph that does
+  not use native recording.
 
 * `graph_recording_mode::native` indicates that graph capture is delegated to
   the backend, and that the restrictions listed in
@@ -1682,7 +1682,10 @@ typename Param::return_type get_info() const noexcept;
 
 _Constraints:_ `Param` must be one of the
 <<graph-info-descriptors, graph information descriptors>> that is valid in the
-`graph_state::modifiable` state, that is, `info::graph::recording_mode`.
+state of this `command_graph`. That is, `info::graph::recording_mode` when the
+state is `graph_state::modifiable`, and either
+`info::graph::recording_mode` or `info::graph::updatable` when the state is
+`graph_state::executable`.
 
 _Returns:_ Information about the graph as described by `Param`.
 
@@ -1691,8 +1694,7 @@ recording is in effect for this graph. Otherwise it returns
 `graph_recording_mode::runtime`.
 
 `info::graph::updatable` returns `true` if `property::graph::updatable` was
-passed to the `finalize` call that created the executable graph. This is only available when the `command_graph`
-state is `graph_state::executable`.
+passed to the `finalize` call that created the executable graph.
 
 
 [source,c++]
