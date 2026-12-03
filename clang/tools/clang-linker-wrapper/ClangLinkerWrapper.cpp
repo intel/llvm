@@ -754,14 +754,6 @@ static bool isSPIRAOTImage(const ArgList &LinkerArgs,
   return Triple.isSPIRAOT() || isIGCATargetAOT(LinkerArgs);
 }
 
-/// Returns true if the SYCL device code described by \p LinkerArgs was
-/// compiled in "no-rdc" mode with `--offload-arch` for an IGCA target.
-static bool isIGCANoRDCMode(const ArgList &LinkerArgs) {
-  // TODO: Query the OffloadArch IGCA target list once it is available here.
-  return LinkerArgs.hasArg(OPT_no_sycl_rdc) &&
-         LinkerArgs.getLastArgValue(OPT_arch_EQ).starts_with("igca_");
-}
-
 /// This routine is used to convert SPIR-V input files into LLVM IR files.
 /// 'llvm-spirv -r' command is used for this purpose.
 /// If input is not a SPIR-V file, then the original file is returned.
@@ -870,10 +862,10 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
       Settings.ESIMDOptions.SuppressUndefinedFuncWarnings =
           Args.hasArg(OPT_sycl_suppress_undefined_func_warnings);
 
-  // In "no-rdc" mode with `--offload-arch` the device code is fully linked, so
+  // With `--offload-arch` the device code is fully linked at this point, so
   // undefined symbols are errors.
   Settings.UndefinedSymbolsAreErrors =
-      isIGCANoRDCMode(Args) &&
+      isIGCATarget(Args) &&
       !Args.hasArg(OPT_sycl_allow_device_image_dependencies);
 
   return Settings;
@@ -940,9 +932,9 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
       IsAOT)
     PostLinkArgs.push_back("-generate-device-image-default-spec-consts");
 
-  // In "no-rdc" mode with `--offload-arch` the device code is fully linked, so
+  // With `--offload-arch` the device code is fully linked at this point, so
   // undefined symbols are errors.
-  if (isIGCANoRDCMode(Args) &&
+  if (isIGCATarget(Args) &&
       !Args.hasArg(OPT_sycl_allow_device_image_dependencies))
     PostLinkArgs.push_back("-undefined-symbols-are-errors");
 }
@@ -2588,7 +2580,7 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
   return std::move(SplitModules);
 }
 
-/// The device images produced for one IGCA target in "no-rdc" mode.
+/// The device images produced for one IGCA target.
 struct IGCATargetModules {
   std::string Arch;
   llvm::Triple Triple;
@@ -3478,8 +3470,8 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
   std::mutex SYCLBINModulesMtx;
   SmallVector<SYCLBIN::SYCLBINModuleDesc> SYCLBINModules;
 
-  // In "no-rdc" mode with `--offload-arch`, the device images of all IGCA
-  // targets are combined into uber-modules once every target is processed.
+  // With `--offload-arch`, the device images of all IGCA targets are combined
+  // into uber-modules once every target is processed.
   std::mutex IGCAModulesMtx;
   SmallVector<sycl::IGCATargetModules> IGCAModules;
 
@@ -3606,7 +3598,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         MD.SplitModules = std::move(Modules);
         std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
         SYCLBINModules.emplace_back(std::move(MD));
-      } else if (sycl::isIGCANoRDCMode(LinkerArgs)) {
+      } else if (sycl::isIGCATarget(LinkerArgs)) {
         std::scoped_lock<std::mutex> Guard(IGCAModulesMtx);
         IGCAModules.push_back({LinkerArgs.getLastArgValue(OPT_arch_EQ).str(),
                                TargetTriple, std::move(Modules)});
