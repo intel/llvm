@@ -94,7 +94,12 @@ void event_impl::waitInternal(bool *Success) {
     cv.wait(lock, [this] { return MState == HES_Complete; });
   }
 
-  // Wait for connected events(e.g. streams prints)
+  waitForPostCompleteEvents();
+}
+
+void event_impl::waitForPostCompleteEvents() {
+  // Wait for connected events (e.g. stream prints, or the other final
+  // partitions of an executable graph).
   for (const EventImplPtr &Event : MPostCompleteEvents)
     Event->wait();
   for (const std::weak_ptr<event_impl> &WeakEventPtr :
@@ -414,6 +419,14 @@ void event_impl::wait(bool *Success) {
   else if (MCommand)
     ScanAuxiliaryResources =
         detail::Scheduler::getInstance().waitForEvent(*this, Success);
+
+  // A host event whose command has finished and has been cleaned up takes
+  // neither path above, and the scheduler path returns early if the command is
+  // cleaned up concurrently. The events attached to it can still be running
+  // (the event of an executable graph execution can be the event of a host
+  // task that is done, with a running one attached).
+  if (!EventHandle)
+    waitForPostCompleteEvents();
 
   // Deferred resources are otherwise only released by later scheduler
   // activity, i.e. possibly not before runtime shutdown. The check is

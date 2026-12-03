@@ -182,6 +182,10 @@ public:
   ///        it's pointing to is then set according to the outcome.
   void waitInternal(bool *Success = nullptr);
 
+  /// Waits for the events attached to this one with attachEventToComplete()
+  /// or attachEventToCompleteWeak().
+  void waitForPostCompleteEvents();
+
   /// Marks this event as completed.
   void setComplete();
 

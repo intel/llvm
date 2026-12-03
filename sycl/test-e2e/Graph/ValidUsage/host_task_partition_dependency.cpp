@@ -7,13 +7,15 @@
 // execution, through depends_on or as the next command of an in-order queue,
 // does not start before every partition of the graph has finished.
 //
-// The graph has two independent chains:
+// The graph has two independent chains, a host task that stays blocked and a
+// fast host task that is optionally followed by a kernel:
 //   BlockedHostTask
-//   FastHostTask -> Kernel
-// which makes three partitions: [BlockedHostTask], [FastHostTask], [Kernel].
-// The execution event is the event of the last one, [Kernel], and the event
-// of [BlockedHostTask] is only attached to it. The dependent command is
-// submitted once the kernel partition has been enqueued to the backend, and
+//   FastHostTask [-> Kernel]
+// Each host task is a partition of its own, and so is the kernel. The
+// execution event is the event of the last partition, and the event of
+// [BlockedHostTask] is only attached to it. The dependent command is
+// submitted once the last partition is done with the runtime (the kernel has
+// been enqueued to the backend, or FastHostTask has finished), and
 // BlockedHostTask is released only after the test has seen whether the
 // dependent command started without it.
 
@@ -42,6 +44,16 @@ struct HostTaskState {
   std::atomic<bool> DependentStarted{false};
 };
 
+enum class GraphShape {
+  // BlockedHostTask ; FastHostTask -> Kernel
+  // The last partition, whose event stands for the execution, is a kernel.
+  KernelLast,
+  // BlockedHostTask ; FastHostTask
+  // The last partition, whose event stands for the execution, is a host task
+  // that has already finished.
+  HostTaskLast
+};
+
 enum class DependentKind {
   // On another queue, with depends_on(execution event).
   HostTaskDependsOn,
@@ -65,7 +77,7 @@ const char *toString(DependentKind Kind) {
   return "";
 }
 
-int runTest(DependentKind Kind) {
+int runTest(GraphShape Shape, DependentKind Kind) {
   const bool NextInOrder = Kind == DependentKind::HostTaskNextInOrder ||
                            Kind == DependentKind::KernelNextInOrder;
   const bool IsHostTask = Kind == DependentKind::HostTaskDependsOn ||
@@ -95,21 +107,22 @@ int runTest(DependentKind Kind) {
   });
   sycl::event FastHostTask =
       RecordQueue.submit([&](sycl::handler &CGH) { CGH.host_task([] {}); });
-  RecordQueue.submit([&](sycl::handler &CGH) {
-    CGH.depends_on(FastHostTask);
-    CGH.parallel_for(sycl::range<1>{N}, [=](sycl::id<1> Id) {
-      Data[Id] = static_cast<int>(Id[0]);
+  if (Shape == GraphShape::KernelLast)
+    RecordQueue.submit([&](sycl::handler &CGH) {
+      CGH.depends_on(FastHostTask);
+      CGH.parallel_for(sycl::range<1>{N}, [=](sycl::id<1> Id) {
+        Data[Id] = static_cast<int>(Id[0]);
+      });
     });
-  });
   Graph.end_recording(RecordQueue);
   auto ExecGraph = Graph.finalize();
 
   sycl::event ExecEvent = Queue.ext_oneapi_graph(ExecGraph);
 
   // One of the two pool threads is held by BlockedHostTask. The other one runs
-  // FastHostTask, enqueues the kernel partition that was waiting for it, and
-  // only then picks up this host task. So once it is done, the kernel
-  // partition has reached the backend.
+  // FastHostTask, enqueues the kernel partition that was waiting for it (if
+  // any), and only then picks up this host task. So once it is done,
+  // FastHostTask has finished and the kernel partition has reached the backend.
   RecordQueue.submit([](sycl::handler &CGH) { CGH.host_task([] {}); }).wait();
 
   sycl::queue &DependentQueue = NextInOrder ? Queue : OtherQueue;
@@ -146,15 +159,18 @@ int runTest(DependentKind Kind) {
 
   if (StartedEarly)
     std::cout << toString(Kind) << " started while a host task of the graph "
-              << "was still running" << std::endl;
+              << "was still running ("
+              << (Shape == GraphShape::KernelLast ? "kernel" : "host task")
+              << " as the last partition)" << std::endl;
   return StartedEarly ? 1 : 0;
 }
 
 int main() {
   int Failures = 0;
-  for (DependentKind Kind :
-       {DependentKind::HostTaskDependsOn, DependentKind::KernelDependsOn,
-        DependentKind::HostTaskNextInOrder, DependentKind::KernelNextInOrder})
-    Failures += runTest(Kind);
+  for (GraphShape Shape : {GraphShape::KernelLast, GraphShape::HostTaskLast})
+    for (DependentKind Kind :
+         {DependentKind::HostTaskDependsOn, DependentKind::KernelDependsOn,
+          DependentKind::HostTaskNextInOrder, DependentKind::KernelNextInOrder})
+      Failures += runTest(Shape, Kind);
   return Failures;
 }

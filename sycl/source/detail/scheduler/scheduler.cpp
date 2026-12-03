@@ -791,8 +791,9 @@ EventImplPtr Scheduler::addCommandGraphUpdate(
   return NewCmdEvent;
 }
 
-static bool isEventSafeForSchedulerBypass(event_impl &Event,
-                                          context_impl &Context) {
+// Whether the command \p Event was created for can be left to the backend.
+static bool isOwnCommandSafeForSchedulerBypass(event_impl &Event,
+                                               context_impl &Context) {
   // Events that don't have an initialized context are throwaway events that
   // don't represent actual dependencies. Calling getContextImpl() would set
   // their context, which we wish to avoid as it is expensive.
@@ -809,13 +810,19 @@ static bool isEventSafeForSchedulerBypass(event_impl &Event,
 
   // A nullptr here means that the commmand does not produce a UR event or it
   // hasn't been enqueued yet.
-  if (Event.getHandle() == nullptr)
+  return Event.getHandle() != nullptr;
+}
+
+static bool isEventSafeForSchedulerBypass(event_impl &Event,
+                                          context_impl &Context) {
+  if (!isOwnCommandSafeForSchedulerBypass(Event, Context))
     return false;
 
   // The event may stand for more work than its own command (the event of an
   // executable graph execution has the events of the graph's other final
-  // partitions attached). The backend only knows about the event itself, so
-  // the attached events have to be safe on their own.
+  // partitions attached). Whatever the event itself is - a backend event, a
+  // completed host task, a NOP - the attached events have to be safe on their
+  // own.
   for (const EventImplPtr &Attached : Event.getPostCompleteEvents())
     if (!isEventSafeForSchedulerBypass(*Attached, Context))
       return false;

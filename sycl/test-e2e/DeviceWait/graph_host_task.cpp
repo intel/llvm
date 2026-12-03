@@ -9,16 +9,18 @@
 // host-task partition of an executable graph, not only for the partition whose
 // event is reported to the queue.
 //
-// The graph has two independent chains:
+// The graph has two independent chains, a host task that stays blocked and a
+// fast host task that is optionally followed by a kernel:
 //   BlockedHostTask
-//   FastHostTask -> Kernel
-// which makes three partitions: [BlockedHostTask], [FastHostTask], [Kernel].
-// The event of the last one, [Kernel], stands for the whole execution and the
-// event of [BlockedHostTask] is only attached to it. The wait under test is
-// called once the kernel partition has been enqueued to the backend, so the
-// execution event is a regular backend event by then, while BlockedHostTask
-// is still running. BlockedHostTask is released only after the test has seen
-// whether the wait returned without it.
+//   FastHostTask [-> Kernel]
+// Each host task is a partition of its own, and so is the kernel. The event of
+// the last partition stands for the whole execution and the event of
+// [BlockedHostTask] is only attached to it. The wait under test is called
+// once the last partition is done with the runtime: the kernel has been
+// enqueued to the backend, so the execution event is a regular backend event,
+// or FastHostTask has finished, so the execution event is a completed host
+// event. BlockedHostTask is still running in both cases, and is released only
+// after the test has seen whether the wait returned without it.
 
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/experimental/graph.hpp>
@@ -44,6 +46,16 @@ struct HostTaskState {
   std::atomic<int> Finished{0};
 };
 
+enum class GraphShape {
+  // BlockedHostTask ; FastHostTask -> Kernel
+  // The last partition, whose event stands for the execution, is a kernel.
+  KernelLast,
+  // BlockedHostTask ; FastHostTask
+  // The last partition, whose event stands for the execution, is a host task
+  // that has already finished.
+  HostTaskLast
+};
+
 enum class WaitKind {
   Queue,
   Device,
@@ -65,7 +77,7 @@ const char *toString(WaitKind Kind) {
   return "";
 }
 
-int runTest(bool InOrder, WaitKind Kind) {
+int runTest(GraphShape Shape, bool InOrder, WaitKind Kind) {
   sycl::device Dev;
   sycl::context Ctx{Dev};
   auto MakeQueue = [&] {
@@ -92,12 +104,13 @@ int runTest(bool InOrder, WaitKind Kind) {
   });
   sycl::event FastHostTask =
       RecordQueue.submit([&](sycl::handler &CGH) { CGH.host_task([] {}); });
-  RecordQueue.submit([&](sycl::handler &CGH) {
-    CGH.depends_on(FastHostTask);
-    CGH.parallel_for(sycl::range<1>{N}, [=](sycl::id<1> Id) {
-      Data[Id] = static_cast<int>(Id[0]);
+  if (Shape == GraphShape::KernelLast)
+    RecordQueue.submit([&](sycl::handler &CGH) {
+      CGH.depends_on(FastHostTask);
+      CGH.parallel_for(sycl::range<1>{N}, [=](sycl::id<1> Id) {
+        Data[Id] = static_cast<int>(Id[0]);
+      });
     });
-  });
   Graph.end_recording(RecordQueue);
   auto ExecGraph = Graph.finalize();
 
@@ -105,9 +118,9 @@ int runTest(bool InOrder, WaitKind Kind) {
   Queue.ext_oneapi_graph(ExecGraph);
 
   // One of the two pool threads is held by BlockedHostTask. The other one runs
-  // FastHostTask, enqueues the kernel partition that was waiting for it, and
-  // only then picks up this host task. So once it is done, the kernel
-  // partition has reached the backend.
+  // FastHostTask, enqueues the kernel partition that was waiting for it (if
+  // any), and only then picks up this host task. So once it is done,
+  // FastHostTask has finished and the kernel partition has reached the backend.
   RecordQueue.submit([](sycl::handler &CGH) { CGH.host_task([] {}); }).wait();
 
   int Executions = 1;
@@ -144,15 +157,18 @@ int runTest(bool InOrder, WaitKind Kind) {
   if (ReturnedEarly)
     std::cout << toString(Kind) << " returned while a host task of a graph "
               << "submitted to an " << (InOrder ? "in-order" : "out-of-order")
-              << " queue was still running" << std::endl;
+              << " queue was still running ("
+              << (Shape == GraphShape::KernelLast ? "kernel" : "host task")
+              << " as the last partition)" << std::endl;
   return ReturnedEarly ? 1 : 0;
 }
 
 int main() {
   int Failures = 0;
-  for (bool InOrder : {false, true})
-    for (WaitKind Kind :
-         {WaitKind::Queue, WaitKind::Device, WaitKind::QueueAfterResubmit})
-      Failures += runTest(InOrder, Kind);
+  for (GraphShape Shape : {GraphShape::KernelLast, GraphShape::HostTaskLast})
+    for (bool InOrder : {false, true})
+      for (WaitKind Kind :
+           {WaitKind::Queue, WaitKind::Device, WaitKind::QueueAfterResubmit})
+        Failures += runTest(Shape, InOrder, Kind);
   return Failures;
 }
