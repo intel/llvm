@@ -27,9 +27,13 @@
 /// test behavior of disabling all device libraries
 // RUN: %clangxx -fsycl --no-offload-new-driver %s --no-offloadlib -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} -### 2>&1 \
 // RUN:   | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB
+// RUN: %clangxx -fsycl --no-offload-new-driver %s -Xarch_device --no-offloadlib -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} -### 2>&1 \
+// RUN:   | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB
 // SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB: {{.*}}clang{{.*}} "-cc1" "-triple" "spir64-unknown-unknown"
+// SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB-NOT: libsycl-crt.bc
 // SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB-NOT: libsycl-cmath.bc
 // SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB-NOT: libsycl-imf.bc
+// SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB-NOT: libc.bc
 // SYCL_DEVICE_LIB_LINK_NO_DEVICE_LIB-NOT: libclang_rt.builtins.bc
 
 /// ###########################################################################
