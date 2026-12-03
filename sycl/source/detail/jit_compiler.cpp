@@ -13,6 +13,8 @@
 #include <sycl/detail/os_util.hpp>
 #include <sycl/detail/ur.hpp>
 
+#include <cstdlib>
+
 namespace sycl {
 inline namespace _V1 {
 namespace detail {
@@ -34,6 +36,14 @@ static inline void printPerformanceWarning(const std::string &Message) {
   }
 }
 
+static int setEnvironmentVariable(const char *Name, const char *Value) {
+#ifdef _WIN32
+  return _putenv_s(Name, Value);
+#else
+  return setenv(Name, Value, 1);
+#endif
+}
+
 jit_compiler::jit_compiler()
     : LibraryHandle(nullptr, CustomDeleterForLibHandle) {
   auto checkJITLibrary = [this]() -> bool {
@@ -46,11 +56,17 @@ jit_compiler::jit_compiler()
 #endif
 
 #ifdef _WIN32
-    static const std::string dir = sycl::detail::OSUtil::getCurrentDSODir();
-    static const std::string JITLibraryName = dir + "\\" + "sycl-jit.dll";
+    constexpr const char *JITLibraryFileName = "sycl-jit.dll";
 #else
-    static const std::string JITLibraryName = "libsycl-jit.so";
+    constexpr const char *JITLibraryFileName = "libsycl-jit.so";
 #endif
+    // Load by absolute path from the directory of the real libsycl. Relying on
+    // RUNPATH=$ORIGIN fails when libsycl is loaded through a symlink in another
+    // directory, since $ORIGIN is then the symlink's directory.
+    static const std::string Dir = OSUtil::getCurrentDSODir();
+    static const std::string JITLibraryName =
+        Dir.empty() ? JITLibraryFileName
+                    : Dir + OSUtil::DirSep + JITLibraryFileName;
     std::unique_ptr<void, decltype(CustomDeleterForLibHandle)> LibraryPtr(
         sycl::detail::ur::loadOsLibrary(JITLibraryName),
         CustomDeleterForLibHandle);
@@ -120,10 +136,6 @@ jit_compiler::jit_compiler()
   Available = checkJITLibrary();
 }
 
-#ifndef _WIN32
-// These helpers are not Windows-specific, but they are only used by
-// `materializeSpecConstants`, which isn't available on Windows.
-
 static ::jit_compiler::BinaryFormat
 translateBinaryImageFormat(ur::DeviceBinaryType Type) {
   switch (Type) {
@@ -153,13 +165,11 @@ static ::jit_compiler::BinaryFormat getTargetFormat(queue_impl &Queue) {
         "Backend unsupported by JIT compiler");
   }
 }
-#endif // _WIN32
 
 ur_kernel_handle_t jit_compiler::materializeSpecConstants(
     queue_impl &Queue, const RTDeviceBinaryImage *BinImage,
     std::string_view KernelName,
     const std::vector<unsigned char> &SpecConstBlob) {
-#ifndef _WIN32
   if (!BinImage) {
     throw sycl::exception(sycl::make_error_code(sycl::errc::invalid),
                           "No suitable IR available for materializing");
@@ -224,7 +234,7 @@ ur_kernel_handle_t jit_compiler::materializeSpecConstants(
 
   const bool OrigCacheCfg = SYCLConfig<SYCL_CACHE_IN_MEM>::get();
   if (OrigCacheCfg) {
-    if (0 != setenv("SYCL_CACHE_IN_MEM", "0", true)) {
+    if (0 != setEnvironmentVariable("SYCL_CACHE_IN_MEM", "0")) {
       throw sycl::exception(
           sycl::make_error_code(sycl::errc::invalid),
           "Failed to set env variable in materialize spec constel.");
@@ -235,11 +245,20 @@ ur_kernel_handle_t jit_compiler::materializeSpecConstants(
   RTDeviceBinaryImage MaterializedRTDevBinImage{&MaterializedRawDeviceImage};
   const auto &Context = Queue.get_context();
   const auto &Device = Queue.get_device();
-  auto NewKernel = PM.getOrCreateMaterializedKernel(
-      MaterializedRTDevBinImage, Context, Device, KernelName, SpecConstBlob);
+  ur_kernel_handle_t NewKernel = nullptr;
+  try {
+    NewKernel = PM.getOrCreateMaterializedKernel(
+        MaterializedRTDevBinImage, Context, Device, KernelName, SpecConstBlob);
+  } catch (...) {
+    if (OrigCacheCfg) {
+      std::ignore = setEnvironmentVariable("SYCL_CACHE_IN_MEM", "1");
+      SYCLConfig<SYCL_CACHE_IN_MEM>::reset();
+    }
+    throw;
+  }
 
   if (OrigCacheCfg) {
-    if (0 != setenv("SYCL_CACHE_IN_MEM", "1", true)) {
+    if (0 != setEnvironmentVariable("SYCL_CACHE_IN_MEM", "1")) {
       throw sycl::exception(
           sycl::make_error_code(sycl::errc::invalid),
           "Failed to set env variable in materialize spec const.");
@@ -248,13 +267,6 @@ ur_kernel_handle_t jit_compiler::materializeSpecConstants(
   }
 
   return NewKernel;
-#else  // _WIN32
-  (void)Queue;
-  (void)BinImage;
-  (void)KernelName;
-  (void)SpecConstBlob;
-  return nullptr;
-#endif // _WIN32
 }
 
 sycl_device_binaries jit_compiler::createDeviceBinaries(

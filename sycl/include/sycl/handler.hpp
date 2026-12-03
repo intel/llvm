@@ -1029,7 +1029,8 @@ private:
   void setHandlerKernelBundle(kernel Kernel);
 
   template <typename SharedPtrT>
-  void setHandlerKernelBundle(SharedPtrT &&NewKernelBundleImpPtr);
+  __SYCL_DLL_LOCAL void
+  setHandlerKernelBundle(SharedPtrT &&NewKernelBundleImpPtr);
 
   void SetHostTask(std::function<void()> Func);
   void SetHostTaskFromExtEnqueueFunctions(std::function<void()> Func);
@@ -1180,7 +1181,7 @@ public:
             std::is_pointer_v<remove_cv_ref_t<T>>) // USM
         || is_same_type<OpenCLMemT, T>::value      // Interop
         || is_same_type<stream, T>::value          // Stream
-        || detail::check_if_device_copyable_v<remove_cv_ref_t<T>>;
+        || detail::is_deprecated_device_copyable_v<remove_cv_ref_t<T>>;
   };
 
   /// Sets argument for OpenCL interoperability kernels.
