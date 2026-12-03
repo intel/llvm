@@ -12,8 +12,8 @@
 #ifdef __LIBDEVICE_TARGET_SUPPORT
 
 #if !defined(__SPIR__) && !defined(__SPIR__)
-static inline double __devicelib_scalbln(double x, long int y) {
-  return __spirv_ocl_ldexp(x, (int)y);
+static inline double __devicelib_ldexp(double x, int exp) {
+  return __spirv_ocl_ldexp(x, exp);
 }
 
 static inline double __devicelib_remainder(double x, double y) {
@@ -35,6 +35,10 @@ static inline double __devicelib_copysign(double x, double y) {
 
 static inline double __devicelib_cospi(double x) {
   return __spirv_ocl_cospi(x);
+}
+
+static inline double __devicelib_scalbln(double x, long int y) {
+  return __spirv_ocl_ldexp(x, (int)y);
 }
 
 static inline double __devicelib_fmax(double x, double y) {
@@ -67,10 +71,6 @@ static inline double __devicelib_exp(double x) { return __spirv_ocl_exp(x); }
 
 static inline double __devicelib_frexp(double x, int *exp) {
   return __spirv_ocl_frexp(x, exp);
-}
-
-static inline double __devicelib_ldexp(double x, int exp) {
-  return __spirv_ocl_ldexp(x, exp);
 }
 
 static inline double __devicelib_log10(double x) {
