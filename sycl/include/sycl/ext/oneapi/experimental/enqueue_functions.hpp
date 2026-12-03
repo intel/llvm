@@ -212,11 +212,15 @@ inline constexpr bool is_direct_kernel_arg_v =
 
 // A free function kernel parameter whose bytes can be copied verbatim to the
 // device, so that it can be bound without a handler. Most special types, such
-// as accessors and streams, are not trivially copyable on the host; the ones
-// that are have to be excluded explicitly.
+// as accessors and streams, are not device copyable on the host; the ones that
+// are have to be excluded explicitly.
+// TODO: A special type added in the future that happens to be device copyable
+// on the host would be bound as its own bytes unless it is excluded here. Make
+// this robust, e.g. by having the integration header expose the kind of each
+// free function kernel parameter at compile time.
 template <typename T, typename ParamT = unqualified_arg_t<T>>
 inline constexpr bool is_direct_free_function_param_v =
-    std::is_trivially_copyable_v<ParamT> &&
+    sycl::is_device_copyable_v<ParamT> &&
     !std::is_base_of_v<sycl::detail::work_group_memory_impl, ParamT> &&
     !is_struct_with_special_type<ParamT>::value;
 
