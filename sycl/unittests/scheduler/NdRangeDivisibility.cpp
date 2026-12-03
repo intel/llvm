@@ -101,7 +101,8 @@ TEST(NdRangeDivisibility, InvalidRangesThrow) {
   checkThrows(sycl::nd_range<2>{{4, 3}, {2, 2}}, "{4, 3}", "{2, 2}");
 
   // 3D: third dimension not divisible
-  checkThrows(sycl::nd_range<3>{{4, 4, 5}, {2, 2, 2}}, "{4, 4, 5}", "{2, 2, 2}");
+  checkThrows(sycl::nd_range<3>{{4, 4, 5}, {2, 2, 2}}, "{4, 4, 5}",
+              "{2, 2, 2}");
 }
 
 TEST(NdRangeDivisibility, ValidRangesNoThrow) {
