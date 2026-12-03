@@ -1,5 +1,6 @@
 # Request a gatekeeper review for open, approved, non-draft PRs targeting sycl
-# with passing checks. Skip pending requests and requests made in the last three days.
+# with passing checks. Refresh the team review request after three days if the PR
+# is still eligible.
 
 name: Check ready-to-merge PRs
 
@@ -26,14 +27,7 @@ jobs:
           cutoff=$(date -u -d '3 days ago' +%FT%TZ)
           prs=$(gh pr list --search "is:open review:approved draft:no status:success base:sycl" --repo intel/llvm --json number --jq '.[].number')
           for pr in $prs; do
-            endpoint="repos/intel/llvm/pulls/$pr/requested_reviewers"
-            pending=$(gh api "$endpoint" |
-              jq --arg team "$team" 'any(.teams[]; .slug == $team)')
-            if [[ "$pending" == true ]]; then
-              continue
-            fi
-
-            # The team request can disappear when GitHub assigns an individual reviewer.
+            # Check request history even if GitHub assigned an individual reviewer.
             recent=$(gh api --paginate "repos/intel/llvm/issues/$pr/events?per_page=100" |
               jq -s --arg team "$team" --arg cutoff "$cutoff" 'any(.[][];
                 .event == "review_requested" and .requested_team.slug == $team and .created_at > $cutoff)')
@@ -41,6 +35,12 @@ jobs:
               continue
             fi
 
+            endpoint="repos/intel/llvm/pulls/$pr/requested_reviewers"
+            pending=$(gh api "$endpoint" |
+              jq --arg team "$team" 'any(.teams[]; .slug == $team)')
+            if [[ "$pending" == true ]]; then
+              gh api --method DELETE "$endpoint" -f "team_reviewers[]=$team" >/dev/null
+            fi
             gh api --method POST "$endpoint" -f "team_reviewers[]=$team" >/dev/null
             echo "Requested $team review for https://github.com/intel/llvm/pull/$pr"
           done
