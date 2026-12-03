@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -fsycl-is-device -internal-isystem %S/Inputs -triple spir64-unknown-unknown -disable-llvm-passes -emit-llvm %s -o %t.ll
+// RUN: %clang_cc1 -fsycl-is-device -internal-isystem %S/Inputs -triple spir64-unknown-unknown -fno-offload-use-alloca-addrspace-for-srets -disable-llvm-passes -emit-llvm %s -o %t.ll
 // RUN: FileCheck %s --check-prefix=GLOBAL < %t.ll
 // RUN: FileCheck %s --implicit-check-not=__cxa_atexit --implicit-check-not=_ZGV --implicit-check-not=llvm.global_ctors < %t.ll
 
@@ -78,10 +78,10 @@ NonTrivial makeNonTrivial() { return NonTrivial{}; }
 // CHECK: call spir_func void @_ZN4sycl14private_memoryI10NonTrivialLi1EEC1ERKNS_3_V15groupILi1EEE(ptr addrspace(4) {{.*}}%PM.ascast,
 // The lifetime extended temporary is an alloca of the leader. Only the
 // reference bound to it is in local memory.
-// CHECK: call spir_func void @_Z14makeNonTrivialv(ptr {{.*}}sret(%struct.NonTrivial) align 4 %ref.tmp.ascast.ascast)
+// CHECK: call spir_func void @_Z14makeNonTrivialv(ptr {{.*}}sret(%struct.NonTrivial) align 4 %ref.tmp.ascast)
 // CHECK: store ptr addrspace(4) %ref.tmp.ascast, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E3Ext to ptr addrspace(4)), align 8
 // A discarded temporary is destroyed at the end of the full-expression.
-// CHECK: call spir_func void @_Z14makeNonTrivialv(ptr {{.*}}sret(%struct.NonTrivial) align 4 %agg.tmp.ensured.ascast.ascast)
+// CHECK: call spir_func void @_Z14makeNonTrivialv(ptr {{.*}}sret(%struct.NonTrivial) align 4 %agg.tmp.ensured.ascast)
 // CHECK-NEXT: call spir_func void @_ZN10NonTrivialD1Ev(ptr addrspace(4) {{.*}}%agg.tmp.ensured.ascast)
 // CHECK: call {{.*}}@_ZN17work_group_staticIiEcvRiEv({{.*}}addrspacecast (ptr addrspace(3) @{{.*}}E3WGS to ptr addrspace(4)))
 // CHECK: call {{.*}}@_ZN17work_group_staticIiEcvRiEv({{.*}}addrspacecast (ptr addrspace(3) @{{.*}}E9StaticWGS to ptr addrspace(4)))
