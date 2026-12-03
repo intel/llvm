@@ -530,7 +530,7 @@ static bool checkPVCDevice(std::string SingleArg, std::string &DevArg) {
 static void addSYCLDeviceSanitizerLibs(
     const llvm::opt::ArgList &Args,
     SmallVector<ToolChain::BitCodeLibraryInfo, 8> &LibraryList) {
-  enum { JIT = 0, AOT_CPU, AOT_DG2, AOT_PVC };
+  enum { JIT = 0, AOT_CPU, AOT_DG2, AOT_PVC, AOT_CRI };
   // TODO: Device code linking during the compilation phase provides the
   // opportunity to link in the specific arch related sanitizer libraries
   // without having to default to the fallback device sanitizer library when
@@ -583,6 +583,9 @@ static void addSYCLDeviceSanitizerLibs(
 
     if (GenDevice == "dg2" || GenDevice.starts_with("acm_g"))
       return AOT_DG2;
+
+    if (GenDevice == "cri")
+      return AOT_CRI;
 
     if (SYCLTargetStr.starts_with("spir64_gen")) {
       ArgStringList TargArgs;
@@ -644,21 +647,25 @@ static void addSYCLDeviceSanitizerLibs(
     }
   }
 
+  // CRI has the same device USM virtual address layout as PVC, and the
+  // sanitizer runtime detects it as a PVC device. It still needs its own ASan
+  // library, because the PVC one hardcodes a local memory shadow window that
+  // is too small for CRI's larger local memory.
   const SmallVector<StringRef, 5> SYCLDeviceAsanLibs = {
       "libsycl-asan", "libsycl-asan-cpu", "libsycl-asan-dg2",
-      "libsycl-asan-pvc"};
+      "libsycl-asan-pvc", "libsycl-asan-cri"};
   const SmallVector<StringRef, 5> SYCLDeviceMsanLibs = {
       "libsycl-msan", "libsycl-msan-cpu",
       // Currently, we only provide aot msan libdevice for PVC and CPU.
-      // For DG2, we just use libsycl-msan as placeholder.
-      "libsycl-msan", "libsycl-msan-pvc"};
+      // For DG2 and CRI, we just use libsycl-msan as placeholder.
+      "libsycl-msan", "libsycl-msan-pvc", "libsycl-msan"};
   const SmallVector<StringRef, 5> SYCLDeviceTsanLibs = {
       "libsycl-tsan", "libsycl-tsan-cpu",
       // Currently, we only provide aot tsan libdevice for PVC and CPU.
-      // For DG2, we just use libsycl-tsan as placeholder.
+      // For DG2 and CRI, we just use libsycl-tsan as placeholder.
       // TODO: replace "libsycl-tsan" with "libsycl-tsan-dg2" when DG2
       // AOT support is added.
-      "libsycl-tsan", "libsycl-tsan-pvc"};
+      "libsycl-tsan", "libsycl-tsan-pvc", "libsycl-tsan"};
 
   if (SanitizeVal == "address")
     addSingleLibrary(SYCLDeviceAsanLibs[sanitizer_lib_idx]);
@@ -864,6 +871,7 @@ static llvm::SmallVector<StringRef, 16> SYCLDeviceLibList{
     "asan-pvc",
     "asan-cpu",
     "asan-dg2",
+    "asan-cri",
     "msan",
     "msan-pvc",
     "msan-cpu",
