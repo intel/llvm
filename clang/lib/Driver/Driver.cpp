@@ -6252,8 +6252,12 @@ class OffloadingActionBuilder final {
 
       bool LinkDeviceLibc = false;
       bool LinkDeviceBuiltin = false;
-      bool NoOffloadLib = !Args.hasFlag(options::OPT_offloadlib,
-                                        options::OPT_no_offloadlib, true);
+      // Use the device toolchain args so options passed via -Xarch_device
+      // (e.g. -Xarch_device --no-offloadlib) are honored.
+      const llvm::opt::DerivedArgList &TCArgs =
+          C.getArgsForToolChain(TC, BA, Action::OFK_SYCL);
+      bool NoOffloadLib = !TCArgs.hasFlag(options::OPT_offloadlib,
+                                          options::OPT_no_offloadlib, true);
       if (TC->getTriple().isSPIROrSPIRV() && !NoOffloadLib) {
         if (std::optional<std::string> StdlibPath = TC->getStdlibPath()) {
           LinkDeviceLibc = true;
@@ -6277,7 +6281,7 @@ class OffloadingActionBuilder final {
       // specific libs and doing a separate directory search.  Each toolchain
       // has their own getDeviceLibs that we can potentially use.
       DeviceLibraries =
-          SYCLTC.getDeviceLibNames(C.getDriver(), Args, TC->getTriple());
+          SYCLTC.getDeviceLibNames(C.getDriver(), TCArgs, TC->getTriple());
       if (LinkDeviceLibc) {
         ToolChain::BitCodeLibraryInfo DeviceLibcInfo("libc.bc");
         DeviceLibraries.emplace_back(DeviceLibcInfo);
@@ -6344,9 +6348,7 @@ class OffloadingActionBuilder final {
       }
 
       // For NVPTX we also need to link with the CUDA libdevice
-      if (TC->getTriple().isNVPTX() &&
-          Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
-                       true)) {
+      if (TC->getTriple().isNVPTX() && !NoOffloadLib) {
         const toolchains::CudaToolChain *CudaTC =
             static_cast<const toolchains::CudaToolChain *>(TC);
         std::string LibDeviceFile =
