@@ -31,11 +31,19 @@ SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
 void ndRange(int, float *, Trivial, sycl::marray<int, 3>) {}
 
 // Device copyable without being trivially copyable.
-static_assert(!std::is_trivially_copyable_v<std::pair<int, float>>);
-static_assert(sycl::is_device_copyable_v<std::pair<int, float>>);
+struct DeviceCopyable {
+  DeviceCopyable(int Value) : Value(Value) {}
+  DeviceCopyable(const DeviceCopyable &Other) : Value(Other.Value) {}
+  int Value;
+};
+
+template <> struct sycl::is_device_copyable<DeviceCopyable> : std::true_type {};
+
+static_assert(!std::is_trivially_copyable_v<DeviceCopyable>);
+static_assert(sycl::is_device_copyable_v<DeviceCopyable>);
 
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::single_task_kernel))
-void deviceCopyable(std::pair<int, float>) {}
+void deviceCopyable(DeviceCopyable) {}
 
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::single_task_kernel))
 void noParams() {}
@@ -45,7 +53,7 @@ void launch(sycl::queue &Q, int *Ptr) {
                        Trivial{Ptr, 2.f}, sycl::id<1>{3});
   syclexp::single_task(Q, syclexp::kernel_function<noParams>);
   syclexp::single_task(Q, syclexp::kernel_function<deviceCopyable>,
-                       std::pair<int, float>{1, 2.f});
+                       DeviceCopyable{1});
 
   sycl::nd_range<1> Range{16, 4};
   syclexp::nd_launch(Q, Range, syclexp::kernel_function<ndRange>, 1, nullptr,
