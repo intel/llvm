@@ -19,6 +19,8 @@
 // UNSUPPORTED: system-windows
 // REQUIRES: v1
 
+#include <atomic>
+
 #include "uur/fixtures.h"
 #include "uur/raii.h"
 
@@ -30,18 +32,23 @@ namespace {
 // does not stop early once it hits a failing destroy call.
 constexpr std::size_t NumCachedEvents = 5;
 
-std::size_t EventDestroyAttempts = 0;
-std::size_t EventPoolDestroyAttempts = 0;
-std::size_t CommandListDestroyAttempts = 0;
+// Tracer callbacks can be invoked from threads other than the test thread,
+// so these counters must be atomic to avoid data races.
+std::atomic_size_t EventDestroyAttempts = 0;
+std::atomic_size_t EventPoolDestroyAttempts = 0;
+std::atomic_size_t CommandListDestroyAttempts = 0;
 
 // Number of the next zeEventDestroy calls that should be forced to fail.
-std::size_t FailNextEventDestroyCalls = 0;
+std::atomic_size_t FailNextEventDestroyCalls = 0;
 
 void OnEnterEventDestroy(ze_event_destroy_params_t *params, ze_result_t, void *,
                          void **) {
-  EventDestroyAttempts++;
-  if (FailNextEventDestroyCalls > 0) {
-    FailNextEventDestroyCalls--;
+  EventDestroyAttempts.fetch_add(1);
+  std::size_t Expected = FailNextEventDestroyCalls.load();
+  while (Expected > 0 && !FailNextEventDestroyCalls.compare_exchange_weak(
+                             Expected, Expected - 1)) {
+  }
+  if (Expected > 0) {
     // Null out the handle so that the Level Zero loader's parameter
     // validation layer rejects the call with
     // ZE_RESULT_ERROR_INVALID_NULL_HANDLE, a real, non-ignorable error.
@@ -51,16 +58,18 @@ void OnEnterEventDestroy(ze_event_destroy_params_t *params, ze_result_t, void *,
 
 void OnEnterEventPoolDestroy(ze_event_pool_destroy_params_t *, ze_result_t,
                              void *, void **) {
-  EventPoolDestroyAttempts++;
+  EventPoolDestroyAttempts.fetch_add(1);
 }
 
 void OnEnterCommandListDestroy(ze_command_list_destroy_params_t *, ze_result_t,
                                void *, void **) {
-  CommandListDestroyAttempts++;
+  CommandListDestroyAttempts.fetch_add(1);
 }
 } // namespace
 
-static std::shared_ptr<_zel_tracer_handle_t> tracer = [] {
+// The return value is unused: the tracer's lifetime (and the side effect of
+// installing the callbacks above) is what matters here.
+[[maybe_unused]] static std::shared_ptr<_zel_tracer_handle_t> tracer = [] {
   zel_core_callbacks_t prologue_callbacks{};
   prologue_callbacks.Event.pfnDestroyCb = OnEnterEventDestroy;
   prologue_callbacks.EventPool.pfnDestroyCb = OnEnterEventPoolDestroy;
