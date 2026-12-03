@@ -175,9 +175,9 @@ runs:
     env:
       BUILD_REF: ${{ inputs.build_ref }}
     run: |
-      # Update benchmark scripts, and the SYCL E2E tests they run, to build_ref
+      # Update benchmark scripts, and the SYCL E2E tests and lit they run, to build_ref
       git fetch origin "$BUILD_REF"
-      git checkout FETCH_HEAD -- devops/scripts/benchmarks sycl/test-e2e
+      git checkout FETCH_HEAD -- devops/scripts/benchmarks sycl/test-e2e llvm/utils/lit
       echo "Benchmark scripts checked out at ref:"
       git -C devops/scripts/benchmarks show FETCH_HEAD --no-patch --format='%H %s'
   - name: Establish results branch, repo path, and workdir

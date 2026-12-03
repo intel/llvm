@@ -127,8 +127,10 @@ class SyclPerfBench(Benchmark):
             env_vars=env,
             add_sycl=True,
             ld_library=options.extra_ld_libraries,
-            # One lit run builds the test and takes all of its samples.
-            timeout=max(options.timeout, 3600),
+            # Fixed 1h timeout instead of --timeout, like the build steps of
+            # other suites: one lit run builds the test and takes all of its
+            # samples, so it runs much longer than a single benchmark run.
+            timeout=60 * 60,
         ).stdout.decode()
 
         # Tests that lit skips (UNSUPPORTED, XFAIL) report no results.
