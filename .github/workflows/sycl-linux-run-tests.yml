@@ -259,11 +259,21 @@ jobs:
     env: ${{ fromJSON(inputs.env) }}
     steps:
     - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      if: inputs.tests_selector != 'benchmarks'
       with:
         sparse-checkout: |
           devops/actions
           devops/scripts
           sycl/cts_exclude_filter
+    # The benchmark scripts also run the SYCL E2E PerformanceTests with lit.
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      if: inputs.tests_selector == 'benchmarks'
+      with:
+        sparse-checkout: |
+          devops/actions
+          devops/scripts
+          llvm/utils/lit
+          sycl/test-e2e
     - name: Register cleanup after job is finished
       uses: ./devops/actions/cleanup
     - name: Reset Intel GPU
