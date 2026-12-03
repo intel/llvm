@@ -21,6 +21,9 @@ void singleTask(int *, sycl::accessor<int, 1>) {}
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
 void ndRange(int, sycl::sampler) {}
 
+SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclexp::nd_range_kernel<1>))
+void workGroupMemory(syclexp::work_group_memory<int>) {}
+
 void launch(sycl::queue &Q, int *Ptr, sycl::buffer<int, 1> &Buf) {
   sycl::accessor<int, 1> Acc{Buf};
   syclexp::single_task(Q, syclexp::kernel_function<singleTask>, Ptr, Acc);
@@ -32,4 +35,6 @@ void launch(sycl::queue &Q, int *Ptr, sycl::buffer<int, 1> &Buf) {
   syclexp::nd_launch(Q, Range, syclexp::kernel_function<ndRange>, 1, Sampler);
   syclexp::launch_config Config{Range};
   syclexp::nd_launch(Q, Config, syclexp::kernel_function<ndRange>, 1, Sampler);
+  syclexp::nd_launch(Q, Range, syclexp::kernel_function<workGroupMemory>,
+                     syclexp::work_group_memory<int>{syclexp::indeterminate});
 }

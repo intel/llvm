@@ -25,7 +25,6 @@
 #include <sycl/ext/oneapi/experimental/free_function_traits.hpp>
 #include <sycl/ext/oneapi/experimental/graph.hpp>
 #include <sycl/ext/oneapi/experimental/raw_kernel_arg.hpp>
-#include <sycl/ext/oneapi/experimental/work_group_memory.hpp>
 #include <sycl/ext/oneapi/properties.hpp>
 #include <sycl/handler.hpp>
 #include <sycl/nd_range.hpp>
@@ -211,26 +210,15 @@ inline constexpr bool is_direct_kernel_arg_v =
      is_scalar_kernel_arg_v<std::remove_all_extents_t<ArgT>>) ||
     std::is_same_v<ArgT, raw_kernel_arg>;
 
-// The free function kernel parameter types whose bytes cannot be copied
-// verbatim to the device, including structs with special members.
-template <typename T>
-inline constexpr bool is_special_free_function_param_v =
-    sycl::detail::acc_properties::is_accessor_v<T> ||
-    sycl::detail::acc_properties::is_local_accessor_v<T> ||
-    std::is_base_of_v<sycl::detail::work_group_memory_impl, T> ||
-    std::is_base_of_v<dynamic_work_group_memory_base, T> ||
-    std::is_base_of_v<dynamic_local_accessor_base, T> ||
-    std::is_same_v<T, sampler> || std::is_same_v<T, stream> ||
-    is_struct_with_special_type<T>::value;
-
 // A free function kernel parameter whose bytes can be copied verbatim to the
-// device, so that it can be bound without a handler: a direct kernel argument,
-// or a trivially copyable class that is not special.
+// device, so that it can be bound without a handler. Most special types, such
+// as accessors and streams, are not trivially copyable on the host; the ones
+// that are have to be excluded explicitly.
 template <typename T, typename ParamT = unqualified_arg_t<T>>
 inline constexpr bool is_direct_free_function_param_v =
-    is_direct_kernel_arg_v<ParamT> ||
-    (std::is_class_v<ParamT> && std::is_trivially_copyable_v<ParamT> &&
-     !is_special_free_function_param_v<ParamT>);
+    std::is_trivially_copyable_v<ParamT> &&
+    !std::is_base_of_v<sycl::detail::work_group_memory_impl, ParamT> &&
+    !is_struct_with_special_type<ParamT>::value;
 
 template <typename ParamsT> struct are_direct_free_function_params;
 template <typename... ParamsT>
