@@ -1,7 +1,5 @@
-# This workflow checks for ready-to-merge PRs - if a PR is open, not a draft,
-# passed all checks, and has been approved, it will ping @intel/llvm-gatekeepers
-# if this group has not already been mentioned or if the last mention was more
-# than $days days ago.
+# Request a gatekeeper review for open, approved, non-draft PRs targeting sycl
+# with passing checks. Skip pending requests and requests made in the last three days.
 
 name: Check ready-to-merge PRs
 
@@ -22,40 +20,27 @@ jobs:
       - name: Check
         env:
           GH_TOKEN: ${{ secrets.GATEKEEPER_NOTIFICATION_TOKEN }}
+        shell: bash
         run: |
-          # Number of days before repeating the gatekeepers ping
-          days=3
-          days_in_seconds=$((days*24*60*60))
-
-          # Function to ping gatekeepers and print debug info
-          ping_gatekeepers() {
-            pr_number=$1
-            gh pr comment "$pr_number" --repo intel/llvm --body "@intel/llvm-gatekeepers please consider merging"
-            echo "Pinged @intel/llvm-gatekeepers for https://github.com/intel/llvm/pull/$pr_number"
-          }
-
-          # Get the list of suitable PRs
-          prs=$(gh pr list --search "is:open review:approved draft:no status:success" --repo intel/llvm --json number --jq '.[].number')
-          now=$(date -u +%s)
+          team=llvm-gatekeepers
+          cutoff=$(date -u -d '3 days ago' +%FT%TZ)
+          prs=$(gh pr list --search "is:open review:approved draft:no status:success base:sycl" --repo intel/llvm --json number --jq '.[].number')
           for pr in $prs; do
-            # Skip PRs that don't target the sycl branch
-            pr_base=$(gh pr view $pr --repo intel/llvm --json baseRefName -q .baseRefName)
-            if [ "$pr_base" != "sycl" ]; then
+            endpoint="repos/intel/llvm/pulls/$pr/requested_reviewers"
+            pending=$(gh api "$endpoint" |
+              jq --arg team "$team" 'any(.teams[]; .slug == $team)')
+            if [[ "$pending" == true ]]; then
               continue
             fi
 
-            # Get the timestamp of the latest comment mentioning @intel/llvm-gatekeepers
-            latest_ts=$(gh pr view $pr --repo intel/llvm --json comments \
-              --jq '[.comments[] | select(.body | test("@intel/llvm-gatekeepers")) | .createdAt] | last')
-            # If there is no previous mention, ping the gatekeepers
-            if [[ -z "$latest_ts" ]]; then
-              ping_gatekeepers "$pr"
-            # If the latest mention is older than $days, ping the gatekeepers again
-            else
-              comment_time=$(date -u -d "$latest_ts" +%s)
-              age=$((now - comment_time))
-              if (( age >= days_in_seconds )); then
-                ping_gatekeepers "$pr"
-              fi
+            # The team request can disappear when GitHub assigns an individual reviewer.
+            recent=$(gh api --paginate "repos/intel/llvm/issues/$pr/events?per_page=100" |
+              jq -s --arg team "$team" --arg cutoff "$cutoff" 'any(.[][];
+                .event == "review_requested" and .requested_team.slug == $team and .created_at > $cutoff)')
+            if [[ "$recent" == true ]]; then
+              continue
             fi
+
+            gh api --method POST "$endpoint" -f "team_reviewers[]=$team" >/dev/null
+            echo "Requested $team review for https://github.com/intel/llvm/pull/$pr"
           done
