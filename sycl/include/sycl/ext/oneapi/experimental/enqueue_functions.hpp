@@ -474,8 +474,8 @@ template <int Dimensions, typename Properties, typename ParamsT,
 void nd_launch_free_config_submit(
     const queue &Q, launch_config<nd_range<Dimensions>, Properties> Config,
     sycl::detail::DeviceKernelInfo *KI, ArgsT &&...Args) {
-  LaunchConfigAccess<nd_range<Dimensions>, Properties> ConfigAccess(Config);
   if constexpr (are_direct_free_function_params<ParamsT>::value) {
+    LaunchConfigAccess<nd_range<Dimensions>, Properties> ConfigAccess(Config);
     nd_range<Dimensions> Range = ConfigAccess.getRange();
     submitFreeFunctionDirect<ParamsT>(
         Q, sycl::detail::nd_range_view(Range), KI,
@@ -483,6 +483,7 @@ void nd_launch_free_config_submit(
         std::index_sequence_for<ArgsT...>{}, std::forward<ArgsT>(Args)...);
   } else {
     submit(Q, [&](handler &CGH) {
+      LaunchConfigAccess<nd_range<Dimensions>, Properties> ConfigAccess(Config);
       setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
       CGH.nd_launch_free_function(KI, ConfigAccess.getRange(),
                                   ConfigAccess.getProperties());
