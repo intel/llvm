@@ -13,6 +13,7 @@
 #pragma once
 
 #include "msan_allocator.hpp"
+#include "msan_libdevice.hpp"
 #include "sanitizer_common/sanitizer_libdevice.hpp"
 
 #include <unordered_set>
@@ -219,25 +220,44 @@ struct MsanShadowMemoryPVC final : public MsanShadowMemoryGPU {
 };
 
 // clang-format off
-/// Shadow Memory layout of GPU DG2 device
+/// Shadow Memory layout of GPU DG2-type devices (DG2, BMG)
 ///
 /// USM Allocation Range (48 bits)
 ///   Host/Shared USM : 0x0000_0000_0000_0000 ~ 0x0000_7fff_ffff_ffff
 ///   Device      USM : 0xffff_8000_0000_0000 ~ 0xffff_ffff_ffff_ffff
 ///
-/// Shadow Memory Mapping is similar to PVC
+/// Shadow Memory Mapping (Q = MSAN_DG2_QUADRANT_SIZE = 0x1000_0000_0000)
+///   ShadowBegin + 0Q ~ 1Q : "shadow" of host/shared USM, ShadowBegin + ((Ptr - ShadowBegin) & (Q - 1))
+///   ShadowBegin + 1Q ~ 2Q : "origin" of host/shared USM
+///   ShadowBegin + 2Q ~ 3Q : "shadow" of device USM,      ShadowBegin + 2Q + (Ptr & (Q - 1))
+///   ShadowBegin + 3Q ~ 4Q : "origin" of device USM
 ///
+///  here,
+///    - The shadow memory (4Q = 64TB) is reserved in host VA: on 5-level paging hosts the device
+///      heap of a 48-bit GPU is only about 1TB per device
+///    - The host and the device share the mapping, see MsanDG2MemToShadow() in msan_libdevice.hpp
+///    - Host/shared USM is allocated right below and above the reservation, whose address ASLR
+///      randomizes. Folding it relative to ShadowBegin puts the fold boundaries on the edges of
+///      the reservation: memory below it folds to the end of the quadrant, memory above it to
+///      the start, and neither crosses a fold boundary unless more than 16TB is used on one side.
+///      This requires the reservation to be a whole multiple of Q
+///    - Device USM is folded by its low 44 bits, as the device heap doesn't move: it spans about
+///      1TB on 5-level paging hosts and about 42TB at the top of the 48-bit VA on 4-level paging
+///      hosts, with allocations at both of its ends
+///    - Memory that can't be covered by this mapping is rejected, see CheckShadowRange()
+///    - Only one device is supported: on 4-level paging hosts the device heaps of several devices
+///      can fold onto the same shadow memory
 // clang-format on
 struct MsanShadowMemoryDG2 final : public MsanShadowMemoryGPU {
   MsanShadowMemoryDG2(ur_context_handle_t Context, ur_device_handle_t Device)
       : MsanShadowMemoryGPU(Context, Device) {}
 
-  static bool IsDeviceUSM(uptr Ptr) { return Ptr >> 48; }
-
   uptr MemToShadow(uptr Ptr) override;
   uptr MemToOrigin(uptr Ptr) override;
 
-  size_t GetShadowSize() override { return 0x4000'0000'0000ULL; }
+  size_t GetShadowSize() override { return MSAN_DG2_SHADOW_SIZE; }
+
+  ur_result_t CheckShadowRange(uptr Ptr, uptr Size) override;
 };
 
 std::shared_ptr<MsanShadowMemory>
