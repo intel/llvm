@@ -1456,6 +1456,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   ``-fconstexpr-steps`` limit, as they already did for ``new``. (#GH173728)
 - Fixed an assertion failure when instantiating a block that captures
   `this` via a member access through a dependent base class.
+- Fixed an assertion failure when diagnosing a constant expression that
+  accesses a vector element through a past-the-end or null pointer. (#GH220256)
 - Fixed `DiagnoseUnguardedAvailability::TraverseIfStmt` dereferencing a nullptr
   on `if consteval {}`. (#GH220004)
 - Fixed an assertion when the `dim` argument to an OpenACC `gang` clause
@@ -1742,6 +1744,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `objc_read_weak`) could falsely match unrelated C library function names
   (such as `read`) via fuzzy builtin matching, and added explicit
   `CStringChecker` modeling for C23 `memset_explicit`.
+
+- Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
+  `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
+  `int64_t`. (#GH246164)
+  
+- Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
+  Clang 11, where a zero return value of the XNU try-lock functions
+  (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
+  `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
+  a non-zero one. (#GH246175)
 
 % comment:
 % This is for the Static Analyzer.
