@@ -49,6 +49,12 @@ void OnEnterEventDestroy(ze_event_destroy_params_t *params, ze_result_t, void *,
                              Expected, Expected - 1)) {
   }
   if (Expected > 0) {
+    // Destroy the real native event ourselves first: once we null out the
+    // handle below, the real zeEventDestroy call never reaches the driver,
+    // so nothing else would ever destroy it. The loader's tracing recursion
+    // guard means this nested call bypasses our prologue, so it does not
+    // get counted again or consume another injected failure.
+    zeEventDestroy(*params->phEvent);
     // Null out the handle so that the Level Zero loader's parameter
     // validation layer rejects the call with
     // ZE_RESULT_ERROR_INVALID_NULL_HANDLE, a real, non-ignorable error.
