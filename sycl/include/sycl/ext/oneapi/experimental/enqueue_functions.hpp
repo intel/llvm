@@ -211,8 +211,8 @@ inline constexpr bool is_direct_kernel_arg_v =
      is_scalar_kernel_arg_v<std::remove_all_extents_t<ArgT>>) ||
     std::is_same_v<ArgT, raw_kernel_arg>;
 
-// The free function kernel parameter types that `handler::set_arg` does not
-// process trivially. The handler decomposes structs with special members.
+// The free function kernel parameter types whose bytes cannot be copied
+// verbatim to the device, including structs with special members.
 template <typename T>
 inline constexpr bool is_special_free_function_param_v =
     sycl::detail::acc_properties::is_accessor_v<T> ||
@@ -223,9 +223,9 @@ inline constexpr bool is_special_free_function_param_v =
     std::is_same_v<T, sampler> || std::is_same_v<T, stream> ||
     is_struct_with_special_type<T>::value;
 
-// A free function kernel parameter that `handler::set_arg` processes
-// trivially, so that it can be bound without a handler: a direct kernel
-// argument, or a trivially copyable class that is not special.
+// A free function kernel parameter whose bytes can be copied verbatim to the
+// device, so that it can be bound without a handler: a direct kernel argument,
+// or a trivially copyable class that is not special.
 template <typename T, typename ParamT = unqualified_arg_t<T>>
 inline constexpr bool is_direct_free_function_param_v =
     is_direct_kernel_arg_v<ParamT> ||
