@@ -91,3 +91,21 @@
 // RUN:   %{clang_install_dir} -Xsycl-target-backend=intel_gpu_pvc "-options -extra" %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NO-DIAG
 // NO-DIAG-NOT: spir64_gen' is
+
+/// -fopenmp-targets=spir64_gen names an OpenMP target, so it is not diagnosed
+/// in either model, even when -fsycl is also given.
+// RUN: %clangxx -### -fsycl -fopenmp -fopenmp-targets=spir64_gen \
+// RUN:   --no-offload-new-driver -ccc-install-dir %{clang_install_dir} \
+// RUN:   --libomptarget-spirv-bc-path=%S/Inputs/spirv-openmp/lib -c %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-DIAG
+// RUN: %clangxx -### -fsycl -fopenmp -fopenmp-targets=spir64_gen \
+// RUN:   --offload-new-driver -ccc-install-dir %{clang_install_dir} \
+// RUN:   --libomptarget-spirv-bc-path=%S/Inputs/spirv-openmp/lib -c %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-DIAG
+
+/// A SYCL spir64_gen target is still diagnosed next to an OpenMP one.
+// RUN: not %clangxx -### -fsycl -fopenmp --offload-new-driver \
+// RUN:   -fsycl-targets=spir64_gen -fopenmp-targets=spir64_gen \
+// RUN:   -Xsycl-target-backend "-device pvc" %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefixes=ERR,NO-OMP-DIAG
+// NO-OMP-DIAG-NOT: '-fopenmp-targets=spir64_gen' is
