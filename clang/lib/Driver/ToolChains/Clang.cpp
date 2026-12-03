@@ -10526,12 +10526,10 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
       CurTC = nullptr;
       OA->doOnEachDependence([&](Action *A, const ToolChain *TC, BoundArch BA) {
         assert(CurTC == nullptr && "Expected one dependence!");
-        // When the device dependence is an unbundling action (e.g. assembly
-        // input with no device compilation step), it carries the host kind;
-        // use the offload action's device kind instead.
-        CurKind = isa<OffloadUnbundlingJobAction>(A)
-                      ? OA->getOffloadingDeviceKind()
-                      : A->getOffloadingDeviceKind();
+        // Unbundling actions keep the host offload kind (see
+        // Action::propagateDeviceOffloadInfo), so use the kind from the
+        // offload action.
+        CurKind = OA->getOffloadingDeviceKind();
         CurTC = TC;
       });
     }
