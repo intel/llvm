@@ -160,6 +160,9 @@ struct MsanShadowMemoryGPU : public MsanShadowMemory {
 
   virtual uptr GetStartAddress() { return 0; }
 
+  // Checks that [Ptr, Ptr + Size) can be covered by the shadow memory layout
+  virtual ur_result_t CheckShadowRange(uptr, uptr) { return UR_RESULT_SUCCESS; }
+
 private:
   ur_result_t
   EnqueueVirtualMemMap(uptr VirtualBegin, uptr VirtualEnd,
