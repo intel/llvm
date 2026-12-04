@@ -40,6 +40,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <numeric>
 #include <optional>
 #include <queue>
@@ -6369,7 +6370,7 @@ static Value *widenDeinterleavedOperations(
       createWideInstruction(NarrowInst, NewOperands, WideResultTy, Builder);
   if (auto *NewInst = dyn_cast<Instruction>(NewValue)) {
     propagateIRFlags(NewInst, Members);
-    propagateMetadata(NewInst, Members);
+    propagateMetadataForVectorization(NewInst, Members);
   }
   WideValueCache[Members] = NewValue;
   return NewValue;
