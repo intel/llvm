@@ -32,6 +32,9 @@ struct ur_usm_pool_handle_t_ : ur::hip::handle_base {
 
   hipMemPool_t HIPMemPool{0};
   size_t maxSize = 0;
+  // True if this wraps a device's default pool. Such a wrapper borrows the
+  // native pool and is owned by the context that handed it out.
+  bool IsDefaultPool = false;
 
   ur_usm_pool_handle_t_(ur_context_handle_t Context,
                         ur_usm_pool_desc_t *PoolDesc);

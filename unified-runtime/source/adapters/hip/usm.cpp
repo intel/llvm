@@ -437,7 +437,10 @@ ur_usm_pool_handle_t_::ur_usm_pool_handle_t_(ur_context_handle_t Context,
     case UR_STRUCTURE_TYPE_USM_POOL_LIMITS_DESC: {
       const ur_usm_pool_limits_desc_t *Limits =
           reinterpret_cast<const ur_usm_pool_limits_desc_t *>(BaseDesc);
+#if HIP_VERSION >= 60200000
+      // hipMemPoolProps::maxSize was introduced in ROCm 6.2.
       MemPoolProps.maxSize = Limits->maxPoolableSize;
+#endif
       maxSize = Limits->maxPoolableSize;
       threshold = Limits->minDriverAllocSize;
       break;
@@ -464,7 +467,8 @@ ur_usm_pool_handle_t_::ur_usm_pool_handle_t_(ur_context_handle_t Context,
 ur_usm_pool_handle_t_::ur_usm_pool_handle_t_(ur_context_handle_t Context,
                                              ur_device_handle_t Device,
                                              hipMemPool_t HIPMemPool)
-    : handle_base(), Context{Context}, Device{Device}, HIPMemPool(HIPMemPool) {}
+    : handle_base(), Context{Context}, Device{Device}, HIPMemPool(HIPMemPool),
+      IsDefaultPool(true) {}
 
 UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolCreate(
     /// [in] handle of the context object
@@ -501,6 +505,9 @@ UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolRetain(
 UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolRelease(
     /// [in] pointer to USM memory pool
     ur_usm_pool_handle_t Pool) {
+  // Wrappers of default native pools are owned by the context.
+  if (Pool->IsDefaultPool)
+    return UR_RESULT_SUCCESS;
   if (!Pool->RefCount.release()) {
     return UR_RESULT_SUCCESS;
   }
@@ -565,10 +572,16 @@ urUSMPoolDestroyExp(ur_context_handle_t hContext, ur_device_handle_t hDevice,
                       hContext->getDevices().end(),
                       hDevice) != hContext->getDevices().end(),
             UR_RESULT_ERROR_INVALID_CONTEXT);
+  // Default pools are owned by the context and must not be destroyed.
+  UR_ASSERT(hPool->usesHipPool() && !hPool->IsDefaultPool,
+            UR_RESULT_ERROR_INVALID_VALUE);
   ScopedDevice Active(hDevice);
 
   try {
     UR_CHECK_ERROR(hipMemPoolDestroy(hPool->getHipPool()));
+    // Native pools are not tracked by the context and the SYCL runtime does
+    // not call urUSMPoolRelease on them, so release the wrapper here.
+    delete hPool;
   } catch (ur_result_t Err) {
     return Err;
   } catch (...) {
@@ -580,10 +593,13 @@ urUSMPoolDestroyExp(ur_context_handle_t hContext, ur_device_handle_t hDevice,
 
 UR_APIEXPORT ur_result_t UR_APICALL
 urUSMPoolSetInfoExp(ur_usm_pool_handle_t hPool, ur_usm_pool_info_t propName,
-                    void *pPropValue, size_t) {
+                    void *pPropValue, size_t propSize) {
   hipMemPoolAttr attr;
 
-  // All current values are expected to be of size uint64_t.
+  // All current values are expected to be of size uint64_t, which is what
+  // hipMemPoolSetAttribute reads from pPropValue.
+  if (propSize < sizeof(uint64_t))
+    return UR_RESULT_ERROR_INVALID_SIZE;
   switch (propName) {
   case UR_USM_POOL_INFO_RELEASE_THRESHOLD_EXP:
     attr = hipMemPoolAttrReleaseThreshold;
@@ -618,11 +634,9 @@ UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolGetDefaultDevicePoolExp(
   ScopedDevice Active(hDevice);
 
   try {
-    hipMemPool_t HipPool;
-    UR_CHECK_ERROR(hipDeviceGetDefaultMemPool(&HipPool, hDevice->getIndex()));
-
-    *pPool = reinterpret_cast<ur_usm_pool_handle_t>(
-        new ur_usm_pool_handle_t_(hContext, hDevice, HipPool));
+    // The wrapper is cached in, and owned by, the context so that repeated
+    // queries do not leak and the borrowed native pool is never destroyed.
+    *pPool = hContext->getOrCreateDefaultDevicePool(hDevice);
   } catch (ur_result_t Err) {
     return Err;
   } catch (...) {
