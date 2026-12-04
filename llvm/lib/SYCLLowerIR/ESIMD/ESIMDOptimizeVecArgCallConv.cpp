@@ -78,7 +78,8 @@ getMemTypeIfSameAddressLoadsStores(SmallPtrSetImpl<const Use *> &Uses,
   if (Uses.size() == 0) {
     return nullptr;
   }
-  Value *Addr = sycl::utils::stripCastsAndZeroGEPs((*Uses.begin())->get());
+  Value *Addr =
+      sycl::utils::stripCastsAndZeroOffsetAddress((*Uses.begin())->get());
 
   for (const auto *UU : Uses) {
     const User *U = UU->getUser();
@@ -94,7 +95,8 @@ getMemTypeIfSameAddressLoadsStores(SmallPtrSetImpl<const Use *> &Uses,
     }
 
     if (const auto *SI = dyn_cast<StoreInst>(U)) {
-      if (sycl::utils::stripCastsAndZeroGEPs(SI->getPointerOperand()) != Addr) {
+      if (sycl::utils::stripCastsAndZeroOffsetAddress(
+              SI->getPointerOperand()) != Addr) {
         // the pointer escapes into memory
         return nullptr;
       }
@@ -169,7 +171,8 @@ Type *getPointedToTypeIfOptimizeable(const Argument &FormalParam) {
   //   }
   {
     SmallPtrSet<const Use *, 4> Uses;
-    sycl::utils::collectUsesLookThroughCastsAndZeroGEPs(&FormalParam, Uses);
+    sycl::utils::collectUsesLookThroughCastsAndZeroOffsetAddress(&FormalParam,
+                                                                 Uses);
     bool LoadMet = 0;
     bool StoreMet = 0;
     ContentT = getMemTypeIfSameAddressLoadsStores(Uses, LoadMet, StoreMet);
@@ -227,14 +230,15 @@ Type *getPointedToTypeIfOptimizeable(const Argument &FormalParam) {
     if (!Call || (Call->getCalledFunction() != F)) {
       return nullptr;
     }
-    Value *ActualParam = sycl::utils::stripCastsAndZeroGEPs(
+    Value *ActualParam = sycl::utils::stripCastsAndZeroOffsetAddress(
         Call->getArgOperand(FormalParam.getArgNo()));
 
     if (!IsSret && !isa<AllocaInst>(ActualParam)) {
       return nullptr;
     }
     SmallPtrSet<const Use *, 4> Uses;
-    sycl::utils::collectUsesLookThroughCastsAndZeroGEPs(ActualParam, Uses);
+    sycl::utils::collectUsesLookThroughCastsAndZeroOffsetAddress(ActualParam,
+                                                                 Uses);
     bool LoadMet = 0;
     bool StoreMet = 0;
 
