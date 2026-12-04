@@ -1,7 +1,7 @@
 // REQUIRES: target-nvidia
 // REQUIRES: aspect-usm_shared_allocations
 
-// RUN-IF: cuda_dev_kit, %{build} -o %t.out %cuda_options
+// RUN: %if cuda_dev_kit %{ %{build} %cuda_options -o %t.out %}
 // RUN: %{run} %t.out
 
 // Test that when a host-task splits a graph into multiple backend UR

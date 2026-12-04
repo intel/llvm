@@ -1,6 +1,6 @@
 // REQUIRES: target-nvidia
 
-// RUN-IF: cuda_dev_kit, %{build} -Wno-error=deprecated-declarations -o %t.out %cuda_options
+// RUN: %if cuda_dev_kit %{ %{build} %cuda_options -Wno-error=deprecated-declarations -o %t.out %}
 // RUN: %{run} %t.out
 
 #include <cuda.h>
