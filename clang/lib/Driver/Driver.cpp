@@ -1322,7 +1322,8 @@ static void diagnoseSYCLOptions(Compilation &C, bool IsSYCL) {
 
     for (const Arg *A :
          C.getInputArgs().filtered(options::OPT_offload_targets_EQ)) {
-      // The argument as the user wrote it, e.g. -fsycl-targets=.
+      // The argument as the user wrote it, e.g. -fsycl-targets=. Use it only
+      // for the spelling and ID; the values come from A, which the driver uses.
       const Arg *Spelled = A->getAlias() ? A->getAlias() : A;
       // -fopenmp-targets= is an alias of --offload-targets=, but it names
       // OpenMP targets, which this deprecation does not cover. Compare the ID,

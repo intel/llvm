@@ -106,6 +106,7 @@
 /// A SYCL spir64_gen target is still diagnosed next to an OpenMP one.
 // RUN: not %clangxx -### -fsycl -fopenmp --offload-new-driver \
 // RUN:   -fsycl-targets=spir64_gen -fopenmp-targets=spir64_gen \
-// RUN:   -Xsycl-target-backend "-device pvc" -c %s 2>&1 \
+// RUN:   -Xsycl-target-backend "-device pvc" \
+// RUN:   --libomptarget-spirv-bc-path=%S/Inputs/spirv-openmp/lib -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefixes=ERR,NO-OMP-DIAG
 // NO-OMP-DIAG-NOT: '-fopenmp-targets=spir64_gen' is
