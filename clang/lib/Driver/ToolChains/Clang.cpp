@@ -11524,6 +11524,12 @@ void SPIRVTranslator::ConstructJob(Compilation &C, const JobAction &JA,
     } else {
       getNonTripleBasedSPIRVTransOpts(C, TCArgs, TranslatorArgs);
       getTripleBasedSPIRVTransOpts(C, TCArgs, Triple, Arch, TranslatorArgs);
+      // Pass an IGCA target (e.g. "igca_60r") on so llvm-spirv can record the
+      // target architecture. Keep in sync with runLLVMToSPIRVTranslation in
+      // clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp.
+      if (Arch.starts_with("igca_"))
+        TranslatorArgs.push_back(
+            TCArgs.MakeArgString("--spirv-igca-target=" + Arch));
       // Handle -Xspirv-translator
       TC.TranslateTargetOpt(
           Triple, TCArgs, TranslatorArgs, options::OPT_Xspirv_translator,
