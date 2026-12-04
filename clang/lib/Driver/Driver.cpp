@@ -6286,6 +6286,8 @@ class OffloadingActionBuilder final {
       if (LinkDeviceLibc) {
         ToolChain::BitCodeLibraryInfo DeviceLibcInfo("libc.bc");
         DeviceLibraries.emplace_back(DeviceLibcInfo);
+        ToolChain::BitCodeLibraryInfo DeviceLibmInfo("libm.bc");
+        DeviceLibraries.emplace_back(DeviceLibmInfo);
       }
       // There is some work in upstream to enable compiler-rt builtins for
       // SYCL: https://github.com/llvm/llvm-project/pull/218528, we will

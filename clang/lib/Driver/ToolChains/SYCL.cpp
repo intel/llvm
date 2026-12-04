@@ -941,7 +941,7 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
         return true;
       if (InputFilename.starts_with("libclang_rt.builtins"))
         return true;
-      if (InputFilename == "libc.bc")
+      if ((InputFilename == "libc.bc") || (InputFilename == "libm.bc"))
         return isInStdlibPath(getToolChain(), FileName);
       StringRef LibSyclPrefix("libsycl-");
       if (!InputFilename.starts_with(LibSyclPrefix) ||
@@ -2136,6 +2136,7 @@ SYCLToolChain::getDeviceLibs(
   if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
       !NoOffloadLib) {
     bool LinkDeviceLibc = false;
+    bool LinkDeviceLibm = false;
     if (std::optional<std::string> StdlibPath = getStdlibPath()) {
       SmallString<128> FullLibcName(*StdlibPath);
       llvm::sys::path::append(FullLibcName, "libc.bc");
@@ -2143,9 +2144,17 @@ SYCLToolChain::getDeviceLibs(
         LinkDeviceLibc = true;
         BCLibs.emplace_back(BitCodeLibraryInfo(FullLibcName, true));
       }
+      SmallString<128> FullLibmName(*StdlibPath);
+      llvm::sys::path::append(FullLibmName, "libm.bc");
+      if (getDriver().getVFS().exists(FullLibmName)) {
+        LinkDeviceLibm = true;
+        BCLibs.emplace_back(BitCodeLibraryInfo(FullLibmName, true));
+      }
     }
     if (!LinkDeviceLibc)
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libc.bc";
+    if (!LinkDeviceLibm)
+      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libm.bc";
   }
 
   // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc) for spirv64.

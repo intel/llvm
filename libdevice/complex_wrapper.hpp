@@ -12,6 +12,7 @@
 
 #ifdef __LIBDEVICE_TARGET_SUPPORT
 
+#if !defined(__SPIRV__) && !defined(__SPIR__)
 DEVICE_EXTERN_C_INLINE
 float cimagf(float __complex__ z) { return __devicelib_cimagf(z); }
 
@@ -19,13 +20,29 @@ DEVICE_EXTERN_C_INLINE
 float crealf(float __complex__ z) { return __devicelib_crealf(z); }
 
 DEVICE_EXTERN_C_INLINE
-float cargf(float __complex__ z) { return __devicelib_cargf(z); }
-
-DEVICE_EXTERN_C_INLINE
 float cabsf(float __complex__ z) { return __devicelib_cabsf(z); }
 
 DEVICE_EXTERN_C_INLINE
+float cargf(float __complex__ z) { return __devicelib_cargf(z); }
+
+DEVICE_EXTERN_C_INLINE
 float __complex__ cprojf(float __complex__ z) { return __devicelib_cprojf(z); }
+
+DEVICE_EXTERN_C_INLINE
+double cimag(double __complex__ z) { return __devicelib_cimag(z); }
+
+DEVICE_EXTERN_C_INLINE
+double creal(double __complex__ z) { return __devicelib_creal(z); }
+
+DEVICE_EXTERN_C_INLINE
+double cabs(double __complex__ z) { return __devicelib_cabs(z); }
+
+DEVICE_EXTERN_C_INLINE
+double carg(double __complex__ z) { return __devicelib_carg(z); }
+
+DEVICE_EXTERN_C_INLINE
+double __complex__ cproj(double __complex__ z) { return __devicelib_cproj(z); }
+#endif // !__SPIRV__ && !__SPIR__
 
 DEVICE_EXTERN_C_INLINE
 float __complex__ cexpf(float __complex__ z) { return __devicelib_cexpf(z); }
@@ -87,21 +104,6 @@ float __complex__ catanhf(float __complex__ z) {
 
 DEVICE_EXTERN_C_INLINE
 float __complex__ catanf(float __complex__ z) { return __devicelib_catanf(z); }
-
-DEVICE_EXTERN_C_INLINE
-double cimag(double __complex__ z) { return __devicelib_cimag(z); }
-
-DEVICE_EXTERN_C_INLINE
-double creal(double __complex__ z) { return __devicelib_creal(z); }
-
-DEVICE_EXTERN_C_INLINE
-double cabs(double __complex__ z) { return __devicelib_cabs(z); }
-
-DEVICE_EXTERN_C_INLINE
-double carg(double __complex__ z) { return __devicelib_carg(z); }
-
-DEVICE_EXTERN_C_INLINE
-double __complex__ cproj(double __complex__ z) { return __devicelib_cproj(z); }
 
 DEVICE_EXTERN_C_INLINE
 double __complex__ cexp(double __complex__ z) { return __devicelib_cexp(z); }
