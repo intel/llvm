@@ -224,7 +224,8 @@ ProgramManager::createURProgram(const RTDeviceBinaryImage &Img,
     NativePrograms.insert({Res, {ContextImpl.shared_from_this(), &Img}});
   }
 
-  ContextImpl.addDeviceGlobalInitializer(Res, Devices, &Img);
+  // No device_global registration here: this may be only a link input that is
+  // released once linked. The callers register the final built/linked program.
 
   if constexpr (DbgProgMgr > 1)
     std::cerr << "created program: " << Res
@@ -547,8 +548,39 @@ static const char *getUrDeviceTarget(const char *URDeviceTarget) {
   return UR_DEVICE_BINARY_TARGET_UNKNOWN;
 }
 
+// Returns the compile_target of an AOT image, or an empty view if it has none.
+static std::string_view getCompileTarget(const RTDeviceBinaryImage &Img) {
+  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
+  auto PropIt = std::find_if(Range.begin(), Range.end(), [](const auto &Prop) {
+    return Prop->Name == std::string_view("compile_target");
+  });
+  return PropIt == Range.end() ? std::string_view{}
+                               : DeviceBinaryProperty(*PropIt).asStringView();
+}
+
+// An image with a compile_target was built for that device architecture only,
+// so it only matches a device of that architecture. Images without a
+// compile_target are not filtered here.
+static bool doesCompileTargetMatchDevice(const RTDeviceBinaryImage &Img,
+                                         const device_impl &Dev) {
+  return getCompileTarget(Img).empty() || doesImageTargetMatchDevice(Img, Dev);
+}
+
+// A device may accept images built for several architectures (e.g. an
+// intel_gpu_mtl_u device accepts intel_gpu_mtl images too), but images linked
+// together must all be built for the same one.
+static bool doesCompileTargetMatchImage(const RTDeviceBinaryImage &DepImg,
+                                        const RTDeviceBinaryImage &MainImg) {
+  std::string_view DepTarget = getCompileTarget(DepImg);
+  std::string_view MainTarget = getCompileTarget(MainImg);
+  return DepTarget.empty() || MainTarget.empty() || DepTarget == MainTarget;
+}
+
 static bool compatibleWithDevice(const RTDeviceBinaryImage *BinImage,
                                  const device_impl &DeviceImpl) {
+  if (!doesCompileTargetMatchDevice(*BinImage, DeviceImpl))
+    return false;
+
   adapter_impl &Adapter = DeviceImpl.getAdapter();
 
   const ur_device_handle_t &URDeviceHandle = DeviceImpl.getHandleRef();
@@ -692,7 +724,8 @@ ProgramManager::collectDeviceImageDepsForImportedSymbols(
     for (auto It = Range.first; It != Range.second; ++It) {
       const RTDeviceBinaryImage *Img = It->second;
 
-      if (!doesDevSupportDeviceRequirements(Dev, *Img) ||
+      if (!doesCompileTargetMatchImage(*Img, MainImg) ||
+          !doesDevSupportDeviceRequirements(Dev, *Img) ||
           !compatibleWithDevice(Img, Dev))
         continue;
 
@@ -791,7 +824,9 @@ ProgramManager::collectDependentDeviceImagesForVirtualFunctions(
         // virtual function set and it is incompatible, then we should link its
         // "dummy" version to avoid link errors about unresolved external
         // symbols.
-        if (doesDevSupportDeviceRequirements(Dev, *BinImage))
+        if (doesDevSupportDeviceRequirements(Dev, *BinImage) &&
+            doesCompileTargetMatchDevice(*BinImage, Dev) &&
+            doesCompileTargetMatchImage(*BinImage, Img))
           DeviceImagesToLink.insert(BinImage);
       }
     }
@@ -1442,11 +1477,20 @@ const RTDeviceBinaryImage &ProgramManager::getDeviceImage(
   }
 
   std::lock_guard<std::mutex> ImgMapsGuard(m_ImgMapsMutex);
-  std::vector<sycl_device_binary> RawImgs(ImageSet.size());
-  auto ImageIterator = ImageSet.begin();
-  for (size_t i = 0; i < ImageSet.size(); i++, ImageIterator++)
+  // Skip images built for another device architecture.
+  std::vector<const RTDeviceBinaryImage *> Imgs;
+  for (const RTDeviceBinaryImage *Img : ImageSet)
+    if (doesCompileTargetMatchDevice(*Img, DeviceImpl))
+      Imgs.push_back(Img);
+  if (Imgs.empty())
+    throw exception(make_error_code(errc::runtime),
+                    "No device image is built for the selected device's "
+                    "architecture");
+
+  std::vector<sycl_device_binary> RawImgs(Imgs.size());
+  for (size_t i = 0; i < Imgs.size(); i++)
     RawImgs[i] = reinterpret_cast<sycl_device_binary>(
-        const_cast<sycl_device_binary>(&(*ImageIterator)->getRawData()));
+        const_cast<sycl_device_binary>(&Imgs[i]->getRawData()));
   uint32_t ImgInd = 0;
   // Ask the native runtime under the given context to choose the device image
   // it prefers.
@@ -1460,15 +1504,14 @@ const RTDeviceBinaryImage &ProgramManager::getDeviceImage(
   ContextImpl.getAdapter().call<UrApiKind::urDeviceSelectBinary>(
       DeviceImpl.getHandleRef(), UrBinaries.data(), UrBinaries.size(), &ImgInd);
 
-  ImageIterator = ImageSet.begin();
-  std::advance(ImageIterator, ImgInd);
+  const RTDeviceBinaryImage *SelectedImg = Imgs[ImgInd];
 
   if constexpr (DbgProgMgr > 0) {
-    std::cerr << "selected device image: " << &(*ImageIterator)->getRawData()
+    std::cerr << "selected device image: " << &SelectedImg->getRawData()
               << "\n";
-    (*ImageIterator)->print();
+    SelectedImg->print();
   }
-  return **ImageIterator;
+  return *SelectedImg;
 }
 
 // Check if device image is compressed.
@@ -1832,20 +1875,22 @@ void ProgramManager::addImage(sycl_device_binary RawImg,
        EntriesIt = EntriesIt->Increment()) {
 
     auto name = EntriesIt->GetName();
+    const std::string KernelName{name};
 
     // Skip creating device kernel information if it is an exported device
     // function. Exported device functions appear in the offload entries
     // among kernels, but are identifiable by being listed in properties.
-    if (m_ExportedSymbolImages.find(name) != m_ExportedSymbolImages.end())
+    if (m_ExportedSymbolImages.find(KernelName) != m_ExportedSymbolImages.end())
       continue;
 
-    auto It = m_DeviceKernelInfoMap.find(name);
+    auto It = m_DeviceKernelInfoMap.find(KernelName);
     if (It == m_DeviceKernelInfoMap.end()) {
       sycl::kernel_id KernelID = detail::createSyclObjFromImpl<sycl::kernel_id>(
-          std::make_shared<detail::kernel_id_impl>(name));
+          std::make_shared<detail::kernel_id_impl>(KernelName));
       CompileTimeKernelInfoTy DefaultCompileTimeInfo{std::string_view(name)};
       It = m_DeviceKernelInfoMap
-               .emplace(std::piecewise_construct, std::forward_as_tuple(name),
+               .emplace(std::piecewise_construct,
+                        std::forward_as_tuple(KernelName),
                         std::forward_as_tuple(DefaultCompileTimeInfo, KernelID))
                .first;
     }
@@ -3145,6 +3190,12 @@ convertMatrixTypeStringMatrixTypeEnumValue(
     return matrix_ext::matrix_type::uint32;
   else if ("uint64" == MatrixTypeStringView)
     return matrix_ext::matrix_type::uint64;
+  else if ("fp8_e5m2" == MatrixTypeStringView)
+    return matrix_ext::matrix_type::fp8_e5m2;
+  else if ("fp8_e4m3" == MatrixTypeStringView)
+    return matrix_ext::matrix_type::fp8_e4m3;
+  else if ("fp4_e2m1" == MatrixTypeStringView)
+    return matrix_ext::matrix_type::fp4_e2m1;
   return std::nullopt;
 }
 
@@ -3228,6 +3279,9 @@ std::optional<sycl::exception> checkDevSupportJointMatrix(
             Combination.nsize);
         break;
       }
+      case matrix_ext::use::scale:
+        // TODO as part of a new query
+        break;
       }
 
       // early exit if we have a match

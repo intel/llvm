@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Driver/ToolChain.h"
+#include "ClangCLArgs.h"
 #include "ToolChains/Arch/AArch64.h"
 #include "ToolChains/Arch/AMDGPU.h"
 #include "ToolChains/Arch/ARM.h"
@@ -1209,6 +1210,15 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
   if (auto Path = getPathForTriple(T))
     return *Path;
 
+  if (T.isSPIROrSPIRV() && T.isArch64Bit()) {
+    // SYCL compiles device code for 64-bit SPIR triples (spir64, spir64_gen,
+    // spir64_x86_64), but libc is built for spirv64-unknown-unkwon only,
+    // so fall back to that directory. This also covers 64-bit SPIR-V.
+    // TODO: Remove this when SYCL device compilation uses spirv64 triples.
+    if (auto Path = getPathForTriple(llvm::Triple("spirv64-unknown-unknown")))
+      return *Path;
+  }
+
   if (T.isAMDGCN()) {
     // Clear the subarch as a fallback.
     // TODO: Remove this when libc and compiler-rt builds are migrated.
@@ -1220,6 +1230,15 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
     // Try legacy architecture name.
     AMDGPUTriple.setArchName("amdgcn");
     if (auto Path = getPathForTriple(AMDGPUTriple))
+      return *Path;
+  }
+
+  // Short SPIR-V spellings like "spirv64" are installed under the three-part
+  // name, "spirv64-unknown-unknown".
+  if (T.isSPIRV()) {
+    llvm::Triple SPIRVTriple(
+        T.normalize(llvm::Triple::CanonicalForm::THREE_IDENT));
+    if (auto Path = getPathForTriple(SPIRVTriple))
       return *Path;
   }
 
@@ -1369,6 +1388,14 @@ Tool *ToolChain::SelectTool(const JobAction &JA) const {
 
 std::string ToolChain::GetFilePath(const char *Name) const {
   return D.GetFilePath(Name, *this);
+}
+
+std::optional<std::string>
+ToolChain::GetFilePathIfExists(const char *Name) const {
+  std::string Path = D.GetFilePath(Name, *this);
+  if (Path == Name)
+    return std::nullopt;
+  return Path;
 }
 
 std::string ToolChain::GetProgramPath(const char *Name) const {
@@ -1547,7 +1574,7 @@ ObjCRuntime ToolChain::getDefaultObjCRuntime(bool isNonFragile) const {
 
 llvm::ExceptionHandling
 ToolChain::GetExceptionModel(const llvm::opt::ArgList &Args) const {
-  return llvm::ExceptionHandling::None;
+  return llvm::ExceptionHandling::Default;
 }
 
 bool ToolChain::isThreadModelSupported(const StringRef Model) const {
@@ -1612,6 +1639,7 @@ std::string ToolChain::ComputeLLVMTriple(const ArgList &Args, BoundArch BA,
     llvm::Triple Triple = getTriple();
     tools::arm::setArchNameInTriple(getDriver(), Args, InputType, Triple);
     tools::arm::setFloatABIInTriple(getDriver(), Args, Triple);
+    tools::arm::setEABIInTriple(getDriver(), Args, Triple);
     return Triple.getTriple();
   }
   }
@@ -2086,7 +2114,7 @@ ToolChain::computeMSVCVersion(const Driver *D,
 }
 
 llvm::opt::DerivedArgList *ToolChain::TranslateOffloadTargetArgs(
-    const llvm::opt::DerivedArgList &Args, bool SameTripleAsHost,
+    const llvm::opt::DerivedArgList &Args, const llvm::Triple &HostTriple,
     SmallVectorImpl<llvm::opt::Arg *> &AllocatedArgs,
     Action::OffloadKind DeviceOffloadKind) const {
   assert((DeviceOffloadKind == Action::OFK_OpenMP ||
@@ -2095,6 +2123,7 @@ llvm::opt::DerivedArgList *ToolChain::TranslateOffloadTargetArgs(
   DerivedArgList *DAL = new DerivedArgList(Args.getBaseArgs());
   const OptTable &Opts = getDriver().getOpts();
   bool Modified = false;
+  bool SameTripleAsHost = getTriple() == HostTriple;
   auto &Triple = getTriple();
   const bool IsSYCL = DeviceOffloadKind == Action::OFK_SYCL;
 
@@ -2219,13 +2248,25 @@ llvm::opt::DerivedArgList *ToolChain::TranslateOffloadTargetArgs(
 
     XOffloadTargetArg->setBaseArg(A);
     A = XOffloadTargetArg.release();
+    if (A->getOption().matches(options::OPT_D) &&
+        (getDriver().IsCLMode() || HostTriple.isWindowsMSVCEnvironment()))
+      A->getValues()[0] =
+          ClangCLArgs::translateMacroDefinition(A->getValue(), Args);
     AllocatedArgs.push_back(A);
     DAL->append(A);
     Modified = true;
   }
 
-  if (Modified)
+  if (Modified) {
+    // GNU-mode Clang targeting MSVC also accepts forwarded clang-cl options.
+    if (!getDriver().IsCLMode() && HostTriple.isWindowsMSVCEnvironment()) {
+      DerivedArgList *Translated =
+          ClangCLArgs::translateArgs(*DAL, HostTriple, Args);
+      delete DAL;
+      return Translated;
+    }
     return DAL;
+  }
 
   delete DAL;
   return nullptr;
@@ -2299,6 +2340,14 @@ void ToolChain::TranslateXarchArgs(
     DAL->AddSynthesizedArg(A);
   else
     AllocatedArgs->push_back(A);
+
+  // Forwarded macros are parsed after the shared input translation.
+  if (A->getOption().matches(options::OPT_D) &&
+      (getDriver().IsCLMode() ||
+       llvm::Triple(llvm::Triple::normalize(getDriver().getTargetTriple()))
+           .isWindowsMSVCEnvironment()))
+    A->getValues()[0] =
+        ClangCLArgs::translateMacroDefinition(A->getValue(), Args);
 }
 
 /// Match any triple recognized arch aliases.

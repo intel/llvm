@@ -36,10 +36,10 @@
 #include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/CrashRecoveryContext.h"
+#include "llvm/Support/Driver.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/IOSandbox.h"
-#include "llvm/Support/LLVMDriver.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/PrettyStackTrace.h"
 #include "llvm/Support/Process.h"
@@ -257,6 +257,13 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
   const char *ProgName =
       ToolContext.NeedsPrependArg ? ToolContext.PrependArg : ToolContext.Path;
 
+  // dpllvm prepends this marker; remove it before response-file expansion,
+  // which recognizes direct -cc1 invocations by their first argument.
+  const bool IsDPCPPDriver =
+      Args.size() > 1 && Args[1] && StringRef(Args[1]) == "--dpcpp-driver";
+  if (IsDPCPPDriver)
+    Args.erase(Args.begin() + 1);
+
   bool ClangCLMode =
       IsClangCL(getDriverMode(ProgName, llvm::ArrayRef(Args).slice(1)));
 
@@ -335,6 +342,9 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
                            .Case("-fintegrated-cc1", false)
                            .Default(UseNewCC1Process);
 
+  std::string DriverName = ProgName;
+  if (IsDPCPPDriver)
+    DriverName = ("dp" + llvm::sys::path::stem(ProgName)).str();
   std::unique_ptr<DiagnosticOptions> DiagOpts = CreateAndPopulateDiagOpts(Args);
   // Driver's diagnostics don't use suppression mappings, so don't bother
   // parsing them. CC1 still receives full args, so this doesn't impact other
@@ -343,7 +353,7 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 
   TextDiagnosticPrinter *DiagClient =
       new TextDiagnosticPrinter(llvm::errs(), *DiagOpts);
-  FixupDiagPrefixExeName(DiagClient, ProgName);
+  FixupDiagPrefixExeName(DiagClient, DriverName);
 
   DiagnosticsEngine Diags(DiagnosticIDs::create(), *DiagOpts, DiagClient);
 
@@ -359,6 +369,8 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 
   Driver TheDriver(Path, llvm::sys::getDefaultTargetTriple(), Diags,
                    /*Title=*/"clang LLVM compiler", VFS);
+  if (IsDPCPPDriver)
+    TheDriver.setDriverName(DriverName);
   auto TargetAndMode = ToolChain::getTargetAndModeFromProgramName(ProgName);
   TheDriver.setTargetAndMode(TargetAndMode);
   // If -canonical-prefixes is set, GetExecutablePath will have resolved Path
@@ -385,7 +397,9 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
         /*NeedsPOSIXUtilitySignalHandling=*/true);
   }
 
-  std::unique_ptr<Compilation> C(TheDriver.BuildCompilation(Args));
+  bool CC1MainIsReusable = ToolContext.hasSession() && !UseNewCC1Process;
+  std::unique_ptr<Compilation> C(
+      TheDriver.BuildCompilation(Args, CC1MainIsReusable));
 
   Driver::ReproLevel ReproLevel = Driver::ReproLevel::OnCrash;
   if (Arg *A = C->getArgs().getLastArg(options::OPT_gen_reproducer_eq)) {

@@ -25,14 +25,16 @@ namespace ur::level_zero::v2 {
 ur_queue_immediate_in_order_t::ur_queue_immediate_in_order_t(
     ur_context_handle_t hContext, ur_device_handle_t hDevice, uint32_t ordinal,
     ze_command_queue_priority_t priority, std::optional<int32_t> index,
-    event_flags_t eventFlags, ur_queue_flags_t flags)
+    std::optional<int32_t> priorityLevel, event_flags_t eventFlags,
+    ur_queue_flags_t flags)
     : hContext(hContext), hDevice(hDevice),
       commandListManager(
           hContext, hDevice,
           hContext->getCommandListCache().getImmediateCommandList(
               hDevice->ZeDevice,
               {true, ordinal, true /* always enable copy offload */},
-              ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS, priority, index)),
+              ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS, priority, index,
+              priorityLevel)),
       flags(flags),
       eventPool(hContext->getEventPoolCache(PoolCacheType::Immediate)
                     .borrow(hDevice->Id.value(), eventFlags)) {}
@@ -152,10 +154,18 @@ ur_result_t ur_queue_immediate_in_order_t::enqueueEventsWaitWithBarrier(
 }
 
 ur_result_t ur_queue_immediate_in_order_t::enqueueEventsWaitWithBarrierExt(
-    const ur_exp_enqueue_ext_properties_t *, uint32_t numEventsInWaitList,
-    const ur_event_handle_t *phEventWaitList, ur_event_handle_t *phEvent) {
+    const ur_exp_enqueue_ext_properties_t *pProperties,
+    uint32_t numEventsInWaitList, const ur_event_handle_t *phEventWaitList,
+    ur_event_handle_t *phEvent) {
   TRACK_SCOPE_LATENCY(
       "ur_queue_immediate_in_order_t::enqueueEventsWaitWithBarrierExt");
+
+  const bool graphExternal =
+      pProperties &&
+      (pProperties->flags & UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL);
+  // Graph-external events are not supported yet.
+  if (graphExternal)
+    return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 
   wait_list_view waitListView =
       wait_list_view(phEventWaitList, numEventsInWaitList);

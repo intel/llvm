@@ -2,7 +2,7 @@
 
 // REQUIRES: windows
 
-// RUN: %clangxx --driver-mode=cl -fsycl -o %t.exe %s /Od /MDd /Zi /EHsc
+// RUN: %clangxx --driver-mode=cl -fsycl %{sycl_target_opts} -o %t.exe %s /Od /MDd /Zi /EHsc
 // RUN: %{run} %t.exe
 
 #include <sycl/queue.hpp>

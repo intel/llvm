@@ -55,6 +55,8 @@
 #define __SYCL_PROPERTY_SET_PROGRAM_METADATA "SYCL/program metadata"
 /// PropertySetRegistry::SYCL_MISC_PROP defined in PropertySetIO.h
 #define __SYCL_PROPERTY_SET_SYCL_MISC_PROP "SYCL/misc properties"
+/// Mirrors llvm::offloading::OriginalFormatPropName in SYCLOffloadWrapper.h
+#define __SYCL_PROPERTY_ORIGINAL_FORMAT "originalFormat"
 /// PropertySetRegistry::SYCL_KERNEL_NAMES defined in PropertySetIO.h
 #define __SYCL_PROPERTY_SET_SYCL_KERNEL_NAMES "SYCL/kernel names"
 /// PropertySetRegistry::SYCL_EXPORTED_SYMBOLS defined in PropertySetIO.h
@@ -75,6 +77,8 @@
   "SYCL/work group dynamic local mem"
 /// PropertySetRegistry::SYCL_REGISTERED_KERNELS defined in PropertySetIO.h
 #define __SYCL_PROPERTY_SET_SYCL_REGISTERED_KERNELS "SYCL/registered kernels"
+/// PropertySetRegistry::SYCL_IGCA_METADATA defined in PropertySetIO.h
+#define __SYCL_PROPERTY_SET_SYCL_IGCA_METADATA "SYCL/igca metadata"
 
 /// Program metadata tags recognized by the PI backends. For kernels the tag
 /// must appear after the kernel name.

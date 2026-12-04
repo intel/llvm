@@ -28,7 +28,7 @@
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Support/StringSaver.h"
-#include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/Support/VirtualFileSystemFwd.h"
 
 #include <map>
 #include <set>
@@ -37,9 +37,6 @@
 
 namespace llvm {
 class Triple;
-namespace vfs {
-class FileSystem;
-}
 namespace cl {
 class ExpansionContext;
 }
@@ -69,7 +66,7 @@ enum ModuleHeaderMode {
   HeaderMode_System
 };
 
-/// Options for specifying CUID used by CUDA/HIP for uniquely identifying
+/// Options for specifying CUID used by CUDA/HIP/SYCL for uniquely identifying
 /// compilation units.
 class CUIDOptions {
 public:
@@ -343,8 +340,7 @@ public:
   // TODO: Much of what getFinalPhase returns are not actually true compiler
   //       modes. Fold this functionality into Types::getCompilationPhases and
   //       handleArguments.
-  phases::ID getFinalPhase(const llvm::opt::DerivedArgList &DAL,
-                           llvm::ArrayRef<InputTy>,
+  phases::ID getFinalPhase(const llvm::opt::ArgList &Args,
                            llvm::opt::Arg **FinalPhaseArg = nullptr) const;
   llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>>
   executeProgram(llvm::ArrayRef<llvm::StringRef> Args) const;
@@ -369,7 +365,8 @@ private:
   /// TranslateInputArgs - Create a new derived argument list from the input
   /// arguments, after applying the standard argument translations.
   llvm::opt::DerivedArgList *
-  TranslateInputArgs(const llvm::opt::InputArgList &Args) const;
+  TranslateInputArgs(const llvm::opt::InputArgList &Args,
+                     const llvm::Triple &Triple) const;
 
   // handleArguments - All code related to claiming and printing diagnostics
   // related to arguments to the driver are done here.
@@ -427,6 +424,8 @@ public:
   const char *getPrependArg() const { return PrependArg; }
   void setPrependArg(const char *Value) { PrependArg = Value; }
 
+  void setDriverName(std::string Value) { Name = std::move(Value); }
+
   void setTargetAndMode(const ParsedClangName &TM) { ClangNameParts = TM; }
 
   const std::string &getTitle() { return DriverTitle; }
@@ -473,11 +472,15 @@ public:
   /// BuildCompilation - Construct a compilation object for a command
   /// line argument vector.
   ///
+  /// \param CC1MainIsReusable Whether the in-process cc1 callback supports
+  /// repeated invocation and therefore requires normal per-job cleanup.
+  ///
   /// \return A compilation, or 0 if none was built for the given
   /// argument vector. A null return value does not necessarily
   /// indicate an error condition, the diagnostics should be queried
   /// to determine if an error occurred.
-  Compilation *BuildCompilation(ArrayRef<const char *> Args);
+  Compilation *BuildCompilation(ArrayRef<const char *> Args,
+                                bool CC1MainIsReusable = false);
 
   /// ParseArgStrings - Parse the given list of strings into an
   /// ArgList.
@@ -879,6 +882,15 @@ private:
   /// gathered during creation of offloading device toolchains.
   mutable llvm::opt::ArgStringList SYCLDeviceTraitsMacrosArgs;
 
+  /// Set once a missing clang-offload-bundler has been diagnosed, so that the
+  /// error is emitted only once per driver invocation.
+  mutable bool OffloadBundlerNotFoundDiagnosed = false;
+
+  /// Offload sections reported by clang-offload-bundler -list for each input
+  /// file, so that each file is inspected only once per driver invocation.
+  mutable llvm::StringMap<llvm::SmallVector<std::string, 4>>
+      OffloadSectionsCache;
+
   /// Return the typical executable name for the specified driver \p Mode.
   static const char *getExecutableForDriverMode(DriverMode Mode);
 
@@ -971,6 +983,16 @@ public:
   StringRef getSYCLUniqueID(StringRef FileName) const {
     return SYCLUniqueIDList[FileName];
   }
+
+  /// diagnoseOffloadBundlerNotFound - Report that clang-offload-bundler could
+  /// not be found in \p Dir while inspecting \p FileName.  Only the first
+  /// occurrence is reported.
+  void diagnoseOffloadBundlerNotFound(StringRef Dir, StringRef FileName) const;
+
+  /// getOffloadSections - Get the offload sections of \p File as reported by
+  /// clang-offload-bundler -list. The bundler is run at most once per file.
+  llvm::SmallVector<std::string, 4> getOffloadSections(Compilation &C,
+                                                       StringRef File) const;
 
   /// SYCLDeviceTraitMacroArg - Add the given macro to the vector of args to be
   /// added to the device compilation step.

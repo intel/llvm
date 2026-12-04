@@ -41,6 +41,14 @@ struct ur_physical_mem_handle_t_ : ur::level_zero::ur_object_t {
   // Whether this allocation was created with IPC export enabled.
   bool EnableIpc;
 
+  // The fd the driver exported for this allocation, or -1 if it has not been
+  // exported, and the identity (st_dev, st_ino) of the DMA-BUF it refers to.
+  // Recorded only so the fd can be closed when the allocation is destroyed,
+  // see closeDriverExportFd() in v2/physical_mem.cpp. Guarded by Mutex.
+  int ZeExportFd = -1;
+  uint64_t ZeExportFdDev = 0;
+  uint64_t ZeExportFdIno = 0;
+
   ur::RefCount RefCount;
 };
 

@@ -10,8 +10,8 @@
 #define LLVM_PASSES_RUN_CODEGEN_H
 
 #include "llvm/IR/Module.h"
-#include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
@@ -22,10 +22,10 @@ class TargetLibraryInfoImpl;
 /// otherwise synthesize from \p TM. Frontends must pass it when they configure
 /// target library info beyond what TargetMachine carries (e.g. the alternate
 /// math library from -faltmathlib=). It must outlive this call.
-Error runCodeGenPipeline(
+LLVM_ABI Error runCodeGenPipeline(
     TargetMachine &TM, Module &M, raw_pwrite_stream &OS,
-    std::unique_ptr<ToolOutputFile> &DwoOS, CodeGenFileType CGFT,
-    bool PrintPipelinePasses = false, bool DisableVerify = true,
+    raw_pwrite_stream *DwoOS, CodeGenFileType CGFT, bool DisableVerify = true,
+    bool DisableSimplifyLibCalls = false,
     IntrusiveRefCntPtr<vfs::FileSystem> VFS = vfs::getRealFileSystem(),
     const TargetLibraryInfoImpl *TLII = nullptr);
 

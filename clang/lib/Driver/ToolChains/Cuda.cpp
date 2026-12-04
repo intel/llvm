@@ -335,6 +335,15 @@ void CudaInstallationDetector::AddCudaIncludeArgs(
 
   CC1Args.push_back("-include");
   CC1Args.push_back("__clang_cuda_runtime_wrapper.h");
+
+  // From CUDA 13.0 on, libcu++, CUB and Thrust are in include/cccl, and some
+  // of the toolkit's own headers, such as cooperative_groups.h, include them.
+  SmallString<128> CCCLPath(getIncludePath());
+  llvm::sys::path::append(CCCLPath, "cccl");
+  if (D.getVFS().exists(CCCLPath)) {
+    CC1Args.push_back("-internal-isystem");
+    CC1Args.push_back(DriverArgs.MakeArgString(CCCLPath));
+  }
 }
 
 void CudaInstallationDetector::CheckCudaVersionSupportsArch(
@@ -528,7 +537,7 @@ void NVPTX::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
   C.addCommand(std::make_unique<Command>(
       JA, *this,
       ResponseFileSupport{ResponseFileSupport::RF_Full, llvm::sys::WEM_UTF8,
-                          "--options-file"},
+                          "--options-file="},
       Exec, CmdArgs, Inputs, Output));
 }
 
@@ -601,7 +610,7 @@ void NVPTX::FatBinary::ConstructJob(Compilation &C, const JobAction &JA,
   C.addCommand(std::make_unique<Command>(
       JA, *this,
       ResponseFileSupport{ResponseFileSupport::RF_Full, llvm::sys::WEM_UTF8,
-                          "--options-file"},
+                          "--options-file="},
       Exec, CmdArgs, Inputs, Output));
 }
 
@@ -764,7 +773,7 @@ void NVPTX::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   CmdArgs.push_back(Args.MakeArgString(Twine("-L") + DefaultLibPath));
 
   getToolChain().addProfileRTLibs(Args, CmdArgs);
-  addSanitizerRuntimes(getToolChain(), Args, CmdArgs);
+  addSanitizerRuntimes(getToolChain(), Args, CmdArgs, C);
 
   if (Args.hasArg(options::OPT_stdlib))
     CmdArgs.append({"-lc", "-lm"});
@@ -778,9 +787,7 @@ void NVPTX::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   }
 
   C.addCommand(std::make_unique<Command>(
-      JA, *this,
-      ResponseFileSupport{ResponseFileSupport::RF_Full, llvm::sys::WEM_UTF8,
-                          "--options-file"},
+      JA, *this, ResponseFileSupport::AtFileUTF8(),
       Args.MakeArgString(getToolChain().GetProgramPath("clang-nvlink-wrapper")),
       CmdArgs, Inputs, Output));
 }
@@ -1029,8 +1036,6 @@ void CudaToolChain::addClangTargetOptions(
       CC1Args.append({"-mllvm", "--nvptx-prec-divf32=0", "-mllvm",
                       "--nvptx-prec-sqrtf32=0"});
 
-    CC1Args.append({"-mllvm", "-enable-memcpyopt-without-libcalls"});
-
     // Add NVVM reflect flags based on SYCL ID queries range assumption.
     if (DriverArgs.hasArg(options::OPT_fsycl_id_queries_range_EQ)) {
       StringRef RangeValue =
@@ -1046,9 +1051,7 @@ void CudaToolChain::addClangTargetOptions(
     SYCLInstallation.addLibspirvLinkArgs(getEffectiveTriple(), DriverArgs,
                                          HostTC.getTriple(), CC1Args);
   } else {
-    CC1Args.append({"-fcuda-is-device", "-mllvm",
-                    "-enable-memcpyopt-without-libcalls",
-                    "-fno-threadsafe-statics"});
+    CC1Args.append({"-fcuda-is-device", "-fno-threadsafe-statics"});
 
     // Add these flags for .cu SYCL compilation.
     if (DeviceOffloadingKind == Action::OFK_Cuda &&

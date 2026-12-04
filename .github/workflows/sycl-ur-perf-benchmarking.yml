@@ -27,6 +27,7 @@ on:
           - Core
           - Normal
           - Test
+          - SYCLPerf
           - OneDNN
           - Gromacs
           - LLama
