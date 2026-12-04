@@ -16,11 +16,22 @@
 #include "queue.hpp"
 #include "usm.hpp"
 
+// The HIP stream-ordered memory allocator (hipMallocAsync/hipFreeAsync) is
+// only available in newer HIP releases.
+#if HIP_VERSION >= 50300000
+#define UR_HIP_ASYNC_ALLOC_SUPPORTED 1
+#endif
+
 UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMDeviceAllocExp(
-    ur_queue_handle_t hQueue, [[maybe_unused]] ur_usm_pool_handle_t hPool,
-    const size_t size, const ur_exp_async_usm_alloc_properties_t *,
-    uint32_t numEventsInWaitList, const ur_event_handle_t *phEventWaitList,
-    void **ppMem, ur_event_handle_t *phEvent) try {
+    [[maybe_unused]] ur_queue_handle_t hQueue,
+    [[maybe_unused]] ur_usm_pool_handle_t hPool,
+    [[maybe_unused]] const size_t size,
+    const ur_exp_async_usm_alloc_properties_t *,
+    [[maybe_unused]] uint32_t numEventsInWaitList,
+    [[maybe_unused]] const ur_event_handle_t *phEventWaitList,
+    [[maybe_unused]] void **ppMem,
+    [[maybe_unused]] ur_event_handle_t *phEvent) try {
+#ifdef UR_HIP_ASYNC_ALLOC_SUPPORTED
   std::unique_ptr<ur_event_handle_t_> RetImplEvent{nullptr};
 
   ScopedDevice Active(hQueue->getDevice());
@@ -50,6 +61,9 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMDeviceAllocExp(
   }
 
   return UR_RESULT_SUCCESS;
+#else
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+#endif
 } catch (ur_result_t Err) {
   return Err;
 }
@@ -69,9 +83,12 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMHostAllocExp(
 }
 
 UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMFreeExp(
-    ur_queue_handle_t hQueue, [[maybe_unused]] ur_usm_pool_handle_t hPool,
-    void *pMem, uint32_t numEventsInWaitList,
-    const ur_event_handle_t *phEventWaitList, ur_event_handle_t *phEvent) try {
+    [[maybe_unused]] ur_queue_handle_t hQueue,
+    [[maybe_unused]] ur_usm_pool_handle_t hPool, [[maybe_unused]] void *pMem,
+    [[maybe_unused]] uint32_t numEventsInWaitList,
+    [[maybe_unused]] const ur_event_handle_t *phEventWaitList,
+    [[maybe_unused]] ur_event_handle_t *phEvent) try {
+#ifdef UR_HIP_ASYNC_ALLOC_SUPPORTED
   std::unique_ptr<ur_event_handle_t_> RetImplEvent{nullptr};
 
   ScopedDevice Active(hQueue->getDevice());
@@ -97,6 +114,9 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMFreeExp(
   }
 
   return UR_RESULT_SUCCESS;
+#else
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+#endif
 } catch (ur_result_t Err) {
   return Err;
 }
