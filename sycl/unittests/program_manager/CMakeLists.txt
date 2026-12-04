@@ -17,6 +17,7 @@ add_sycl_unittest(ProgramManagerTests OBJECT
   FreeFunctionKernelInfo.cpp
   UnregisteredKernel.cpp
   IgcaModuleSelection.cpp
+  PerTargetPropertySets.cpp
 )
 endif()
 
