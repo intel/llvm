@@ -15,10 +15,13 @@
 
 usm::DisjointPoolAllConfigs InitializeDisjointPoolConfig();
 
+// A ur_usm_pool_handle_t can represent different types of memory pools. It may
+// sit on top of a UMF pool or a hipMemPool_t, but not both.
 struct ur_usm_pool_handle_t_ : ur::hip::handle_base {
   ur::RefCount RefCount;
 
   ur_context_handle_t Context = nullptr;
+  ur_device_handle_t Device = nullptr;
 
   usm::DisjointPoolAllConfigs DisjointPoolConfigs =
       usm::DisjointPoolAllConfigs();
@@ -27,10 +30,36 @@ struct ur_usm_pool_handle_t_ : ur::hip::handle_base {
   umf::pool_unique_handle_t SharedMemPool;
   umf::pool_unique_handle_t HostMemPool;
 
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+  hipMemPool_t HIPMemPool{0};
+#endif
+  size_t maxSize = 0;
+  // True if this wraps a device's default pool. Such a wrapper borrows the
+  // native pool and is owned by the context that handed it out.
+  bool IsDefaultPool = false;
+
   ur_usm_pool_handle_t_(ur_context_handle_t Context,
                         ur_usm_pool_desc_t *PoolDesc);
 
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+  // Explicit device pool backed by a native hipMemPool_t.
+  ur_usm_pool_handle_t_(ur_context_handle_t Context, ur_device_handle_t Device,
+                        ur_usm_pool_desc_t *PoolDesc);
+
+  // Explicit device default pool.
+  ur_usm_pool_handle_t_(ur_context_handle_t Context, ur_device_handle_t Device,
+                        hipMemPool_t HIPMemPool);
+#endif
+
   bool hasUMFPool(umf_memory_pool_t *umf_pool);
+
+  // To be used if ur_usm_pool_handle_t represents a hipMemPool_t.
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+  bool usesHipPool() const { return HIPMemPool != hipMemPool_t{0}; };
+  hipMemPool_t getHipPool() { return HIPMemPool; };
+#else
+  bool usesHipPool() const { return false; };
+#endif
 };
 
 // Implements memory allocation via driver API for USM allocator interface
