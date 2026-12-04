@@ -1236,6 +1236,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion when an invalid statement appeared in a ``switch``
   statement nested inside a C++26 expansion statement. (#GH210575)
 
+- Fixed an assertion when a C++26 expansion statement (`template for`) followed a
+  range-based `for` loop with a malformed `std::initializer_list`. (#GH245102)
+
 - Fixed an assertion when a ``matrix_type`` with constant dimensions and a
   dependent element type was instantiated with an invalid element type.
   (#GH202744)
@@ -1297,6 +1300,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (#GH214128)
 - Fixed a crash when a coroutine keyword appeared inside a mem-initializer on a
   function that is not a constructor. (#GH194298)
+- Fixed an assertion when list-initializing an array of unknown bound from an empty
+  initializer list whose element type is an uninstantiated class template
+  specialization or an incomplete class. (#GH217883)
 
 - Fixed an assertion when a defaulted comparison operator was synthesized for a
   class with an invalid non-static data member, such as one qualified with an

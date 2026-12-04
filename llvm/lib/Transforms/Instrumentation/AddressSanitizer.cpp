@@ -872,7 +872,6 @@ struct FunctionStackPoisoner : public InstVisitor<FunctionStackPoisoner> {
   DIBuilder DIB;
   LLVMContext *C;
   Type *IntptrTy;
-  Type *IntptrPtrTy;
   ShadowMapping Mapping;
 
   SmallVector<AllocaInst *, 16> AllocaVec;
@@ -909,9 +908,7 @@ struct FunctionStackPoisoner : public InstVisitor<FunctionStackPoisoner> {
                         RuntimeCallInserter &RTCI)
       : Opts(ASan.Opts), F(F), ASan(ASan), RTCI(RTCI),
         DIB(*F.getParent(), /*AllowUnresolved*/ false), C(ASan.C),
-        IntptrTy(ASan.IntptrTy),
-        IntptrPtrTy(PointerType::get(IntptrTy->getContext(), 0)),
-        Mapping(ASan.Mapping),
+        IntptrTy(ASan.IntptrTy), Mapping(ASan.Mapping),
         PoisonStack(
           F.getParent()->getTargetTriple().isSPIROrSPIRV()
           ? ClSpirOffloadPrivates
