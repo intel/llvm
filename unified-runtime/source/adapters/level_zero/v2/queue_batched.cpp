@@ -576,8 +576,16 @@ ur_result_t ur_queue_batched_t::enqueueEventsWaitWithBarrier(
 }
 
 ur_result_t ur_queue_batched_t::enqueueEventsWaitWithBarrierExt(
-    const ur_exp_enqueue_ext_properties_t *, uint32_t numEventsInWaitList,
-    const ur_event_handle_t *phEventWaitList, ur_event_handle_t *phEvent) {
+    const ur_exp_enqueue_ext_properties_t *pProperties,
+    uint32_t numEventsInWaitList, const ur_event_handle_t *phEventWaitList,
+    ur_event_handle_t *phEvent) {
+
+  const bool graphExternal =
+      pProperties &&
+      (pProperties->flags & UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL);
+  // Graph-external events are not supported yet.
+  if (graphExternal)
+    return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 
   if (phEvent && *phEvent && !(*phEvent)->isCounter())
     return UR_RESULT_ERROR_INVALID_ARGUMENT;

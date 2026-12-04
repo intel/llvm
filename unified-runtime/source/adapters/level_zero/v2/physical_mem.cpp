@@ -13,6 +13,8 @@
 
 #ifdef __linux__
 #include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -22,6 +24,51 @@
 #include "context.hpp"
 
 namespace ur::level_zero::v2 {
+
+#ifdef __linux__
+// Remembers the fd the driver exported for PhysMem, so that it can be closed
+// when PhysMem is destroyed. The driver exports the same fd every time, so
+// only the first export needs recording.
+static void
+recordDriverExportFd(ur::level_zero::ur_physical_mem_handle_t_ &PhysMem,
+                     int Fd) {
+  std::scoped_lock<ur_shared_mutex> Lock(PhysMem.Mutex);
+  if (PhysMem.ZeExportFd == Fd)
+    return;
+  struct stat St;
+  if (fstat(Fd, &St) != 0)
+    return;
+  PhysMem.ZeExportFd = Fd;
+  PhysMem.ZeExportFdDev = static_cast<uint64_t>(St.st_dev);
+  PhysMem.ZeExportFdIno = static_cast<uint64_t>(St.st_ino);
+}
+
+// WORKAROUND: the Level Zero spec says the fd exported by
+// zePhysicalMemGetProperties is owned by the driver, but the driver does not
+// close it in zePhysicalMemDestroy, and offers no call that releases it
+// (zeMemPutIpcHandle does not). Left alone, every exported physical memory
+// object leaks one fd, which also keeps its DMA-BUF alive.
+//
+// Until the driver is fixed, close that fd here, once the driver object is
+// gone. Each DMA-BUF has its own inode, so to stay correct with a driver that
+// does close the fd, only close it if it still refers to the same DMA-BUF: if
+// the driver closed it, the fd number is either unused or has been reused for
+// something else.
+// TODO: remove once zePhysicalMemDestroy closes the fd it exported
+// (GSD-14472).
+static void
+closeDriverExportFd(ur::level_zero::ur_physical_mem_handle_t_ &PhysMem) {
+  std::scoped_lock<ur_shared_mutex> Lock(PhysMem.Mutex);
+  if (PhysMem.ZeExportFd < 0)
+    return;
+  struct stat St;
+  if (fstat(PhysMem.ZeExportFd, &St) == 0 &&
+      static_cast<uint64_t>(St.st_dev) == PhysMem.ZeExportFdDev &&
+      static_cast<uint64_t>(St.st_ino) == PhysMem.ZeExportFdIno)
+    close(PhysMem.ZeExportFd);
+  PhysMem.ZeExportFd = -1;
+}
+#endif // __linux__
 
 ur_result_t urPhysicalMemCreate(::ur_context_handle_t hContextOpque,
                                 ::ur_device_handle_t hDeviceOpque, size_t size,
@@ -78,6 +125,9 @@ ur_result_t urPhysicalMemRelease(::ur_physical_mem_handle_t hPhysicalMemOpque) {
                (v2_cast(hPhysicalMem->Context)->getZeHandle(),
                 hPhysicalMem->ZePhysicalMem));
   }
+#ifdef __linux__
+  closeDriverExportFd(*hPhysicalMem);
+#endif
   delete hPhysicalMem;
 
   return UR_RESULT_SUCCESS;
@@ -128,42 +178,53 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
   ExportFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_EXPORT_FD;
   ExportFd.pNext = nullptr;
   ExportFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_FD;
-  // Initialize to -1 so we can safely detect if the driver opened an fd even
-  // on a partially-completed call that then returns an error.
+  // Initialize to -1 so we can detect a call that succeeds without producing
+  // an fd.
   ExportFd.fd = -1;
 
   ze_physical_mem_properties_t Props = {};
   Props.stype = ZE_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES;
   Props.pNext = &ExportFd;
 
-  // Use ZE_CALL_NOCHECK so we can close any fd the driver may have opened
-  // before returning an error, rather than leaking it via an early return.
   // Use hPhysMem->Context (the creation context) rather than the caller's
   // hContext: zePhysicalMemGetProperties requires the same context that was
   // used to create the object.
   ze_result_t ZeRes = ZE_CALL_NOCHECK(
       zePhysicalMemGetProperties, (v2_cast(hPhysMem->Context)->getZeHandle(),
                                    hPhysMem->ZePhysicalMem, &Props));
-  if (ZeRes != ZE_RESULT_SUCCESS) {
-    if (ExportFd.fd >= 0)
-      close(ExportFd.fd);
+  if (ZeRes != ZE_RESULT_SUCCESS)
     return ze2urResult(ZeRes);
-  }
 
   if (ExportFd.fd < 0)
     return UR_RESULT_ERROR_INVALID_VALUE;
 
+  recordDriverExportFd(*hPhysMem, ExportFd.fd);
+
+  // The exported fd is owned by the driver, which returns the same fd on every
+  // export of this physical memory object, so it must not be closed while the
+  // object is alive. (It is closed when the object is destroyed, see
+  // closeDriverExportFd.)
+  // Give each IPC handle its own duplicate instead: that keeps handles
+  // independent of each other, so releasing one with urIPCPutPhysMemHandleExp
+  // does not invalidate the others or any handle exported afterwards.
+  // Duplicate with close-on-exec set so the fd is not inherited by programs
+  // this process executes; consumers obtain it through pidfd_getfd(2), not
+  // inheritance.
+  int HandleFd = fcntl(ExportFd.fd, F_DUPFD_CLOEXEC, 0);
+  if (HandleFd < 0)
+    return UR_RESULT_ERROR_OUT_OF_RESOURCES;
+
   auto *HandleData = new (std::nothrow) ZeIPCPhysMemHandleData;
   if (!HandleData) {
-    close(ExportFd.fd);
+    close(HandleFd);
     return UR_RESULT_ERROR_OUT_OF_HOST_MEMORY;
   }
 
-  // Store the exporting process's PID and exported fd. The fd stays open until
-  // urIPCPutPhysMemHandleExp is called. Cross-process consumers use
+  // Store the exporting process's PID and this handle's fd. The fd stays open
+  // until urIPCPutPhysMemHandleExp is called. Cross-process consumers use
   // pidfd_getfd(2) to obtain their own duplicate of this fd.
   HandleData->Pid = getpid();
-  HandleData->Fd = ExportFd.fd;
+  HandleData->Fd = HandleFd;
   HandleData->Size = hPhysMem->Size;
 
   *ppIPCPhysMemHandleData = HandleData;
@@ -182,6 +243,8 @@ ur_result_t urIPCPutPhysMemHandleExp(::ur_context_handle_t,
 #ifdef __linux__
   auto *HandleData =
       static_cast<const ZeIPCPhysMemHandleData *>(pIPCPhysMemHandleData);
+  // This is the handle's own duplicate made by urIPCGetPhysMemHandleExp, not
+  // the driver-owned exported fd.
   close(HandleData->Fd);
   delete HandleData;
   return UR_RESULT_SUCCESS;
