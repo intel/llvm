@@ -190,6 +190,11 @@ features cannot lower the translation-unit ABI level;
   accesses to these fields. `__attribute__((packed))` on the field or the
   enclosing record still reduces the alignment. (#GH208256)
 
+- Fixed RTTI name for internal-linkage types lacking '*', fixed breaking
+  type_info::operator== and dynamic_cast with libstdc++. Fixed libc++ NonUnique
+  implementation incorrectly comparing internal-linkage types equal via strcmp.
+  (#GH34255)
+
 - On 32-bit Arm Windows, the C++ throw information (`ThrowInfo`,
   `CatchableTypeArray` and `CatchableType`) is now image-relative, as the MSVC
   runtime expects.
@@ -221,6 +226,12 @@ features cannot lower the translation-unit ABI level;
   The default has the widest compatibility, but the other options can be used
   to generate more efficient code, if compatibility with either the platform
   ABI or old Clang-built objects is not necessary. (#GH236450)
+
+- On Windows targets using the Microsoft C++ ABI, fixed the `this` adjustment
+  of vtordispex thunks when the class of the final overrider is not at offset
+  zero inside the virtual base that contains it. The overrider was called with
+  a wrong `this` pointer. The mangled names of the affected thunks change.
+  (#GH205392)
 
 ### AST Dumping Potentially Breaking Changes
 
@@ -283,6 +294,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now supports friend declarations with a dependent nested name specifier. (#GH104057)
 
 - ``auto()`` casts are accepted as an extension pre-C++23.
+
+- Fixed a regression where Clang incorrectly considered a concept satisfied
+  when a private member access appeared in a nested concept-id argument.
+  (#GH246008)
 
 #### C++2d Feature Support
 
@@ -1012,6 +1027,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (e.g. `({ s.b; })`) was not subject to integer promotion, unlike an ordinary
   bit-field access. (#GH221542)
 - Fixed a crash when a C++ bit-field is declared 32768 or more bits wide. (#GH119207)
+- Fixed an assertion failure and bogus warnings when a `scanf` format string
+  ends with a field width such as `%*2`; it is now diagnosed as an incomplete
+  format specifier instead of reading past the end of the literal. (#GH227616)
 - No longer crashing due to follow-on diagnostics when there is an invalid operand in a logical operator involving a vector operand. (#GH227588)
 - Fixed assertion failures caused by stale linkage information when an extern variable or function declaration is merged with a preceding static declaration. (#GH204759, #GH204754)
 - Fixed a crash due to typo correction mishandling custom keywords `_virtual_inheritance` and `_multiple_inheritance` in `-fms-compatibility` mode. (#GH228003)
@@ -1437,6 +1455,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__type_pack_element` or `__make_integer_seq` were used as template
   template arguments of emitted entities. (#GH232739)
 
+- Fixed crashes when `_Pragma` is used inside another pragma. (#GH225035)
 - Fixed a crash in preprocessor conditionals containing `_Pragma`.
 - Fixed a crash when recovering from a trailing comma in a vectorization width
   hint, such as `#pragma clang loop vectorize_width(4, )`.
@@ -1487,6 +1506,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   subexpression, e.g. due to unclosed parenthesis. (#GH226555)
 - Fixed an assertion when emitting base destructor as alias on targets (such
   as AVR) which have different address spaces for code and data. (#GH236285)
+- Fixed an assertion failure in the Itanium mangler when a CUDA or HIP kernel
+  is used as a template argument, or is named in an expression in a function
+  template signature.
 
 ### OpenACC Specific Changes
 
