@@ -107,6 +107,14 @@
 // RUN: not %clangxx -### -fsycl -fopenmp --offload-new-driver \
 // RUN:   -fsycl-targets=spir64_gen -fopenmp-targets=spir64_gen \
 // RUN:   -Xsycl-target-backend "-device pvc" \
+// RUN:   -ccc-install-dir %{clang_install_dir} \
 // RUN:   --libomptarget-spirv-bc-path=%S/Inputs/spirv-openmp/lib -c %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefixes=ERR,NO-OMP-DIAG
-// NO-OMP-DIAG-NOT: '-fopenmp-targets=spir64_gen' is
+// RUN:   | FileCheck %s --check-prefix=ERR \
+// RUN:       --implicit-check-not="'-fopenmp-targets=spir64_gen' is"
+
+/// --offload-targets= is not OpenMP-only, so it is still diagnosed with -fopenmp.
+// RUN: not %clangxx -### -fsycl -fopenmp --offload-new-driver \
+// RUN:   --offload-targets=spir64_gen -ccc-install-dir %{clang_install_dir} \
+// RUN:   --libomptarget-spirv-bc-path=%S/Inputs/spirv-openmp/lib -c %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=ERR-OFFLOAD
+// ERR-OFFLOAD: error: '--offload-targets=spir64_gen' is not supported with the new offloading model; use '--offload-targets=intel_gpu_<arch>' instead
