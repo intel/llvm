@@ -5,7 +5,7 @@
 // REQUIRES: windows
 
 // RUN: %{build} %link-directx -o %t.out
-// RUN: %{run-unfiltered-devices} %t.out
+// RUN: %{run} %t.out
 
 #define TEST_SEMAPHORE_IMPORT
 #include "read_write_unsampled.cpp"
