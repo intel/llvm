@@ -88,6 +88,14 @@ typedef hipArray *hipCUarray;
 #define hipMemoryTypeUnified CU_MEMORYTYPE_UNIFIED
 #endif
 
+// The stream-ordered memory allocator (hipMallocAsync, hipFreeAsync,
+// hipMallocFromPoolAsync) and the native memory pool API (hipMemPool*,
+// hipDeviceGetDefaultMemPool, hipDeviceAttributeMemoryPoolsSupported) are only
+// available since ROCm 5.2.
+#if HIP_VERSION >= 50200000
+#define UR_HIP_MEMPOOL_SUPPORTED 1
+#endif
+
 ur_result_t mapErrorUR(hipError_t Result);
 
 #ifdef SYCL_ENABLE_KERNEL_FUSION

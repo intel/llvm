@@ -16,12 +16,6 @@
 #include "queue.hpp"
 #include "usm.hpp"
 
-// The HIP stream-ordered memory allocator (hipMallocAsync/hipFreeAsync) is
-// only available since ROCm 5.2.
-#if HIP_VERSION >= 50200000
-#define UR_HIP_ASYNC_ALLOC_SUPPORTED 1
-#endif
-
 UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMDeviceAllocExp(
     [[maybe_unused]] ur_queue_handle_t hQueue,
     [[maybe_unused]] ur_usm_pool_handle_t hPool,
@@ -31,7 +25,7 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMDeviceAllocExp(
     [[maybe_unused]] const ur_event_handle_t *phEventWaitList,
     [[maybe_unused]] void **ppMem,
     [[maybe_unused]] ur_event_handle_t *phEvent) try {
-#ifdef UR_HIP_ASYNC_ALLOC_SUPPORTED
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
   std::unique_ptr<ur_event_handle_t_> RetImplEvent{nullptr};
 
   ScopedDevice Active(hQueue->getDevice());
@@ -88,7 +82,7 @@ UR_APIEXPORT ur_result_t UR_APICALL urEnqueueUSMFreeExp(
     [[maybe_unused]] uint32_t numEventsInWaitList,
     [[maybe_unused]] const ur_event_handle_t *phEventWaitList,
     [[maybe_unused]] ur_event_handle_t *phEvent) try {
-#ifdef UR_HIP_ASYNC_ALLOC_SUPPORTED
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
   std::unique_ptr<ur_event_handle_t_> RetImplEvent{nullptr};
 
   ScopedDevice Active(hQueue->getDevice());
