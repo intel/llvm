@@ -52,15 +52,26 @@ private:
   bool &NestedCallsDetectorRef = NestedCallsDetector;
 };
 
+// Appends the UR event of EventImpl, if it has one, and the UR events of
+// the events attached to it. An event can stand for more work than its own
+// command: the event of an executable graph execution is the event of the
+// graph's last partition, with the events of the other final partitions
+// attached, and any of them can be a device partition the backend has to
+// order the dependent operation behind.
+static void appendUrEvents(event_impl &EventImpl,
+                           std::vector<ur_event_handle_t> &UrEvents) {
+  auto Handle = EventImpl.getHandle();
+  if (Handle != nullptr)
+    UrEvents.push_back(Handle);
+  for (const EventImplPtr &Attached : EventImpl.getPostCompleteEvents())
+    appendUrEvents(*Attached, UrEvents);
+}
+
 static std::vector<ur_event_handle_t>
 getUrEvents(const std::vector<sycl::event> &DepEvents) {
   std::vector<ur_event_handle_t> RetUrEvents;
-  for (const sycl::event &Event : DepEvents) {
-    event_impl &EventImpl = *detail::getSyclObjImpl(Event);
-    auto Handle = EventImpl.getHandle();
-    if (Handle != nullptr)
-      RetUrEvents.push_back(Handle);
-  }
+  for (const sycl::event &Event : DepEvents)
+    appendUrEvents(*detail::getSyclObjImpl(Event), RetUrEvents);
   return RetUrEvents;
 }
 

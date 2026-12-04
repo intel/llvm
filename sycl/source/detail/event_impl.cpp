@@ -417,15 +417,15 @@ void event_impl::wait(bool *Success) {
     // need to go via the slow path event waiting in the scheduler
     waitInternal(Success);
   else if (MCommand)
+    // Waits for the attached events as well, also when the command turns out
+    // to be cleaned up by the time the scheduler looks at it.
     ScanAuxiliaryResources =
         detail::Scheduler::getInstance().waitForEvent(*this, Success);
-
-  // A host event whose command has finished and has been cleaned up takes
-  // neither path above, and the scheduler path returns early if the command is
-  // cleaned up concurrently. The events attached to it can still be running
-  // (the event of an executable graph execution can be the event of a host
-  // task that is done, with a running one attached).
-  if (!EventHandle)
+  else
+    // A host event whose command has finished and has been cleaned up. The
+    // events attached to it can still be running (the event of an executable
+    // graph execution can be the event of a host task that is done, with a
+    // running one attached).
     waitForPostCompleteEvents();
 
   // Deferred resources are otherwise only released by later scheduler
