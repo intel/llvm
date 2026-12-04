@@ -1,6 +1,6 @@
 // REQUIRES: target-nvidia
 
-// RUN-IF: cuda_dev_kit, %{build} %cuda_options -lcudart -lcuda -x cuda -o %t.out
+// RUN: %if cuda_dev_kit %{ %{build} %cuda_options -lcudart -lcuda -x cuda -o %t.out %}
 // RUN: %{run} %t.out
 
 // XFAIL: *
