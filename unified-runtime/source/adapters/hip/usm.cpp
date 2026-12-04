@@ -420,6 +420,7 @@ bool ur_usm_pool_handle_t_::hasUMFPool(umf_memory_pool_t *umf_pool) {
          HostMemPool.get() == umf_pool;
 }
 
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
 ur_usm_pool_handle_t_::ur_usm_pool_handle_t_(ur_context_handle_t Context,
                                              ur_device_handle_t Device,
                                              ur_usm_pool_desc_t *PoolDesc)
@@ -469,6 +470,7 @@ ur_usm_pool_handle_t_::ur_usm_pool_handle_t_(ur_context_handle_t Context,
                                              hipMemPool_t HIPMemPool)
     : handle_base(), Context{Context}, Device{Device}, HIPMemPool(HIPMemPool),
       IsDefaultPool(true) {}
+#endif // UR_HIP_MEMPOOL_SUPPORTED
 
 UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolCreate(
     /// [in] handle of the context object
@@ -548,6 +550,7 @@ bool checkUSMAlignment(uint32_t &alignment, const ur_usm_desc_t *pUSMDesc) {
           (alignment == 0 || ((alignment & (alignment - 1)) == 0)));
 }
 
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
 UR_APIEXPORT ur_result_t UR_APICALL
 urUSMPoolCreateExp(ur_context_handle_t Context, ur_device_handle_t Device,
                    ur_usm_pool_desc_t *pPoolDesc, ur_usm_pool_handle_t *pPool) {
@@ -685,16 +688,6 @@ urUSMPoolGetInfoExp(ur_usm_pool_handle_t hPool, ur_usm_pool_info_t propName,
   return UR_RESULT_SUCCESS;
 }
 
-UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolGetDevicePoolExp(
-    ur_context_handle_t, ur_device_handle_t, ur_usm_pool_handle_t *) {
-  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
-}
-
-UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolSetDevicePoolExp(
-    ur_context_handle_t, ur_device_handle_t, ur_usm_pool_handle_t) {
-  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
-}
-
 UR_APIEXPORT ur_result_t UR_APICALL
 urUSMPoolTrimToExp(ur_context_handle_t hContext, ur_device_handle_t hDevice,
                    ur_usm_pool_handle_t hPool, size_t minBytesToKeep) {
@@ -713,6 +706,56 @@ urUSMPoolTrimToExp(ur_context_handle_t hContext, ur_device_handle_t hDevice,
   }
 
   return UR_RESULT_SUCCESS;
+}
+
+#else  // UR_HIP_MEMPOOL_SUPPORTED
+// Native memory pools require the HIP stream-ordered memory allocator.
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolCreateExp(ur_context_handle_t,
+                                                       ur_device_handle_t,
+                                                       ur_usm_pool_desc_t *,
+                                                       ur_usm_pool_handle_t *) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolDestroyExp(ur_context_handle_t,
+                                                        ur_device_handle_t,
+                                                        ur_usm_pool_handle_t) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolSetInfoExp(ur_usm_pool_handle_t,
+                                                        ur_usm_pool_info_t,
+                                                        void *, size_t) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolGetDefaultDevicePoolExp(
+    ur_context_handle_t, ur_device_handle_t, ur_usm_pool_handle_t *) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolGetInfoExp(ur_usm_pool_handle_t,
+                                                        ur_usm_pool_info_t,
+                                                        void *, size_t *) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolTrimToExp(ur_context_handle_t,
+                                                       ur_device_handle_t,
+                                                       ur_usm_pool_handle_t,
+                                                       size_t) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+#endif // UR_HIP_MEMPOOL_SUPPORTED
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolGetDevicePoolExp(
+    ur_context_handle_t, ur_device_handle_t, ur_usm_pool_handle_t *) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
+UR_APIEXPORT ur_result_t UR_APICALL urUSMPoolSetDevicePoolExp(
+    ur_context_handle_t, ur_device_handle_t, ur_usm_pool_handle_t) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
 UR_APIEXPORT ur_result_t UR_APICALL urUSMContextMemcpyExp(ur_context_handle_t,
