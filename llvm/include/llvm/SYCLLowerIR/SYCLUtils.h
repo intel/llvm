@@ -79,13 +79,13 @@ bool isCast(const Value *V);
 bool isZeroOffsetAddress(const Value *V);
 
 /// Returns the type an address computation indexes into: the GEP source
-/// element type or other GEP-like instructions. Returns nullptr for anything
-/// else.
+/// element type or other GEP-like instructions/constant expressions. Returns
+/// nullptr for anything else.
 Type *getAddressSourceElementType(const Value *V);
 
 /// Returns the type of the object the resulting address points to: the GEP
-/// result element type or other GEP-like instructions. Returns nullptr for
-/// anything else.
+/// result element type or other GEP-like instructions/constant expressions.
+/// Returns nullptr for anything else.
 Type *getAddressResultElementType(const Value *V);
 
 /// Returns the base pointer of a GEP (instruction or constant expression) or

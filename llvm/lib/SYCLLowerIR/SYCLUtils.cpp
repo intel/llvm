@@ -89,14 +89,14 @@ bool isZeroOffsetAddress(const Value *V) {
 }
 
 Type *getAddressSourceElementType(const Value *V) {
-  if (const auto *GEPI = dyn_cast<GetElementPtrInst>(V))
-    return GEPI->getSourceElementType();
+  if (const auto *GEP = dyn_cast<GEPOperator>(V))
+    return GEP->getSourceElementType();
   return nullptr;
 }
 
 Type *getAddressResultElementType(const Value *V) {
-  if (const auto *GEPI = dyn_cast<GetElementPtrInst>(V))
-    return GEPI->getResultElementType();
+  if (const auto *GEP = dyn_cast<GEPOperator>(V))
+    return GEP->getResultElementType();
   return nullptr;
 }
 

@@ -168,7 +168,7 @@ bool transformAccessChain(Function *F) {
     if (!ResultElementTy)
       continue;
 
-    // Check if returned type is a pointer to sycl::joint_matrix class object
+    // Check if the result element type is the sycl::joint_matrix class type.
     StructType *WrapperMatrixTy = dyn_cast<StructType>(ResultElementTy);
     if (!extractMatrixType(WrapperMatrixTy))
       continue;
