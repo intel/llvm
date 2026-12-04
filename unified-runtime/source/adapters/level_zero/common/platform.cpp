@@ -869,8 +869,7 @@ static bool probeEventExtFlagsDesc(ze_driver_handle_t ZeDriver,
   QueueDesc.ordinal = static_cast<uint32_t>(Ordinal);
   QueueDesc.flags = ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
   QueueDesc.mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS;
-  ze_event_counter_based_desc_t EventDesc{};
-  EventDesc.stype = ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC;
+  ZeStruct<ze_event_counter_based_desc_t> EventDesc;
   EventDesc.flags = ZE_EVENT_COUNTER_BASED_FLAG_IMMEDIATE |
                     ZE_EVENT_COUNTER_BASED_FLAG_HOST_VISIBLE;
   EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
@@ -887,8 +886,7 @@ static bool probeEventExtFlagsDesc(ze_driver_handle_t ZeDriver,
       ZE_CALL_NOCHECK(zeEventCounterBasedCreate,
                       (ZeContext, Device->ZeDevice, &EventDesc, &ZeEvent)) ==
           ZE_RESULT_SUCCESS) {
-    ze_event_ext_flags_desc_t FlagsDesc{ZE_STRUCTURE_TYPE_EVENT_EXT_FLAGS_DESC,
-                                        nullptr, 0};
+    ZeStruct<ze_event_ext_flags_desc_t> FlagsDesc; // flags = 0
     ZeResult = ZE_CALL_NOCHECK(zeCommandListAppendSignalEventWithParameters,
                                (ZeCommandList, &FlagsDesc, ZeEvent));
     if (ZeResult == ZE_RESULT_SUCCESS) {

@@ -1095,9 +1095,8 @@ ur_command_list_manager::appendEventsWait(wait_list_view &waitListView,
 
   if (graphExternal) {
     // Applies to the events of these two appends only.
-    ze_event_ext_flags_desc_t graphExternalDesc{
-        ZE_STRUCTURE_TYPE_EVENT_EXT_FLAGS_DESC, nullptr,
-        ZE_EVENT_EXT_FLAG_APPEND_GRAPH_EXTERNAL};
+    ZeStruct<ze_event_ext_flags_desc_t> graphExternalDesc;
+    graphExternalDesc.flags = ZE_EVENT_EXT_FLAG_APPEND_GRAPH_EXTERNAL;
 
     if (numWaitEvents > 0) {
       ZE2UR_CALL(zeCommandListAppendWaitOnEventsWithParameters,
