@@ -61,6 +61,6 @@
 // RUN:   --linker-path=/usr/bin/ld --dry-run -- -o a.out %t.non-igca.o 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NO-IGCA \
 // RUN:     --implicit-check-not=--spirv-igca-target
-// NO-IGCA-COUNT-4: llvm-spirv"
+// NO-IGCA-COUNT-4: llvm-spirv{{(.exe)?}}"
 
 void foo() {}
