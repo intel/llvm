@@ -36,10 +36,10 @@ A device image built in `--offload-arch` mode may be an uber-module that holds
 several sub-modules, each compiled for a specific IGCA target. The sub-modules
 define the same set of kernels, but their properties can differ, for example
 because `#ifdef` blocks cause different code to be emitted for each target.
-`sycl-post-link` folds the property sets of all sub-modules into the single
-set registry of the uber-module. Each property is handled on its own, so the
-properties of one set may end up split between the flat set (the set under its
-usual name, which applies to every target) and the per-target sets:
+The uber-module carries a single set registry that holds the properties of all
+sub-modules. Each property is handled on its own, so the properties of one set
+may end up split between the flat set (the set under its usual name, which
+applies to every target) and the per-target sets:
 
 * A property that is present with the same value for every target is stored
   once, in its usual set, for example `[SYCL/misc properties]`.
@@ -60,7 +60,7 @@ size, and that use the same optimization level, produce:
 
 ```
 [SYCL/device requirements]
-reqd_sub_group_size=2|<16>
+reqd_sub_group_size=1|16
 [SYCL/igca_10/device requirements]
 aspects=2|<fp64>
 [SYCL/igca_20/device requirements]

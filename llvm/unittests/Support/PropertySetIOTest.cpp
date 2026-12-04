@@ -94,7 +94,7 @@ TEST(PropertySet, ValueEquality) {
   EXPECT_EQ(PropertyValue(std::vector<uint8_t>{}),
             PropertyValue(std::vector<uint8_t>{}));
 
-  // A UINT32 and a 4-byte array are never equal, even with the same bytes.
+  // A UINT32 and a byte array with the same payload are not equal.
   std::vector<uint8_t> FourBytes = {1, 0, 0, 0};
   EXPECT_NE(PropertyValue(uint32_t(1)), PropertyValue(FourBytes));
 
