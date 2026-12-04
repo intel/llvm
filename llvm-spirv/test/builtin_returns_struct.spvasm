@@ -4,6 +4,11 @@
 ; RUN: spirv-as --target-env spv1.0 -o %t.spv %s
 ; RUN: spirv-val %t.spv
 ; RUN: llvm-spirv -r --spirv-target-env=SPV-IR -o - %t.spv | llvm-dis | FileCheck %s
+; Versions that set IsCpp must still lower global __spirv_* struct returns.
+; RUN: sed -e 's/OpenCL_C 200000/OpenCL_CPP 100000/' %s | spirv-as --target-env spv1.0 - -o %t.cpp.spv
+; RUN: llvm-spirv -r --spirv-target-env=SPV-IR -o - %t.cpp.spv | llvm-dis | FileCheck %s
+; RUN: sed -e 's/OpenCL_C 200000/OpenCL_CPP 202100000/' %s | spirv-as --target-env spv1.0 - -o %t.cpp2021.spv
+; RUN: llvm-spirv -r --spirv-target-env=SPV-IR -o - %t.cpp2021.spv | llvm-dis | FileCheck %s
 
                OpCapability Kernel
                OpCapability Addresses
@@ -49,6 +54,6 @@
                OpFunctionEnd
 
 ; CHECK: %[[#Var:]] = alloca %structtype, align 8
-; CHECK: call spir_func void @_Z20__spirv_UMulExtendedjj(ptr sret(%structtype) %[[#Var:]]
+; CHECK: call spir_func void @_Z20__spirv_UMulExtendedjj(ptr sret(%structtype) %[[#Var]]
 ; CHECK: %[[#Load:]] = load %structtype, ptr %[[#Var]], align 4
-; CHECK-2: extractvalue %structtype %[[#Load:]]
+; CHECK-COUNT-2: extractvalue %structtype %[[#Load]]
