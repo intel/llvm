@@ -17,8 +17,8 @@
 #include "usm.hpp"
 
 // The HIP stream-ordered memory allocator (hipMallocAsync/hipFreeAsync) is
-// only available in newer HIP releases.
-#if HIP_VERSION >= 50300000
+// only available since ROCm 5.2.
+#if HIP_VERSION >= 50200000
 #define UR_HIP_ASYNC_ALLOC_SUPPORTED 1
 #endif
 
