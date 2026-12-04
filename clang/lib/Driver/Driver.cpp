@@ -1322,15 +1322,14 @@ static void diagnoseSYCLOptions(Compilation &C, bool IsSYCL) {
 
     for (const Arg *A :
          C.getInputArgs().filtered(options::OPT_offload_targets_EQ)) {
+      // The argument as the user wrote it, e.g. -fsycl-targets=.
+      const Arg *Spelled = A->getAlias() ? A->getAlias() : A;
       // -fopenmp-targets= is an alias of --offload-targets=, but it names
       // OpenMP targets, which this deprecation does not cover. Compare the ID,
       // as Option::matches() looks through the alias.
-      if (A->getAlias() &&
-          A->getAlias()->getOption().getID() == options::OPT_fopenmp_targets_EQ)
+      if (Spelled->getOption().getID() == options::OPT_fopenmp_targets_EQ)
         continue;
-      // Report the spelling the user wrote, e.g. -fsycl-targets=.
-      StringRef Spelling =
-          A->getAlias() ? A->getAlias()->getSpelling() : A->getSpelling();
+      StringRef Spelling = Spelled->getSpelling();
       for (StringRef Target : A->getValues())
         if (IsSPIRGenTarget(Target))
           DiagnoseSPIRGenTarget(Spelling, Target);
