@@ -22,7 +22,6 @@ float crealf(float __complex__ z) { return __devicelib_crealf(z); }
 DEVICE_EXTERN_C_INLINE
 float cabsf(float __complex__ z) { return __devicelib_cabsf(z); }
 
-
 DEVICE_EXTERN_C_INLINE
 float cargf(float __complex__ z) { return __devicelib_cargf(z); }
 
