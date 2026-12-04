@@ -36,10 +36,10 @@ A device image built in `--offload-arch` mode may be an uber-module that holds
 several sub-modules, each compiled for a specific IGCA target. The sub-modules
 define the same set of kernels, but their properties can differ, for example
 because `#ifdef` blocks cause different code to be emitted for each target.
-The uber-module carries a single set registry that holds the properties of all
-sub-modules. Each property is handled on its own, so the properties of one set
-may end up split between the flat set (the set under its usual name, which
-applies to every target) and the per-target sets:
+The property sets of the uber-module hold the properties of all its sub-modules.
+Each property is stored either in the flat set (the set under its usual name,
+which applies to every target) or in per-target sets, independently of the
+other properties in the same set:
 
 * A property that is present with the same value for every target is stored
   once, in its usual set, for example `[SYCL/misc properties]`.
