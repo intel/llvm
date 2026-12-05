@@ -1294,6 +1294,12 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
         IsEmbeddedIR ? StringRef(EmbeddedIRTarget) : StringRef(RegularTarget);
     Images.emplace_back(std::move(*MBOrDesc), SI.Properties, SI.Symbols,
                         ImageTarget, SI.CompileOptions, SI.LinkOptions);
+    // Mark the device images compiled for an IGCA target, so that the SYCL RT
+    // can distinguish them from regular images.
+    if (Args.getLastArgValue(OPT_arch_EQ).starts_with("igca_"))
+      Images.back().PropertyRegistry.add(
+          llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA, "isIgcaModule",
+          static_cast<uint32_t>(1));
   }
 
   if (Error E = compressImages(Images, Args))
