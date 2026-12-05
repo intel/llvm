@@ -170,7 +170,15 @@ bool CompilerInstance::createTarget() {
   getTarget().adjust(getDiagnostics(), getLangOpts(), getAuxTarget());
 
   if (auto *Aux = getAuxTarget()) {
-    Aux->adjust(getDiagnostics(), getLangOpts(), /*AuxTarget=*/nullptr);
+    if (getLangOpts().CUDAIsDevice) {
+      // The host's alignment rules depend on its language options, such as
+      // -fclang-abi-compat. Adjust the host before the device copies them.
+      LangOptions HostLangOpts = getLangOpts();
+      HostLangOpts.CUDAIsDevice = false;
+      Aux->adjust(getDiagnostics(), HostLangOpts, &getTarget());
+    } else {
+      Aux->adjust(getDiagnostics(), getLangOpts(), /*AuxTarget=*/nullptr);
+    }
     getTarget().setAuxTarget(Aux);
   }
 
