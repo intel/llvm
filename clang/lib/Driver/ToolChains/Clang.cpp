@@ -10864,6 +10864,30 @@ static void addRunTimeWrapperOpts(Compilation &C,
   }
 }
 
+// Pass the host objects and archives so the wrapper can define the
+// __sycl_registerlib_<unique_identifier> functions they may reference.
+static void addSYCLHostInputs(Compilation &C, ArgStringList &CmdArgs) {
+  llvm::SmallSetVector<StringRef, 4> Files;
+  for (const Command &Cmd : C.getJobs()) {
+    const Action &A = Cmd.getSource();
+    if (isa<OffloadUnbundlingJobAction>(A)) {
+      // We can't check for SYCL, archive unbundling actions don't have it as a
+      // host offload kind. Passing other inputs is fine: the wrapper only
+      // defines functions that objects reference, and skips objects whose SYCL
+      // device code is only for other targets.
+      assert(A.getInputs().size() == 1 &&
+             "Unbundling action expected to have a single input");
+      if (const auto *IA = dyn_cast<InputAction>(A.getInputs().front()))
+        Files.insert(IA->getInputArg().getValue());
+    } else if (isa<AssembleJobAction>(A) &&
+               A.isHostOffloading(Action::OFK_SYCL)) {
+      Files.insert_range(Cmd.getOutputFilenames());
+    }
+  }
+  for (StringRef File : Files)
+    CmdArgs.append({"-kind=host", C.getArgs().MakeArgString(File)});
+}
+
 void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
                                   const InputInfo &Output,
                                   const InputInfoList &Inputs,
@@ -10968,6 +10992,7 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       // Input files are passed via the batch job file table.
       WrapperArgs.push_back(C.getArgs().MakeArgString("-batch"));
     WrapperArgs.push_back(C.getArgs().MakeArgString(I.getFilename()));
+    addSYCLHostInputs(C, WrapperArgs);
 
     auto Cmd = std::make_unique<Command>(
         JA, *this, ResponseFileSupport::None(),
@@ -11056,6 +11081,8 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     assert(Inputs[I].isFilename() && "Invalid input.");
     CmdArgs.push_back(TCArgs.MakeArgString(Inputs[I].getFilename()));
   }
+  if (C.hasOffloadToolChain<Action::OFK_SYCL>())
+    addSYCLHostInputs(C, CmdArgs);
 
   C.addCommand(std::make_unique<Command>(
       JA, *this, ResponseFileSupport::None(),

@@ -23,6 +23,10 @@
 #include <vector>
 
 namespace llvm {
+namespace object {
+class ObjectFile;
+class SymbolicFile;
+} // namespace object
 namespace offloading {
 
 // SYCL binary image formats supported.
@@ -108,6 +112,28 @@ void addSYCLImageStrings(
 /// images reference the data of \p Buffer, which must outlive them.
 llvm::Expected<llvm::SmallVector<SYCLImage>>
 readSYCLImages(llvm::MemoryBufferRef Buffer);
+
+/// Prefix of the __sycl_registerlib_<unique_identifier> functions. SYCL host
+/// objects reference them to force their device code to be linked in, and the
+/// SYCL device link defines them.
+constexpr char SYCLRegisterLibPrefix[] = "__sycl_registerlib_";
+
+/// Defines the __sycl_registerlib_<unique_identifier> function \p Name in \p M,
+/// unless it already exists. The definition only needs to exist and does
+/// nothing. It is weak (in a COMDAT if supported) as it may be defined by
+/// multiple wrapper objects.
+void defineSYCLRegisterLibFunc(llvm::Module &M, llvm::StringRef Name);
+
+/// Returns the undefined __sycl_registerlib_<unique_identifier> references in
+/// \p Obj.
+llvm::Expected<llvm::SmallVector<std::string>>
+getSYCLRegisterLibRefs(const llvm::object::SymbolicFile &Obj);
+
+/// Returns the <triple>[-<arch>] targets of the SYCL device code bundled in
+/// \p Obj by the old offloading model, from its __CLANG_OFFLOAD_BUNDLE__sycl-
+/// sections.
+llvm::Expected<llvm::SmallVector<llvm::StringRef>>
+getSYCLBundleTargets(const llvm::object::ObjectFile &Obj);
 
 } // namespace offloading
 } // namespace llvm

@@ -586,6 +586,12 @@ void visualstudio::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(
         Args.MakeArgString(std::string("-out:") + Output.getFilename()));
 
+  // When performing a link for dependency file information, undefined symbols
+  // are OK. True link time errors for symbols will be captured at host link.
+  // The Gnu toolchain does the same.
+  if (JA.getType() == types::TY_Host_Dependencies_Image)
+    CmdArgs.push_back("/FORCE:UNRESOLVED");
+
   // Control Flow Guard checks
   for (const Arg *A : Args.filtered(options::OPT__SLASH_guard)) {
     StringRef GuardArgs = A->getValue();

@@ -16,6 +16,8 @@
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Frontend/Offloading/OffloadWrapper.h"
+#include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
+#include "llvm/Object/IRObjectFile.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include <cassert>
@@ -133,11 +135,48 @@ llvm::Function *CodeGenModule::embedSYCLDeviceBinary() {
   return RegistrationFunc;
 }
 
+/// Return true if any of the offload objects may contain SYCL device code.
+static bool mayHaveSYCLDeviceCode(CodeGenModule &CGM) {
+  return llvm::any_of(CGM.getCodeGenOpts().OffloadObjects, [&](StringRef File) {
+    auto BufferOrErr = CGM.getFileSystem()->getBufferForFile(File);
+    // If the file can't be opened, assume it has device code. The file is
+    // opened again later when it is embedded, which reports the error.
+    if (!BufferOrErr)
+      return true;
+    // The symbol table check below only works on bitcode. Assume anything
+    // else (e.g. an offload binary, or textual IR with -S) has device code.
+    if (llvm::identify_magic((*BufferOrErr)->getBuffer()) !=
+        llvm::file_magic::bitcode)
+      return true;
+    // Only read the symbol table, which is much cheaper than loading the
+    // module. If it can't be read, assume there is device code.
+    auto SymtabOrErr =
+        llvm::object::readIRSymtab((*BufferOrErr)->getMemBufferRef());
+    return llvm::errorToBool(SymtabOrErr.takeError()) ||
+           !SymtabOrErr->TheReader.symbols().empty();
+  });
+}
+
 llvm::Function *CodeGenModule::createSYCLRegisterLibFunc() {
   assert(!LangOpts.SYCLUniquePrefix.empty() &&
          "Expected non-empty SYCL unique prefix");
+  if (!LangOpts.OffloadingNewDriver) {
+    // clang-offload-wrapper defines the function for the references it finds
+    // in the host object files. With LTO in the old offloading model, the host
+    // side is bitcode instead, so nothing would define the function and the
+    // link would fail. The reference is only needed for static libraries,
+    // which don't work with LTO in the old offloading model anyway, see
+    // https://github.com/intel/llvm/issues/24022.
+    if (CodeGenOpts.PrepareForLTO)
+      return nullptr;
+    // With -fno-sycl-rdc, an object without device code may be linked without
+    // a device link, so nothing would define the function, see
+    // https://github.com/intel/llvm/issues/23528.
+    if (!LangOpts.GPURelocatableDeviceCode && !mayHaveSYCLDeviceCode(*this))
+      return nullptr;
+  }
   std::string RegisterFuncName =
-      "__sycl_registerlib_" + LangOpts.SYCLUniquePrefix;
+      llvm::offloading::SYCLRegisterLibPrefix + LangOpts.SYCLUniquePrefix;
   llvm::FunctionType *RegisterFTy =
       llvm::FunctionType::get(VoidTy, /*isVarArg=*/false);
   // Declare the symbol and emit a global constructor that calls it.
