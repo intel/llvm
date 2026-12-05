@@ -182,6 +182,10 @@ public:
   ///        it's pointing to is then set according to the outcome.
   void waitInternal(bool *Success = nullptr);
 
+  /// Waits for the events attached to this one with attachEventToComplete()
+  /// or attachEventToCompleteWeak().
+  void waitForPostCompleteEvents();
+
   /// Marks this event as completed.
   void setComplete();
 
@@ -399,6 +403,16 @@ public:
     return MPostCompleteEvents;
   }
 
+  /// \return true if other events were attached to this one with
+  /// attachEventToComplete(). Waiting for such an event also waits for the
+  /// attached ones, which the backend knows nothing about (e.g. the host-task
+  /// partitions of an executable graph), so a UR-level wait on the queue or
+  /// device is not a substitute for waiting on the event itself.
+  bool hasPostCompleteEvents() const {
+    std::lock_guard<std::mutex> Lock(MMutex);
+    return !MPostCompleteEvents.empty();
+  }
+
   void setEnqueued() { MIsEnqueued = true; }
 
   bool isHost() { return MIsHostEvent; }
@@ -496,7 +510,7 @@ protected:
   // HostEventState enum.
   std::atomic<int> MState;
 
-  std::mutex MMutex;
+  mutable std::mutex MMutex;
   std::condition_variable cv;
 
   /// Store the command graph associated with this event, if any.
