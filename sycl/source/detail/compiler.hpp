@@ -80,6 +80,9 @@
 /// PropertySetRegistry::SYCL_IGCA_METADATA defined in PropertySetIO.h
 #define __SYCL_PROPERTY_SET_SYCL_IGCA_METADATA "SYCL/igca metadata"
 
+/// Module-wide keys of the [SYCL/igca metadata] property set.
+#define __SYCL_IGCA_METADATA_IS_IGCA_MODULE "isIgcaModule"
+
 /// Program metadata tags recognized by the PI backends. For kernels the tag
 /// must appear after the kernel name.
 #define __SYCL_PROGRAM_METADATA_TAG_REQD_WORK_GROUP_SIZE "@reqd_work_group_size"

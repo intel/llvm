@@ -9,6 +9,7 @@
 
 #include "ur_utils.hpp"
 #include <detail/compiler.hpp>
+#include <sycl/backend_types.hpp>
 #include <sycl/detail/common.hpp>
 #include <sycl/detail/os_util.hpp>
 #include <sycl/detail/ur.hpp>
@@ -154,8 +155,17 @@ public:
 
   virtual ~RTDeviceBinaryImage() {}
 
-  bool supportsSpecConstants() const {
-    return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV;
+  /// Returns true if specialization constant values can be passed to the
+  /// backend when a program is created from this image on \p Backend.
+  ///
+  /// That is the case for SPIR-V images. It is also the case for modules built
+  /// in `--offload-arch` mode on Level Zero: their specialization constants
+  /// are always native, even when the module holds AOT-compiled native code,
+  /// because `zeModuleCreate` recompiles from the SPIR-V sub-module embedded
+  /// next to it when non-default values are passed.
+  bool supportsSpecConstants(backend Backend) const {
+    return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV ||
+           (isIgcaModule() && Backend == backend::ext_oneapi_level_zero);
   }
 
   const sycl_device_binary_struct &getRawData() const { return *get(); }
@@ -253,6 +263,12 @@ public:
   }
   const PropertyRange &getMiscProperties() const { return Misc; }
 
+  /// Returns true if this module was built in `--offload-arch` mode, i.e. it
+  /// holds one sub-module per IGCA target it was built for. Such a module is
+  /// handled differently from a module built via `-fsycl-targets`, and a
+  /// single binary may contain both kinds, so this is asked per module.
+  bool isIgcaModule() const { return IsIgcaModule; }
+
   std::uintptr_t getImageID() const {
     assert(Bin && "Image ID is not available without a binary image.");
     return ImageId;
@@ -291,6 +307,8 @@ protected:
   RTDeviceBinaryImage::PropertyRange WorkGroupDynamicLocalMem;
   RTDeviceBinaryImage::PropertyRange RegisteredKernels;
   RTDeviceBinaryImage::PropertyRange Misc;
+  RTDeviceBinaryImage::PropertyRange IgcaMetadata;
+  bool IsIgcaModule = false;
 
   std::vector<ur_program_metadata_t> ProgramMetadataUR;
 
