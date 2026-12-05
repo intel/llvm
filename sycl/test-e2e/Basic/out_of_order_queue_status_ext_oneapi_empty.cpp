@@ -63,12 +63,24 @@ void TestFunc(queue &Q) {
   free(Y, Q);
 }
 
+// Waiting for the event of the last command completes all commands, so the
+// queue is empty right after that even if the backend queue is still reported
+// as busy.
+void TestEmptyAfterEventWait(queue &Q) {
+  for (int I = 0; I < 10; I++) {
+    auto Ev = Q.single_task([] {});
+    Q.single_task(Ev, [] {}).wait();
+    assert(Q.ext_oneapi_empty() && "Queue is expected to be empty");
+  }
+}
+
 int main() {
   queue Q;
 
   bool ExceptionThrown = false;
   try {
     TestFunc(Q);
+    TestEmptyAfterEventWait(Q);
   } catch (sycl::exception &E) {
     ExceptionThrown = true;
   }
