@@ -10,6 +10,7 @@
 #include "adapter.hpp"
 #include "logger/ur_logger.hpp"
 #include "platform.hpp"
+#include "ur_pool_manager.hpp"
 #include "ur_util.hpp"
 #include <algorithm>
 #include <climits>
@@ -1619,6 +1620,8 @@ ur_result_t urDeviceGetInfo(
     return ReturnValue(false);
   case UR_DEVICE_INFO_IS_INTEGRATED_GPU:
     return ReturnValue(static_cast<ur_bool_t>(Device->isIntegrated() != 0));
+  case UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP:
+    return ReturnValue(static_cast<ur_bool_t>(Device->isUsmPoolingDisabled()));
   case UR_DEVICE_INFO_XE_STACK_COUNT:
     return ReturnValue(uint32_t{Device->ZeXEDeviceProperties->numXeStacks});
   case UR_DEVICE_INFO_XE_REGIONS_PER_STACK:
@@ -2044,6 +2047,50 @@ ur_device_handle_t_::useImmediateCommandLists() {
   default:
     return NotUsed;
   }
+}
+
+// Intel drivers report driverVersion = 0x01030000 + the build number.
+static uint32_t intel_driver_build(ze_driver_handle_t driver) {
+  constexpr uint32_t IntelDriverVersionBase = 0x01030000u;
+  ZeStruct<ze_driver_properties_t> props;
+  if (zeDriverGetProperties(driver, &props) != ZE_RESULT_SUCCESS ||
+      props.driverVersion < IntelDriverVersionBase) {
+    return 0;
+  }
+  return props.driverVersion - IntelDriverVersionBase;
+}
+
+bool ur_device_handle_t_::isUsmPoolingDisabled() {
+  return isBMGOrNewer() && intel_driver_build(Platform->ZeDriver) >=
+                               UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD;
+}
+
+bool isUsmPoolingDisabled(const ur_context_common_t *Context,
+                          ur_device_handle_t Device) {
+  if (Device)
+    return Device->isUsmPoolingDisabled();
+
+  const auto &Devices = Context->getDevices();
+  return !Devices.empty() &&
+         std::all_of(Devices.begin(), Devices.end(),
+                     [](ur_device_handle_t Device) {
+                       return Device->isUsmPoolingDisabled();
+                     });
+}
+
+bool isUsmPoolingDisabled(const usm::pool_descriptor &Desc) {
+  bool Disabled =
+      isUsmPoolingDisabled(common_cast(Desc.hContext),
+                           Desc.hDevice ? common_cast(Desc.hDevice) : nullptr);
+
+  if (Disabled) {
+    UR_LOG(DEBUG,
+           "USM pooling is disabled on Xe2 or newer devices with Intel L0 "
+           "driver build {} or newer, desc:{}",
+           UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD,
+           logger::makeStringFromStreamable(Desc));
+  }
+  return Disabled;
 }
 
 bool ur_device_handle_t_::useRelaxedAllocationLimits() {

@@ -33,6 +33,19 @@ std::ostream &operator<<(std::ostream &os, EnqueueAllocTestParam param) {
   return os;
 }
 
+// Mirrors how the Level Zero adapter determines whether USM pooling is
+// disabled, via the UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP device info
+// query.
+bool isUsmPoolingDisabledForDevice(ur_device_handle_t device) {
+  ur_bool_t disabled = false;
+  if (urDeviceGetInfo(device, UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP,
+                      sizeof(disabled), &disabled,
+                      nullptr) != UR_RESULT_SUCCESS) {
+    return false;
+  }
+  return disabled;
+}
+
 struct urL0EnqueueAllocTest
     : uur::urKernelExecutionTestWithParam<EnqueueAllocTestParam> {
   void SetUp() override {
@@ -235,7 +248,15 @@ TEST_P(urL0EnqueueAllocTest, SuccessReuse) {
   ur_event_handle_t allocEvent2 = nullptr;
   ASSERT_SUCCESS(enqueueUSMAllocFunc(queue, nullptr, sizeof(DATA), nullptr, 1,
                                      &freeEvent, &ptr2, &allocEvent2));
-  ASSERT_EQ(ptr2, ptr); // Memory should be reused from previous allocation.
+  // Memory should normally be reused from the previous allocation. However,
+  // on Xe2-or-newer devices with Intel L0 driver build
+  // UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD or newer, the adapter
+  // disables USM pooling and falls back to a UMF proxy pool (see
+  // ur_device_handle_t_::isUsmPoolingDisabled()), which has no reuse
+  // semantics, so the address is not guaranteed to be reused there.
+  if (!isUsmPoolingDisabledForDevice(device)) {
+    ASSERT_EQ(ptr2, ptr);
+  }
   ASSERT_NE(allocEvent2, nullptr);
 
   ASSERT_SUCCESS(urEventRelease(allocEvent));

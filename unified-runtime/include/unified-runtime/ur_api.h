@@ -2621,6 +2621,9 @@ typedef enum ur_device_info_t {
   /// of this device. Returns 0 if the device does not support address range
   /// handles.
   UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP = 0x20C0,
+  /// [::ur_bool_t] returns true if USM pooling is disabled for the
+  /// device, e.g. because the driver already handles pooling itself.
+  UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP = 0x20D0,
   /// [::ur_bool_t] Returns true if the device supports the USM P2P
   /// experimental feature.
   UR_DEVICE_INFO_USM_P2P_SUPPORT_EXP = 0x4000,
