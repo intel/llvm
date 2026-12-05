@@ -21,9 +21,11 @@
 #include <sycl/ext/oneapi/kernel_properties.hpp>
 #include <sycl/ext/oneapi/work_group_scratch_memory.hpp>
 #include <sycl/kernel_handler.hpp>
+#include <sycl/khr/kernel_properties.hpp>
 
 #include <assert.h>
 #include <optional>
+#include <tuple>
 #include <type_traits>
 
 namespace sycl {
@@ -31,6 +33,47 @@ inline namespace _V1 {
 namespace detail {
 
 enum class WrapAs { single_task, parallel_for, parallel_for_work_group };
+
+// The name and value of the IR attribute the compile-time kernel property
+// `Prop` is lowered to.
+template <typename Prop, typename = void>
+struct KernelPropertyMetaInfo
+    : ext::oneapi::experimental::detail::PropertyMetaInfo<Prop> {};
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+template <typename Prop>
+struct KernelPropertyMetaInfo<Prop, std::enable_if_t<khr::is_property_v<Prop>>>
+    : khr::property::detail::kernel_property_ir_attribute<Prop> {};
+
+// Library-side diagnostics of the sycl_khr_kernel_properties getter of the
+// (decayed) kernel function object type `KernelType`. A kernel function object
+// must not embed properties via both get(properties_tag) and
+// sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).
+template <typename KernelType> constexpr void diagnoseKhrKernelProperties() {
+  khr::property::detail::diagnose_embedded_kernel_properties<KernelType>();
+  static_assert(
+      !(ext::oneapi::experimental::detail::HasKernelPropertiesGetMethod<
+            KernelType>::value &&
+        khr::property::detail::has_kernel_properties_get<KernelType>::value),
+      "A kernel function object must not embed kernel properties via both "
+      "get(sycl::ext::oneapi::experimental::properties_tag) and "
+      "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).");
+}
+
+constexpr bool isSameIRAttributeName(const char *LHS, const char *RHS) {
+  for (; *LHS && *LHS == *RHS; ++LHS, ++RHS)
+    ;
+  return *LHS == *RHS;
+}
+
+// True if the sycl_khr_kernel_properties property `KhrProp` is lowered to the
+// same IR attribute as one of the other kernel properties `Props`.
+template <typename KhrProp, typename... Props>
+constexpr bool isConflictingKhrKernelProperty() {
+  return (isSameIRAttributeName(KernelPropertyMetaInfo<KhrProp>::name,
+                                KernelPropertyMetaInfo<Props>::name) ||
+          ...);
+}
+#endif // __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 
 // Helper for merging properties with ones defined in an optional kernel functor
 // getter.
@@ -54,6 +97,83 @@ struct GetMergedKernelProperties<
       PropertiesT, get_method_properties>;
 };
 
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+template <typename PropertiesT> struct KhrPropertiesAsTuple;
+template <typename... Props>
+struct KhrPropertiesAsTuple<khr::properties<Props...>> {
+  using type = std::tuple<Props...>;
+};
+#endif
+
+// The properties embedded via the sycl_khr_kernel_properties getter of the
+// kernel function object type `KernelType`, as a `std::tuple`.
+template <typename KernelType> struct GetKhrKernelProperties {
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+  using type = typename KhrPropertiesAsTuple<
+      typename khr::property::detail::embedded_kernel_properties<
+          KernelType>::properties_t>::type;
+#else
+  using type = std::tuple<>;
+#endif
+};
+
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+// The sycl_ext_oneapi_kernel_properties equivalent of the
+// sycl_khr_kernel_properties property `Prop`.
+template <typename Prop> struct OneapiEquivalentKernelProperty;
+template <std::size_t... Dims>
+struct OneapiEquivalentKernelProperty<
+    khr::property::detail::work_group_size_property<Dims...>> {
+  using type = ext::oneapi::experimental::work_group_size_key::value_t<Dims...>;
+};
+template <std::size_t... Dims>
+struct OneapiEquivalentKernelProperty<
+    khr::property::detail::work_group_size_hint_property<Dims...>> {
+  using type =
+      ext::oneapi::experimental::work_group_size_hint_key::value_t<Dims...>;
+};
+template <std::uint32_t Size>
+struct OneapiEquivalentKernelProperty<
+    khr::property::detail::sub_group_size_property<Size>> {
+  using type = ext::oneapi::experimental::sub_group_size_key::value_t<Size>;
+};
+
+// The sycl_ext_oneapi_kernel_properties equivalent of the
+// sycl_khr_kernel_properties property list `PropertiesT`.
+template <typename PropertiesT> struct OneapiEquivalentKernelProperties;
+template <typename... Props>
+struct OneapiEquivalentKernelProperties<khr::properties<Props...>> {
+  using type = decltype(ext::oneapi::experimental::properties{
+      typename OneapiEquivalentKernelProperty<Props>::type{}...});
+};
+#endif // __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+
+// The properties embedded into the kernel function object, the last of `Rest`,
+// of a kernel with reductions. Reductions only accept
+// sycl_ext_oneapi_kernel_properties property lists, so the properties embedded
+// via the sycl_khr_kernel_properties getter are lowered to their
+// sycl_ext_oneapi_kernel_properties equivalents.
+template <typename... RestT>
+auto getReductionKernelProperties(const RestT &...Rest) {
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+  using KernelType = std::remove_cv_t<
+      std::tuple_element_t<sizeof...(RestT) - 1, std::tuple<RestT...>>>;
+  diagnoseKhrKernelProperties<KernelType>();
+  // A kernel function object with both getters is diagnosed above.
+  if constexpr (!ext::oneapi::experimental::detail::
+                    HasKernelPropertiesGetMethod<KernelType>::value)
+    return typename OneapiEquivalentKernelProperties<
+        typename khr::property::detail::embedded_kernel_properties<
+            KernelType>::properties_t>::type{};
+  else
+    return ext::oneapi::experimental::detail::
+        RetrieveGetMethodPropertiesOrEmpty(Rest...);
+#else
+  return ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
+      Rest...);
+#endif
+}
+
 struct KernelWrapperHelperFuncs {
 
 #ifdef SYCL_LANGUAGE_VERSION
@@ -71,10 +191,8 @@ struct KernelWrapperHelperFuncs {
   template <typename KernelName, typename KernelType, typename... Props>
 #ifdef __SYCL_DEVICE_ONLY__
   [[__sycl_detail__::add_ir_attributes_function(
-      "sycl-single-task",
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::name...,
-      nullptr,
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::value...)]]
+      "sycl-single-task", KernelPropertyMetaInfo<Props>::name..., nullptr,
+      KernelPropertyMetaInfo<Props>::value...)]]
 #endif
 
   __SYCL_KERNEL_ATTR__ static void
@@ -91,10 +209,8 @@ struct KernelWrapperHelperFuncs {
   template <typename KernelName, typename KernelType, typename... Props>
 #ifdef __SYCL_DEVICE_ONLY__
   [[__sycl_detail__::add_ir_attributes_function(
-      "sycl-single-task",
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::name...,
-      nullptr,
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::value...)]]
+      "sycl-single-task", KernelPropertyMetaInfo<Props>::name..., nullptr,
+      KernelPropertyMetaInfo<Props>::value...)]]
 #endif
   __SYCL_KERNEL_ATTR__ static void
   kernel_single_task(const KernelType &KernelFunc, kernel_handler KH) {
@@ -112,8 +228,8 @@ struct KernelWrapperHelperFuncs {
             typename... Props>
 #ifdef __SYCL_DEVICE_ONLY__
   [[__sycl_detail__::add_ir_attributes_function(
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::name...,
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::value...)]]
+      KernelPropertyMetaInfo<Props>::name...,
+      KernelPropertyMetaInfo<Props>::value...)]]
 #endif
   __SYCL_KERNEL_ATTR__ static void
   kernel_parallel_for(const KernelType &KernelFunc) {
@@ -130,8 +246,8 @@ struct KernelWrapperHelperFuncs {
             typename... Props>
 #ifdef __SYCL_DEVICE_ONLY__
   [[__sycl_detail__::add_ir_attributes_function(
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::name...,
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::value...)]]
+      KernelPropertyMetaInfo<Props>::name...,
+      KernelPropertyMetaInfo<Props>::value...)]]
 #endif
   __SYCL_KERNEL_ATTR__ static void
   kernel_parallel_for(const KernelType &KernelFunc, kernel_handler KH) {
@@ -149,8 +265,8 @@ struct KernelWrapperHelperFuncs {
             typename... Props>
 #ifdef __SYCL_DEVICE_ONLY__
   [[__sycl_detail__::add_ir_attributes_function(
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::name...,
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::value...)]]
+      KernelPropertyMetaInfo<Props>::name...,
+      KernelPropertyMetaInfo<Props>::value...)]]
 #endif
   __SYCL_KERNEL_ATTR__ static void
   kernel_parallel_for_work_group(const KernelType &KernelFunc) {
@@ -167,8 +283,8 @@ struct KernelWrapperHelperFuncs {
             typename... Props>
 #ifdef __SYCL_DEVICE_ONLY__
   [[__sycl_detail__::add_ir_attributes_function(
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::name...,
-      ext::oneapi::experimental::detail::PropertyMetaInfo<Props>::value...)]]
+      KernelPropertyMetaInfo<Props>::name...,
+      KernelPropertyMetaInfo<Props>::value...)]]
 #endif
   __SYCL_KERNEL_ATTR__ static void
   kernel_parallel_for_work_group(const KernelType &KernelFunc,
@@ -204,14 +320,17 @@ template <WrapAs WrapAsVal, typename KernelName, typename KernelType,
           typename ElementType,
           typename PropertiesT = ext::oneapi::experimental::empty_properties_t,
           typename MergedPropertiesT = typename detail::
-              GetMergedKernelProperties<KernelType, PropertiesT>::type>
+              GetMergedKernelProperties<KernelType, PropertiesT>::type,
+          typename KhrPropertiesT =
+              typename detail::GetKhrKernelProperties<KernelType>::type>
 struct KernelWrapper;
 template <WrapAs WrapAsVal, typename KernelName, typename KernelType,
-          typename ElementType, typename PropertiesT, typename... MergedProps>
+          typename ElementType, typename PropertiesT, typename... MergedProps,
+          typename... KhrProps>
 struct KernelWrapper<
     WrapAsVal, KernelName, KernelType, ElementType, PropertiesT,
-    ext::oneapi::experimental::detail::properties_t<MergedProps...>>
-    : public KernelWrapperHelperFuncs {
+    ext::oneapi::experimental::detail::properties_t<MergedProps...>,
+    std::tuple<KhrProps...>> : public KernelWrapperHelperFuncs {
 
   static void wrap([[maybe_unused]] const KernelType &KernelFunc) {
 #ifdef __SYCL_DEVICE_ONLY__
@@ -228,17 +347,32 @@ struct KernelWrapper<
                 KernelType>::value),
         "get(sycl::ext::oneapi::experimental::properties_tag) member in "
         "kernel functor class must be declared as a const member function");
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+    diagnoseKhrKernelProperties<KernelType>();
+    // Two getters are diagnosed above.
+    constexpr bool HasTwoGetters =
+        ext::oneapi::experimental::detail::HasKernelPropertiesGetMethod<
+            KernelType>::value &&
+        khr::property::detail::has_kernel_properties_get<KernelType>::value;
+    static_assert(
+        HasTwoGetters ||
+            (!isConflictingKhrKernelProperty<KhrProps, MergedProps...>() &&
+             ...),
+        "A kernel property embedded via "
+        "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must "
+        "not also be specified as a sycl_ext_oneapi_kernel_properties "
+        "property.");
+#endif
     auto L = [&](auto &&...args) {
       if constexpr (WrapAsVal == WrapAs::single_task) {
-        kernel_single_task<KernelName, KernelType, MergedProps...>(
+        kernel_single_task<KernelName, KernelType, MergedProps..., KhrProps...>(
             std::forward<decltype(args)>(args)...);
       } else if constexpr (WrapAsVal == WrapAs::parallel_for) {
-        kernel_parallel_for<KernelName, ElementType, KernelType,
-                            MergedProps...>(
-            std::forward<decltype(args)>(args)...);
+        kernel_parallel_for<KernelName, ElementType, KernelType, MergedProps...,
+                            KhrProps...>(std::forward<decltype(args)>(args)...);
       } else if constexpr (WrapAsVal == WrapAs::parallel_for_work_group) {
         kernel_parallel_for_work_group<KernelName, ElementType, KernelType,
-                                       MergedProps...>(
+                                       MergedProps..., KhrProps...>(
             std::forward<decltype(args)>(args)...);
       } else {
         // Always false, but template-dependent. Can't compare `WrapAsVal`
