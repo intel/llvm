@@ -685,10 +685,10 @@ public:
   }
 
   ur_result_t queueIsGraphCapteEnabledExp(bool *pResult) override {
-    UR_CALL(commandListManagers.lock()[captureCmdListManagerIdx]
-                .queryGraphCaptureActive(pResult));
-
-    return UR_RESULT_SUCCESS;
+    // As in getNextCommandListId, query without the submission lock so
+    // dependencies on this queue cannot block behind synchronization.
+    return (*commandListManagers.get_no_lock())[captureCmdListManagerIdx]
+        .queryGraphCaptureActive(pResult);
   }
 
   ur_result_t queueGetGraphExp(ur_exp_graph_handle_t *phGraph) override {
