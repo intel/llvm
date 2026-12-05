@@ -43,6 +43,11 @@ void populateSYCLDeviceTraitsMacrosArgs(
 SmallString<64> getSYCLTargetMacro(const llvm::Triple &TT, StringRef Device);
 
 bool shouldDoPerObjectFileLinking(const Compilation &C);
+
+// Returns the device sanitizer ("address", "memory" or "thread") enabled by
+// -fsanitize= or forwarded with -Xsycl-target-frontend or -Xarch_device, or
+// an empty string.
+StringRef getDeviceSanitizerKind(const llvm::opt::ArgList &Args);
 // Runs llvm-spirv to convert spirv to bc, llvm-link, which links multiple LLVM
 // bitcode. Converts generated bc back to spirv using llvm-spirv, wraps with
 // offloading information. Finally compiles to object using llc

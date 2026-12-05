@@ -12084,60 +12084,6 @@ static const char *renderSYCLBackendOption(const ArgList &Args,
   return Args.MakeArgString(WrapperOption + Key + "=" + Prefix + Value);
 }
 
-/// Forward offloadlib/instrument-device-code/sanitize to
-/// getDefaultSYCLDeviceLibNames via --device-compiler=<arch>=<value>.
-/// Scoped by arch name, not full triple: old-model AOT triples embed an
-/// extra device component (getInputBitcodeLibrary) that breaks exact match.
-static void forwardSYCLDeviceLibSelectors(const llvm::opt::ArgList &Args,
-                                          const llvm::opt::ArgList &InputArgs,
-                                          ArrayRef<std::string> SPIRArchNames,
-                                          ArgStringList &CmdArgs) {
-  if (SPIRArchNames.empty())
-    return;
-
-  ArgStringList Selectors;
-  for (auto [Pos, Neg] :
-       {std::pair{options::OPT_offloadlib, options::OPT_no_offloadlib},
-        {options::OPT_fsycl_instrument_device_code,
-         options::OPT_fno_sycl_instrument_device_code}})
-    if (Arg *A = Args.getLastArg(Pos, Neg))
-      A->render(Args, Selectors);
-
-  if (Arg *A = Args.getLastArg(options::OPT_fsanitize_EQ,
-                               options::OPT_fno_sanitize_EQ)) {
-    A->render(Args, Selectors);
-  } else {
-    // -fsanitize=address can also reach the device compiler via
-    // -Xarch_device or -Xsycl-target-frontend[=<triple>], mirroring
-    // SYCLToolChain::getDeviceLibs's sanitizer detection.
-    //
-    // -Xarch_device must be read from the raw, untranslated InputArgs:
-    // every translated/derived ArgList reachable here (including Args
-    // above) has already had it stripped or rewritten by
-    // ToolChain::TranslateXarchArgs/TranslateArgs.
-    std::vector<std::string> XArgs =
-        Args.getAllArgValues(options::OPT_Xsycl_frontend);
-    llvm::append_range(XArgs,
-                       Args.getAllArgValues(options::OPT_Xsycl_frontend_EQ));
-    llvm::append_range(XArgs,
-                       InputArgs.getAllArgValues(options::OPT_Xarch_device));
-    for (StringRef Kind : {"address", "memory", "thread"}) {
-      std::string Needle = ("-fsanitize=" + Kind).str();
-      if (llvm::any_of(XArgs, [&](const std::string &V) {
-            return StringRef(V).contains(Needle);
-          })) {
-        Selectors.push_back(Args.MakeArgString(Needle));
-        break;
-      }
-    }
-  }
-
-  for (StringRef Selector : Selectors)
-    for (const std::string &ArchName : SPIRArchNames)
-      CmdArgs.push_back(Args.MakeArgString(Twine("--device-compiler=") +
-                                           ArchName + "=" + Selector));
-}
-
 void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
                                  const InputInfo &Output,
                                  const InputInfoList &Inputs,
@@ -12464,8 +12410,6 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     // clang-linker-wrapper.
     SmallVector<std::string, 4> BCLibList;
     bool HasNativeCPU = false;
-    SmallVector<std::string, 4> SPIRArchNames;
-    const ToolChain *SPIRTC = nullptr;
 
     auto ToolChainRange = C.getOffloadToolChains<Action::OFK_SYCL>();
     for (const auto &[Kind, TC] :
@@ -12488,11 +12432,6 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
           if (llvm::sys::path::extension(AddLib.Path) == ".bc")
             BCLibList.push_back(
                 (Twine(TargetTriple.str()) + "=" + AddLib.Path).str());
-      } else {
-        SPIRTC = TC;
-        std::string ArchName = TargetTriple.getArchName().str();
-        if (!llvm::is_contained(SPIRArchNames, ArchName))
-          SPIRArchNames.push_back(std::move(ArchName));
       }
 
       if (TargetTriple.isNVPTX())
@@ -12507,9 +12446,6 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         CmdArgs.push_back(
             Args.MakeArgString(Twine("--bitcode-library=") + Lib));
 
-    forwardSYCLDeviceLibSelectors(Args, C.getInputArgs(), SPIRArchNames,
-                                  CmdArgs);
-
     // -sycl-device-library-location=<dir> provides the location of the
     // native CPU/bfloat16 device libraries. Falls back to <Driver>/../lib.
     SmallString<128> DeviceLibDir(D.Dir);
@@ -12521,25 +12457,34 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString(
         Twine("-sycl-device-library-location=") + DeviceLibDir));
 
-    // -sycl-compiler-rt-dir=<dir> provides the location of
-    // libclang_rt.builtins.bc, used by the device sanitizer libraries.
-    if (!SPIRArchNames.empty()) {
-      assert(SPIRTC && "SPIRTC must be set whenever a SPIR/SPIR-V target is "
-                       "present");
-      // getCompilerRTPath() doesn't vary across SPIR/SPIR-V toolchains (they
-      // all have OS=unknown), so any one of them works here.
-      SmallString<128> CompilerRTPath(SPIRTC->getCompilerRTPath());
-      llvm::sys::path::append(CompilerRTPath, "spirv64-unknown-unknown");
-      if (llvm::sys::fs::exists(CompilerRTPath))
-        CmdArgs.push_back(Args.MakeArgString(Twine("-sycl-compiler-rt-dir=") +
-                                             CompilerRTPath));
+    // SPIR/SPIR-V device code that was not linked with the default device
+    // libraries at compile time (old offloading model) is linked with them by
+    // clang-linker-wrapper. The options below select and locate them, whatever
+    // the SYCL targets of this link are.
+    if (!Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                      true))
+      CmdArgs.push_back("--sycl-no-offloadlib");
+    if (!Args.hasFlag(options::OPT_fsycl_instrument_device_code,
+                      options::OPT_fno_sycl_instrument_device_code, true))
+      CmdArgs.push_back("--sycl-no-instrument-device-code");
+    // The untranslated arguments still hold -Xarch_device, which is dropped
+    // from the host arguments of this job.
+    StringRef SanitizerKind = SYCL::getDeviceSanitizerKind(C.getInputArgs());
+    if (!SanitizerKind.empty())
+      CmdArgs.push_back(Args.MakeArgString(Twine("--sycl-device-sanitizer=") +
+                                           SanitizerKind));
 
-      // -sycl-libc-dir=<dir> provides the location of libc.bc; same
-      // any-toolchain-works reasoning as getCompilerRTPath() above.
-      if (std::optional<std::string> StdlibPath = SPIRTC->getStdlibPath())
-        CmdArgs.push_back(
-            Args.MakeArgString(Twine("-sycl-libc-dir=") + *StdlibPath));
-    }
+    // libclang_rt.builtins.bc and libc.bc are only built for
+    // spirv64-unknown-unknown and serve every 64-bit SPIR/SPIR-V target.
+    SmallString<128> CompilerRTDir(D.ResourceDir);
+    llvm::sys::path::append(CompilerRTDir, "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(CompilerRTDir))
+      CmdArgs.push_back(
+          Args.MakeArgString(Twine("-sycl-compiler-rt-dir=") + CompilerRTDir));
+    SmallString<128> LibcDir(D.Dir);
+    llvm::sys::path::append(LibcDir, "..", "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(LibcDir))
+      CmdArgs.push_back(Args.MakeArgString(Twine("-sycl-libc-dir=") + LibcDir));
 
     if (C.getDriver().isSaveOffloadCodeEnabled()) {
       SmallString<128> DumpDir;
