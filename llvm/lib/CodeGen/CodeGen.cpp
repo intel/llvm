@@ -150,7 +150,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeSlotIndexesWrapperPassPass(Registry);
   initializeStackColoringLegacyPass(Registry);
   initializeStackFrameLayoutAnalysisLegacyPass(Registry);
-  initializeStackMapLivenessPass(Registry);
+  initializeStackMapLivenessLegacyPass(Registry);
   initializeStackProtectorPass(Registry);
   initializeStackSlotColoringLegacyPass(Registry);
   initializeStaticDataSplitterLegacyPass(Registry);
