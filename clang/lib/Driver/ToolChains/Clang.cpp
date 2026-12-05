@@ -12497,6 +12497,35 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString(
         Twine("-sycl-device-library-location=") + DeviceLibDir));
 
+    // SPIR/SPIR-V device code that was not linked with the default device
+    // libraries at compile time (old offloading model) is linked with them by
+    // clang-linker-wrapper. The options below select and locate them, whatever
+    // the SYCL targets of this link are.
+    if (!Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                      true))
+      CmdArgs.push_back("--sycl-no-offloadlib");
+    if (!Args.hasFlag(options::OPT_fsycl_instrument_device_code,
+                      options::OPT_fno_sycl_instrument_device_code, true))
+      CmdArgs.push_back("--sycl-no-instrument-device-code");
+    // The untranslated arguments still hold -Xarch_device, which is dropped
+    // from the host arguments of this job.
+    StringRef SanitizerKind = SYCL::getDeviceSanitizerKind(C.getInputArgs());
+    if (!SanitizerKind.empty())
+      CmdArgs.push_back(Args.MakeArgString(Twine("--sycl-device-sanitizer=") +
+                                           SanitizerKind));
+
+    // libclang_rt.builtins.bc and libc.bc are only built for
+    // spirv64-unknown-unknown and serve every 64-bit SPIR/SPIR-V target.
+    SmallString<128> CompilerRTDir(D.ResourceDir);
+    llvm::sys::path::append(CompilerRTDir, "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(CompilerRTDir))
+      CmdArgs.push_back(
+          Args.MakeArgString(Twine("-sycl-compiler-rt-dir=") + CompilerRTDir));
+    SmallString<128> LibcDir(D.Dir);
+    llvm::sys::path::append(LibcDir, "..", "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(LibcDir))
+      CmdArgs.push_back(Args.MakeArgString(Twine("-sycl-libc-dir=") + LibcDir));
+
     if (C.getDriver().isSaveOffloadCodeEnabled()) {
       SmallString<128> DumpDir;
       Arg *A = C.getArgs().getLastArg(options::OPT_save_offload_code_EQ);
