@@ -23,8 +23,15 @@ void test(queue &Q) {
 // CHECK-LABEL: define {{.*}} !work_group_scope
 // CHECK:         %[[PM:[A-Za-z0-9_.]+]] = alloca %"class.sycl::_V1::private_memory"{{.*}}, !work_item_scope
 // CHECK:         %[[OBJ:[A-Za-z0-9_.]+]] = alloca %class.anon
-// CHECK:       LeaderMat:
-// CHECK:         call void @llvm.memcpy.p0.p3.i64(ptr align {{[0-9]+}} %[[OBJ]], ptr addrspace(3)
+// The leader copies the PFWI lambda object into its shadow, then branches to
+// the block in which every work item copies it back. Capture that block from
+// the branch rather than by name, since value names may be discarded.
+// CHECK:         call void @llvm.memcpy.p3.p0.i64(ptr addrspace(3) {{.*}}, ptr {{.*}}%[[OBJ]],
+// CHECK:         br label %[[MAT:[A-Za-z0-9_.]+]]
+// CHECK-EMPTY:
+// CHECK-NEXT:  {{^}}[[MAT]]:
+// CHECK-NEXT:    call spir_func void @_Z22__spirv_ControlBarrieriii
+// CHECK:         call void @llvm.memcpy.p0.p3.i64(ptr {{.*}}%[[OBJ]], ptr addrspace(3)
 // CHECK:         [[CAST:%[0-9]+]] = addrspacecast ptr %[[PM]] to ptr addrspace(4)
 // CHECK-NEXT:    store ptr addrspace(4) [[CAST]], ptr addrspace(4) %{{.*}}
 // CHECK-NEXT:    call spir_func void @{{.*}}parallel_for_work_item

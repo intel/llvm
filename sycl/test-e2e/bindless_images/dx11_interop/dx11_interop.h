@@ -10,7 +10,6 @@
 #include <sycl/device.hpp>
 
 #include <atomic>
-#include <string_view>
 
 using namespace dx_helpers;
 
@@ -41,8 +40,8 @@ D3D11ProgramState::D3D11ProgramState(const sycl::device &syclDevice) {
   ComPtr<IDXGIFactory3> factory;
   ThrowIfFailed(CreateDXGIFactory2(dxgiFactoryFlags, IID_PPV_ARGS(&factory)));
 
-  auto hardwareAdapter = getDXGIHardwareAdapter<dx_version::DX11>(
-      factory.Get(), syclDevice.get_info<sycl::info::device::name>());
+  auto hardwareAdapter =
+      getDXGIHardwareAdapter<dx_version::DX11>(factory.Get(), syclDevice);
   assert(hardwareAdapter && "Invalid DirectX hardware adapter.");
 
   // Creating the D3D11 device.
