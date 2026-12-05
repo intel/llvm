@@ -25,10 +25,6 @@ constexpr uptr PVC_DEVICE_USM_MASK = 0xff00'0000'0000'0000ULL;
 constexpr uptr PVC_DEVICE_USM_BEGIN = 0xff00'0000'0000'0000ULL;
 constexpr uptr PVC_DEVICE_USM_END = 0xff00'ffff'ffff'ffffULL;
 
-constexpr uptr DG2_DEVICE_USM_MASK = 0xffff'0000'0000'0000ULL;
-constexpr uptr DG2_DEVICE_USM_BEGIN = 0xffff'8000'0000'0000ULL;
-constexpr uptr DG2_DEVICE_USM_END = 0xffff'ffff'ffff'ffffULL;
-
 const __SYCL_CONSTANT__ char __msan_print_shadow[] =
     "[kernel] __msan_get_shadow(addr=%p, as=%d) = %p: %02X\n";
 
@@ -180,17 +176,15 @@ inline uptr MemToShadow_DG2(uptr addr, uint32_t as) {
     ConvertGenericPointer(addr, as);
   }
 
-  if (as != ADDRESS_SPACE_GLOBAL || !(addr & DG2_DEVICE_USM_MASK))
-    return (uptr)GetMsanLaunchInfo->CleanShadow;
-
-  // Device USM only
-  auto shadow_begin = GetMsanLaunchInfo->GlobalShadowOffset;
-  auto shadow_end = GetMsanLaunchInfo->GlobalShadowOffsetEnd;
-  if (addr < shadow_begin) {
-    return addr + (shadow_begin - DG2_DEVICE_USM_BEGIN);
-  } else {
-    return addr - (DG2_DEVICE_USM_END - shadow_end + 1);
+  if (as == ADDRESS_SPACE_GLOBAL) {
+    return MsanDG2MemToShadow(GetMsanLaunchInfo->GlobalShadowOffset, addr);
+  } else if (as == ADDRESS_SPACE_LOCAL) {
+    return MemToShadow_Local(addr);
+  } else if (as == ADDRESS_SPACE_PRIVATE) {
+    return MemToShadow_Private(addr);
   }
+
+  return GetMsanLaunchInfo->CleanShadow;
 }
 
 inline uptr MemToShadow_PVC(uptr addr, uint32_t as) {
@@ -250,6 +244,15 @@ inline uptr MemToOrigin_CPU(uptr addr) {
 }
 
 inline uptr MemToOrigin_DG2(uptr addr, uint32_t as) {
+  if (as == ADDRESS_SPACE_GENERIC) {
+    ConvertGenericPointer(addr, as);
+  }
+
+  if (as == ADDRESS_SPACE_GLOBAL) {
+    return MsanDG2MemToOrigin(GetMsanLaunchInfo->GlobalShadowOffset, addr);
+  }
+
+  // Return clean shadow (0s) by default
   return GetMsanLaunchInfo->CleanShadow;
 }
 

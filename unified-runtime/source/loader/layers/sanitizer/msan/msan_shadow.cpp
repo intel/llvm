@@ -529,21 +529,42 @@ uptr MsanShadowMemoryPVC::MemToOrigin(uptr Ptr) {
 }
 
 uptr MsanShadowMemoryDG2::MemToShadow(uptr Ptr) {
-  assert(MsanShadowMemoryDG2::IsDeviceUSM(Ptr) && "Ptr must be device USM");
-  if (Ptr < ShadowBegin) {
-    return Ptr + (ShadowBegin - 0xffff'8000'0000'0000ULL);
-  } else {
-    return Ptr - (0xffff'ffff'ffff'ffffULL - ShadowEnd + 1);
-  }
+  return MsanDG2MemToShadow(ShadowBegin, Ptr);
 }
 
 uptr MsanShadowMemoryDG2::MemToOrigin(uptr Ptr) {
-  assert(MsanShadowMemoryDG2::IsDeviceUSM(Ptr) && "Ptr must be device USM");
-  if (Ptr < ShadowBegin) {
-    return Ptr + (ShadowBegin - 0xffff'8000'0000'0000ULL);
-  } else {
-    return Ptr - (0xffff'ffff'ffff'ffffULL - ShadowEnd + 1);
+  return MsanDG2MemToOrigin(ShadowBegin, Ptr);
+}
+
+ur_result_t MsanShadowMemoryDG2::CheckShadowRange(uptr Ptr, uptr Size) {
+  // Only the range itself is checked: it must be in the VA range of its kind,
+  // and its shadow must be contiguous, see MsanDG2FoldedOffset()
+  constexpr uptr Q = MSAN_DG2_QUADRANT_SIZE;
+  constexpr uptr DeviceUSMBegin = 0xffff'8000'0000'0000ULL;
+  constexpr uptr HostUSMEnd = 0x8000'0000'0000ULL;
+
+  if (Size == 0) {
+    return UR_RESULT_SUCCESS;
   }
+
+  const char *Reason = nullptr;
+  if (Size > Q) {
+    Reason = "range is larger than 16TB";
+  } else if (MsanDG2IsDeviceUSM(Ptr) && Ptr < DeviceUSMBegin) {
+    Reason = "device USM is below 0xffff800000000000";
+  } else if (!MsanDG2IsDeviceUSM(Ptr) && Ptr > HostUSMEnd - Size) {
+    Reason = "host/shared USM is beyond 47 bits";
+  } else if (MsanDG2FoldedOffset(ShadowBegin, Ptr) > Q - Size) {
+    Reason = "range crosses a 16TB fold boundary";
+  }
+
+  if (Reason) {
+    UR_LOG_L(getContext()->logger, ERR,
+             "Memory {} - {} is not covered by the shadow memory layout: {}",
+             (void *)Ptr, (void *)(Ptr + Size), Reason);
+    return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+  }
+  return UR_RESULT_SUCCESS;
 }
 
 } // namespace msan
