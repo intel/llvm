@@ -144,6 +144,13 @@ def do_configure(args, passthrough_args):
                 runtime_targets += libclc_nvidia_target_names
             cmake_options["LLVM_SPIRV_ENABLE_LIBSPIRV_DIS"] = "ON"
 
+    if args.disable_backends:
+        sycl_enabled_backends = [
+            backend
+            for backend in sycl_enabled_backends
+            if backend not in args.disable_backends
+        ]
+
     if args.enable_backends:
         sycl_enabled_backends += args.enable_backends
 
@@ -341,9 +348,9 @@ def main():
     parser.add_argument(
         "--level_zero_adapter_version",
         type=str,
-        choices=["V1", "V2", "ALL", "NONE"],
+        choices=["V1", "V2", "ALL"],
         default="ALL",
-        help="Choose Level Zero adapter version to build; use NONE to disable Level Zero",
+        help="Choose version of Level Zero adapter to build",
     )
     parser.add_argument(
         "--host-target",
@@ -392,6 +399,12 @@ def main():
     )
     parser.add_argument(
         "--enable-backends", action="append", help="Enable SYCL backend"
+    )
+    parser.add_argument(
+        "--disable-backends",
+        action="append",
+        choices=["level_zero", "level_zero_v2"],
+        help="Disable SYCL backend that --level_zero_adapter_version would enable",
     )
     parser.add_argument(
         "--disable-preview-lib",
