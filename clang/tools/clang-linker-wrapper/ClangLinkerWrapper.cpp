@@ -72,6 +72,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/Transforms/Utils/ModuleUtils.h"
 #include <optional>
 
 #define COMPILE_OPTS "compile-opts"
@@ -2433,32 +2434,195 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
   return std::move(SplitModules);
 }
 
-/// The device images produced for one IGCA target.
-struct IGCATargetModules {
+/// The device code of one IGCA target.
+struct IGCATarget {
   std::string Arch;
   llvm::Triple Triple;
+  /// The device inputs of the target.
+  ArrayRef<OffloadFile> Input;
+  std::pair<std::string, std::string> CompileLinkOptions;
+  std::vector<std::string> AOTDeviceArgs;
+  bool EmitOnlyKernelsAsEntryPoints = false;
+  /// The linked modules of the target and the entry points defined by each of
+  /// them.
+  std::vector<StringRef> LinkedModules;
+  std::vector<std::vector<std::string>> EntryPoints;
+  /// The device images produced for the target.
   std::vector<module_split::SplitModule> Modules;
 };
 
-/// Combines the device images of all IGCA targets in \p Targets into
-/// uber-modules. Every IGCA target defines the same kernels, so the images
-/// which define the same set of kernels, one from each IGCA target, are
-/// concatenated via `ocloc concat`.
+/// A vertical slice of the device code: the entry points which are defined by
+/// exactly the same IGCA targets.
+struct IGCASlice {
+  /// Indices of the IGCA targets defining the entry points, in increasing
+  /// order.
+  SmallVector<size_t> Targets;
+  std::vector<StringRef> EntryPoints;
+};
+
+/// The vertical slices of the device code of all IGCA targets.
+struct IGCASlices {
+  std::vector<IGCASlice> Slices;
+  /// Maps each entry point to the index of its slice.
+  StringMap<size_t> SliceOf;
+};
+
+/// \returns The names of the entry points defined by the module in \p File.
+static Expected<std::vector<std::string>>
+collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
+  // The linked modules don't exist in a dry run, so nothing is known about
+  // their entry points.
+  if (DryRun)
+    return std::vector<std::string>();
+
+  // Only the function declarations are needed, so the bodies are not loaded.
+  LLVMContext Context;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = getLazyIRFileModule(File, Err, Context);
+  if (!M)
+    return createStringError("failed to load module '" + File +
+                             "': " + Err.getMessage());
+
+  std::vector<std::string> EntryPoints;
+  for (const Function &F : *M)
+    if (module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints))
+      EntryPoints.push_back(F.getName().str());
+  return EntryPoints;
+}
+
+/// Organizes the entry points of all IGCA targets in \p Targets into vertical
+/// slices, such that every IGCA target of a slice defines all the entry points
+/// of the slice. There is exactly one slice when all the IGCA targets define
+/// the same entry points.
+static IGCASlices computeIGCASlices(ArrayRef<IGCATarget> Targets) {
+  // Find the IGCA targets which define each entry point. The targets are
+  // visited in order, so the indices are sorted.
+  StringMap<SmallVector<size_t>> DefiningTargets;
+  for (auto [I, Target] : llvm::enumerate(Targets))
+    for (const std::vector<std::string> &EntryPoints : Target.EntryPoints)
+      for (const std::string &Name : EntryPoints) {
+        SmallVector<size_t> &Indices = DefiningTargets[Name];
+        if (Indices.empty() || Indices.back() != I)
+          Indices.push_back(I);
+      }
+
+  // Sort the entry points by the IGCA targets which define them, then scan
+  // them: a new slice begins whenever the targets change.
+  SmallVector<std::pair<ArrayRef<size_t>, StringRef>> Entries;
+  for (const auto &Entry : DefiningTargets)
+    Entries.emplace_back(Entry.second, Entry.first());
+  llvm::sort(Entries);
+
+  IGCASlices Result;
+  for (auto [Indices, Name] : Entries) {
+    if (Result.Slices.empty() ||
+        ArrayRef(Result.Slices.back().Targets) != Indices)
+      Result.Slices.push_back({SmallVector<size_t>(Indices), {}});
+    Result.Slices.back().EntryPoints.push_back(Name);
+    Result.SliceOf[Name] = Result.Slices.size() - 1;
+  }
+  return Result;
+}
+
+/// Creates a module from the module in \p File which defines only the entry
+/// points of slice \p SliceIndex. The other entry points are removed, so that
+/// the post-link processing drops the code which only they use.
+///
+/// \returns The path of the created module.
+static Expected<StringRef> extractIGCASlice(StringRef File,
+                                            const IGCASlices &Slices,
+                                            size_t SliceIndex,
+                                            bool EmitOnlyKernelsAsEntryPoints) {
+  LLVMContext Context;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseIRFile(File, Err, Context);
+  if (!M)
+    return createStringError("failed to load module '" + File +
+                             "': " + Err.getMessage());
+
+  SmallPtrSet<Constant *, 8> Kernels;
+  SmallVector<Function *> Functions;
+  for (Function &F : *M) {
+    if (!module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints) ||
+        Slices.SliceOf.lookup(F.getName()) == SliceIndex)
+      continue;
+    // Kernels cannot be called, so they are removed. Other entry points may
+    // be called from the entry points of the slice, so only their definitions
+    // are removed.
+    if (F.hasKernelCallingConv())
+      Kernels.insert(&F);
+    Functions.push_back(&F);
+  }
+  removeFromUsedLists(*M, [&](Constant *C) { return Kernels.contains(C); });
+  for (Function *F : Functions) {
+    if (Kernels.contains(F)) {
+      F->replaceAllUsesWith(PoisonValue::get(F->getType()));
+      F->eraseFromParent();
+      continue;
+    }
+    F->deleteBody();
+    F->setComdat(nullptr);
+  }
+
+  Expected<StringRef> OutputFileOrErr = createOutputFile(
+      sys::path::stem(File) + ".slice" + Twine(SliceIndex), "bc");
+  if (!OutputFileOrErr)
+    return OutputFileOrErr.takeError();
+  std::error_code EC;
+  raw_fd_ostream OS(*OutputFileOrErr, EC, sys::fs::OF_None);
+  if (EC)
+    return createFileError(*OutputFileOrErr, EC);
+  WriteBitcodeToFile(*M, OS);
+  return *OutputFileOrErr;
+}
+
+/// Splits the linked modules of \p Target along the boundaries of the
+/// vertical slices in \p Slices. A module whose entry points all belong to the
+/// same slice is kept as is.
+///
+/// \returns The list of modules, each defining the entry points of a single
+/// slice.
+static Expected<std::vector<StringRef>>
+splitIGCATargetBySlices(const IGCATarget &Target, const IGCASlices &Slices) {
+  std::vector<StringRef> Modules;
+  for (auto [File, EntryPoints] :
+       llvm::zip_equal(Target.LinkedModules, Target.EntryPoints)) {
+    SmallVector<size_t> SliceIndices;
+    for (const std::string &Name : EntryPoints)
+      SliceIndices.push_back(Slices.SliceOf.lookup(Name));
+    llvm::sort(SliceIndices);
+    SliceIndices.erase(llvm::unique(SliceIndices), SliceIndices.end());
+
+    if (SliceIndices.size() <= 1) {
+      Modules.push_back(File);
+      continue;
+    }
+    for (size_t SliceIndex : SliceIndices) {
+      Expected<StringRef> SliceFileOrErr = extractIGCASlice(
+          File, Slices, SliceIndex, Target.EmitOnlyKernelsAsEntryPoints);
+      if (!SliceFileOrErr)
+        return SliceFileOrErr.takeError();
+      Modules.push_back(*SliceFileOrErr);
+    }
+  }
+  return Modules;
+}
+
+/// Combines the device images of the IGCA targets in \p Targets into
+/// uber-modules. The images which define the same set of kernels, one from
+/// each IGCA target of their vertical slice in \p Slices, are concatenated via
+/// `ocloc concat`.
 ///
 /// \returns The list of uber-modules.
 static Expected<std::vector<module_split::SplitModule>>
-createIGCAUberModules(MutableArrayRef<IGCATargetModules> Targets,
-                      const ArgList &Args) {
-  // Targets are collected in parallel, sort them for a deterministic output.
-  llvm::sort(Targets,
-             [](const IGCATargetModules &A, const IGCATargetModules &B) {
-               return A.Arch < B.Arch;
-             });
-
+createIGCAUberModules(MutableArrayRef<IGCATarget> Targets,
+                      const IGCASlices &Slices, const ArgList &Args) {
   // Group the images of all targets by the set of kernels they define.
   StringMap<size_t> GroupIndex;
-  SmallVector<SmallVector<module_split::SplitModule *>> Groups;
-  for (IGCATargetModules &Target : Targets) {
+  SmallVector<SmallVector<std::pair<size_t, module_split::SplitModule *>>>
+      Groups;
+  SmallVector<StringRef> GroupKernels;
+  for (auto [I, Target] : llvm::enumerate(Targets)) {
     for (module_split::SplitModule &SM : Target.Modules) {
       SmallVector<StringRef> Symbols;
       StringRef(SM.Symbols)
@@ -2467,25 +2631,36 @@ createIGCAUberModules(MutableArrayRef<IGCATargetModules> Targets,
       llvm::sort(Symbols);
       auto [It, Inserted] =
           GroupIndex.try_emplace(llvm::join(Symbols, "\n"), Groups.size());
-      if (Inserted)
+      if (Inserted) {
         Groups.emplace_back();
-      SmallVector<module_split::SplitModule *> &Group = Groups[It->second];
-      if (Group.size() != static_cast<size_t>(&Target - Targets.begin()))
-        return createStringError(
-            "device images of IGCA target '" + Target.Arch +
-            "' do not define the same kernels as other IGCA targets");
-      Group.push_back(&SM);
+        GroupKernels.push_back(Symbols.empty() ? StringRef() : Symbols.front());
+      }
+      Groups[It->second].emplace_back(I, &SM);
     }
   }
 
+  // Every IGCA target of a slice must provide exactly one image for each set
+  // of kernels of the slice. The slices are unknown for the images whose
+  // kernels were not seen when they were computed, e.g. in a dry run, so all
+  // IGCA targets are expected to provide these images.
+  SmallVector<size_t> AllTargets =
+      llvm::to_vector(llvm::seq<size_t>(0, Targets.size()));
   std::vector<module_split::SplitModule> UberModules;
-  for (SmallVector<module_split::SplitModule *> &Group : Groups) {
-    if (Group.size() != Targets.size())
+  for (auto [Group, Kernel] : llvm::zip_equal(Groups, GroupKernels)) {
+    auto SliceIt = Slices.SliceOf.find(Kernel);
+    ArrayRef<size_t> ExpectedTargets =
+        SliceIt == Slices.SliceOf.end()
+            ? ArrayRef<size_t>(AllTargets)
+            : ArrayRef<size_t>(Slices.Slices[SliceIt->second].Targets);
+    SmallVector<size_t> GroupTargets;
+    for (auto &[TargetIndex, SM] : Group)
+      GroupTargets.push_back(TargetIndex);
+    if (ArrayRef(GroupTargets) != ExpectedTargets)
       return createStringError(
           "device images of IGCA targets do not define the same kernels");
 
     module_split::SplitModule &UberModule =
-        UberModules.emplace_back(std::move(*Group.front()));
+        UberModules.emplace_back(std::move(*Group.front().second));
     if (Group.size() == 1)
       continue;
 
@@ -2499,7 +2674,7 @@ createIGCAUberModules(MutableArrayRef<IGCATargetModules> Targets,
 
     SmallVector<StringRef, 8> CmdArgs = {*OclocPath, "concat",
                                          UberModule.ModuleFilePath};
-    for (const module_split::SplitModule *SM : drop_begin(Group))
+    for (const auto &[TargetIndex, SM] : drop_begin(Group))
       CmdArgs.push_back(SM->ModuleFilePath);
     CmdArgs.push_back("-out");
     CmdArgs.push_back(*OutputFileOrErr);
@@ -2510,17 +2685,46 @@ createIGCAUberModules(MutableArrayRef<IGCATargetModules> Targets,
   return std::move(UberModules);
 }
 
-/// Run SYCL offloading pipeline for the given \p InputModules.
-/// Here steps consists of:
-/// * Link all input Modules.
-/// * PostLink process of the linked Module.
+/// Links the device code of \p InputModules together with the device
+/// libraries. In "no-rdc" mode the translation units are kept separate, so one
+/// linked module is returned for every input module.
+///
+/// \returns The list of linked modules.
+Expected<std::vector<StringRef>>
+linkSYCLDeviceModules(ArrayRef<StringRef> InputModules,
+                      const ArgList &LinkerArgs) {
+  std::vector<StringRef> Modules;
+  if (LinkerArgs.hasArg(OPT_no_sycl_rdc)) {
+    // Keep user translation units independent, but resolve device libraries
+    // for each one just as in the RDC pipeline.
+    Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
+    for (StringRef &Module : Modules) {
+      auto LinkedFile = sycl::linkDevice({Module}, LinkerArgs);
+      if (!LinkedFile)
+        return LinkedFile.takeError();
+      Module = *LinkedFile;
+    }
+  } else {
+    Expected<StringRef> OutputOrErr =
+        sycl::linkDevice(InputModules, LinkerArgs);
+    if (!OutputOrErr)
+      return OutputOrErr.takeError();
+
+    Modules.push_back(*OutputOrErr);
+  }
+
+  return Modules;
+}
+
+/// Runs the post-link processing and the device backend compilation of the
+/// linked \p Modules.
 ///
 /// \p WrappedOutputCallback allows to save output modules early for
 /// -fsycl-embed-ir case.
 ///
 /// \returns A list of split modules.
-Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
-    ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
+Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
+    ArrayRef<StringRef> Modules, const ArgList &LinkerArgs,
     const std::pair<std::string, std::string> &CompileLinkOptions,
     ArrayRef<std::string> AOTDeviceArgs,
     function_ref<void(StringRef)> WrappedOutputCallback) {
@@ -2586,28 +2790,6 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
       std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device") !=
       CompileArgsSplit.end();
 
-  // Note: pipeline can skip linking due to -fno-sycl-rdc option.
-  // In that case, we apply sycl processing to several modules.
-  std::vector<StringRef> Modules;
-  if (LinkerArgs.hasArg(OPT_no_sycl_rdc)) {
-    // Keep user translation units independent, but resolve device libraries
-    // for each one just as in the RDC pipeline.
-    Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
-    for (StringRef &Module : Modules) {
-      auto LinkedFile = sycl::linkDevice({Module}, LinkerArgs);
-      if (!LinkedFile)
-        return LinkedFile.takeError();
-      Module = *LinkedFile;
-    }
-  } else {
-    Expected<StringRef> OutputOrErr =
-        sycl::linkDevice(InputModules, LinkerArgs);
-    if (!OutputOrErr)
-      return OutputOrErr.takeError();
-
-    Modules.push_back(*OutputOrErr);
-  }
-
   std::vector<module_split::SplitModule> OutputModules;
   // TODO: parallelization of the loop below would lead to big performance
   // improvement.
@@ -2627,6 +2809,29 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   }
 
   return OutputModules;
+}
+
+/// Run SYCL offloading pipeline for the given \p InputModules.
+/// Here steps consists of:
+/// * Link all input Modules.
+/// * PostLink process of the linked Module.
+///
+/// \p WrappedOutputCallback allows to save output modules early for
+/// -fsycl-embed-ir case.
+///
+/// \returns A list of split modules.
+Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
+    ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
+    const std::pair<std::string, std::string> &CompileLinkOptions,
+    ArrayRef<std::string> AOTDeviceArgs,
+    function_ref<void(StringRef)> WrappedOutputCallback) {
+  Expected<std::vector<StringRef>> ModulesOrErr =
+      linkSYCLDeviceModules(InputModules, LinkerArgs);
+  if (!ModulesOrErr)
+    return ModulesOrErr.takeError();
+  return postLinkSYCLDeviceModules(*ModulesOrErr, LinkerArgs,
+                                   CompileLinkOptions, AOTDeviceArgs,
+                                   WrappedOutputCallback);
 }
 
 } // namespace sycl
@@ -3315,8 +3520,8 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
 
   // With `--offload-arch`, the device images of all IGCA targets are combined
   // into uber-modules once every target is processed.
-  std::mutex IGCAModulesMtx;
-  SmallVector<sycl::IGCATargetModules> IGCAModules;
+  std::mutex IGCATargetsMtx;
+  std::vector<sycl::IGCATarget> IGCATargets;
 
   // Initialize the images with any overriding inputs.
   if (Args.hasArg(OPT_override_image))
@@ -3417,67 +3622,94 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         InputFiles.emplace_back(*FileNameOrErr);
       }
 
-      Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-          sycl::runSYCLOffloadingPipeline(InputFiles, LinkerArgs,
-                                          CompileLinkOptions, AOTDeviceArgs,
-                                          AppendImageToWrapperOutput);
-      if (!ModulesOrErr)
-        return ModulesOrErr.takeError();
+      // The device images of all IGCA targets are organized into vertical
+      // slices once every target is linked, so only the linking is done here.
+      if (!OutputSYCLBIN && sycl::isIGCATarget(LinkerArgs)) {
+        Expected<std::vector<StringRef>> LinkedModulesOrErr =
+            sycl::linkSYCLDeviceModules(InputFiles, LinkerArgs);
+        if (!LinkedModulesOrErr)
+          return LinkedModulesOrErr.takeError();
 
-      std::vector<module_split::SplitModule> &Modules = *ModulesOrErr;
-      if (OutputSYCLBIN) {
-        SYCLBIN::SYCLBINModuleDesc MD;
-        MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
-        MD.TargetTriple =
-            llvm::Triple{LinkerArgs.getLastArgValue(OPT_triple_EQ)};
-        MD.SplitModules = std::move(Modules);
-        std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
-        SYCLBINModules.emplace_back(std::move(MD));
-      } else if (sycl::isIGCATarget(LinkerArgs)) {
-        std::scoped_lock<std::mutex> Guard(IGCAModulesMtx);
-        IGCAModules.push_back({LinkerArgs.getLastArgValue(OPT_arch_EQ).str(),
-                               TargetTriple, std::move(Modules)});
-      } else if (EmitFatbinOnly) {
-        // Package the finalized images with their runtime metadata; the host
-        // compilation wraps them for registration with the SYCL runtime.
-        Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
-            sycl::createSYCLImages(Modules, LinkerArgs,
-                                   /*IsEmbeddedIR=*/false, TargetTriple);
-        if (!SYCLImagesOrErr)
-          return SYCLImagesOrErr.takeError();
-
-        std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
-        // Keep the SYCL group even if post-link removed every image so the
-        // fatbin-only path below can emit the container needed by the host.
-        auto &SYCLImages = Images[OFK_SYCL];
-        for (offloading::SYCLImage &SYCLImage : *SYCLImagesOrErr) {
-          OffloadingImage TheImage{};
-          TheImage.TheImageKind =
-              Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
-          TheImage.TheOffloadKind = OFK_SYCL;
-          TheImage.StringData["triple"] =
-              Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_triple_EQ));
-          TheImage.StringData["arch"] =
-              Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_arch_EQ));
-          offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
-                                          SYCLImageStringSaver);
-          TheImage.Image = std::move(SYCLImage.Image);
-
-          SYCLImages.emplace_back(std::move(TheImage));
+        sycl::IGCATarget Target;
+        Target.Arch = LinkerArgs.getLastArgValue(OPT_arch_EQ).str();
+        Target.Triple = TargetTriple;
+        Target.Input = Input;
+        Target.CompileLinkOptions = std::move(CompileLinkOptions);
+        Target.AOTDeviceArgs = std::move(AOTDeviceArgs);
+        Target.EmitOnlyKernelsAsEntryPoints =
+            sycl::getSYCLPostLinkSettings(LinkerArgs, TargetTriple)
+                .EmitOnlyKernelsAsEntryPoints;
+        Target.LinkedModules = std::move(*LinkedModulesOrErr);
+        for (StringRef File : Target.LinkedModules) {
+          Expected<std::vector<std::string>> EntryPointsOrErr =
+              sycl::collectEntryPoints(File,
+                                       Target.EmitOnlyKernelsAsEntryPoints);
+          if (!EntryPointsOrErr)
+            return EntryPointsOrErr.takeError();
+          Target.EntryPoints.push_back(std::move(*EntryPointsOrErr));
         }
-      } else {
-        // TODO(NOM7): Remove this call and use community flow for bundle/wrap
-        Expected<StringRef> OutputFile =
-            sycl::runWrapperAndCompile(Modules, LinkerArgs);
-        if (!OutputFile)
-          return OutputFile.takeError();
 
-        // SYCL offload kind images are all ready to be sent to host linker.
-        // TODO: Currently, device code wrapping for SYCL offload happens in a
-        // separate path inside 'linkDevice' call seen above.
-        // This will eventually be refactored to use the 'common' wrapping
-        // logic that is used for other offload kinds.
-        AppendImageToWrapperOutput(*OutputFile);
+        std::scoped_lock<std::mutex> Guard(IGCATargetsMtx);
+        IGCATargets.push_back(std::move(Target));
+      } else {
+        Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
+            sycl::runSYCLOffloadingPipeline(InputFiles, LinkerArgs,
+                                            CompileLinkOptions, AOTDeviceArgs,
+                                            AppendImageToWrapperOutput);
+        if (!ModulesOrErr)
+          return ModulesOrErr.takeError();
+
+        std::vector<module_split::SplitModule> &Modules = *ModulesOrErr;
+        if (OutputSYCLBIN) {
+          SYCLBIN::SYCLBINModuleDesc MD;
+          MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
+          MD.TargetTriple =
+              llvm::Triple{LinkerArgs.getLastArgValue(OPT_triple_EQ)};
+          MD.SplitModules = std::move(Modules);
+          std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
+          SYCLBINModules.emplace_back(std::move(MD));
+        } else if (EmitFatbinOnly) {
+          // Package the finalized images with their runtime metadata; the host
+          // compilation wraps them for registration with the SYCL runtime.
+          Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
+              sycl::createSYCLImages(Modules, LinkerArgs,
+                                     /*IsEmbeddedIR=*/false, TargetTriple);
+          if (!SYCLImagesOrErr)
+            return SYCLImagesOrErr.takeError();
+
+          std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
+          // Keep the SYCL group even if post-link removed every image so the
+          // fatbin-only path below can emit the container needed by the host.
+          auto &SYCLImages = Images[OFK_SYCL];
+          for (offloading::SYCLImage &SYCLImage : *SYCLImagesOrErr) {
+            OffloadingImage TheImage{};
+            TheImage.TheImageKind =
+                Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
+            TheImage.TheOffloadKind = OFK_SYCL;
+            TheImage.StringData["triple"] =
+                Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_triple_EQ));
+            TheImage.StringData["arch"] =
+                Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_arch_EQ));
+            offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
+                                            SYCLImageStringSaver);
+            TheImage.Image = std::move(SYCLImage.Image);
+
+            SYCLImages.emplace_back(std::move(TheImage));
+          }
+        } else {
+          // TODO(NOM7): Remove this call and use community flow for bundle/wrap
+          Expected<StringRef> OutputFile =
+              sycl::runWrapperAndCompile(Modules, LinkerArgs);
+          if (!OutputFile)
+            return OutputFile.takeError();
+
+          // SYCL offload kind images are all ready to be sent to host linker.
+          // TODO: Currently, device code wrapping for SYCL offload happens in a
+          // separate path inside 'linkDevice' call seen above.
+          // This will eventually be refactored to use the 'common' wrapping
+          // logic that is used for other offload kinds.
+          AppendImageToWrapperOutput(*OutputFile);
+        }
       }
     }
     if (FirstNonSYCLKind != OFK_None) {
@@ -3560,15 +3792,55 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     WrappedOutput.push_back(*OutputOrErr);
   }
 
-  if (!IGCAModules.empty()) {
+  if (!IGCATargets.empty()) {
+    // Targets are collected in parallel, sort them for a deterministic output.
+    llvm::sort(IGCATargets,
+               [](const sycl::IGCATarget &A, const sycl::IGCATarget &B) {
+                 return A.Arch < B.Arch;
+               });
+    const sycl::IGCASlices Slices = sycl::computeIGCASlices(IGCATargets);
+
+    // Split the device code of every target into its vertical slices, then
+    // finalize each slice.
+    Err = parallelForEachError(
+        IGCATargets, [&](sycl::IGCATarget &Target) -> Error {
+          const OptTable &Tbl = getOptTable();
+          BumpPtrAllocator Alloc;
+          StringSaver Saver(Alloc);
+          auto BaseArgs =
+              Tbl.parseArgs(Argc, Argv, OPT_INVALID, Saver, [](StringRef Err) {
+                reportError(createStringError(Err));
+              });
+          auto LinkerArgs = getLinkerArgs(Target.Input, BaseArgs, OFK_SYCL);
+
+          Expected<std::vector<StringRef>> SliceModulesOrErr =
+              sycl::splitIGCATargetBySlices(Target, Slices);
+          if (!SliceModulesOrErr)
+            return SliceModulesOrErr.takeError();
+
+          Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
+              sycl::postLinkSYCLDeviceModules(
+                  *SliceModulesOrErr, LinkerArgs, Target.CompileLinkOptions,
+                  Target.AOTDeviceArgs, [&](StringRef ImagePath) {
+                    std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
+                    WrappedOutput.push_back(ImagePath);
+                  });
+          if (!ModulesOrErr)
+            return ModulesOrErr.takeError();
+          Target.Modules = std::move(*ModulesOrErr);
+          return Error::success();
+        });
+    if (Err)
+      return std::move(Err);
+
     Expected<std::vector<module_split::SplitModule>> UberModulesOrErr =
-        sycl::createIGCAUberModules(IGCAModules, Args);
+        sycl::createIGCAUberModules(IGCATargets, Slices, Args);
     if (!UberModulesOrErr)
       return UberModulesOrErr.takeError();
 
     // TODO: Use a dedicated runtime target for the uber-modules. Until then,
     // all IGCA targets share the triple of the first one.
-    const llvm::Triple &Triple = IGCAModules.front().Triple;
+    const llvm::Triple &Triple = IGCATargets.front().Triple;
     if (EmitFatbinOnly) {
       Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
           sycl::createSYCLImages(*UberModulesOrErr, Args,

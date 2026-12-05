@@ -86,13 +86,44 @@
 // SPLIT-CONTAINER-COUNT-2: producer sycl
 // SPLIT-CONTAINER-NOT: OFFLOADING IMAGE
 
-// IGCA targets which define different kernels are diagnosed.
-// RUN: llvm-offload-binary -o %t/mismatch.pack \
+// When the IGCA targets do not define the same kernels, the linked device code
+// of every target is split into vertical slices before the SYCL post-link
+// step: the kernels which both targets define are concatenated into an
+// uber-module, while the kernel which only igca_30r defines is kept in its own
+// image.
+// RUN: llvm-offload-binary -o %t/slices.pack \
 // RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/kernel.pack %t/func.pack %t/slices.pack \
+// RUN:   -o %t/slices.fatbin 2>&1 | FileCheck %s --check-prefix=SLICES
+// RUN: clang-linker-wrapper --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --sycl-post-link-options=-split=none --linker-path=/usr/bin/ld \
+// RUN:   %t/kernel.pack %t/func.pack %t/slices.pack \
+// RUN:   -o %t/slices.fatbin 2>&1 | FileCheck %s --check-prefix=SLICES
+// SLICES: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SLICES-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/slices.fatbin \
+// RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
+// SLICES-CONTAINER-COUNT-2: producer sycl
+// SLICES-CONTAINER-NOT: OFFLOADING IMAGE
+// RUN: llvm-strings %t/slices.fatbin | FileCheck %s --check-prefix=SLICES-CODE
+// SLICES-CODE-COUNT-2: {{^}}kernel{{$}}
+// SLICES-CODE-NOT: {{^}}kernel{{$}}
+// SLICES-CODE: {{^}}other_kernel{{$}}
+// SLICES-CODE-NOT: {{^}}kernel{{$}}
+
+// IGCA targets which split a slice into different device images are
+// diagnosed.
+// RUN: llvm-as %t/same-module.ll -o %t/same-module.bc
+// RUN: llvm-as %t/diff-module.ll -o %t/diff-module.bc
+// RUN: llvm-offload-binary -o %t/mismatch.pack \
+// RUN:   --image=file=%t/same-module.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
+// RUN:   --image=file=%t/diff-module.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
 // RUN: not clang-linker-wrapper --emit-fatbin-only --ocloc-path=%t \
-// RUN:   --linker-path=/usr/bin/ld %t/kernel.pack %t/func.pack %t/mismatch.pack \
-// RUN:   -o %t/mismatch.fatbin 2>&1 | FileCheck %s --check-prefix=MISMATCH
-// MISMATCH: error: device images of IGCA target{{.*}} do not define the same kernels
+// RUN:   --sycl-post-link-options=-split=source --linker-path=/usr/bin/ld \
+// RUN:   %t/mismatch.pack -o %t/mismatch.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MISMATCH
+// MISMATCH: error: device images of IGCA targets do not define the same kernels
 
 //--- kernel.ll
 target triple = "spir64-unknown-unknown"
@@ -121,6 +152,33 @@ define spir_kernel void @other_kernel() #0 {
 }
 
 attributes #0 = { "sycl-module-id"="other-kernel.cpp" }
+
+//--- same-module.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel1() #0 {
+  ret void
+}
+
+define spir_kernel void @kernel2() #0 {
+  ret void
+}
+
+attributes #0 = { "sycl-module-id"="a.cpp" }
+
+//--- diff-module.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel1() #0 {
+  ret void
+}
+
+define spir_kernel void @kernel2() #1 {
+  ret void
+}
+
+attributes #0 = { "sycl-module-id"="a.cpp" }
+attributes #1 = { "sycl-module-id"="b.cpp" }
 
 //--- ocloc
 #!/bin/sh

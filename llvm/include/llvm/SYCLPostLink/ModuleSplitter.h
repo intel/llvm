@@ -361,6 +361,11 @@ Error splitSYCLModule(
     std::unique_ptr<Module> M, ModuleSplitterSettings Settings,
     function_ref<Error(std::unique_ptr<ModuleDesc>)> PostSplitCallback);
 
+/// Returns true if \p F is an entry point of the device code. Kernels are
+/// always entry points. Unless \p EmitOnlyKernelsAsEntryPoints is set,
+/// SYCL_EXTERNAL functions are entry points as well.
+bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints);
+
 bool isESIMDFunction(const Function &F);
 
 /// Returns true if \p F is used but neither defined in its module nor an
