@@ -90,14 +90,23 @@
 // SPLIT-CONTAINER-COUNT-2: producer sycl
 // SPLIT-CONTAINER-NOT: OFFLOADING IMAGE
 
-// IGCA targets which define different kernels are diagnosed.
-// RUN: llvm-offload-binary -o %t/mismatch.pack \
-// RUN:   --image=file=%t/two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
-// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
-// RUN: not clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
-// RUN:   --linker-path=/usr/bin/ld %t/mismatch.pack -o %t/mismatch.fatbin 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=MISMATCH
-// MISMATCH: error: device images of IGCA target 'igca_30r' do not define the same kernels as other IGCA targets
+// When the IGCA targets do not define the same kernels, the device images are
+// organized into vertical slices: the kernels defined by both targets are
+// concatenated into an uber-module, while the kernels defined only by
+// igca_30r are kept in their own image.
+// RUN: llvm-offload-binary -o %t/slices.pack \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl \
+// RUN:   --image=file=%t/two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/slices.pack -o %t/slices.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SLICES
+// SLICES: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SLICES-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/slices.fatbin \
+// RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
+// SLICES-CONTAINER-COUNT-2: producer sycl
+// SLICES-CONTAINER-NOT: OFFLOADING IMAGE
 
 //--- resolved.ll
 target triple = "spir64-unknown-unknown"
