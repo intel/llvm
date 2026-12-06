@@ -74,8 +74,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMAMDGPUCodeGen
       LLVMAMDGPUDesc
       LLVMAMDGPUUtils
-      LLVMARMAsmParser
-      LLVMARMCodeGen
       LLVMAggressiveInstCombine
       LLVMAnalysis
       LLVMAsmParser
@@ -87,12 +85,9 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
-      LLVMDXILBitWriter
       LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
       LLVMDebuginfod
-      LLVMDirectXCodeGen
-      LLVMDirectXDesc
       LLVMFrontendOpenMP
       LLVMGlobalISel
       LLVMHexagonAsmParser
@@ -105,8 +100,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMLTO
       LLVMLoongArchCodeGen
       LLVMLoongArchDesc
-      LLVMM68kAsmParser
-      LLVMM68kCodeGen
       LLVMMCJIT
       LLVMMipsCodeGen
       LLVMObjCARCOpts
@@ -117,14 +110,12 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMOrcTargetProcess
       LLVMPasses
       LLVMPowerPCCodeGen
-      LLVMPowerPCDesc
       LLVMProfileData
       LLVMRISCVCodeGen
       LLVMRemarks
       LLVMSPIRVCodeGen
       LLVMScalarOpts
       LLVMSelectionDAG
-      LLVMSystemZCodeGen
       LLVMTarget
       LLVMTransformUtils
       LLVMVectorize
