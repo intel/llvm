@@ -404,7 +404,7 @@ def main():
         "--disable-backends",
         action="append",
         choices=["level_zero", "level_zero_v2"],
-        help="Disable SYCL backend that --level_zero_adapter_version would enable",
+        help="Disable SYCL backend",
     )
     parser.add_argument(
         "--disable-preview-lib",
