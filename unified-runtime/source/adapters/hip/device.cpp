@@ -1036,6 +1036,15 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
     return ReturnValue(false);
   case UR_DEVICE_INFO_ASYNC_BARRIER:
     return ReturnValue(false);
+  case UR_DEVICE_INFO_ASYNC_USM_ALLOCATIONS_SUPPORT_EXP: {
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+    int MemPoolsSupported =
+        getAttribute(hDevice, hipDeviceAttributeMemoryPoolsSupported);
+    return ReturnValue(static_cast<ur_bool_t>(MemPoolsSupported));
+#else
+    return ReturnValue(false);
+#endif
+  }
   case UR_DEVICE_INFO_IL_VERSION:
     return ReturnValue("");
 

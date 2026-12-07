@@ -31,6 +31,32 @@ ur_context_handle_t_::getOwningURPool(umf_memory_pool_t *UMFPool) {
   return nullptr;
 }
 
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+ur_usm_pool_handle_t
+ur_context_handle_t_::getOrCreateDefaultDevicePool(ur_device_handle_t Device) {
+  std::lock_guard<std::mutex> Lock(Mutex);
+  auto It = DefaultDevicePools.find(Device);
+  if (It != DefaultDevicePools.end())
+    return It->second;
+
+  hipMemPool_t HipPool;
+  UR_CHECK_ERROR(hipDeviceGetDefaultMemPool(&HipPool, Device->getIndex()));
+  ur_usm_pool_handle_t Pool = new ur_usm_pool_handle_t_(this, Device, HipPool);
+  DefaultDevicePools.emplace(Device, Pool);
+  return Pool;
+}
+#endif
+
+ur_context_handle_t_::~ur_context_handle_t_() noexcept {
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+  // Only the wrappers are deleted; the native default pools are borrowed from
+  // the HIP runtime and must not be destroyed.
+  for (auto &Entry : DefaultDevicePools)
+    delete Entry.second;
+#endif
+  urAdapterRelease(ur::hip::adapter);
+}
+
 /// Create a UR context.
 ///
 UR_APIEXPORT ur_result_t UR_APICALL urContextCreate(

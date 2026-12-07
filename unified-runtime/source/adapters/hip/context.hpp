@@ -8,6 +8,7 @@
 //===----------------------------------------------------------------------===//
 #pragma once
 
+#include <map>
 #include <set>
 
 #include "adapter.hpp"
@@ -95,7 +96,7 @@ struct ur_context_handle_t_ : ur::hip::handle_base {
     UR_CHECK_ERROR(urAdapterRetain(ur::hip::adapter));
   };
 
-  ~ur_context_handle_t_() noexcept { urAdapterRelease(ur::hip::adapter); }
+  ~ur_context_handle_t_() noexcept;
 
   ur_context_handle_t_(const ur_context_handle_t_ &) = delete;
 
@@ -129,8 +130,17 @@ struct ur_context_handle_t_ : ur::hip::handle_base {
 
   ur_usm_pool_handle_t getOwningURPool(umf_memory_pool_t *UMFPool);
 
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+  // Returns the (context-owned) wrapper of the device's default native memory
+  // pool, creating it on first use.
+  ur_usm_pool_handle_t getOrCreateDefaultDevicePool(ur_device_handle_t Device);
+#endif
+
 private:
   std::mutex Mutex;
   std::vector<deleter_data> ExtendedDeleters;
   std::set<ur_usm_pool_handle_t> PoolHandles;
+#ifdef UR_HIP_MEMPOOL_SUPPORTED
+  std::map<ur_device_handle_t, ur_usm_pool_handle_t> DefaultDevicePools;
+#endif
 };
