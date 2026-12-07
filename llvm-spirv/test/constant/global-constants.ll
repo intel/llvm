@@ -14,10 +14,9 @@ target triple = "spir64-unknown-unknown"
 
 @global   = addrspace(1) constant i32 1 ; OpenCL global memory
 @constant = addrspace(2) constant i32 2 ; OpenCL constant memory
-; Workgroup variables must not have a non-null initializer in OpenCL, so the
-; SPIR-V backend drops the zero initializer of @local. @local is internal since
-; an exported variable without an initializer is reverse translated as a common
-; global, which cannot be constant.
+; OpenCL forbids Workgroup variable initializers, so llc drops a zero one and
+; rejects any other. @local is internal because an exported global with no
+; initializer is read back as common, and common globals cannot be constant.
 @local    = internal addrspace(3) constant i32 0 ; OpenCL local memory
 
 define i32 @getGlobal1() {
