@@ -14,6 +14,7 @@
 // RUN: %clangxx -### -fsycl --offload-new-driver \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s -x c++ \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   %S/Inputs/hip_multiple_inputs/a.cu 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=HASH --implicit-check-not=warning:
 // RUN: %clangxx -### -fsycl --no-offload-new-driver -fuse-cuid=hash \
@@ -23,6 +24,7 @@
 // RUN: %clangxx -### -fsycl --offload-new-driver -fuse-cuid=hash \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s -x c++ \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   %S/Inputs/hip_multiple_inputs/a.cu 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=HASH --implicit-check-not=warning:
 // HASH: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-cuid=[[CUID:[0-9a-f]+]]"{{.*}} "{{.*}}sycl-cuid.cpp"
@@ -38,6 +40,7 @@
 // RUN:   | FileCheck %s --check-prefix=HASH-WIN --implicit-check-not=warning:
 // RUN: %clang_cl -### -fsycl --offload-new-driver \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-pc-windows-msvc /c -- %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=HASH-WIN --implicit-check-not=warning:
 // HASH-WIN: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-cuid=[[CUID:[0-9a-f]+]]"
@@ -52,6 +55,7 @@
 // RUN:     --implicit-check-not=warning:
 // RUN: %clangxx -### -fsycl --offload-new-driver -fuse-cuid=random \
 // RUN:   -cuid=UNIQUE_anon1 -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s -check-prefixes=FIXED,FIXED-LIN \
 // RUN:     --implicit-check-not=warning:
@@ -61,6 +65,7 @@
 // RUN:     --implicit-check-not=warning:
 // RUN: %clang_cl -### -fsycl --offload-new-driver \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-pc-windows-msvc /clang:-cuid=UNIQUE_anon1 /c -- %s \
 // RUN:   2>&1 | FileCheck %s -check-prefixes=FIXED,FIXED-WIN \
 // RUN:     --implicit-check-not=warning:
@@ -74,6 +79,7 @@
 // RUN:   | FileCheck %s --check-prefix=RANDOM
 // RUN: %clangxx -### -fsycl --offload-new-driver -fuse-cuid=random \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=RANDOM
 // RANDOM: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-cuid=[[CUID:[0-9a-f]+]]"
@@ -85,6 +91,7 @@
 // RUN:   | FileCheck %s --check-prefix=NONE
 // RUN: %clangxx -### -fsycl --offload-new-driver -fuse-cuid=none \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NONE
 // NONE-NOT: "-cuid=
@@ -97,6 +104,7 @@
 // RUN: %clangxx -### -fsycl --offload-new-driver \
 // RUN:   -fsycl-targets=spir64,spir64_x86_64 \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=MULTI
 // MULTI-DAG: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-cuid=[[CUID:[0-9a-f]+]]"
@@ -109,6 +117,7 @@
 // RUN:   | FileCheck %s --check-prefix=SAVE
 // RUN: %clangxx -### -fsycl --offload-new-driver -save-temps \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=SAVE
 // SAVE: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-cuid=[[CUID:[0-9a-f]+]]"{{.*}} "{{.*}}sycl-cuid.cpp"
@@ -123,6 +132,7 @@
 // RUN:   | FileCheck %s --check-prefix=LINK
 // RUN: %clangxx -### -fsycl --offload-new-driver -fsycl-link \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=LINK
 // LINK: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-cuid=[[CUID:[0-9a-f]+]]"{{.*}} "{{.*}}sycl-cuid.cpp"
@@ -135,6 +145,7 @@
 // RUN:   | FileCheck %s --check-prefix=HOSTCOMP --implicit-check-not=warning:
 // RUN: %clangxx -### -fsycl --offload-new-driver -fsycl-host-compiler=g++ \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=HOSTCOMP --implicit-check-not=warning:
 // HOSTCOMP: "-cc1" "-triple" "spir64-unknown-unknown"{{.*}} "-fsycl-int-header={{.*}} "-cuid={{[0-9a-f]+}}"
@@ -147,6 +158,7 @@
 // RUN:   | FileCheck %s --check-prefix=INVALID
 // RUN: not %clangxx -### -fsycl --offload-new-driver -fuse-cuid=bad \
 // RUN:   -ccc-install-dir %{clang_install_dir} \
+// RUN:   --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:   --target=x86_64-unknown-linux-gnu -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=INVALID
 // INVALID: error: invalid value 'bad' in '-fuse-cuid=bad'
