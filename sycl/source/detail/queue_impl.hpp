@@ -399,6 +399,20 @@ public:
       sycl::span<const ext::oneapi::experimental::raw_kernel_arg> Args,
       const detail::code_location &CodeLoc, bool IsTopCodeLoc);
 
+  /// Submits a free function kernel with an explicit argument list, without
+  /// creating a handler or a command group object.
+  ///
+  /// \param RangeView is the execution range.
+  /// \param DeviceKernelInfo identifies the kernel to launch.
+  /// \param Args are the kernel arguments, as bytes plus their kind.
+  /// \param Props are the kernel launch properties.
+  void submit_free_function_direct_without_event(
+      const detail::nd_range_view &RangeView,
+      detail::DeviceKernelInfo *DeviceKernelInfo,
+      sycl::span<const sycl::detail::KernelArgView> Args,
+      const detail::KernelPropertyHolderStructTy &Props,
+      const detail::code_location &CodeLoc, bool IsTopCodeLoc);
+
   event submit_barrier_direct_with_event(sycl::span<const event> DepEvents,
                                          detail::CGType BarrierType,
                                          const detail::code_location &CodeLoc) {
@@ -1095,6 +1109,14 @@ protected:
   submit_direct(bool CallerNeedsEvent, sycl::span<const event> DepEvents,
                 SubmitCommandFuncType &SubmitCommandFunc, detail::CGType Type,
                 bool InsertBarrierForInOrderCommand);
+
+  /// Binds Args to the kernel described by KData and submits it. KernelImpl is
+  /// null when the kernel is resolved by name rather than given as an object.
+  template <typename ArgT>
+  void submit_kernel_args_direct_impl(
+      KernelData &KData, const std::shared_ptr<detail::kernel_impl> &KernelImpl,
+      sycl::span<const ArgT> Args, const detail::code_location &CodeLoc,
+      bool IsTopCodeLoc);
 
   template <typename ArgT>
   void submit_kernel_obj_direct_impl(

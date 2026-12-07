@@ -1994,6 +1994,24 @@ TEST_P(urDeviceGetInfoTest, SuccessVirtualMemorySupported) {
   ASSERT_TRUE(casted_value == false || casted_value == true);
 }
 
+TEST_P(urDeviceGetInfoTest, SuccessAddressRangeExportTypes) {
+  size_t property_size = 0;
+  const ur_device_info_t property_name =
+      UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP;
+
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(device, property_name, 0, nullptr, &property_size),
+      property_name);
+  ASSERT_EQ(property_size, sizeof(ur_exp_address_range_export_type_flags_t));
+
+  ur_exp_address_range_export_type_flags_t property_value =
+      UR_EXP_ADDRESS_RANGE_EXPORT_TYPE_FLAG_FORCE_UINT32;
+  ASSERT_SUCCESS(urDeviceGetInfo(device, property_name, property_size,
+                                 &property_value, nullptr));
+
+  ASSERT_EQ(property_value & UR_EXP_ADDRESS_RANGE_EXPORT_TYPE_FLAGS_MASK, 0);
+}
+
 TEST_P(urDeviceGetInfoTest, SuccessFp16Atomic) {
   size_t property_size = 0;
   const ur_device_info_t property_name = UR_DEVICE_INFO_FP16_ATOMIC;
@@ -2592,6 +2610,40 @@ TEST_P(urDeviceGetInfoTest, SuccessEnqueueNativeCommandSupport) {
 
   bool casted_value = static_cast<bool>(property_value);
   ASSERT_TRUE(casted_value == false || casted_value == true);
+}
+
+TEST_P(urDeviceGetInfoTest, SuccessGraphExternalEventsSupport) {
+  size_t property_size = 0;
+  const ur_device_info_t property_name =
+      UR_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP;
+
+  UUR_ASSERT_SUCCESS_OR_UNSUPPORTED(
+      urDeviceGetInfo(device, property_name, 0, nullptr, &property_size));
+  ASSERT_EQ(property_size, sizeof(ur_bool_t));
+
+  ur_bool_t property_value = false;
+  ASSERT_SUCCESS(urDeviceGetInfo(device, property_name, property_size,
+                                 &property_value, nullptr));
+
+  bool casted_value = static_cast<bool>(property_value);
+  ASSERT_TRUE(casted_value == false || casted_value == true);
+
+  // Graph-external events are a part of graph record and replay, and signal
+  // reusable events.
+  if (casted_value) {
+    ur_bool_t graph_supported = false;
+    ASSERT_SUCCESS(urDeviceGetInfo(
+        device, UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP,
+        sizeof(graph_supported), &graph_supported, nullptr));
+    ASSERT_TRUE(graph_supported);
+
+    ur_bool_t reusable_events_supported = false;
+    ASSERT_SUCCESS(urDeviceGetInfo(device,
+                                   UR_DEVICE_INFO_REUSABLE_EVENTS_SUPPORT_EXP,
+                                   sizeof(reusable_events_supported),
+                                   &reusable_events_supported, nullptr));
+    ASSERT_TRUE(reusable_events_supported);
+  }
 }
 
 TEST_P(urDeviceGetInfoTest, Success2DBlockArrayCapabilities) {

@@ -128,6 +128,11 @@ tools = [
     "llvm-lto2",
     "llvm-profdata",
     "llvm-readtapi",
+    # Exercise the built dpllvm aliases, not clang with --driver-mode.
+    ToolSubst("%dpclang", command=FindTool("dpclang")),
+    ToolSubst("%dpclangxx", command=FindTool("dpclang++")),
+    ToolSubst("%dpclang_cl", command=FindTool("dpclang-cl")),
+    ToolSubst("%dpclang_cpp", command=FindTool("dpclang-cpp")),
     ToolSubst(
         "%clang_extdef_map",
         command=FindTool("clang-extdef-mapping"),
@@ -136,6 +141,12 @@ tools = [
     "clang-ssaf-linker",
     "clang-ssaf-format",
 ]
+
+# dpllvm needs the real driver aliases next to it, not on PATH.
+# CLANG_LINKS_TO_CREATE can omit some of these aliases.
+for clang_alias in ("clang++", "clang-cl", "clang-cpp"):
+    if lit.util.which(clang_alias, config.clang_tools_dir):
+        config.available_features.add(clang_alias)
 
 if config.clang_enable_cir:
     tools.append("cir-opt")
@@ -206,32 +217,33 @@ def run_clang_repl(args):
 def have_host_jit_feature_support(feature_name):
     return "true" in run_clang_repl("--host-supports-" + feature_name)
 
-def have_host_clang_repl_cuda():
-    clang_repl_exe = lit.util.which('clang-repl', config.clang_tools_dir)
+
+def have_host_clang_repl_thread_local():
+    clang_repl_exe = lit.util.which("clang-repl", config.clang_tools_dir)
 
     if not clang_repl_exe:
         return False
 
-    testcode = b'\n'.join([
-        b"__global__ void test_func() {}",
-        b"test_func<<<1,1>>>();",
-        b"extern \"C\" int puts(const char *s);",
-        b"puts(cudaGetLastError() ? \"failure\" : \"success\");",
-        b"%quit"
-    ])
+    testcode = b"\n".join(
+        [
+            b'extern "C" int puts(const char *s);',
+            b"thread_local int tl = 42;",
+            b'puts(tl == 42 ? "success" : "failure");',
+            b"%quit",
+        ]
+    )
     try:
-        clang_repl_cmd = subprocess.run([clang_repl_exe, '--cuda'],
-                                        stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE,
-                                        input=testcode)
-    except OSError:
+        clang_repl_cmd = subprocess.run(
+            [clang_repl_exe],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            input=testcode,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
         return False
 
-    if clang_repl_cmd.returncode == 0:
-        if clang_repl_cmd.stdout.find(b"success") != -1:
-            return True
-
-    return False
+    return clang_repl_cmd.returncode == 0 and b"success" in clang_repl_cmd.stdout
 
 
 skip_clang_repl_checks = lit.util.pythonize_bool(
@@ -244,8 +256,9 @@ skip_clang_repl_checks = lit.util.pythonize_bool(
 if not skip_clang_repl_checks and have_host_jit_feature_support("jit"):
     config.available_features.add("host-supports-jit")
 
-    if have_host_clang_repl_cuda():
-        config.available_features.add('host-supports-cuda')
+    if have_host_clang_repl_thread_local():
+        config.available_features.add("jit-thread-local")
+
     hosttriple = run_clang_repl("--host-jit-triple")
     config.available_features.add("host-jit-triple=" + hosttriple.strip())
     config.substitutions.append(("%host-jit-triple", hosttriple.strip()))
