@@ -132,7 +132,8 @@ int runTest(GraphShape Shape, DependentKind Kind) {
     if (IsHostTask)
       CGH.host_task([State] { State->DependentStarted.store(true); });
     else
-      CGH.parallel_for(sycl::range<1>{N}, [=](sycl::id<1> Id) { Data[Id]++; });
+      CGH.parallel_for(sycl::range<1>{N},
+                       [=](sycl::id<1> Id) { Data[Id] = 1; });
   });
 
   // A dependent command that is not ordered behind BlockedHostTask starts

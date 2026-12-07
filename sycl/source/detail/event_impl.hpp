@@ -408,10 +408,12 @@ public:
   /// attached ones, which the backend knows nothing about (e.g. the host-task
   /// partitions of an executable graph), so a UR-level wait on the queue or
   /// device is not a substitute for waiting on the event itself.
-  bool hasPostCompleteEvents() const {
-    std::lock_guard<std::mutex> Lock(MMutex);
-    return !MPostCompleteEvents.empty();
-  }
+  ///
+  /// Like getPostCompleteEvents(), this takes no lock: events are attached
+  /// before the event is handed out to the queue or the user (see
+  /// exec_graph_impl::enqueuePartitions()), and the list does not change
+  /// afterwards.
+  bool hasPostCompleteEvents() const { return !MPostCompleteEvents.empty(); }
 
   void setEnqueued() { MIsEnqueued = true; }
 
@@ -510,7 +512,7 @@ protected:
   // HostEventState enum.
   std::atomic<int> MState;
 
-  mutable std::mutex MMutex;
+  std::mutex MMutex;
   std::condition_variable cv;
 
   /// Store the command graph associated with this event, if any.
