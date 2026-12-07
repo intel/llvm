@@ -1,0 +1,1116 @@
+{
+    "copyright": [
+        "Copyright: 2026 Intel Corporation",
+        "SPDX-License-Identifier: MIT"
+    ],
+    "igca_version": 1.0,
+    "igca_targets": [
+        { "target": 10, "classes": ["r"] },
+        { "target": 15, "classes": ["r"], "specific_features": true },
+        { "target": 20, "classes": ["c"], "specific_features": true },
+        { "target": 30, "classes": ["r"] },
+        { "target": 35, "classes": ["r"], "specific_features": true },
+        { "target": 40, "classes": ["r"] },
+        { "target": 50, "classes": ["r"] },
+        { "target": 60, "classes": ["r"] }
+    ],
+    "igca_classes": [
+        "r",
+        "c"
+    ],
+    "spirv": {
+        "versions": [
+            {
+                "name": "SPIR-V 1.0",
+                "version": 1.0,
+                "description": "Core SPIR-V 1.0",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10,
+                        "capabilities": [
+                            {
+                                "name": "Kernel",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "Addresses",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "Int8",
+                                "description": "8-bit integers",
+                                "target": 10
+                            },
+                            {
+                                "name": "Int16",
+                                "description": "16-bit integers",
+                                "target": 10
+                            },
+                            {
+                                "name": "Int64",
+                                "description": "64-bit integers",
+                                "target": 10
+                            },
+                            {
+                                "name": "Float16",
+                                "description": "Half precision floating-point (fp16)",
+                                "target": 10
+                            },
+                            {
+                                "name": "Float16Buffer",
+                                "description": "Half precision floating-point values in memory (fp16)",
+                                "target": 10
+                            },
+                            {
+                                "name": "Float64",
+                                "description": "Double precision floating-point (fp64)",
+                                "target": 20
+                            },
+                            {
+                                "name": "Vector16",
+                                "description": "8-component and 16-component vectors",
+                                "target": 10
+                            },
+                            {
+                                "name": "Int64Atomics",
+                                "description": "64-bit integer atomic operations",
+                                "target": 10
+                            },
+                            {
+                                "name": "Linkage",
+                                "description": "Importing symbols from and exporting symbols to other modules",
+                                "target": 10
+                            },
+                            {
+                                "name": "GenericPointer",
+                                "description": "Pointers to the generic address space",
+                                "target": 10
+                            },
+                            {
+                                "name": "Groups",
+                                "description": "Instructions on groups of work-items",
+                                "target": 10
+                            },
+                            {
+                                "name": "ImageBasic",
+                                "description": "Basic image support",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            },
+                            {
+                                "name": "Image1D",
+                                "description": "One-dimensional (1D) image support",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            },
+                            {
+                                "name": "LiteralSampler",
+                                "description": "todo",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            },
+                            {
+                                "name": "Sampled1D",
+                                "description": "todo",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            },
+                            {
+                                "name": "SampledBuffer",
+                                "description": "todo",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            },
+                            {
+                                "name": "ImageReadWrite",
+                                "description": "todo",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            },
+                            {
+                                "name": "ImageMipmap",
+                                "description": "todo",
+                                "target_class": {
+                                    "class": "r",
+                                    "target": 10
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPIR-V 1.1",
+                "version": 1.1,
+                "description": "Core SPIR-V 1.1",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10,
+                        "capabilities": [
+                            {
+                                "name": "SubgroupDispatch",
+                                "description": "Require a sub-group size for a kernel",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPIR-V 1.2",
+                "version": 1.2,
+                "description": "Core SPIR-V 1.2",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "SPIR-V 1.3",
+                "version": 1.3,
+                "description": "Core SPIR-V 1.3",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10,
+                        "capabilities": [
+                            {
+                                "name": "GroupNonUniformBallot",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "GroupNonUniformClustered",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "GroupNonUniformArithmetic",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "GroupNonUniform",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "GroupNonUniformVote",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "GroupNonUniformShuffle",
+                                "description": "todo",
+                                "target": 10
+                            },
+                            {
+                                "name": "GroupNonUniformShuffleRelative",
+                                "description": "todo",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPIR-V 1.4",
+                "version": 1.4,
+                "description": "Core SPIR-V 1.4",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "SPIR-V 1.5",
+                "version": 1.5,
+                "description": "Core SPIR-V 1.5",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            }
+        ],
+        "extended_instruction_sets": [
+            {
+                "name": "OpenCL.std",
+                "description": "OpenCL Extended Instruction Set",
+                "url": "https://registry.khronos.org/SPIR-V/specs/unified1/OpenCL.ExtendedInstructionSet.100.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            }
+        ],
+        "extensions": [
+            {
+                "name": "SPV_EXT_bfloat16_arithmetic",
+                "description": "Arithmetic operations on bfloat16 values",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_bfloat16_arithmetic.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "BFloat16ArithmeticEXT",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    15, 20
+                                ],
+                                "target": 35
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_EXT_float8",
+                "description": "8-bit floating point types",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_float8.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "Float8EXT",
+                                "description": "TODO",
+                                "target": 60
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_EXT_ocp_microscaling_types",
+                "description": "Additional floating-point conversion instructions",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_ocp_microscaling_types.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "Float4EXT",
+                                "description": "TODO",
+                                "target": 60
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_EXT_optnone",
+                "description": "Request not to optimize a function",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_optnone.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "OptNoneEXT",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_EXT_shader_atomic_float_add",
+                "description": "Atomic floating-point addition",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_shader_atomic_float_add.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "AtomicFloat32AddEXT",
+                                "description": "32-bit atomic floating-point addition",
+                                "target": 10
+                            },
+                            {
+                                "name": "AtomicFloat64AddEXT",
+                                "description": "64-bit atomic floating-point addition",
+                                "target": 20
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_EXT_shader_atomic_float_min_max",
+                "description": "Atomic floating-point minimum and maximum",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_shader_atomic_float_min_max.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "AtomicFloat16MinMaxEXT",
+                                "description": "16-bit atomic floating-point minimum and maximum",
+                                "target": 60
+                            },
+                            {
+                                "name": "AtomicFloat32MinMaxEXT",
+                                "description": "32-bit atomic floating-point minimum and maximum",
+                                "target": 10
+                            },
+                            {
+                                "name": "AtomicFloat64MinMaxEXT",
+                                "description": "64-bit atomic floating-point minimum and maximum",
+                                "target": 20
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_EXT_shader_atomic_float16_add",
+                "description": "16-bit atomic floating-point addition",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_shader_atomic_float16_add.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "AtomicFloat16AddEXT",
+                                "description": "TODO",
+                                "target": 60
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_16bit_atomics",
+                "description": "16-bit atomic floating-point operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_16bit_atomics.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "AtomicInt16CompareExchangeINTEL",
+                                "description": "16-bit atomic integer compare and exchange",
+                                "target": 60
+                            },
+                            {
+                                "name": "Int16AtomicsINTEL",
+                                "description": "16-bit atomic integer operations"
+                            },
+                            {
+                                "name": "AtomicBFloat16LoadStoreINTEL",
+                                "description": "Atomic bfloat16 load and store",
+                                "target": 60
+                            },
+                            {
+                                "name": "AtomicBFloat16AddINTEL",
+                                "description": "Atomic bfloat16 addition",
+                                "target": 60
+                            },
+                            {
+                                "name": "AtomicBFloat16MinMaxINTEL",
+                                "description": "Atomic bfloat16 minimum and maximum",
+                                "target": 60
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_2d_block_io",
+                "description": "2D block load, store, and prefetch, with optional transpose and packing",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_2d_block_io.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "Subgroup2DBlockIOINTEL",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    20
+                                ],
+                                "target": 40
+                            },
+                            {
+                                "name": "Subgroup2DBlockTransformINTEL",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    20
+                                ],
+                                "target": 40
+                            },
+                            {
+                                "name": "Subgroup2DBlockTransposeINTEL",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    20
+                                ],
+                                "target": 40
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_bfloat16_conversion",
+                "description": "Conversion operations on bfloat16 values",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_bfloat16_conversion.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "BFloat16ConversionINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_cache_controls",
+                "description": "Cache control decorations for load and store operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_cache_controls.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "CacheControlsINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_device_barrier",
+                "description": "Device-scope barrier synchronization",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_device_barrier.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "DeviceBarrierINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_fp_conversions",
+                "description": "Additional floating-point conversion instructions",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_fp_conversions.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "FloatConversionsFToFINTEL",
+                                "description": "TODO",
+                                "target": 60
+                            },
+                            {
+                                "name": "FloatConversionsFToSINTEL",
+                                "description": "TODO",
+                                "target": 60
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_fp_fast_math_mode",
+                "description": "Extended fast math mode decorations for floating-point operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_fp_fast_math_mode.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "FPFastMathModeINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_fp_max_error",
+                "description": "Maximum allowable error decoration for floating-point operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_fp_max_error.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_global_variable_host_access",
+                "description": "Host access decorations for global variables",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_global_variable_host_access.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "GlobalVariableHostAccessINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_int4",
+                "description": "4-bit integer type support",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_int4.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "Int4TypeINTEL",
+                                "description": "TODO",
+                                "target": 60
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_kernel_attributes",
+                "description": "Kernel attribute decorations for execution properties",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_kernel_attributes.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "KernelAttributesINTEL",
+                                "description": "Kernel attribute decorations",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_long_composites",
+                "description": "Support for composites with more than the standard limit of constituents",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_long_composites.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "LongCompositesINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_maximum_registers",
+                "description": "Control maximum register allocation for kernels",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_maximum_registers.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "RegisterLimitsINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_memory_access_aliasing",
+                "description": "Memory access aliasing hints for load and store operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_memory_access_aliasing.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "MemoryAccessAliasingINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_pause",
+                "description": "Pause execution for a requested number of clocks",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_pause.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "PauseINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_predicated_io",
+                "description": "Predicated I/O operations for conditional memory access",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_predicated_io.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "PredicatedIOINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_rounded_divide_sqrt",
+                "description": "Rounded integer divide and square root operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_rounded_divide_sqrt.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "RoundedDivideSqrtINTEL",
+                                "description": "TODO",
+                                "target": 15
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_split_barrier",
+                "description": "Split barrier for producer-consumer synchronization patterns",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_split_barrier.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "SplitBarrierEXT",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_subgroup_bitcast_shuffle",
+                "description": "Optimized bitcast between vector and scalar data",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_subgroup_bitcast_shuffle.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "SubgroupBitcastShuffleINTEL",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    20
+                                ],
+                                "target": 40
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_subgroup_buffer_prefetch",
+                "description": "Sub-group cooperative buffer prefetch operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_subgroup_buffer_prefetch.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "SubgroupBufferPrefetchINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_subgroup_matrix_multiply_accumulate",
+                "description": "Sub-group matrix multiply-accumulate operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_subgroup_matrix_multiply_accumulate.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "SubgroupMatrixMultiplyAccumulateINTEL",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    15, 20, 35
+                                ],
+                                "target": 40
+                            },
+                            {
+                                "name": "MMA set v1.0 (Sub-group Size 8)",
+                                "description": "Matrix multiply-accumulate set v1.0 for sub-group size 8",
+                                "specific_targets": [
+                                    15, 35
+                                ]
+                            },
+                            {
+                                "name": "MMA set v1.0 (Sub-group Size 16)",
+                                "description": "Matrix multiply-accumulate set v1.0 for sub-group size 16",
+                                "specific_targets": [
+                                    20
+                                ],
+                                "target": 40
+                            },
+                            {
+                                "name": "MMA set v1.0 (Sub-group Size 32)",
+                                "description": "Matrix multiply-accumulate set v1.0 for sub-group size 32"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_subgroups",
+                "description": "Intel sub-group operations",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_subgroups.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "SubgroupShuffleINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            },
+                            {
+                                "name": "SubgroupBufferBlockIOINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            },
+                            {
+                                "name": "SubgroupImageBlockIOINTEL",
+                                "description": "TODO"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_tensor_float32_conversion",
+                "description": "Conversion operations for TensorFloat-32 (TF32) format",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_tensor_float32_conversion.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "TensorFloat32RoundingINTEL",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    20
+                                ],
+                                "target": 40
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_unstructured_loop_controls",
+                "description": "Loop control decorations for unstructured control flow",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_unstructured_loop_controls.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "UnstructuredLoopControlsINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_INTEL_variable_length_array",
+                "description": "Variable-length array support in SPIR-V",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/INTEL/SPV_INTEL_variable_length_array.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "VariableLengthArrayINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            },
+                            {
+                                "name": "UntypedVariableLengthArrayINTEL",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_bfloat16",
+                "description": "Brain floating-point 16-bit (bfloat16) type support",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_bfloat16.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "BFloat16TypeKHR",
+                                "description": "TODO",
+                                "specific_targets": [
+                                    15, 20
+                                ],
+                                "target": 35
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_bit_instructions",
+                "description": "Extended bit manipulation instructions",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_bit_instructions.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "BitInstructions",
+                                "description": "todo",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_expect_assume",
+                "description": "Expect and assume hints for branch prediction optimization",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_expect_assume.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "ExpectAssumeKHR",
+                                "description": "todo",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_integer_dot_product",
+                "description": "Integer dot product operations for machine learning",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_integer_dot_product.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "DotProductKHR",
+                                "description": "Basic support for dot product instructions",
+                                "target": 10
+                            },
+                            {
+                                "name": "DotProductInput4x8BitPackedKHR",
+                                "description": "Dot products of four component 8-bit vectors packed into 32-bit scalars",
+                                "target": 10
+                            },
+                            {
+                                "name": "DotProductInput4x8BitKHR",
+                                "description": "Dot products of four component 8-bit vectors",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_linkonce_odr",
+                "description": "Linkonce ODR linkage type for deduplication across modules",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_linkonce_odr.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_no_integer_wrap_decoration",
+                "description": "No-integer-wrap decoration for arithmetic overflow semantics",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_no_integer_wrap_decoration.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_non_semantic_info",
+                "description": "Non-semantic information for tooling and debugging",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_non_semantic_info.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_shader_clock",
+                "description": "Shader clock instruction for timing measurements",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_shader_clock.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "ShaderClockKHR",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_subgroup_rotate",
+                "description": "Rotate values across invocations within a sub-group",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_subgroup_rotate.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "GroupNonUniformRotateKHR",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "name": "SPV_KHR_uniform_group_instructions",
+                "description": "Uniform group operations for sub-group and work-group scopes",
+                "url": "https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_uniform_group_instructions.html",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "capabilities": [
+                            {
+                                "name": "GroupUniformArithmeticKHR",
+                                "description": "TODO",
+                                "target": 10
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "miscellaneous": [
+            {
+                "name": "Sub-Group Size 8",
+                "description": "SubgroupSize Execution Mode equal to 8",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10,
+                        "removed": 40,
+                        "except_targets": [
+                            20
+                        ],
+                        "notes": "Support for Sub-Group Size 8 is not supported by igca_20, or by igca_40 or newer."
+                    }
+                ]
+            },
+            {
+                "name": "Sub-Group Size 16",
+                "description": "SubgroupSize Execution Mode equal to 16",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            },
+            {
+                "name": "Sub-Group Size 32",
+                "description": "SubgroupSize Execution Mode equal to 32",
+                "igca": [
+                    {
+                        "version": 1.0,
+                        "target": 10
+                    }
+                ]
+            }
+        ]
+    }
+}
