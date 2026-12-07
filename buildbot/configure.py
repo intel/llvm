@@ -403,7 +403,6 @@ def main():
     parser.add_argument(
         "--disable-backends",
         action="append",
-        choices=["level_zero", "level_zero_v2"],
         help="Disable SYCL backend",
     )
     parser.add_argument(
