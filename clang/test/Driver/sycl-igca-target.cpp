@@ -41,5 +41,3 @@
 // RUN:   | FileCheck %s --check-prefix=DEVICE-ONLY-NO-IGCA \
 // RUN:     --implicit-check-not=--spirv-igca-target
 // DEVICE-ONLY-NO-IGCA: llvm-spirv
-
-void foo() {}
