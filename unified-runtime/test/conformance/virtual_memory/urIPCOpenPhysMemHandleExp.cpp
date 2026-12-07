@@ -6,7 +6,6 @@
 #include "urIPCPhysMemHandleExpFixtures.hpp"
 
 #include <cstdint>
-#include <cstring>
 #include <vector>
 
 using urIPCOpenPhysMemHandleExpTest = urIPCPhysMemHandleTest;
