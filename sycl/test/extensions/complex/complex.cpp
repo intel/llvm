@@ -1,8 +1,11 @@
 // RUN: %clangxx -fsycl -fsyntax-only %s
+// RUN: %clangxx -fsycl -fsyntax-only -DFULL %s
 
 #define SYCL_EXT_ONEAPI_COMPLEX
 
+#ifndef FULL
 #include <sycl/ext/oneapi/experimental/complex/complex.hpp>
+#endif
 #include <sycl/sycl.hpp>
 
 using namespace sycl::ext::oneapi::experimental;
