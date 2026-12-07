@@ -1,0 +1,149 @@
+# Merge a pull request when an authorized user comments "/merge" on it.
+#
+# Replacement for the Jenkins "Merge_PR_Auto" job. Mainly used for the
+# "LLVM and SPIRV-LLVM-Translator pulldown" PRs, which must be merged with a
+# real merge commit so that every upstream llvm-project commit keeps its SHA.
+#
+# Differences from the Jenkins job:
+#   * Always creates a merge commit (GitHub "merge" method == git merge --no-ff),
+#     so a pulldown can never be fast-forwarded into the base branch.
+#   * Merges through the GitHub API, so the PR is marked "Merged" immediately;
+#     no clone, no 60s wait, no explicit close.
+#   * Does not self-approve the PR; branch protection is bypassed explicitly via
+#     --admin, which requires the bot account to be allowed to bypass it.
+#   * The merge is pinned to the head commit that was checked
+#     (--match-head-commit), so a push after the check aborts the merge.
+#
+# Requirements:
+#   * Secret SYCL_MERGE_BOT_TOKEN: token of the merge bot account with
+#     - repo write access and permission to bypass branch protection on the
+#       target branches,
+#     - read:org, to read llvm-gatekeepers team membership.
+#   * Repository setting "Allow merge commits" enabled, and no
+#     "Require linear history" rule on the target branches.
+
+name: Merge PR on /merge comment
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.repository == 'intel/llvm' &&
+      github.event.issue.pull_request &&
+      endsWith(github.event.comment.body, '/merge')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Job-level (not workflow-level) so that skipped runs, triggered by any
+    # other comment on the PR, don't join the group and cancel a queued /merge.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.SYCL_MERGE_BOT_TOKEN }}
+      REPO: ${{ github.repository }}
+      ORG: intel  # gatekeepers team lives in the intel org
+      PR: ${{ github.event.issue.number }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      TEAM: llvm-gatekeepers
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Acknowledge comment
+        run: |
+          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+            -f content=eyes >/dev/null || true
+
+      - name: Check commenter is authorized
+        id: auth
+        shell: bash
+        run: |
+          set -uo pipefail
+          base=$(gh pr view "$PR" -R "$REPO" --json baseRefName --jq .baseRefName)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+          state=$(gh api "orgs/$ORG/teams/$TEAM/memberships/$COMMENTER" --jq .state 2>/dev/null || true)
+          if [[ "$state" == "active" ]]; then
+            echo "$COMMENTER is an active member of $TEAM"
+            exit 0
+          fi
+
+          # Fallback: user is explicitly allowed to push to the protected branch.
+          if gh api "repos/$REPO/branches/$base/protection/restrictions/users" \
+               --jq '.[].login' 2>/dev/null | grep -qxF "$COMMENTER"; then
+            echo "$COMMENTER has push access to $base"
+            exit 0
+          fi
+
+          echo "FAIL_REASON=@$COMMENTER is not in $ORG/$TEAM and has no merge right for \`$base\`. Please contact the repo admins if you think this is wrong." >> "$GITHUB_ENV"
+          exit 1
+
+      - name: Check PR is mergeable
+        id: check
+        shell: bash
+        run: |
+          set -uo pipefail
+          # GitHub computes "mergeable" lazily; UNKNOWN means not computed yet.
+          for i in 1 2 3 4 5 6; do
+            info=$(gh pr view "$PR" -R "$REPO" --json state,isDraft,mergeable,headRefOid)
+            mergeable=$(jq -r .mergeable <<< "$info")
+            [[ "$mergeable" != "UNKNOWN" ]] && break
+            sleep 10
+          done
+          echo "$info"
+
+          fail() {
+            echo "FAIL_REASON=$1" >> "$GITHUB_ENV"
+            exit 1
+          }
+
+          [[ "$(jq -r .state <<< "$info")" == "OPEN" ]] || fail "PR is not open."
+          [[ "$(jq -r .isDraft <<< "$info")" == "false" ]] || fail "PR is a draft."
+          [[ "$mergeable" == "MERGEABLE" ]] || fail "PR is not mergeable (mergeable=$mergeable). Please resolve conflicts first."
+
+          # Required checks (both commit statuses and check runs) must have passed.
+          # Actions runs bash with -e; capture the exit code without aborting.
+          rc=0
+          out=$(gh pr checks "$PR" -R "$REPO" --required 2>&1) || rc=$?
+          echo "$out"
+          if [[ $rc -ne 0 ]] && ! grep -q "no required checks reported" <<< "$out"; then
+            fail "Not all required checks have passed. Please examine the CI check status before merging."
+          fi
+
+          echo "head=$(jq -r .headRefOid <<< "$info")" >> "$GITHUB_OUTPUT"
+
+      - name: Merge
+        shell: bash
+        env:
+          BASE: ${{ steps.auth.outputs.base }}
+          HEAD_SHA: ${{ steps.check.outputs.head }}
+          PR_TITLE: ${{ github.event.issue.title }}
+          PR_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -uo pipefail
+          gh pr comment "$PR" -R "$REPO" \
+            --body "Merging into \`$BASE\` with a merge commit, requested by @$COMMENTER. Log: $RUN_URL"
+
+          # --merge: always create a merge commit, keeping all PR commits as-is.
+          if ! gh pr merge "$PR" -R "$REPO" --merge --admin \
+                 --match-head-commit "$HEAD_SHA" \
+                 --subject "$PR_TITLE" --body "${PR_BODY:-}"; then
+            echo "FAIL_REASON=GitHub rejected the merge (head moved, conflict, or branch protection). See the log." >> "$GITHUB_ENV"
+            exit 1
+          fi
+
+          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+            -f content=rocket >/dev/null || true
+
+      - name: Report failure
+        if: failure()
+        shell: bash
+        run: |
+          gh pr comment "$PR" -R "$REPO" \
+            --body "@$COMMENTER Merge failed: ${FAIL_REASON:-unexpected error}"$'\n\n'"Log: $RUN_URL" || true
+          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+            -f content=confused >/dev/null || true
