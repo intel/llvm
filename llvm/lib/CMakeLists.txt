@@ -108,6 +108,7 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMOrcJIT
       LLVMOrcShared
       LLVMOrcTargetProcess
+      LLVMPISACodeGen
       LLVMPasses
       LLVMPowerPCCodeGen
       LLVMProfileData

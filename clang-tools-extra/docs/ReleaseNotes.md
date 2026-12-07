@@ -294,6 +294,10 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Fixed a crash in {doc}`llvmlibc-callee-namespace
+  <clang-tidy/checks/llvmlibc/callee-namespace>` when referencing implicitly
+  declared global allocation or deallocation functions without a source location.
+
 - Improved {doc}`misc-const-correctness
   <clang-tidy/checks/misc/const-correctness>` check:
 
@@ -365,8 +369,14 @@ infrastructure are described first, followed by tool-specific sections.
   forward as an integer.
 
 - Improved {doc}`modernize-use-equals-default
-  <clang-tidy/checks/modernize/use-equals-default>` check to also capture
-  default constructor with explicit default-initialization of parents.
+  <clang-tidy/checks/modernize/use-equals-default>` check:
+
+  - Also capture default constructors with explicit default-initialization of
+    parents.
+
+  - Fixed fix-its for constructors with member-initializer lists to remove the
+    leading `:` and separating `,` tokens instead of relying on post-fix
+    cleanup (e.g. when using `--export-fixes`).
 
 - Fixed a crash in {doc}`modernize-use-noexcept
   <clang-tidy/checks/modernize/use-noexcept>` when analyzing malformed template

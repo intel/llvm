@@ -262,6 +262,15 @@ features cannot lower the translation-unit ABI level;
   behavior can be restored with `-fmodulemap-allow-subdirectory-search`,
   which will be removed in a future release.
 
+- Clang now prefers GCC installation directories with a matching libstdc++
+  include directory. If multiple versions of GCC are installed for the same
+  target triple within a library directory, Clang now selects the one with the
+  largest version for which a libstdc++ include directory exists. If there is
+  no such installation, the one with the largest version is selected as before.
+  Use `--gcc-install-dir=` to select a specific installation if necessary.
+  `-Wgcc-install-dir-libstdcxx` is deprecated and will be removed in a future
+  version of Clang.
+
 ### Clang Python Bindings Potentially Breaking Changes
 
 - `CompletionChunkKind` instance's `__str__` representation has been adapted to be consistent with other enums in the library.
@@ -1068,6 +1077,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Fixed `__arithmetic_fence` incorrectly rejecting sizeless SVE vectors of
+  floating-point elements. (#GH223145)
 - Masked vector memory builtins now reject pointer arguments such as `void *`
   and `int **` whose pointee types are not valid extended-vector element
   types. (#GH246852)
@@ -1410,6 +1421,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   instantiation, explicit specialization, or call against a function template
   whose parameter type uses pack indexing, and makes such valid matches
   succeed instead of being rejected. (#GH232220)
+
+- Improved concept subsumption checking performance. (#GH248700)
 
 - Fixed missing destructor cleanups and incorrect initialization for lambda
   init-captures in default member initializers used during aggregate
