@@ -1117,21 +1117,17 @@ runAOTCompileIntelCPU(StringRef InputFile, const ArgList &Args,
 /// host compile to force all device code images to be linked in, which
 /// may not happen for static archives with -fsycl-link.
 /// \p M The module.
-/// \p Args encompasses all arguments required for linking and wrapping device
-/// code.
-static void defineRegisterLibFuncs(Module &M, const ArgList &Args) {
-  // getLinkerArgs passes an empty arch for device images with no arch
-  // specified, but we need it to be "generic" for the areTargetsCompatible
-  // call.
-  StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
-  OffloadFile::TargetID Target(Args.getLastArgValue(OPT_triple_EQ),
-                               Arch.empty() ? "generic" : Arch);
+/// \p Targets The targets whose device images are wrapped in \p M.
+static void defineRegisterLibFuncs(Module &M,
+                                   ArrayRef<OffloadFile::TargetID> Targets) {
   // We need to keep track of the triple and arch because we may not use all
   // device images passed to the tool and we don't want to force unused objects
   // to be linked in. Define the symbols for every device image that can be
-  // linked into this target, using the same check as getDeviceInput.
+  // linked into one of the targets, using the same check as getDeviceInput.
   for (const auto &[Key, Names] : SYCLRegisterLibFuncMap) {
-    if (!object::areTargetsCompatible(Key, Target))
+    if (llvm::none_of(Targets, [&](const OffloadFile::TargetID &Target) {
+          return object::areTargetsCompatible(Key, Target);
+        }))
       continue;
     for (const std::string &Name : Names) {
       if (M.getFunction(Name))
@@ -1315,13 +1311,14 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
 /// triple \p Target, in one LLVM IR module as constant data. If
 /// \p IsEmbeddedIR is true, the images are LLVM IR to be compiled at runtime.
 /// \p Args provides the global options, such as image compression and the
-/// host triple.
+/// host triple. \p RegisterLibTargets are the targets whose device images are
+/// wrapped; if empty, the target is taken from \p Args.
 ///
 /// \returns A path to the LLVM Module that contains wrapped images.
-Expected<StringRef>
-wrapSYCLBinariesFromFile(ArrayRef<module_split::SplitModule> SplitModules,
-                         const ArgList &Args, bool IsEmbeddedIR,
-                         const llvm::Triple &Target) {
+Expected<StringRef> wrapSYCLBinariesFromFile(
+    ArrayRef<module_split::SplitModule> SplitModules, const ArgList &Args,
+    bool IsEmbeddedIR, const llvm::Triple &Target,
+    ArrayRef<OffloadFile::TargetID> RegisterLibTargets = {}) {
   auto OutputFileOrErr = createOutputFile(
       sys::path::filename(ExecutableName) + ".sycl.image.wrapper", "bc");
   if (!OutputFileOrErr)
@@ -1357,7 +1354,17 @@ wrapSYCLBinariesFromFile(ArrayRef<module_split::SplitModule> SplitModules,
   M.setTargetTriple(Triple(
       Args.getLastArgValue(OPT_host_triple_EQ, sys::getDefaultTargetTriple())));
 
-  defineRegisterLibFuncs(M, Args);
+  if (RegisterLibTargets.empty()) {
+    // getLinkerArgs passes an empty arch for device images with no arch
+    // specified, but we need it to be "generic" for the areTargetsCompatible
+    // call.
+    StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
+    defineRegisterLibFuncs(
+        M, OffloadFile::TargetID(Args.getLastArgValue(OPT_triple_EQ),
+                                 Arch.empty() ? "generic" : Arch));
+  } else {
+    defineRegisterLibFuncs(M, RegisterLibTargets);
+  }
 
   if (Error E = offloading::wrapSYCLBinaries(M, Images,
                                              offloading::SYCLWrappingOptions()))
@@ -3704,8 +3711,15 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         SYCLImages.emplace_back(std::move(TheImage));
       }
     } else {
+      // The uber-modules hold the device images of every IGCA target, so the
+      // register functions of all of them must be defined.
+      SmallVector<OffloadFile::TargetID> RegisterLibTargets;
+      for (const sycl::IGCATarget &Target : IGCATargets)
+        for (const OffloadFile &File : Target.Input)
+          RegisterLibTargets.push_back(File);
       Expected<StringRef> WrapperFileOrErr = sycl::wrapSYCLBinariesFromFile(
-          *UberModulesOrErr, Args, /*IsEmbeddedIR=*/false, Triple);
+          *UberModulesOrErr, Args, /*IsEmbeddedIR=*/false, Triple,
+          RegisterLibTargets);
       if (!WrapperFileOrErr)
         return WrapperFileOrErr.takeError();
       Expected<StringRef> OutputFileOrErr =
