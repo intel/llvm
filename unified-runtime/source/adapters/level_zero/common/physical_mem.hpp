@@ -75,7 +75,8 @@ struct ur_physical_mem_handle_t_ : ur::level_zero::ur_object_t {
   // exported (Fd is -1 until then). Every urIPCGetPhysMemHandleExp call on
   // this object returns a pointer to this one instance, so it lives exactly
   // as long as the object and there is nothing for urIPCPutPhysMemHandleExp
-  // to release. Guarded by Mutex.
+  // to release. Written once, under Mutex, and never changed afterwards,
+  // because callers read it through that pointer without holding Mutex.
   ZeIPCPhysMemHandleData IpcHandleData = {0, -1, 0};
 #endif // __linux__
 

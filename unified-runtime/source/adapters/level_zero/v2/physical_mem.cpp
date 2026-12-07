@@ -197,8 +197,6 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
   if (ExportFd.fd < 0)
     return UR_RESULT_ERROR_INVALID_VALUE;
 
-  recordDriverExportFd(*hPhysMem, ExportFd.fd);
-
   // The exported fd is owned by the driver, which returns the same fd on every
   // export of this physical memory object and keeps it open until the object
   // is destroyed (see closeDriverExportFd). So the handle data is the same
@@ -206,14 +204,26 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
   // physical memory object and every call returns a pointer to that instance.
   // Cross-process consumers use pidfd_getfd(2) to obtain their own duplicate
   // of the fd.
+  // Callers read the handle data without holding Mutex, so it is written only
+  // once, on the first export. A driver that returned a different fd later
+  // would break the assumption above; report that instead of changing handle
+  // data that earlier callers may be reading.
   {
     std::scoped_lock<ur_shared_mutex> Lock(hPhysMem->Mutex);
-    if (hPhysMem->IpcHandleData.Fd != ExportFd.fd) {
+    if (hPhysMem->IpcHandleData.Fd < 0) {
       hPhysMem->IpcHandleData.Pid = getpid();
       hPhysMem->IpcHandleData.Fd = ExportFd.fd;
       hPhysMem->IpcHandleData.Size = hPhysMem->Size;
+    } else if (hPhysMem->IpcHandleData.Fd != ExportFd.fd) {
+      UR_LOG(ERR,
+             "urIPCGetPhysMemHandleExp: the driver exported fd {} for a "
+             "physical memory object it previously exported as fd {}",
+             ExportFd.fd, hPhysMem->IpcHandleData.Fd);
+      return UR_RESULT_ERROR_UNKNOWN;
     }
   }
+
+  recordDriverExportFd(*hPhysMem, ExportFd.fd);
 
   *ppIPCPhysMemHandleData = &hPhysMem->IpcHandleData;
   *pIPCPhysMemHandleDataSizeRet = sizeof(ZeIPCPhysMemHandleData);
