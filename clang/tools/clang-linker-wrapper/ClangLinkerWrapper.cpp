@@ -2603,6 +2603,9 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
 /// The device code of one IGCA target.
 struct IGCATarget {
   std::string Arch;
+  /// The Intel GPUs to compile the target for ahead of time, joined with
+  /// commas. It is empty if the target is kept as SPIR-V.
+  std::string Code;
   llvm::Triple Triple;
   /// The device inputs of the target.
   ArrayRef<OffloadFile> Input;
@@ -2829,6 +2832,16 @@ createIGCAUberModules(MutableArrayRef<IGCATarget> Targets,
         UberModules.emplace_back(std::move(*Group.front().second));
     if (Group.size() == 1)
       continue;
+
+    // `ocloc concat` combines only the device images compiled ahead of time.
+    // The check is skipped if the slice is unknown, e.g. in a dry run.
+    for (auto &[TargetIndex, SM] : Group)
+      if (SliceIt != Slices.SliceOf.end() && Targets[TargetIndex].Code.empty())
+        return createStringError(
+            "device images of IGCA target '" + Targets[TargetIndex].Arch +
+            "' cannot be combined with the device images of other IGCA "
+            "targets because they are not compiled ahead of time; pass Intel "
+            "GPUs in --offload-arch instead");
 
     Expected<std::string> OclocPath = findOcloc(Args);
     if (!OclocPath)
@@ -3812,6 +3825,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
 
         sycl::IGCATarget Target;
         Target.Arch = LinkerArgs.getLastArgValue(OPT_arch_EQ).str();
+        Target.Code = llvm::join(LinkerArgs.getAllArgValues(OPT_code_EQ), ",");
         Target.Triple = TargetTriple;
         Target.Input = Input;
         Target.CompileLinkOptions = std::move(CompileLinkOptions);
@@ -3980,8 +3994,19 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     // Targets are collected in parallel, sort them for a deterministic output.
     llvm::sort(IGCATargets,
                [](const sycl::IGCATarget &A, const sycl::IGCATarget &B) {
-                 return A.Arch < B.Arch;
+                 return std::tie(A.Arch, A.Code) < std::tie(B.Arch, B.Code);
                });
+    // The uber-modules are either native Intel GPU binaries or SPIR-V, so the
+    // IGCA targets must all be compiled ahead of time, or none of them.
+    // TODO: Support IGCA targets with and without Intel GPUs together.
+    if (llvm::any_of(
+            IGCATargets,
+            [](const sycl::IGCATarget &T) { return T.Code.empty(); }) &&
+        llvm::any_of(IGCATargets,
+                     [](const sycl::IGCATarget &T) { return !T.Code.empty(); }))
+      return createStringError(
+          "IGCA targets compiled ahead of time for Intel GPUs cannot be "
+          "combined with IGCA targets kept as SPIR-V");
     const sycl::IGCASlices Slices = sycl::computeIGCASlices(IGCATargets);
 
     // Split the device code of every target into its vertical slices, then
@@ -4023,8 +4048,15 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       return UberModulesOrErr.takeError();
 
     // TODO: Use a dedicated runtime target for the uber-modules. Until then,
-    // all IGCA targets share the triple of the first one.
-    const llvm::Triple &Triple = IGCATargets.front().Triple;
+    // all IGCA targets share the triple of the first one. The device images
+    // compiled ahead of time are native Intel GPU binaries, so they use the
+    // runtime target of spir64_gen, which is matched only to Intel GPUs.
+    const llvm::Triple Triple =
+        IGCATargets.front().Code.empty()
+            ? IGCATargets.front().Triple
+            : llvm::Triple("spir64_gen",
+                           IGCATargets.front().Triple.getVendorName(),
+                           IGCATargets.front().Triple.getOSName());
     if (EmitFatbinOnly) {
       Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
           sycl::createSYCLImages(*UberModulesOrErr, Args,

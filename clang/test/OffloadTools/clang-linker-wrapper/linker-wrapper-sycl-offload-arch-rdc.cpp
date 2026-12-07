@@ -14,11 +14,11 @@
 // into an uber-module. Undefined symbols are errors because the device code is
 // fully linked.
 // RUN: llvm-offload-binary -o %t/kernel.pack \
-// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl \
-// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u \
+// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc
 // RUN: llvm-offload-binary -o %t/func.pack \
-// RUN:   --image=file=%t/func.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl \
-// RUN:   --image=file=%t/func.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN:   --image=file=%t/func.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u \
+// RUN:   --image=file=%t/func.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc
 // RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
 // RUN:   %t/kernel.pack %t/func.pack -o %t/a.out 2>&1 \
@@ -31,9 +31,11 @@
 // WRAP-DAG: llvm-link{{.*}} [[KERNEL1]] [[FUNC1]] -o [[LINKED1:[^ ]*\.bc]]
 // WRAP-DAG: sycl-post-link{{.*}} -undefined-symbols-are-errors {{.*}}[[LINKED0]]
 // WRAP-DAG: sycl-post-link{{.*}} -undefined-symbols-are-errors {{.*}}[[LINKED1]]
-// WRAP-DAG: llvm-spirv{{.*}} -o [[SPV0:.*\.spv]]
-// WRAP-DAG: llvm-spirv{{.*}} -o [[SPV1:.*\.spv]]
-// WRAP: "{{.*}}ocloc" concat {{.*}}.spv {{.*}}.spv -out [[UBER:.*\.sycl\.uber.*\.bin]]
+// WRAP-DAG: llvm-spirv{{.*}} --spirv-igca-target=igca_20ca -o [[SPV0:[^ ]*\.spv]]
+// WRAP-DAG: ocloc" {{.*}}-device pvc -output [[BIN0:[^ ]*]] -file [[SPV0]]
+// WRAP-DAG: llvm-spirv{{.*}} --spirv-igca-target=igca_30r -o [[SPV1:[^ ]*\.spv]]
+// WRAP-DAG: ocloc" {{.*}}-device mtl-u -output [[BIN1:[^ ]*]] -file [[SPV1]]
+// WRAP: "{{.*}}ocloc" concat [[BIN0]] [[BIN1]] -out [[UBER:.*\.sycl\.uber.*\.bin]]
 // WRAP-NOT: ocloc
 // WRAP-NEXT: offload-wrapper: output: [[WRAPPER:.*\.bc]], input: [[UBER]]
 // WRAP-NEXT: clang"{{.*}} -c -o [[OBJ:.*\.o]] [[WRAPPER]]
@@ -72,15 +74,16 @@
 // NO-ERRORS-NOT: -undefined-symbols-are-errors
 
 // With per-kernel split, the kernels of different translation units are put
-// into separate uber-modules. The stub ocloc concatenates its inputs.
+// into separate uber-modules. The stub ocloc copies its input when it
+// compiles and concatenates its inputs for `ocloc concat`.
 // RUN: llvm-offload-binary -o %t/other-kernel.pack \
-// RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl \
-// RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u \
+// RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc
 // RUN: clang-linker-wrapper --emit-fatbin-only --ocloc-path=%t \
 // RUN:   --sycl-post-link-options=-split=kernel --linker-path=/usr/bin/ld \
 // RUN:   %t/kernel.pack %t/func.pack %t/other-kernel.pack -o %t/split.fatbin 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=SPLIT
-// SPLIT-COUNT-2: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SPLIT-COUNT-2: ocloc-stub: concat {{.*}}.out {{.*}}.out -out {{.*}}.bin
 // SPLIT-NOT: ocloc-stub
 // RUN: llvm-objdump --offloading %t/split.fatbin | FileCheck %s --check-prefix=SPLIT-CONTAINER
 // SPLIT-CONTAINER-COUNT-2: producer sycl
@@ -92,7 +95,7 @@
 // uber-module, while the kernel which only igca_30r defines is kept in its own
 // image.
 // RUN: llvm-offload-binary -o %t/slices.pack \
-// RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN:   --image=file=%t/other-kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u
 // RUN: clang-linker-wrapper --emit-fatbin-only --ocloc-path=%t \
 // RUN:   --linker-path=/usr/bin/ld %t/kernel.pack %t/func.pack %t/slices.pack \
 // RUN:   -o %t/slices.fatbin 2>&1 | FileCheck %s --check-prefix=SLICES
@@ -100,7 +103,7 @@
 // RUN:   --sycl-post-link-options=-split=none --linker-path=/usr/bin/ld \
 // RUN:   %t/kernel.pack %t/func.pack %t/slices.pack \
 // RUN:   -o %t/slices.fatbin 2>&1 | FileCheck %s --check-prefix=SLICES
-// SLICES: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SLICES: ocloc-stub: concat {{.*}}.out {{.*}}.out -out {{.*}}.bin
 // SLICES-NOT: ocloc-stub
 // RUN: llvm-objdump --offloading %t/slices.fatbin \
 // RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
@@ -117,8 +120,8 @@
 // RUN: llvm-as %t/same-module.ll -o %t/same-module.bc
 // RUN: llvm-as %t/diff-module.ll -o %t/diff-module.bc
 // RUN: llvm-offload-binary -o %t/mismatch.pack \
-// RUN:   --image=file=%t/same-module.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
-// RUN:   --image=file=%t/diff-module.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN:   --image=file=%t/same-module.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
+// RUN:   --image=file=%t/diff-module.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u
 // RUN: not clang-linker-wrapper --emit-fatbin-only --ocloc-path=%t \
 // RUN:   --sycl-post-link-options=-split=source --linker-path=/usr/bin/ld \
 // RUN:   %t/mismatch.pack -o %t/mismatch.fatbin 2>&1 \
@@ -183,7 +186,18 @@ attributes #1 = { "sycl-module-id"="b.cpp" }
 //--- ocloc
 #!/bin/sh
 echo "ocloc-stub: $*" >&2
-shift
-inputs=""
-while [ "$1" != "-out" ]; do inputs="$inputs $1"; shift; done
-cat $inputs > "$2"
+if [ "$1" = concat ]; then
+  shift
+  inputs=""
+  while [ "$1" != "-out" ]; do inputs="$inputs $1"; shift; done
+  cat $inputs > "$2"
+  exit 0
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -output) output="$2"; shift ;;
+    -file) input="$2"; shift ;;
+  esac
+  shift
+done
+cp "$input" "$output"
