@@ -252,6 +252,7 @@ public:
     return RegisteredKernels;
   }
   const PropertyRange &getMiscProperties() const { return Misc; }
+  const PropertyRange &getIgcaMetadata() const { return IgcaMetadata; }
 
   std::uintptr_t getImageID() const {
     assert(Bin && "Image ID is not available without a binary image.");
@@ -291,6 +292,7 @@ protected:
   RTDeviceBinaryImage::PropertyRange WorkGroupDynamicLocalMem;
   RTDeviceBinaryImage::PropertyRange RegisteredKernels;
   RTDeviceBinaryImage::PropertyRange Misc;
+  RTDeviceBinaryImage::PropertyRange IgcaMetadata;
 
   std::vector<ur_program_metadata_t> ProgramMetadataUR;
 
