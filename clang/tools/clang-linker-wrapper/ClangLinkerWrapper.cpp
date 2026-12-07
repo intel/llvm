@@ -1157,6 +1157,8 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch);
   // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
   // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
+  // Keep in sync with SPIRVTranslator::ConstructJob in
+  // clang/lib/Driver/ToolChains/Clang.cpp.
   constexpr StringLiteral SPIRVTranslatorIGCATargetOpt = "--spirv-igca-target=";
   constexpr StringLiteral IGCATargetPrefix = "igca_";
   std::string IGCATargetArg;
