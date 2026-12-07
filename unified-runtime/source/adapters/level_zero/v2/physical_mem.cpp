@@ -13,7 +13,6 @@
 
 #ifdef __linux__
 #include <cerrno>
-#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -201,33 +200,22 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
   recordDriverExportFd(*hPhysMem, ExportFd.fd);
 
   // The exported fd is owned by the driver, which returns the same fd on every
-  // export of this physical memory object, so it must not be closed while the
-  // object is alive. (It is closed when the object is destroyed, see
-  // closeDriverExportFd.)
-  // Give each IPC handle its own duplicate instead: that keeps handles
-  // independent of each other, so releasing one with urIPCPutPhysMemHandleExp
-  // does not invalidate the others or any handle exported afterwards.
-  // Duplicate with close-on-exec set so the fd is not inherited by programs
-  // this process executes; consumers obtain it through pidfd_getfd(2), not
-  // inheritance.
-  int HandleFd = fcntl(ExportFd.fd, F_DUPFD_CLOEXEC, 0);
-  if (HandleFd < 0)
-    return UR_RESULT_ERROR_OUT_OF_RESOURCES;
-
-  auto *HandleData = new (std::nothrow) ZeIPCPhysMemHandleData;
-  if (!HandleData) {
-    close(HandleFd);
-    return UR_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+  // export of this physical memory object and keeps it open until the object
+  // is destroyed (see closeDriverExportFd). So the handle data is the same
+  // for every export and needs no resources of its own: it is stored in the
+  // physical memory object and every call returns a pointer to that instance.
+  // Cross-process consumers use pidfd_getfd(2) to obtain their own duplicate
+  // of the fd.
+  {
+    std::scoped_lock<ur_shared_mutex> Lock(hPhysMem->Mutex);
+    if (hPhysMem->IpcHandleData.Fd != ExportFd.fd) {
+      hPhysMem->IpcHandleData.Pid = getpid();
+      hPhysMem->IpcHandleData.Fd = ExportFd.fd;
+      hPhysMem->IpcHandleData.Size = hPhysMem->Size;
+    }
   }
 
-  // Store the exporting process's PID and this handle's fd. The fd stays open
-  // until urIPCPutPhysMemHandleExp is called. Cross-process consumers use
-  // pidfd_getfd(2) to obtain their own duplicate of this fd.
-  HandleData->Pid = getpid();
-  HandleData->Fd = HandleFd;
-  HandleData->Size = hPhysMem->Size;
-
-  *ppIPCPhysMemHandleData = HandleData;
+  *ppIPCPhysMemHandleData = &hPhysMem->IpcHandleData;
   *pIPCPhysMemHandleDataSizeRet = sizeof(ZeIPCPhysMemHandleData);
   return UR_RESULT_SUCCESS;
 #else
@@ -241,12 +229,10 @@ ur_result_t urIPCGetPhysMemHandleExp(::ur_context_handle_t,
 ur_result_t urIPCPutPhysMemHandleExp(::ur_context_handle_t,
                                      const void *pIPCPhysMemHandleData) {
 #ifdef __linux__
-  auto *HandleData =
-      static_cast<const ZeIPCPhysMemHandleData *>(pIPCPhysMemHandleData);
-  // This is the handle's own duplicate made by urIPCGetPhysMemHandleExp, not
-  // the driver-owned exported fd.
-  close(HandleData->Fd);
-  delete HandleData;
+  // Nothing to release: the handle data is part of the physical memory object
+  // it was exported from, and the fd it names is owned by the driver. Both go
+  // away when that object is destroyed, whether or not this is called.
+  (void)pIPCPhysMemHandleData;
   return UR_RESULT_SUCCESS;
 #else
   (void)pIPCPhysMemHandleData;

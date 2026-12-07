@@ -15,8 +15,9 @@ using urIPCOpenPhysMemHandleExpTest = urIPCPhysMemHandleTest;
 UUR_INSTANTIATE_DEVICE_TEST_SUITE(urIPCOpenPhysMemHandleExpTest);
 
 // Mirrors the layout of the opaque handle data produced by the level_zero_v2
-// adapter (see unified-runtime/source/adapters/level_zero/v2/physical_mem.hpp
-// -- ZeIPCPhysMemHandleData). This IPC feature is currently only implemented
+// adapter (see
+// unified-runtime/source/adapters/level_zero/common/physical_mem.hpp --
+// ZeIPCPhysMemHandleData). This IPC feature is currently only implemented
 // by that adapter, gated behind UR_DEVICE_INFO_IPC_PHYSICAL_MEMORY_SUPPORT_EXP
 // (checked in the fixture's SetUp(), which GTEST_SKIPs otherwise), so
 // mirroring its layout here is safe. It lets the tests below exercise

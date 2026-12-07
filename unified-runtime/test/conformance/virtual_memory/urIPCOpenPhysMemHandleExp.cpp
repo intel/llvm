@@ -61,34 +61,44 @@ TEST_P(urIPCOpenPhysMemHandleExpTest, InvalidValue) {
 }
 
 TEST_P(urIPCOpenPhysMemHandleExpTest, InvalidValueStaleHandle) {
-  // Obtain a second IPC handle for the same physical memory object and
-  // release it right away with urIPCPutPhysMemHandleExp, which closes its
-  // underlying file descriptor. urIPCPutPhysMemHandleExp also frees the
-  // handle data itself, so save a byte-for-byte copy beforehand and use that
-  // copy afterwards. Opening the stale copy must fail because the fd it
-  // refers to has already been closed.
+  // An IPC handle is usable only while the physical memory object it was
+  // exported from exists. Export a handle from a second physical memory
+  // object, keep a byte-for-byte copy of the handle data, and release the
+  // object. Opening the stale copy must fail.
+  ur_physical_mem_properties_t properties{
+      UR_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES, nullptr,
+      UR_PHYSICAL_MEM_FLAG_ENABLE_IPC};
+  ur_physical_mem_handle_t stale_physical_mem = nullptr;
+  ASSERT_SUCCESS(urPhysicalMemCreate(context, device, size, &properties,
+                                     &stale_physical_mem));
+
   void *stale_handle_data = nullptr;
   size_t stale_handle_size = 0;
-  ASSERT_SUCCESS(urIPCGetPhysMemHandleExp(
-      context, physical_mem, &stale_handle_data, &stale_handle_size));
-  ASSERT_NE(stale_handle_data, nullptr);
-
-  std::vector<uint8_t> handle_copy(stale_handle_size);
-  std::memcpy(handle_copy.data(), stale_handle_data, stale_handle_size);
-
-  ASSERT_SUCCESS(urIPCPutPhysMemHandleExp(context, stale_handle_data));
+  ur_result_t get_result = urIPCGetPhysMemHandleExp(
+      context, stale_physical_mem, &stale_handle_data, &stale_handle_size);
+  std::vector<uint8_t> handle_copy;
+  if (get_result == UR_RESULT_SUCCESS && stale_handle_data) {
+    handle_copy.assign(static_cast<const uint8_t *>(stale_handle_data),
+                       static_cast<const uint8_t *>(stale_handle_data) +
+                           stale_handle_size);
+  }
+  // Deliberately no urIPCPutPhysMemHandleExp: releasing the physical memory
+  // object must be enough to invalidate the handle.
+  ASSERT_SUCCESS(urPhysicalMemRelease(stale_physical_mem));
+  ASSERT_SUCCESS(get_result);
+  ASSERT_FALSE(handle_copy.empty());
 
   ur_physical_mem_handle_t opened_physical_mem = nullptr;
   ASSERT_EQ_RESULT(
       urIPCOpenPhysMemHandleExp(context, device, handle_copy.data(),
-                                stale_handle_size, &opened_physical_mem),
+                                handle_copy.size(), &opened_physical_mem),
       UR_RESULT_ERROR_INVALID_VALUE);
 }
 
 TEST_P(urIPCOpenPhysMemHandleExpTest, SuccessAfterPutOfAnotherHandle) {
-  // Handles exported from the same physical memory object are independent:
-  // releasing one must not invalidate a handle that is still held, nor a
-  // handle exported afterwards.
+  // Releasing a handle must not invalidate another handle exported from the
+  // same physical memory object, whether that one was exported before or
+  // after the release.
   void *other_handle_data = nullptr;
   size_t other_handle_size = 0;
   ASSERT_SUCCESS(urIPCGetPhysMemHandleExp(
