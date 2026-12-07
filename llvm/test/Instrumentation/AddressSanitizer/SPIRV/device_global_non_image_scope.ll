@@ -14,7 +14,7 @@ target triple = "spir64-unknown-unknown"
 
 ; CHECK: @dev_global = addrspace(1) global { { ptr addrspace(1), [5 x i8] }, [16 x i8] } zeroinitializer, align 32 [[NO_SCOPE:#[0-9]+]]
 ; CHECK: @dev_global_false = addrspace(1) global { { ptr addrspace(1), [5 x i8] }, [16 x i8] } zeroinitializer, align 32 [[FALSE_SCOPE:#[0-9]+]]
-; CHECK: @__AsanDeviceGlobalMetadata_{{.*}} = local_unnamed_addr addrspace(1) global [2 x { i64, i64, i64 }]
+; CHECK: @__AsanDeviceGlobalMetadata = appending local_unnamed_addr addrspace(1) global [2 x { i64, i64, i64 }]
 ; CHECK-SAME: { i64 16, i64 32, i64 ptrtoint (ptr addrspace(1) @dev_global to i64) }
 ; CHECK-SAME: { i64 16, i64 32, i64 ptrtoint (ptr addrspace(1) @dev_global_false to i64) }
 

@@ -41,7 +41,7 @@ target triple = "spir64-unknown-unknown"
 ; CHECK: @channel = addrspace(1) global [4 x target("spirv.Channel")] zeroinitializer
 ; CHECK: @nosanitize = addrspace(1) global i32 0, no_sanitize_address
 ; CHECK: @imported_global = available_externally addrspace(1) constant i32 1
-; CHECK: @__AsanDeviceGlobalMetadata_{{.*}} = local_unnamed_addr addrspace(1) global [3 x { i64, i64, i64 }]
+; CHECK: @__AsanDeviceGlobalMetadata = appending local_unnamed_addr addrspace(1) global [3 x { i64, i64, i64 }]
 ; CHECK-SAME: { i64 16, i64 32, i64 ptrtoint (ptr addrspace(1) @ordinary_global to i64) }
 ; CHECK-SAME: { i64 4, i64 32, i64 ptrtoint (ptr addrspace(1) @aligned_global to i64) }
 ; CHECK-SAME: { i64 4, i64 32, i64 ptrtoint (ptr addrspace(1) @constant_global to i64) }
