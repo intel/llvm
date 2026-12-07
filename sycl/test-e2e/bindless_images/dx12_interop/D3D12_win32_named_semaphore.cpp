@@ -1,10 +1,9 @@
 // REQUIRES: aspect-ext_oneapi_external_memory_import
+// REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
 // REQUIRES-INTEL-DRIVER: lin: 40130
-// XFAIL: windows && run-mode && cuda
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
 
 // RUN: %{build} %link-directx -o %t.exe %if target-spir %{ -Wno-ignored-attributes %}
 // RUN: %{run} %t.exe
@@ -100,7 +99,13 @@ int main(int argc, char **argv) {
   std::cout << "Elements: " << numElements << " | Iterations: " << iterations
             << "\n";
 
-  D3D12Context d3dCtx = createD3D12Context();
+  // External semaphore operations require an in-order queue. This test also
+  // uses immediate command lists for its existing configuration.
+  sycl::property_list qProps{
+      sycl::property::queue::in_order{},
+      sycl::ext::intel::property::queue::immediate_command_list{}};
+  sycl::queue q{qProps};
+  D3D12Context d3dCtx = createD3D12Context(q.get_device());
 
   // Buffers via HANDLE (unnamed) — memory path is not exercised here.
   D3D12BufferResources inBuf = createExportableBuffer(d3dCtx, bufferSize);
@@ -139,12 +144,6 @@ int main(int argc, char **argv) {
   executeAndWait(d3dCtx);
 
   try {
-    // External semaphore operations require an in-order queue. This test also
-    // uses immediate command lists for its existing configuration.
-    sycl::property_list qProps{
-        sycl::property::queue::in_order{},
-        sycl::ext::intel::property::queue::immediate_command_list{}};
-    sycl::queue q{qProps};
     auto device = q.get_device();
     auto context = q.get_context();
 

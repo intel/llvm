@@ -1,12 +1,11 @@
 // REQUIRES: aspect-ext_oneapi_external_memory_import
+// REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
 // DX12 semaphore signaling hangs on drivers before NEO build 38362; the Win
 // Gen12 runner is still on 34728. https://github.com/intel/llvm/issues/23404
 // REQUIRES-INTEL-DRIVER: lin: 38362
-// XFAIL: windows && run-mode && cuda
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
 
 // RUN: %{build} %link-directx -o %t.exe %if target-spir %{ -Wno-ignored-attributes %}
 // RUN: %{run} %t.exe --no-sem
@@ -44,7 +43,6 @@
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/bindless_images.hpp>
 #include <sycl/properties/queue_properties.hpp>
-#include <vector>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -72,8 +70,17 @@ int main(int argc, char **argv) {
   std::cout << "Elements: " << numElements << " | Iterations: " << iterations
             << " | Semaphores: " << (useSemaphores ? "ON" : "OFF") << "\n";
 
+  // External semaphore operations require an in-order queue. This test also
+  // uses immediate command lists for its existing configuration.
+  sycl::property_list qProps =
+      useSemaphores ? sycl::property_list{sycl::property::queue::in_order{},
+                                          sycl::ext::intel::property::queue::
+                                              immediate_command_list{}}
+                    : sycl::property_list{sycl::property::queue::in_order{}};
+  sycl::queue q{qProps};
+
   // D3D12 SETUP
-  D3D12Context d3dCtx = createD3D12Context();
+  D3D12Context d3dCtx = createD3D12Context(q.get_device());
 
   // Exportable device-local buffers
   D3D12BufferResources inBuf = createExportableBuffer(d3dCtx, bufferSize);
@@ -114,14 +121,6 @@ int main(int argc, char **argv) {
 
   // SYCL INTEROP
   try {
-    // External semaphore operations require an in-order queue. This test also
-    // uses immediate command lists for its existing configuration.
-    sycl::property_list qProps =
-        useSemaphores ? sycl::property_list{sycl::property::queue::in_order{},
-                                            sycl::ext::intel::property::queue::
-                                                immediate_command_list{}}
-                      : sycl::property_list{sycl::property::queue::in_order{}};
-    sycl::queue q{qProps};
     auto device = q.get_device();
     auto context = q.get_context();
 

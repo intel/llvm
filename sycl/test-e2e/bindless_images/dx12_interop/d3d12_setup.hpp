@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstring>
 #include <d3d12.h>
 #include <dxgi1_6.h>
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <vector>
+#include <sycl/detail/core.hpp>
+#include <sycl/ext/intel/info/device.hpp>
 #include <windows.h>
 #include <wrl/client.h>
 
@@ -148,10 +150,23 @@ struct D3D12ImageResources {
 // ---------------------------------------------------------
 // D3D12 LIFECYCLE MANAGEMENT
 // ---------------------------------------------------------
-inline D3D12Context createD3D12Context(IDXGIAdapter *adapter = nullptr) {
+inline D3D12Context createD3D12Context(const sycl::device &syclDevice) {
   D3D12Context ctx;
 
-  ThrowIfFailed(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_11_0,
+  auto syclLuid = syclDevice.get_info<sycl::ext::intel::info::device::luid>();
+  static_assert(sizeof(LUID) == sizeof(syclLuid));
+  LUID adapterLuid{};
+  std::memcpy(&adapterLuid, syclLuid.data(), sizeof(adapterLuid));
+
+  ComPtr<IDXGIFactory4> factory;
+  ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),
+                "Failed to create DXGI factory");
+
+  ComPtr<IDXGIAdapter1> adapter;
+  ThrowIfFailed(factory->EnumAdapterByLuid(adapterLuid, IID_PPV_ARGS(&adapter)),
+                "Failed to find the DXGI adapter for the SYCL device");
+
+  ThrowIfFailed(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0,
                                   IID_PPV_ARGS(&ctx.device)),
                 "Failed to create D3D12 Device");
 
