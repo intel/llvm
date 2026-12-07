@@ -1,8 +1,10 @@
 // REQUIRES: level_zero_v2_adapter && (arch-intel_gpu_bmg_g21 || arch-intel_gpu_bmg_g31 || arch-intel_gpu_cri)
 
 // This test checks that:
-// - For a graph created with native recording enabled, info::graph::recording_mode returns native
-// - For other applicable graphs, info::graph::updatable returns the updatable status
+// - For a graph created with native recording enabled,
+// info::graph::recording_mode returns native
+// - For other applicable graphs, info::graph::updatable returns the updatable
+// status
 
 // RUN: %{build} -o %t.out
 // RUN: %{run} %t.out
