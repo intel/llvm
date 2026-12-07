@@ -1,0 +1,8 @@
+## Check that llvm/utils/igca/IGCASPIRVExtensions.def is up to date, i.e. that
+## it is exactly what generate-igca-def.py generates from
+## igca.grammar.json. If this fails, regenerate the .def file as the
+## script describes.
+
+RUN: %python %llvm_src_root/utils/igca/generate-igca-def.py \
+RUN:   %llvm_src_root/utils/igca/igca.grammar.json -o %t.def
+RUN: diff %llvm_src_root/utils/igca/IGCASPIRVExtensions.def %t.def
