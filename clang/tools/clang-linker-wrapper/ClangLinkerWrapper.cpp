@@ -2792,14 +2792,21 @@ createIGCAUberModules(MutableArrayRef<IGCATarget> Targets,
       Groups;
   SmallVector<StringRef> GroupKernels;
   for (auto [I, Target] : llvm::enumerate(Targets)) {
+    // Images without kernels, e.g. the fallback and native bfloat16 device
+    // libraries, are grouped by their order among the images of the target
+    // which define no kernels. Kernel names contain no newlines, so these
+    // keys cannot clash with the keys of the images with kernels.
+    size_t NumImagesWithoutKernels = 0;
     for (module_split::SplitModule &SM : Target.Modules) {
       SmallVector<StringRef> Symbols;
       StringRef(SM.Symbols)
           .split(Symbols, '\n', /*MaxSplit=*/-1,
                  /*KeepEmpty=*/false);
       llvm::sort(Symbols);
-      auto [It, Inserted] =
-          GroupIndex.try_emplace(llvm::join(Symbols, "\n"), Groups.size());
+      std::string Key = Symbols.empty()
+                            ? "\n" + std::to_string(NumImagesWithoutKernels++)
+                            : llvm::join(Symbols, "\n");
+      auto [It, Inserted] = GroupIndex.try_emplace(Key, Groups.size());
       if (Inserted) {
         Groups.emplace_back();
         GroupKernels.push_back(Symbols.empty() ? StringRef() : Symbols.front());

@@ -7,6 +7,10 @@
 // RUN: llvm-as %t/resolved.ll -o %t/resolved.bc
 // RUN: llvm-as %t/unresolved.ll -o %t/unresolved.bc
 // RUN: llvm-as %t/two-kernels.ll -o %t/two-kernels.bc
+// RUN: llvm-as %t/bf16.ll -o %t/bf16.bc
+// RUN: mkdir -p %t/lib
+// RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-fallback-bfloat16.bc
+// RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-native-bfloat16.bc
 // RUN: chmod +x %t/ocloc
 
 // The device images of every IGCA target are processed separately and the
@@ -111,6 +115,19 @@
 // SLICES-CONTAINER-COUNT-2: producer sycl
 // SLICES-CONTAINER-NOT: OFFLOADING IMAGE
 
+// The fallback and native bfloat16 device libraries are separate images which
+// define no kernels. They are kept next to the image with the kernel.
+// RUN: llvm-offload-binary -o %t/bf16.pack \
+// RUN:   --image=file=%t/bf16.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --sycl-device-library-location=%t/lib --linker-path=/usr/bin/ld \
+// RUN:   %t/bf16.pack -o %t/bf16.fatbin 2>&1 | FileCheck %s --allow-empty --check-prefix=BF16
+// BF16-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/bf16.fatbin \
+// RUN:   | FileCheck %s --check-prefix=BF16-CONTAINER
+// BF16-CONTAINER-COUNT-3: producer sycl
+// BF16-CONTAINER-NOT: OFFLOADING IMAGE
+
 //--- resolved.ll
 target triple = "spir64-unknown-unknown"
 
@@ -149,6 +166,23 @@ define spir_kernel void @kernel2() #0 {
 }
 
 attributes #0 = { "sycl-module-id"="two-kernels.cpp" }
+
+//--- bf16.ll
+target triple = "spir64-unknown-unknown"
+
+declare spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4))
+
+define spir_kernel void @kernel(ptr addrspace(4) %p) {
+  %bf = call spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) %p)
+  ret void
+}
+
+//--- bf16-lib.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) %p) {
+  ret i16 0
+}
 
 //--- ocloc
 #!/bin/sh
