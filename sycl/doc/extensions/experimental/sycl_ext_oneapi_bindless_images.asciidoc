@@ -162,21 +162,6 @@ of 3D USM images.
 ```cpp
 namespace sycl::ext::oneapi::experimental {
 
-enum class image_channel_type : /* unspecified */ {
-  snorm_int8,
-  snorm_int16,
-  unorm_int8,
-  unorm_int16,
-  signed_int8,
-  signed_int16,
-  signed_int32,
-  unsigned_int8,
-  unsigned_int16,
-  unsigned_int32,
-  fp16,
-  fp32,
-};
-
 enum class image_type : /* unspecified */ {
   standard,
   mipmap,
@@ -318,14 +303,24 @@ carried in the `image_descriptor` is used only when no non-zero explicit pitch
 is supplied.
 ====
 
-===== sRGB encoded images
+==== sRGB-encoded images
 
-This extension adds `image_channel_type::ext_oneapi_unorm_int8_srgb` to the
-`image_channel_type` enumeration defined in the core SYCL specification. It
-describes 8-bit unsigned normalized channels whose RGB values are sRGB encoded.
-Reading such an image via `fetch_image`, `fetch_image_array`, `sample_image`, or
-`sample_image_array` applies the IEC 61966-2-1 sRGB decode in hardware and
-returns linear values to the kernel. The alpha channel is not decoded.
+This extension adds the following new enumerator to the SYCL
+`image_channel_type` enumeration:
+
+```cpp
+namespace sycl {
+enum class image_channel_type : /* unspecified */ {
+  // ...
+  ext_oneapi_unorm_int8_srgb,
+};
+}
+```
+
+It describes 8-bit unsigned normalized channels whose RGB values are
+sRGB-encoded. Reading such an image via any of the image read functions of this
+extension applies the IEC 61966-2-1 sRGB decode in hardware and returns linear
+values to the kernel. The alpha channel is not decoded.
 
 The `verify` member function will reject
 `image_channel_type::ext_oneapi_unorm_int8_srgb` unless `num_channels` is `4`.
@@ -333,15 +328,16 @@ The `verify` member function will reject
 Devices that support this channel type have the
 `aspect::ext_oneapi_bindless_images_srgb` device aspect.
 
+This channel type is only valid with the bindless image APIs of this extension.
+Passing `image_channel_type::ext_oneapi_unorm_int8_srgb` to a constructor of
+the SYCL 1.2.1 `image` class throws a `sycl::exception` with error code
+`sycl::errc::invalid`.
+
 [NOTE]
 ====
-Decode is applied on read only; there is no sRGB encode on write. Writing to an
-image with this channel type via `write_image` or `write_image_array` is not
-supported and the writes are silently discarded, leaving the affected pixels
-unmodified. This mirrors the read-only restriction of the legacy
-link:../supported/sycl_ext_oneapi_srgb.asciidoc[sycl_ext_oneapi_srgb]
-extension, which exposes the same hardware capability for the SYCL 1.2.1 `image`
-classes as `image_channel_order::ext_oneapi_srgba`.
+Decoding is applied only on reads; writes are not sRGB-encoded. Writing to an
+image with this channel type via `write_image`, `write_image_array`, or
+`write_cubemap` is undefined behavior.
 ====
 
 ==== Querying image support

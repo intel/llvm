@@ -50,6 +50,13 @@ int main() {
     syclexp::image_mem srgbMem(srgbDesc, q);
     syclexp::image_mem linearMem(linearDesc, q);
 
+    if (syclexp::get_image_channel_type(srgbMem.get_handle(), q) !=
+        sycl::image_channel_type::ext_oneapi_unorm_int8_srgb) {
+      std::cerr << "get_image_channel_type lost the sRGB channel type"
+                << std::endl;
+      return 1;
+    }
+
     q.ext_oneapi_copy(input.data(), srgbMem.get_handle(), srgbDesc);
     q.ext_oneapi_copy(input.data(), linearMem.get_handle(), linearDesc);
     q.wait_and_throw();

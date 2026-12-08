@@ -1319,6 +1319,8 @@ ur_result_t urBindlessImagesImageGetInfoExp(
     if (pPropValue) {
       ur_image_format_t UrImageFormat;
       UR_CALL(ze2urImageFormat(urImg->getFormat(), &UrImageFormat));
+      if (urImg->isSrgb())
+        UrImageFormat.channelOrder = UR_IMAGE_CHANNEL_ORDER_SRGBA;
       *(ur_image_format_t *)pPropValue = UrImageFormat;
     }
     if (pPropSizeRet) {

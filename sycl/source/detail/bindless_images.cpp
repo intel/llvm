@@ -882,10 +882,10 @@ get_image_channel_type(const image_mem_handle memHandle,
                 sycl::detail::UrApiKind::urBindlessImagesImageGetInfoExp>(
       urCtx, memHandle.raw_handle, UR_IMAGE_INFO_FORMAT, &URFormat, nullptr);
 
-  image_channel_type ChannelType =
-      sycl::detail::convertChannelType(URFormat.channelType);
-
-  return ChannelType;
+  // sRGB is a channel order in UR, see convertImageFormat.
+  if (URFormat.channelOrder == UR_IMAGE_CHANNEL_ORDER_SRGBA)
+    return image_channel_type::ext_oneapi_unorm_int8_srgb;
+  return sycl::detail::convertChannelType(URFormat.channelType);
 }
 
 __SYCL_EXPORT sycl::image_channel_type

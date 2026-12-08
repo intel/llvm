@@ -227,6 +227,54 @@ static bool supportsDriverExtension(ur_platform_handle_t Platform,
          Extension->second >= MinVersion;
 }
 
+// Checks whether the driver accepts ze_srgb_ext_desc_t on bindless images.
+// NEO accepts it since 26.18 but does not advertise ZE_extension_srgb; older
+// drivers reject it at zeImageCreate with
+// ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION. So a 1x1 bindless sRGB image is
+// created in a temporary context.
+static bool probeBindlessSrgb(ur_platform_handle_t Platform,
+                              ze_device_handle_t ZeDevice) {
+  if (!Platform->ZeBindlessImagesExtensionSupported)
+    return false;
+  if (supportsDriverExtension(Platform, ZE_SRGB_EXT_NAME))
+    return true;
+
+  ZeStruct<ze_srgb_ext_desc_t> SrgbDesc;
+  SrgbDesc.sRGB = true;
+  ZeStruct<ze_image_bindless_exp_desc_t> BindlessDesc;
+  BindlessDesc.flags = ZE_IMAGE_BINDLESS_EXP_FLAG_BINDLESS;
+  BindlessDesc.pNext = &SrgbDesc;
+  ZeStruct<ze_image_desc_t> ImageDesc;
+  ImageDesc.pNext = &BindlessDesc;
+  ImageDesc.type = ZE_IMAGE_TYPE_2D;
+  ImageDesc.format = {
+      ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8, ZE_IMAGE_FORMAT_TYPE_UNORM,
+      ZE_IMAGE_FORMAT_SWIZZLE_R,      ZE_IMAGE_FORMAT_SWIZZLE_G,
+      ZE_IMAGE_FORMAT_SWIZZLE_B,      ZE_IMAGE_FORMAT_SWIZZLE_A};
+  ImageDesc.width = 1;
+  ImageDesc.height = 1;
+  ImageDesc.depth = 1;
+
+  ZeStruct<ze_context_desc_t> ContextDesc;
+  ze_context_handle_t ZeContext = nullptr;
+  ze_image_handle_t ZeImage = nullptr;
+  ze_result_t ZeResult = ZE_CALL_NOCHECK(
+      zeContextCreate, (Platform->ZeDriver, &ContextDesc, &ZeContext));
+  if (ZeResult == ZE_RESULT_SUCCESS)
+    ZeResult = ZE_CALL_NOCHECK(zeImageCreate,
+                               (ZeContext, ZeDevice, &ImageDesc, &ZeImage));
+  if (ZeImage)
+    ZE_CALL_NOCHECK(zeImageDestroy, (ZeImage));
+  if (ZeContext)
+    ZE_CALL_NOCHECK(zeContextDestroy, (ZeContext));
+
+  UR_LOG(INFO,
+         "bindless sRGB image probe returned 0x{}, sRGB bindless images are "
+         "{}supported",
+         logger::toHex(ZeResult), ZeResult == ZE_RESULT_SUCCESS ? "" : "not ");
+  return ZeResult == ZE_RESULT_SUCCESS;
+}
+
 static bool
 supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
 #ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
@@ -1362,18 +1410,9 @@ ur_result_t urDeviceGetInfo(
     // L0 doesn't support sampled image gather.
     return ReturnValue(static_cast<ur_bool_t>(false));
   }
-  case UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP: {
-    // NEO accepts ze_srgb_ext_desc_t on bindless images since 26.18 but does
-    // not advertise ZE_extension_srgb. Older drivers reject the descriptor
-    // with ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION at image creation, so
-    // claiming support with bindless images fails loudly rather than
-    // returning undecoded values.
-    // shortcut: assumes the driver accepts the descriptor; switch to the
-    // extension check alone once NEO advertises it.
+  case UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP:
     return ReturnValue(static_cast<ur_bool_t>(
-        Device->Platform->ZeBindlessImagesExtensionSupported ||
-        supportsDriverExtension(Device->Platform, ZE_SRGB_EXT_NAME)));
-  }
+        Device->ZeDeviceSrgbProperties->BindlessSupported));
   case UR_DEVICE_INFO_PROGRAM_SET_SPECIALIZATION_CONSTANTS:
     return ReturnValue(true);
   case UR_DEVICE_INFO_KERNEL_SET_SPECIALIZATION_CONSTANTS:
@@ -2352,6 +2391,11 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = (void *)&Properties;
         ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
+      };
+
+  ZeDeviceSrgbProperties.Compute =
+      [ZeDev, Platform = Platform](ZeDeviceSrgbInfo &Info) {
+        Info.BindlessSupported = probeBindlessSrgb(Platform, ZeDev);
       };
 
   ZeDevicePitchedAllocProperties.Compute =

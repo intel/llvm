@@ -67,6 +67,16 @@ uint8_t getImageNumberChannels(image_channel_order Order) {
   return 0;
 }
 
+image_channel_type image_impl::verifiedChannelType(image_channel_type Type) {
+  // sRGB as a channel type is bindless-only, sycl::image uses
+  // image_channel_order::ext_oneapi_srgba instead.
+  if (Type == image_channel_type::ext_oneapi_unorm_int8_srgb)
+    throw exception(make_error_code(errc::invalid),
+                    "image_channel_type::ext_oneapi_unorm_int8_srgb is only "
+                    "supported by bindless images");
+  return Type;
+}
+
 // Returns the number of bytes per image element
 uint8_t getImageElementSize(uint8_t NumChannels, image_channel_type Type) {
   size_t Retval = 0;
@@ -187,10 +197,10 @@ ur_image_channel_type_t convertChannelType(image_channel_type Type) {
   case image_channel_type::snorm_int16:
     return UR_IMAGE_CHANNEL_TYPE_SNORM_INT16;
   case image_channel_type::unorm_int8:
-  // sRGB-ness is carried by the channel order (UR_IMAGE_CHANNEL_ORDER_SRGBA),
+  // Only reachable from bindless images, sycl::image rejects this type. There,
+  // sRGB is carried by the channel order (UR_IMAGE_CHANNEL_ORDER_SRGBA) and
   // the storage format is plain 8-bit unorm. The reverse conversion therefore
-  // cannot reconstruct it from the channel type alone and maps back to
-  // unorm_int8.
+  // maps back to unorm_int8; callers must check the channel order.
   case image_channel_type::ext_oneapi_unorm_int8_srgb:
     return UR_IMAGE_CHANNEL_TYPE_UNORM_INT8;
   case image_channel_type::unorm_int16:
@@ -313,8 +323,10 @@ image_impl::image_impl(ur_native_handle_t MemObject, const context &SyclContext,
                        range<3> Range3WithOnes)
     : BaseT(MemObject, SyclContext, OwnNativeHandle, std::move(AvailableEvent),
             std::move(Allocator),
-            ur_image_format_t{detail::convertChannelOrder(Order),
-                              detail::convertChannelType(Type)},
+            // Verify before BaseT takes ownership of the native handle.
+            ur_image_format_t{
+                detail::convertChannelOrder(Order),
+                detail::convertChannelType(verifiedChannelType(Type))},
             Range3WithOnes, Dimensions,
             getImageElementSize(getImageNumberChannels(Order), Type)),
       MDimensions(Dimensions), MRange(Range3WithOnes) {

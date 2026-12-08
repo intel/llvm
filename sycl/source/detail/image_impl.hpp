@@ -106,7 +106,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList = {})
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)) {
     verifyProps(PropList);
@@ -119,7 +119,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList = {})
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)) {
     verifyProps(PropList);
@@ -132,7 +132,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList = {})
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)) {
     verifyProps(PropList);
@@ -146,7 +146,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList, bool IsConstPtr)
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)) {
     verifyProps(PropList);
@@ -161,7 +161,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList, bool IsConstPtr)
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)) {
     verifyProps(PropList);
@@ -176,7 +176,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList = {})
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)),
         MSampler(Sampler) {
@@ -191,7 +191,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList = {})
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)),
         MSampler(Sampler) {
@@ -206,7 +206,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList)
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)),
         MSampler(Sampler) {
@@ -224,7 +224,7 @@ public:
              std::unique_ptr<SYCLMemObjAllocator> Allocator, uint8_t Dimensions,
              const property_list &PropList)
       : BaseT(PropList, std::move(Allocator)), MDimensions(Dimensions),
-        MRange(ImageRange), MOrder(Order), MType(Type),
+        MRange(ImageRange), MOrder(Order), MType(verifiedChannelType(Type)),
         MNumChannels(getImageNumberChannels(MOrder)),
         MElementSize(getImageElementSize(MNumChannels, MType)),
         MSampler(Sampler) {
@@ -306,6 +306,9 @@ public:
   void unsampledImageDestructorNotification(void *UserObj);
 
 private:
+  // Throws for channel types sycl::image does not support, else returns Type.
+  static image_channel_type verifiedChannelType(image_channel_type Type);
+
   ur_mem_type_t getImageType() {
     if (MDimensions == 1)
       return (MIsArrayImage ? UR_MEM_TYPE_IMAGE1D_ARRAY : UR_MEM_TYPE_IMAGE1D);
