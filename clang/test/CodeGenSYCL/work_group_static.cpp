@@ -85,7 +85,13 @@ int main() {
           // semantics of work_group_static.
           // GLOBAL-DAG: @{{.*}}E6InPFWG = internal addrspace(3) global %class.work_group_static zeroinitializer, align 4
           work_group_static<int> InPFWG;
+          // GLOBAL-DAG: @{{.*}}E11InPFWGArray = internal addrspace(3) global %class.work_group_static.[[#]] zeroinitializer, align 4
+          work_group_static<int[4]> InPFWGArray;
+          // GLOBAL-DAG: @{{.*}}E17InPFWGStaticArray = internal addrspace(3) global %class.work_group_static.[[#]] zeroinitializer, align 4
+          static work_group_static<int[4]> InPFWGStaticArray;
           InPFWG = 6;
+          static_cast<int(&)[4]>(InPFWGArray)[0] = 7;
+          static_cast<int(&)[4]>(InPFWGStaticArray)[0] = 8;
         });
   });
   return 0;

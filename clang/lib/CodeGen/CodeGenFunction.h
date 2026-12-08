@@ -3663,8 +3663,7 @@ public:
                                               bool EmitDebugInfo);
 
   void EmitStaticVarDecl(const VarDecl &D,
-                         llvm::GlobalValue::LinkageTypes Linkage,
-                         bool EmitInit = true);
+                         llvm::GlobalValue::LinkageTypes Linkage);
 
   void EmitWorkGroupScopeVarDecl(const VarDecl &D);
 

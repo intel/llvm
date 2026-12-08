@@ -1830,9 +1830,6 @@ def SyclNativeCPUTargets: DiagGroup<"sycl-native-cpu-targets">;
 def SyclPrivateAllocaPositiveSize : DiagGroup<"sycl-private-alloca-positive-size">;
 def SyclUndefinedFuncInImage : DiagGroup<"sycl-undefined-func-in-image">;
 def LargeDeviceKernel : DiagGroup<"large-device-kernel">;
-// No longer in use, preserve for backwards compatibility.
-// Destructors at work group scope are now run once per work group
-def SyclWorkGroupDtor : DiagGroup<"sycl-work-group-dtor">;
 
 // Common warnings for SYCL and OpenMP offloading
 def OffloadTarget : DiagGroup<"offload-target">;

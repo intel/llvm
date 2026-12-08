@@ -419,9 +419,8 @@ CodeGenFunction::AddInitializerToStaticVarDecl(const VarDecl &D,
   return GV;
 }
 
-void CodeGenFunction::EmitStaticVarDecl(const VarDecl &D,
-                                        llvm::GlobalValue::LinkageTypes Linkage,
-                                        bool EmitInit) {
+void CodeGenFunction::EmitStaticVarDecl(
+    const VarDecl &D, llvm::GlobalValue::LinkageTypes Linkage) {
   // Check to see if we already have a global variable for this
   // declaration.  This can happen when double-emitting function
   // bodies, e.g. with complete and base constructors.
@@ -451,6 +450,12 @@ void CodeGenFunction::EmitStaticVarDecl(const VarDecl &D,
   // a no-op and should not be emitted.
   bool isCudaSharedVar = getLangOpts().CUDA && getLangOpts().CUDAIsDevice &&
                          D.hasAttr<CUDASharedAttr>();
+
+  const bool EmitInit = D.getStorageDuration() != SD_Automatic ||
+                        D.getType().getAddressSpace() == LangAS::opencl_local ||
+                        CGSYCLRuntime::getWorkGroupVarKind(D) ==
+                            CGSYCLRuntime::WorkGroupVarKind::None;
+
   // If this value has an initializer, emit it.
   if (EmitInit && D.getInit() && !isCudaSharedVar) {
     ApplyAtomGroup Grp(getDebugInfo());
@@ -503,7 +508,7 @@ void CodeGenFunction::EmitStaticVarDecl(const VarDecl &D,
 }
 
 void CodeGenFunction::EmitWorkGroupScopeVarDecl(const VarDecl &D) {
-  EmitStaticVarDecl(D, llvm::GlobalValue::InternalLinkage, /*EmitInit=*/false);
+  EmitStaticVarDecl(D, llvm::GlobalValue::InternalLinkage);
 
   auto *GV = cast<llvm::GlobalVariable>(
       CGM.getStaticLocalDeclAddress(&D)->stripPointerCasts());
