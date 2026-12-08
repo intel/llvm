@@ -8,7 +8,7 @@
 //
 // FIXME Windows version prints '(null)' instead of '<unknown func>' once in a
 // while for some insane reason.
-// CHECK:      {{.*}}kernels_in_file2.cpp:15: {{<unknown func>|\(null\)}}: {{.*}} [5,0,0], {{.*}} [1,0,0]
+// CHECK:      {{.*}}kernels_in_file2.cpp:15: {{<unknown func>|\(null\)|int calculus\(int\)}}: {{.*}} [5,0,0], {{.*}} [1,0,0]
 // CHECK-SAME: Assertion `X && "this message from calculus"` failed.
 // CHECK-NOT:  this message from file2
 // CHECK-NOT:  The test ended.
