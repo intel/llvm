@@ -10,6 +10,7 @@
 #include "adapter.hpp"
 #include "logger/ur_logger.hpp"
 #include "platform.hpp"
+#include "sysman_memory.hpp"
 #include "ur_pool_manager.hpp"
 #include "ur_util.hpp"
 #include <algorithm>
@@ -300,6 +301,128 @@ getZesDeviceData(ur_device_handle_t Device) {
   }
 
   return {ZesDevice, ZesDeviceData, UR_RESULT_SUCCESS};
+}
+
+static ur_result_t getMemoryPciProperties(ze_device_handle_t Device,
+                                          ze_pci_ext_properties_t &Properties) {
+  const auto Result =
+      ZE_CALL_NOCHECK(zeDevicePciGetPropertiesExt, (Device, &Properties));
+  if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+      Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  return ze2urResult(Result);
+}
+
+// A disengaged SubdeviceId denotes a whole card, including a single-tile GPU.
+static ur_result_t
+getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
+                     const ur_zes_device_handle_data_t &ZesDeviceData,
+                     std::optional<uint32_t> &SubdeviceId) {
+  SubdeviceId.reset();
+  if (ZesDeviceData.SubDevice) {
+    SubdeviceId = ZesDeviceData.SubDeviceId;
+    return UR_RESULT_SUCCESS;
+  }
+  if (Device->isSubDevice()) {
+    SubdeviceId = Device->ZeDeviceProperties->subdeviceId;
+    return UR_RESULT_SUCCESS;
+  }
+
+  // Query native topology: a COMBINED-mode card created from a native handle
+  // does not necessarily have its UR SubDevices vector populated.
+  uint32_t SubdeviceCount = 0;
+  ZE2UR_CALL(zeDeviceGetSubDevices,
+             (Device->ZeDevice, &SubdeviceCount, nullptr));
+  if (SubdeviceCount != 0)
+    return UR_RESULT_SUCCESS;
+
+  std::vector<ze_device_handle_t> Peers;
+  if (!getenv_tobool("ZES_ENABLE_SYSMAN", false)) {
+    for (const auto &[ZeDevice, Data] :
+         Device->Platform->ZedeviceToZesDeviceMap) {
+      if (ZeDevice != Device->ZeDevice && Data.ZesDevice == ZesDevice)
+        Peers.push_back(ZeDevice);
+    }
+  }
+  if (Peers.empty()) {
+    // Legacy Sysman has no UUID map, and a modern map can be incomplete.
+    // FLAT tiles share a PCI function, unlike independent single-tile GPUs.
+    ZeStruct<ze_pci_ext_properties_t> PciProperties;
+    UR_CALL(getMemoryPciProperties(Device->ZeDevice, PciProperties));
+    uint32_t DeviceCount = 0;
+    ZE2UR_CALL(zeDeviceGet,
+               (Device->Platform->ZeDriver, &DeviceCount, nullptr));
+    std::vector<ze_device_handle_t> Devices(DeviceCount);
+    ZE2UR_CALL(zeDeviceGet,
+               (Device->Platform->ZeDriver, &DeviceCount, Devices.data()));
+    Devices.resize(DeviceCount);
+    for (auto ZeDevice : Devices) {
+      if (ZeDevice == Device->ZeDevice)
+        continue;
+      ZeStruct<ze_pci_ext_properties_t> OtherPciProperties;
+      UR_CALL(getMemoryPciProperties(ZeDevice, OtherPciProperties));
+      const auto &Address = PciProperties.address;
+      const auto &OtherAddress = OtherPciProperties.address;
+      if (Address.domain == OtherAddress.domain &&
+          Address.bus == OtherAddress.bus &&
+          Address.device == OtherAddress.device &&
+          Address.function == OtherAddress.function)
+        Peers.push_back(ZeDevice);
+    }
+  }
+
+  // Some FLAT drivers clear the subdevice flag but retain distinct core IDs.
+  // Do not use the Sysman ID when its onSubdevice flag is false, or accept
+  // both IDs: either could select another tile's memory.
+  std::vector<uint32_t> PeerIds;
+  for (auto Peer : Peers) {
+    ZeStruct<ze_device_properties_t> Properties;
+    ZE2UR_CALL(zeDeviceGetProperties, (Peer, &Properties));
+    PeerIds.push_back(Properties.subdeviceId);
+  }
+  // A mask can hide the other tile, so absence of a peer no longer proves
+  // that an unscoped module belongs to a single-tile GPU.
+  const char *AffinityMask = std::getenv("ZE_AFFINITY_MASK");
+  return getSysmanRootMemoryScope(Device->ZeDeviceProperties->subdeviceId,
+                                  PeerIds, AffinityMask && *AffinityMask,
+                                  SubdeviceId);
+}
+
+// Sum the free memory of the Sysman memory modules belonging to the device.
+static ur_result_t getFreeMemoryFromSysman(ur_device_handle_t Device,
+                                           uint64_t &FreeMemory) {
+  auto [ZesDevice, ZesDeviceData, Result] = getZesDeviceData(Device);
+  if (Result != UR_RESULT_SUCCESS)
+    return Result;
+
+  std::optional<uint32_t> SubdeviceId;
+  UR_CALL(getSysmanMemoryScope(Device, ZesDevice, ZesDeviceData, SubdeviceId));
+
+  uint32_t MemCount = 0;
+  const auto ZeResult = ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,
+                                        (ZesDevice, &MemCount, nullptr));
+  if (ZeResult == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+      ZeResult == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  if (ZeResult != ZE_RESULT_SUCCESS)
+    return ze2urResult(ZeResult);
+  if (MemCount == 0)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  std::vector<zes_mem_handle_t> ZesMemHandles(MemCount);
+  ZE2UR_CALL(zesDeviceEnumMemoryModules,
+             (ZesDevice, &MemCount, ZesMemHandles.data()));
+  ZesMemHandles.resize(MemCount);
+  return readSysmanFreeMemory(
+      ZesMemHandles, SubdeviceId,
+      [](zes_mem_handle_t Module, zes_mem_properties_t *Properties) {
+        ZE2UR_CALL(zesMemoryGetProperties, (Module, Properties));
+        return UR_RESULT_SUCCESS;
+      },
+      [](zes_mem_handle_t Module, zes_mem_state_t *State) {
+        ZE2UR_CALL(zesMemoryGetState, (Module, State));
+        return UR_RESULT_SUCCESS;
+      },
+      FreeMemory);
 }
 
 ur_result_t urDeviceGetInfo(
@@ -935,65 +1058,24 @@ ur_result_t urDeviceGetInfo(
         return ReturnValue(uint64_t{0});
       }
 
-      auto [ZesDevice, ZesDeviceData, Result] = getZesDeviceData(Device);
-      (void)ZesDeviceData;
-      if (Result != UR_RESULT_SUCCESS) {
-        return Result;
-      }
-
       // Verify the query actually works so the enumeration isn't falsely
       // advertised as supported.
-      uint32_t MemCount = 0;
-      if (ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,
-                          (ZesDevice, &MemCount, nullptr)) !=
-              ZE_RESULT_SUCCESS ||
-          MemCount == 0) {
-        return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-      }
-
+      uint64_t FreeMemory = 0;
+      UR_CALL(getFreeMemoryFromSysman(Device, FreeMemory));
       return ReturnValue(uint64_t{0});
     }
 
     // Calculate the global memory size as the max limit that can be reported as
     // "free" memory for the user to allocate.
     uint64_t GlobalMemSize = calculateGlobalMemSize(Device);
-    // Only report device memory which zeMemAllocDevice can allocate from.
-    // Currently this is only the one enumerated with ordinal 0.
-    uint64_t FreeMemory = 0;
-    uint32_t MemCount = 0;
 
     if (auto CoreUsableMemSize = getDeviceUsableMemSizeFromCore(Device)) {
       return ReturnValue(std::min(GlobalMemSize, *CoreUsableMemSize));
     }
 
-    auto [ZesDevice, ZesDeviceData, Result] = getZesDeviceData(Device);
-    if (Result != UR_RESULT_SUCCESS)
-      return Result;
-
-    ZE2UR_CALL(zesDeviceEnumMemoryModules, (ZesDevice, &MemCount, nullptr));
-    if (MemCount != 0) {
-      std::vector<zes_mem_handle_t> ZesMemHandles(MemCount);
-      ZE2UR_CALL(zesDeviceEnumMemoryModules,
-                 (ZesDevice, &MemCount, ZesMemHandles.data()));
-      for (auto &ZesMemHandle : ZesMemHandles) {
-        ZesStruct<zes_mem_properties_t> ZesMemProperties;
-        ZE2UR_CALL(zesMemoryGetProperties, (ZesMemHandle, &ZesMemProperties));
-        // For root-device report memory from all memory modules since that
-        // is what totally available in the default implicit scaling mode.
-        // For sub-devices only report memory local to them.
-        if (ZesDeviceData.SubDeviceId == ZesMemProperties.subdeviceId ||
-            !ZesDeviceData.SubDevice) {
-          ZesStruct<zes_mem_state_t> ZesMemState;
-          ZE2UR_CALL(zesMemoryGetState, (ZesMemHandle, &ZesMemState));
-          FreeMemory += ZesMemState.free;
-        }
-      }
-    }
-    if (MemCount > 0) {
-      return ReturnValue(std::min(GlobalMemSize, FreeMemory));
-    } else {
-      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-    }
+    uint64_t FreeMemory = 0;
+    UR_CALL(getFreeMemoryFromSysman(Device, FreeMemory));
+    return ReturnValue(std::min(GlobalMemSize, FreeMemory));
   }
   case UR_DEVICE_INFO_MEMORY_CLOCK_RATE: {
     // If there are not any memory modules then return 0.

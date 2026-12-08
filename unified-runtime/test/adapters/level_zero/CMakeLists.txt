@@ -47,6 +47,11 @@ endif()
 
 add_testing_binary(confirm_version confirm_version.cpp)
 
+add_gtest_test(sysman_free_memory sysman_free_memory.cpp)
+target_link_libraries(sysman_free_memory-test PRIVATE LevelZeroLoader-Headers)
+target_include_directories(sysman_free_memory-test PRIVATE
+    "${PROJECT_SOURCE_DIR}/source/adapters/level_zero/common")
+
 add_l0_loader_devices_test(ze_calls event_cache_tests.cpp)
 add_l0_loader_devices_test(context_destroy_error context_destroy_error_tests.cpp)
 add_l0_loader_devices_test(multi_queue multi_device_event_cache_tests.cpp)
