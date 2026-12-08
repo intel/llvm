@@ -118,7 +118,6 @@
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/bindless_images.hpp>
 #include <sycl/ext/oneapi/bindless_images_interop.hpp>
-#include <sycl/properties/queue_properties.hpp>
 #include <vector>
 
 namespace syclexp = sycl::ext::oneapi::experimental;
@@ -393,14 +392,7 @@ int runTest(
                                ? fmtOverride
                                : getDXGIFormat<T>(channels);
 
-  // External semaphore operations require an in-order queue. This test also
-  // uses immediate command lists for its existing configuration.
-  sycl::property_list qProps =
-      useSemaphores ? sycl::property_list{sycl::property::queue::in_order{},
-                                          sycl::ext::intel::property::queue::
-                                              immediate_command_list{}}
-                    : sycl::property_list{sycl::property::queue::in_order{}};
-  sycl::queue q{qProps};
+  sycl::queue q = createInteropQueue(useSemaphores);
 
   D3D12Context ctx = createD3D12Context(q.get_device());
   D3D12ImageResources imgA =

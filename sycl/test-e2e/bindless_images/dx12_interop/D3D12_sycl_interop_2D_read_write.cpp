@@ -58,7 +58,6 @@
 #include "../helpers/interop_read_write.hpp"
 #include "d3d12_setup.hpp"
 
-#include <sycl/properties/queue_properties.hpp>
 #include <sycl/usm.hpp>
 
 #include <array>
@@ -240,13 +239,7 @@ std::vector<uint32_t> readback(D3D12Context &ctx, ID3D12Resource *texture,
 int runTest(const ChannelFormat &f, DXGI_FORMAT format, int width, int height,
             bool clear, bool useSemaphores,
             syclexp::external_mem_handle_type handleType) {
-  // External semaphore operations require immediate command lists
-  sycl::property_list queueProps =
-      useSemaphores ? sycl::property_list{sycl::property::queue::in_order{},
-                                          sycl::ext::intel::property::queue::
-                                              immediate_command_list{}}
-                    : sycl::property_list{sycl::property::queue::in_order{}};
-  sycl::queue q{queueProps};
+  sycl::queue q = createInteropQueue(useSemaphores);
 
   D3D12Context ctx = createD3D12Context(q.get_device());
   D3D12ImageResources imgRes = createTexture(ctx, width, height, format, clear);

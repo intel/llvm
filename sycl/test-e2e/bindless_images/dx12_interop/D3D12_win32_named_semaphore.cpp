@@ -31,7 +31,6 @@
 #include <string>
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/bindless_images.hpp>
-#include <sycl/properties/queue_properties.hpp>
 #include <vector>
 
 #define WIN32_LEAN_AND_MEAN
@@ -99,12 +98,7 @@ int main(int argc, char **argv) {
   std::cout << "Elements: " << numElements << " | Iterations: " << iterations
             << "\n";
 
-  // External semaphore operations require an in-order queue. This test also
-  // uses immediate command lists for its existing configuration.
-  sycl::property_list qProps{
-      sycl::property::queue::in_order{},
-      sycl::ext::intel::property::queue::immediate_command_list{}};
-  sycl::queue q{qProps};
+  sycl::queue q = createInteropQueue(true);
   D3D12Context d3dCtx = createD3D12Context(q.get_device());
 
   // Buffers via HANDLE (unnamed) — memory path is not exercised here.

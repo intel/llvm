@@ -8,6 +8,7 @@
 #include <string>
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/intel/info/device.hpp>
+#include <sycl/properties/queue_properties.hpp>
 #include <windows.h>
 #include <wrl/client.h>
 
@@ -150,6 +151,14 @@ struct D3D12ImageResources {
 // ---------------------------------------------------------
 // D3D12 LIFECYCLE MANAGEMENT
 // ---------------------------------------------------------
+inline sycl::queue createInteropQueue(bool useSemaphores) {
+  if (useSemaphores)
+    return sycl::queue{sycl::property_list{
+        sycl::property::queue::in_order{},
+        sycl::ext::intel::property::queue::immediate_command_list{}}};
+  return sycl::queue{sycl::property_list{sycl::property::queue::in_order{}}};
+}
+
 inline D3D12Context createD3D12Context(const sycl::device &syclDevice) {
   D3D12Context ctx;
 
