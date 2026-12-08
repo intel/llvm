@@ -345,14 +345,19 @@ respectively.
 behavior in ISO C++ where `T` would be treated as a complex number with a zero
 imaginary component. This is subject to the constraint that `T` must be one of
 the types `float`, `double`, `sycl::half`, or evaluate to `true` for
-`std::is_integral`.
+`std::is_integral`. As in ISO C++, the return type is `T` when `T` is `float`,
+`double`, or `sycl::half`, and `double` when `T` is an integral type.
 _{endnote}_]
 
 These functions are available in both host and device code, and each math
 function should follow the C++ standard for handling `NaN` and `Inf` values.
 
 Note: In the case of the `pow` function, additional overloads have been added
-to ensure that for their first argument `base` and second argument `exponent`:
+for arguments of different types. These overloads are subject to the constraint
+that the template parameters `T` and `U` must each be one of the types `float`,
+`double`, or `sycl::half`; in particular, integral arguments are not accepted.
+The return type `complex</*Promoted*/>` is determined as follows, for the first
+argument `base` and second argument `exponent`:
 
 * If `base` and/or `exponent` has type `complex<double>` or `double`,
   then `pow(base, exponent)` has the same effect as
@@ -373,11 +378,11 @@ namespace sycl::ext::oneapi::experimental {
 /// Returns the real component of the complex number z.
 template <class T> constexpr T real(const complex<T> &);
 /// Returns the real component of the number y, treated as complex numbers with zero imaginary component.
-template <class T> constexpr T real(T);
+template <class T> constexpr /*T or double, see above*/ real(T);
 /// Returns the imaginary component of the complex number z.
 template <class T> constexpr T imag(const complex<T> &);
 /// Returns the imaginary component of the number y, treated as complex numbers with zero imaginary component.
-template <class T> constexpr T imag(T);
+template <class T> constexpr /*T or double, see above*/ imag(T);
 
 /// Compute the magnitude of complex number x.
 template <class T> T abs(const complex<T> &);
