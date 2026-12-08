@@ -1364,15 +1364,19 @@ void MemorySanitizer::createUserspaceApi(Module &M,
   IRBuilder<> IRB(M);
 
   // Create the callback.
-  // FIXME: this function should have "Cold" calling conv,
-  // which is not yet implemented.
+  AttrBuilder WarnAttrs(*C);
+  WarnAttrs.addAttribute(Attribute::NoUnwind);
+  WarnAttrs.addAttribute(Attribute::Cold);
+  if (!Recover)
+    WarnAttrs.addAttribute(Attribute::NoReturn);
   if (TrackOrigins) {
     StringRef WarningFnName = Recover ? "__msan_warning_with_origin"
                                       : "__msan_warning_with_origin_noreturn";
     if (!TargetTriple.isSPIROrSPIRV()) {
-      WarningFn = M.getOrInsertFunction(
-          WarningFnName, TLI.getAttrList(C, {0}, /*Signed=*/false),
-          IRB.getVoidTy(), IRB.getInt32Ty());
+      AttributeList WarnAL = TLI.getAttrList(C, {0}, /*Signed=*/false)
+                                 .addFnAttributes(*C, WarnAttrs);
+      WarningFn = M.getOrInsertFunction(WarningFnName, WarnAL, IRB.getVoidTy(),
+                                        IRB.getInt32Ty());
     } else {
       // __msan_warning_with_origin[_noreturn](
       //   uint32_t origin,
@@ -1389,7 +1393,9 @@ void MemorySanitizer::createUserspaceApi(Module &M,
     StringRef WarningFnName =
         Recover ? "__msan_warning" : "__msan_warning_noreturn";
     if (!TargetTriple.isSPIROrSPIRV()) {
-      WarningFn = M.getOrInsertFunction(WarningFnName, IRB.getVoidTy());
+      AttributeList WarnAL =
+          AttributeList::get(*C, AttributeList::FunctionIndex, WarnAttrs);
+      WarningFn = M.getOrInsertFunction(WarningFnName, WarnAL, IRB.getVoidTy());
     } else {
       // __msan_warning[_noreturn](
       //   char* file,
