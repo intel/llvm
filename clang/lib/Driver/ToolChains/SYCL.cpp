@@ -2155,7 +2155,22 @@ SYCLToolChain::getDeviceLibs(
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libc.bc";
     if (!LinkDeviceLibm)
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libm.bc";
+// Link device libc and libm for spirv64 target.
+if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
+    !NoOffloadLib) {
+  std::optional<std::string> StdlibPath = getStdlibPath();
+  for (StringRef LibName : {"libc.bc", "libm.bc"}) {
+    if (StdlibPath) {
+      SmallString<128> FullLibName(*StdlibPath);
+      llvm::sys::path::append(FullLibName, LibName);
+      if (getDriver().getVFS().exists(FullLibName)) {
+        BCLibs.emplace_back(BitCodeLibraryInfo(FullLibName, true));
+        continue;
+      }
+    }
+    getDriver().Diag(diag::err_drv_no_sycl_device_lib) << LibName;
   }
+}
 
   // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc) for spirv64.
   // The builtins are target infrastructure rather than SYCL runtime, so they
