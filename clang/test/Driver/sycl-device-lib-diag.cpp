@@ -4,7 +4,7 @@
 // known environment that does not have the device libraries installed.
 
 // DEFINE: %{clang_install_dir} = %/S/Inputs/SYCL/bin
-// DEFINE: %{clang_dummy_install_dir} = %/S/Inputs/SYCL/bin_dummy
+// DEFINE: %{clang_dummy_install_dir} = %/S/Inputs/SYCL/dummy/dummy/bin
 
 /// Check for expected device library diagnostic.
 // RUN: not %clangxx -fsycl --offload-new-driver %s -ccc-install-dir %{clang_dummy_install_dir} -### 2>&1 \
