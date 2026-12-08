@@ -12,5 +12,9 @@
 // RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver %t.fat.o -L%t.dir -lfat 2>&1 | FileCheck %s --check-prefix=OBJ
 // RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver -fsycl-link %t.fat.o -L%t.dir -lfat 2>&1 | FileCheck %s --check-prefix=OBJ
 // OBJ: clang-offload-wrapper{{.*}} "-kind=host" "{{[^"]+}}.fat.o" "-kind=host" "{{[^"]+}}libfat.a"
+// RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver -fsycl-targets=intel_gpu_bmg_g21 %t.fat.o 2>&1 | FileCheck %s --check-prefix=BMG
+// BMG: clang-offload-wrapper{{.*}} "-target=spir64_gen-unknown-unknown" "-arch=bmg_g21" "-kind=host" "{{[^"]+}}.fat.o"
+// RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver -fsycl-link -fsycl-targets=intel_gpu_dg2,spir64 %t.fat.o 2>&1 | FileCheck %s --check-prefix=LINK
+// LINK: clang-offload-wrapper{{.*}} "-target=spir64_gen-unknown-unknown" "-arch=dg2" "-kind=host" "{{[^"]+}}.fat.o" "-target=spir64-unknown-unknown" "-kind=host" "{{[^"]+}}.fat.o"
 
 void foo() {}

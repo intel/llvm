@@ -20,6 +20,9 @@
 // RUN: llvm-dis %t.bc -o - | FileCheck %s --implicit-check-not=__sycl_registerlib_gen
 // RUN: clang-offload-wrapper -o %t.gen.bc -host=x86_64-unknown-linux-gnu -kind=sycl -target=spir64_gen -batch %t.table -kind=host %t.a
 // RUN: llvm-dis %t.gen.bc -o - | FileCheck %s --check-prefix=GEN --implicit-check-not=__sycl_registerlib_jit --implicit-check-not=__sycl_registerlib_plain
+// Device code for another device of the same triple isn't linked.
+// RUN: clang-offload-wrapper -o %t.bmg.bc -host=x86_64-unknown-linux-gnu -kind=sycl -target=spir64_gen -batch %t.table -target=spir64_gen-unknown-unknown -arch=bmg_g21 -kind=host %t.a
+// RUN: llvm-dis %t.bmg.bc -o - | FileCheck %s --check-prefix=NONE
 
 // The functions are still defined if there are no device images, e.g. when
 // sycl-post-link produced no modules because the code has no kernels.
@@ -41,5 +44,6 @@
 // CHECK-DAG: define weak void @__sycl_registerlib_jit() comdat
 // GEN: define weak void @__sycl_registerlib_gen() comdat
 // IMAGE: define weak void @__sycl_registerlib_image() comdat
+// NONE-NOT: __sycl_registerlib_
 
 void foo() {}
