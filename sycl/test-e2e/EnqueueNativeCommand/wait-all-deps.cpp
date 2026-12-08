@@ -1,4 +1,4 @@
-// REQUIRES: (target-nvidia && cuda_dev_kit) || (target-amd && hip_dev_kit)
+// REQUIRES: (target-nvidia && (cuda_dev_kit || !build-mode)) || (target-amd && (hip_dev_kit || !build-mode))
 
 // RUN-IF: target-nvidia, %{build} -DUSE_CUDA_IN_TEST -o %t.cuda.out %cuda_options
 // RUN-IF: target-nvidia, %{run} %t.cuda.out
