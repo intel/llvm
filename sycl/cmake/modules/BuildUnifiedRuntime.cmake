@@ -247,6 +247,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
   set(URD_BINARY_DIR ${CMAKE_BINARY_DIR}/unified-runtimed)
   set(URD_INSTALL_DIR ${URD_BINARY_DIR}/install)
 
+  # Adapters built by the subbuild. UR_BUILD_ADAPTER_OFFLOAD isn't forwarded to
+  # it, so there is no debug offload adapter.
+  set(_urd_adapters ${SYCL_ENABLE_BACKENDS})
+  list(REMOVE_ITEM _urd_adapters offload)
+
   # Files installed by the subbuild. These are declared as byproducts so that
   # the copy commands below can depend on them.
   set(URD_BYPRODUCTS)
@@ -257,7 +262,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
   set(_urd_static_l0 FALSE)
   if(UR_STATIC_LOADER)
     list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_commond.lib)
-    foreach(adapter ${SYCL_ENABLE_BACKENDS})
+    foreach(adapter ${_urd_adapters})
       ur_adapter_is_static(${adapter} adapter_is_static)
       # The Level Zero adapters use the abbreviated build flags
       # UR_BUILD_ADAPTER_L0 / _L0_V2 rather than the backend name.
@@ -293,7 +298,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
   endif()
   # The .lib is the static archive of a static adapter or the import library of
   # a shared one; only shared adapters have a DLL.
-  foreach(adapter ${SYCL_ENABLE_BACKENDS})
+  foreach(adapter ${_urd_adapters})
     list(APPEND URD_BYPRODUCTS
       ${URD_INSTALL_DIR}/lib/ur_adapter_${adapter}d.lib)
     ur_adapter_is_static(${adapter} adapter_is_static)
@@ -439,7 +444,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
         ${LLVM_BINARY_DIR}/lib/ze_loaderd.lib)
     endif()
   endif()
-  foreach(adapter ${SYCL_ENABLE_BACKENDS})
+  foreach(adapter ${_urd_adapters})
     ur_adapter_is_static(${adapter} adapter_is_static)
     if(adapter_is_static)
       set(shared FALSE)
@@ -478,7 +483,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
       FILES ${URD_INSTALL_DIR}/bin/ur_loaderd.dll
       DESTINATION "bin" COMPONENT unified-runtime-loader)
   endif()
-  foreach(adapter ${SYCL_ENABLE_BACKENDS})
+  foreach(adapter ${_urd_adapters})
     ur_adapter_is_static(${adapter} adapter_is_static)
     if(NOT adapter_is_static)
       install(
