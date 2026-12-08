@@ -97,6 +97,12 @@ struct ur_kernel_handle_t_ : RefCounted {
     // Store Size bytes from Arg as argument Index, and report its size to
     // liboffload as ParamSize.
     void setArg(size_t Index, size_t Size, const void *Arg, size_t ParamSize) {
+      if (Size > MaxParamBytes) {
+        // Bad input such as setArg(idx,-1,...) could overflow the StorageSize
+        // calculation.
+        throw UR_RESULT_ERROR_OUT_OF_RESOURCES;
+      }
+
       if (Index + 1 > Pointers.size()) {
         Pointers.resize(Index + 1);
         ParamSizes.resize(Index + 1);
