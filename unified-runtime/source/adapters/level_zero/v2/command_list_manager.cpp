@@ -235,7 +235,7 @@ ur_command_list_manager::getSignalEvent(ur_event_handle_t hUserEvent,
 // waiting for work that another queue may need to unblock.
 ur_result_t ur_command_list_manager::releasePendingKernelsOnLimit() {
   constexpr size_t maxPendingKernels = 10000;
-  if (isImmediate && pendingKernels.size() >= maxPendingKernels) {
+  if (isImmediate && submittedKernels.size() >= maxPendingKernels) {
     bool captureActive = false;
     auto result = queryGraphCaptureActive(&captureActive);
     if (result != UR_RESULT_SUCCESS &&
@@ -243,11 +243,10 @@ ur_result_t ur_command_list_manager::releasePendingKernelsOnLimit() {
       return result;
     if (!captureActive) {
       // Synchronize before launching so a failure cannot cause a submitted
-      // kernel to be retried. Captured kernels must remain available for
-      // replay.
+      // kernel to be retried.
       ZE2UR_CALL(zeCommandListHostSynchronize,
                  (getZeCommandList(), UINT64_MAX));
-      UR_CALL(releasePendingKernels());
+      UR_CALL(releaseSubmittedKernels());
     }
   }
 
@@ -299,19 +298,7 @@ ur_result_t ur_command_list_manager::appendKernelLaunchLocked(
                 zeSignalEvent, waitListView.num, waitListView.handles));
   }
 
-  bool captureActive = false;
-  if (isImmediate) {
-    // A wait-list dependency can make this launch join another list's capture.
-    // Query after submission, but never report a submitted launch as failed.
-    auto result = queryGraphCaptureActive(&captureActive);
-    if (result != UR_RESULT_SUCCESS &&
-        result != UR_RESULT_ERROR_UNSUPPORTED_FEATURE) {
-      UR_LOG(ERR, "Failed to query graph capture after kernel launch: {}",
-             result);
-      captureActive = true;
-    }
-  }
-  recordSubmittedKernel(hKernel, captureActive);
+  recordSubmittedKernel(hKernel);
 
   postSubmit(hZeKernel, pGlobalWorkOffset);
 
@@ -1114,22 +1101,9 @@ ur_result_t ur_command_list_manager::appendNativeCommandExp(
   return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
-ur_result_t ur_command_list_manager::releasePendingKernels() {
-  while (!pendingKernels.empty()) {
-    auto kernel = *pendingKernels.begin();
-    pendingKernels.erase(pendingKernels.begin());
-    UR_CALL(kernel->release());
-  }
-  return UR_RESULT_SUCCESS;
-}
-
-void ur_command_list_manager::recordSubmittedKernel(ur_kernel_handle_t hKernel,
-                                                    bool captureActive) {
-  // Regular lists can be replayed, and captured kernels belong to a graph,
-  // not to the immediately executing command stream.
-  const bool canRetire = isImmediate && !captureActive;
-  auto &kernels = canRetire ? pendingKernels : submittedKernels;
-  auto [_, inserted] = kernels.insert(hKernel);
+void ur_command_list_manager::recordSubmittedKernel(
+    ur_kernel_handle_t hKernel) {
+  auto [_, inserted] = submittedKernels.insert(hKernel);
   if (inserted) {
     hKernel->RefCount.retain();
   }
@@ -1175,8 +1149,6 @@ ur_result_t ur_command_list_manager::appendEventsWaitWithBarrier(
 }
 
 ur_result_t ur_command_list_manager::releaseSubmittedKernels() {
-  UR_CALL(releasePendingKernels());
-
   // Free deferred kernels
   for (auto &hKernel : submittedKernels) {
     UR_CALL(hKernel->release());

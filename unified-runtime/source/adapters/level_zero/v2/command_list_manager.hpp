@@ -271,8 +271,7 @@ private:
       ur_command_t callerCommand);
 
   ur_result_t releasePendingKernelsOnLimit();
-  ur_result_t releasePendingKernels();
-  void recordSubmittedKernel(ur_kernel_handle_t hKernel, bool captureActive);
+  void recordSubmittedKernel(ur_kernel_handle_t hKernel);
 
   ze_event_handle_t getSignalEvent(ur_event_handle_t hUserEvent,
                                    ur_command_t commandType);
@@ -319,7 +318,6 @@ private:
 
   std::unordered_set<ur_kernel_handle_t> submittedKernels;
   bool isImmediate;
-  std::unordered_set<ur_kernel_handle_t> pendingKernels;
   v2::raii::command_list_unique_handle zeCommandList;
   std::vector<ze_event_handle_t> waitList;
 };

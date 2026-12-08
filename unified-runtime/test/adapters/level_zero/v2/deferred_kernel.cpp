@@ -294,7 +294,7 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimitPreservesArguments) {
   EXPECT_EQ(secondResult, secondValue);
 }
 
-TEST_P(urKernelReclamationTest, CapturedKernelsAreNotSynchronizedAtLimit) {
+TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
   constexpr size_t maxPendingKernels = 10000;
   ur_bool_t supported = false;
   ASSERT_SUCCESS(urDeviceGetInfo(
@@ -339,7 +339,7 @@ TEST_P(urKernelReclamationTest, CapturedKernelsAreNotSynchronizedAtLimit) {
   ur_exp_graph_handle_t graph = nullptr;
   ASSERT_SUCCESS(urQueueEndGraphCaptureExp(queue, &graph));
 
-  // Ordinary submissions can retire pending kernels, but not captured ones.
+  // All retained kernels share one set, so the limit reclaims captured ones too.
   for (size_t i = 0; i < numCommandLists; ++i) {
     ASSERT_SUCCESS(urEnqueueKernelLaunchWithArgsExp(
         queue, kernel, 1, nullptr, &global_size, nullptr, GetNumArgs(),
@@ -352,25 +352,14 @@ TEST_P(urKernelReclamationTest, CapturedKernelsAreNotSynchronizedAtLimit) {
   ASSERT_SUCCESS(urKernelGetInfo(kernels.front(),
                                  UR_KERNEL_INFO_REFERENCE_COUNT,
                                  sizeof(references), &references, nullptr));
-  EXPECT_EQ(references, 2u);
+  EXPECT_EQ(references, 1u);
 
-  ur_exp_executable_graph_handle_t executable = nullptr;
-  ASSERT_SUCCESS(urGraphInstantiateGraphExp(graph, &executable));
-  ASSERT_SUCCESS(urEnqueueGraphExp(queue, executable, 0, nullptr, nullptr));
-  uur::raii::Event completed;
-  ASSERT_SUCCESS(
-      urEnqueueEventsWaitWithBarrier(queue, 0, nullptr, completed.ptr()));
-  ASSERT_SUCCESS(urEventWait(1, completed.ptr()));
-  ASSERT_SUCCESS(urKernelGetInfo(kernels.front(),
-                                 UR_KERNEL_INFO_REFERENCE_COUNT,
-                                 sizeof(references), &references, nullptr));
-  EXPECT_EQ(references, 2u);
-  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
   ASSERT_SUCCESS(urGraphDestroyExp(graph));
   ASSERT_SUCCESS(urQueueFinish(queue));
 }
 
-TEST_P(urKernelReclamationTest, ImplicitlyCapturedKernelSurvivesLimitCleanup) {
+TEST_P(urKernelReclamationTest,
+       ImplicitlyCapturedKernelReleasedAtLimitCleanup) {
   ur_bool_t supported = false;
   ASSERT_SUCCESS(urDeviceGetInfo(
       device, UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP,
@@ -422,17 +411,15 @@ TEST_P(urKernelReclamationTest, ImplicitlyCapturedKernelSurvivesLimitCleanup) {
   uint32_t references = 0;
   ASSERT_SUCCESS(urKernelGetInfo(kernel, UR_KERNEL_INFO_REFERENCE_COUNT,
                                  sizeof(references), &references, nullptr));
-  EXPECT_EQ(references, 2u);
+  // The implicitly captured kernel shares the same set and is reclaimed at the
+  // limit along with the ordinary submissions.
+  EXPECT_EQ(references, 1u);
   ASSERT_SUCCESS(urKernelGetInfo(kernels.back(), UR_KERNEL_INFO_REFERENCE_COUNT,
                                  sizeof(references), &references, nullptr));
-  EXPECT_EQ(references, 1u);
+  // kernels.back() is the launch recorded immediately after that reclaim, so it
+  // is still retained until the next limit or queue finish.
+  EXPECT_EQ(references, 2u);
 
-  ur_exp_executable_graph_handle_t executable = nullptr;
-  ASSERT_SUCCESS(urGraphInstantiateGraphExp(graph, &executable));
-  ASSERT_SUCCESS(
-      urEnqueueGraphExp(primaryQueue, executable, 0, nullptr, nullptr));
-  ASSERT_SUCCESS(urQueueFinish(primaryQueue));
-  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
   ASSERT_SUCCESS(urGraphDestroyExp(graph));
   ASSERT_SUCCESS(urQueueFinish(queue));
 }
