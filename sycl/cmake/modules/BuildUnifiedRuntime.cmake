@@ -288,11 +288,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
       list(APPEND URD_BYPRODUCTS ${URD_BINARY_DIR}/lib/${_umf_lib}.lib)
     endforeach()
   endif()
-  list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/bin/ur_loaderd.dll)
+  if(NOT UR_STATIC_LOADER)
+    list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/bin/ur_loaderd.dll)
+  endif()
+  # The .lib is the static archive of a static adapter or the import library of
+  # a shared one; only shared adapters have a DLL.
   foreach(adapter ${SYCL_ENABLE_BACKENDS})
     list(APPEND URD_BYPRODUCTS
-      ${URD_INSTALL_DIR}/bin/ur_adapter_${adapter}d.dll
       ${URD_INSTALL_DIR}/lib/ur_adapter_${adapter}d.lib)
+    ur_adapter_is_static(${adapter} adapter_is_static)
+    if(NOT adapter_is_static)
+      list(APPEND URD_BYPRODUCTS
+        ${URD_INSTALL_DIR}/bin/ur_adapter_${adapter}d.dll)
+    endif()
   endforeach()
   if(UMF_BUILD_SHARED_LIBRARY)
     list(APPEND URD_BYPRODUCTS
