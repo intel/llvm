@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 3 * * *'
+  # Temporarily run nightly on PRs
+  pull_request:
+    branches:
+    - sycl
 
 permissions: read-all
 
