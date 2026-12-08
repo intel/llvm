@@ -155,6 +155,20 @@ template <typename T> int run_checks() {
     CHECK_EACH(Tmp /= S, A[I] / S);
   }
 
+  // The scalar operand may refer to an element of the marray being modified.
+  {
+    M Tmp = A;
+    CHECK_EACH(Tmp += Tmp[0], A[I] + A[0]);
+    Tmp = A;
+    CHECK_EACH(Tmp -= Tmp[1], A[I] - A[1]);
+    Tmp = A;
+    CHECK_EACH(Tmp *= Tmp[0], A[I] * A[0]);
+    Tmp = A;
+    CHECK_EACH(Tmp /= Tmp[1], A[I] / A[1]);
+    Tmp = A;
+    CHECK_EACH(Tmp = Tmp[2], A[2]);
+  }
+
   CHECK_EACH(+A, A[I]);
   CHECK_EACH(-A, -A[I]);
 

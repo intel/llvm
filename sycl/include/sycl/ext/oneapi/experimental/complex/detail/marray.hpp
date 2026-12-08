@@ -158,8 +158,10 @@ public:
     return Lhs;                                                                \
   }                                                                            \
   friend marray &operator OPASSIGN(marray &Lhs, const value_type &Rhs) {       \
+    /* Rhs may refer to an element of Lhs, so copy it before modifying Lhs. */ \
+    const value_type RhsCopy = Rhs;                                            \
     for (std::size_t I = 0; I < NumElements; ++I)                              \
-      Lhs[I] OPASSIGN Rhs;                                                     \
+      Lhs[I] OPASSIGN RhsCopy;                                                 \
     return Lhs;                                                                \
   }
 
