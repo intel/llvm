@@ -11,7 +11,7 @@
 #include "device.h"
 #ifdef __LIBDEVICE_TARGET_SUPPORT
 
-#if !defined(__SPIR__) && !defined(__SPIR__)
+#if !defined(__SPIR__) && !defined(__SPIRV__)
 static inline double __devicelib_ldexp(double x, int exp) {
   return __spirv_ocl_ldexp(x, exp);
 }
