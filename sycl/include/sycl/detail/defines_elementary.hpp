@@ -36,9 +36,15 @@
 #define __DPCPP_SYCL_EXTERNAL __attribute__((sycl_device))
 #else
 #define __DPCPP_SYCL_EXTERNAL
+// Fallback for compilers outside DPC++ SYCL mode. DPC++ (SYCL_LANGUAGE_VERSION)
+// and the driver for -fsycl-host-compiler (__SYCL_EXTERNAL_HOST_COMPILER__)
+// already define SYCL_EXTERNAL when RDC is on; leaving it undefined means
+// no-rdc.
+#if !defined(SYCL_LANGUAGE_VERSION) && !defined(__SYCL_EXTERNAL_HOST_COMPILER__)
 #define SYCL_EXTERNAL
 #endif
-#endif
+#endif // __SYCL_DEVICE_ONLY__
+#endif // SYCL_EXTERNAL
 
 #ifndef __DPCPP_SYCL_EXTERNAL_LIBC
 #define __DPCPP_SYCL_EXTERNAL_LIBC __DPCPP_SYCL_EXTERNAL
@@ -77,20 +83,6 @@
 #define __SYCL2020_DEPRECATED(message)
 #endif
 #endif // __SYCL2020_DEPRECATED
-
-#if !defined(__SYCL_SUPPRESS_DEPRECATED_PUSH) &&                               \
-    !defined(__SYCL_SUPPRESS_DEPRECATED_POP)
-#if defined(_MSC_VER)
-#define __SYCL_SUPPRESS_DEPRECATED_PUSH                                        \
-  __pragma(warning(push)) __pragma(warning(disable : 4996))
-#define __SYCL_SUPPRESS_DEPRECATED_POP __pragma(warning(pop))
-#else
-#define __SYCL_SUPPRESS_DEPRECATED_PUSH                                        \
-  _Pragma("GCC diagnostic push")                                               \
-      _Pragma("GCC diagnostic ignored \"-Wdeprecated-declarations\"")
-#define __SYCL_SUPPRESS_DEPRECATED_POP _Pragma("GCC diagnostic pop")
-#endif
-#endif // __SYCL_SUPPRESS_DEPRECATED_PUSH, __SYCL_SUPPRESS_DEPRECATED_POP
 
 #ifndef __SYCL_WARN_IMAGE_ASPECT
 #if !defined(SYCL_DISABLE_IMAGE_ASPECT_WARNING) && __has_attribute(diagnose_if)

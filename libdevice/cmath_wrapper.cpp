@@ -11,7 +11,12 @@
 #include "fallback-cmath-fp64.hpp"
 #include "fallback-cmath.hpp"
 
-#if defined(__SPIR__) || defined(__SPIRV__)
+// For math and complex functions, AMDGCN and NVPTX won't use libdevice.
+#if defined(__AMDGCN__) || defined(__NVPTX__)
+#error "cmath libdevice shouldn't be built for AMDGCN or NVPTX!"
+#endif
+
+#ifdef __LIBDEVICE_TARGET_SUPPORT
 
 DEVICE_EXTERN_C_INLINE
 float fabsf(float x) { return __devicelib_fabsf(x); }
@@ -338,4 +343,4 @@ double scalbn(double x, int exp) { return __devicelib_scalbn(x, exp); }
 
 DEVICE_EXTERN_C_INLINE
 double rint(double x) { return __spirv_ocl_rint(x); }
-#endif // __SPIR__ || __SPIRV__
+#endif // __LIBDEVICE_TARGET_SUPPORT
