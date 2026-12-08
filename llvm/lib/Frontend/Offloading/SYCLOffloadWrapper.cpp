@@ -887,8 +887,9 @@ void llvm::offloading::defineSYCLRegisterLibFunc(Module &M, StringRef Name) {
   if (M.getFunction(Name))
     return;
   LLVMContext &C = M.getContext();
-  Function *F = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
-                                 GlobalValue::WeakAnyLinkage, Name, &M);
+  Function *F = Function::Create(
+      FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false),
+      GlobalValue::WeakAnyLinkage, Name, &M);
   BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
   IRBuilder<> Builder(Entry);
   Builder.CreateRetVoid();
