@@ -4,15 +4,24 @@
 # "LLVM and SPIRV-LLVM-Translator pulldown" PRs, which must be merged with a
 # real merge commit so that every upstream llvm-project commit keeps its SHA.
 #
-# Differences from the Jenkins job:
+# Commands (the comment must consist of exactly one of these):
+#   /merge                  merge if every check on the PR head is green
+#   /merge --ignore-checks  merge even if some checks are not green; the
+#                           checks that were ignored are listed in the PR
+#
+# Behavior:
+#   * Only newly created comments are handled; edits are ignored, so nobody can
+#     turn an existing gatekeeper comment into a merge request.
 #   * Always creates a merge commit (GitHub "merge" method == git merge --no-ff),
 #     so a pulldown can never be fast-forwarded into the base branch.
-#   * Merges through the GitHub API, so the PR is marked "Merged" immediately;
-#     no clone, no 60s wait, no explicit close.
-#   * Does not self-approve the PR; branch protection is bypassed explicitly via
-#     --admin, which requires the bot account to be allowed to bypass it.
-#   * The merge is pinned to the head commit that was checked
-#     (--match-head-commit), so a push after the check aborts the merge.
+#   * Every reported check (latest run per name, check runs and commit statuses)
+#     must be success, skipped or neutral. Failed, cancelled, timed out and
+#     pending checks block the merge, as do required checks of the base branch
+#     that have not reported, and a PR head with no checks at all.
+#   * Branch protection is bypassed explicitly via --admin, which requires the
+#     bot account to be allowed to bypass it. The merge is pinned to the checked
+#     head commit (--match-head-commit), and the base branch is re-validated
+#     right before merging.
 #
 # Requirements:
 #   * Secret SYCL_MERGE_BOT_TOKEN: token of the merge bot account with
@@ -26,16 +35,17 @@ name: Merge PR on /merge comment
 
 on:
   issue_comment:
-    types: [created, edited]
+    types: [created]
 
 permissions: {}
 
 jobs:
   merge:
+    # Cheap pre-filter; the exact command is validated in the first step.
     if: >-
       github.repository == 'intel/llvm' &&
       github.event.issue.pull_request &&
-      endsWith(github.event.comment.body, '/merge')
+      startsWith(github.event.comment.body, '/merge')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Job-level (not workflow-level) so that skipped runs, triggered by any
@@ -53,13 +63,30 @@ jobs:
       TEAM: llvm-gatekeepers
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      - name: Parse command
+        id: cmd
+        shell: bash
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -uo pipefail
+          # Trim surrounding whitespace (including CR/LF) and require an exact command.
+          body=$(printf '%s' "$COMMENT_BODY" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | sed -e '/^$/d')
+          case "$body" in
+            "/merge")                 echo "mode=strict" >> "$GITHUB_OUTPUT" ;;
+            "/merge --ignore-checks") echo "mode=ignore-checks" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Comment is not a merge command; nothing to do." ;;
+          esac
+
       - name: Acknowledge comment
+        if: steps.cmd.outputs.mode != ''
         run: |
           gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
             -f content=eyes >/dev/null || true
 
       - name: Check commenter is authorized
         id: auth
+        if: steps.cmd.outputs.mode != ''
         shell: bash
         run: |
           set -uo pipefail
@@ -84,49 +111,105 @@ jobs:
 
       - name: Check PR is mergeable
         id: check
+        if: steps.cmd.outputs.mode != ''
         shell: bash
+        env:
+          BASE: ${{ steps.auth.outputs.base }}
+          MODE: ${{ steps.cmd.outputs.mode }}
         run: |
           set -uo pipefail
-          # GitHub computes "mergeable" lazily; UNKNOWN means not computed yet.
-          for i in 1 2 3 4 5 6; do
-            info=$(gh pr view "$PR" -R "$REPO" --json state,isDraft,mergeable,headRefOid)
-            mergeable=$(jq -r .mergeable <<< "$info")
-            [[ "$mergeable" != "UNKNOWN" ]] && break
-            sleep 10
-          done
-          echo "$info"
-
           fail() {
             echo "FAIL_REASON=$1" >> "$GITHUB_ENV"
             exit 1
           }
 
+          # GitHub computes "mergeable" lazily; UNKNOWN means not computed yet.
+          for i in 1 2 3 4 5 6; do
+            info=$(gh pr view "$PR" -R "$REPO" --json state,isDraft,mergeable,headRefOid,baseRefName)
+            mergeable=$(jq -r .mergeable <<< "$info")
+            [[ "$mergeable" != "UNKNOWN" ]] && break
+            sleep 10
+          done
+          echo "$info"
+          head=$(jq -r .headRefOid <<< "$info")
+
+          [[ "$(jq -r .baseRefName <<< "$info")" == "$BASE" ]] || fail "The base branch changed during the merge request. Please comment again."
           [[ "$(jq -r .state <<< "$info")" == "OPEN" ]] || fail "PR is not open."
           [[ "$(jq -r .isDraft <<< "$info")" == "false" ]] || fail "PR is a draft."
           [[ "$mergeable" == "MERGEABLE" ]] || fail "PR is not mergeable (mergeable=$mergeable). Please resolve conflicts first."
 
-          # Required checks (both commit statuses and check runs) must have passed.
-          # Actions runs bash with -e; capture the exit code without aborting.
-          rc=0
-          out=$(gh pr checks "$PR" -R "$REPO" --required 2>&1) || rc=$?
-          echo "$out"
-          if [[ $rc -ne 0 ]] && ! grep -q "no required checks reported" <<< "$out"; then
-            fail "Not all required checks have passed. Please examine the CI check status before merging."
+          # Latest run per name of every check run and commit status on the head.
+          # pass = success/skipped/neutral; anything else is reported by state.
+          runs=$(gh api --paginate "repos/$REPO/commits/$head/check-runs?per_page=100" \
+                   --jq '.check_runs[] | {name, id, status, conclusion}' | jq -s '
+                   group_by(.name) | map(max_by(.id)) | map({name, state:
+                     (if .status != "completed" then "pending"
+                      elif (.conclusion | IN("success", "skipped", "neutral")) then "pass"
+                      else .conclusion end)})')
+          statuses=$(gh api --paginate "repos/$REPO/commits/$head/statuses?per_page=100" \
+                   --jq '.[] | {name: .context, id, state}' | jq -s '
+                   group_by(.name) | map(max_by(.id)) | map({name, state:
+                     (if .state == "success" then "pass" else .state end)})')
+          checks=$(jq -s 'add' <<< "$runs $statuses")
+
+          # Required checks of the base branch (classic protection and rulesets).
+          required=$( {
+              gh api "repos/$REPO/branches/$BASE" --jq '.protection.required_status_checks.contexts[]?'
+              gh api "repos/$REPO/rules/branches/$BASE" \
+                --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context'
+            } | sort -u | jq -R . | jq -s .)
+
+          problems=$(jq -r --argjson req "$required" '
+              ([.[] | select(.state != "pass") | "\(.state): \(.name)"]
+               + ($req - map(.name) | map("missing (required): \(.)"))
+               + (if length == 0 then ["no checks reported on the PR head"] else [] end))
+              | .[]' <<< "$checks")
+          echo "Checks on $head: $(jq length <<< "$checks") reported, $(jq length <<< "$required") required"
+          if [[ -n "$problems" ]]; then
+            printf 'Not green:\n%s\n' "$problems"
           fi
 
-          echo "head=$(jq -r .headRefOid <<< "$info")" >> "$GITHUB_OUTPUT"
+          if [[ -n "$problems" && "$MODE" != "ignore-checks" ]]; then
+            fail "Not all checks on the PR head are green ($(grep -c . <<< "$problems") not green, see the log). Re-run them, or use \`/merge --ignore-checks\` to merge anyway."
+          fi
+
+          {
+            echo "head=$head"
+            echo "ignored<<EOF_IGNORED"
+            if [[ -n "$problems" ]]; then
+              head -n 20 <<< "$problems" | sed 's/^/- /'
+              n=$(grep -c . <<< "$problems")
+              if (( n > 20 )); then
+                echo "- … and $((n - 20)) more"
+              fi
+            fi
+            echo "EOF_IGNORED"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Merge
+        if: steps.cmd.outputs.mode != ''
         shell: bash
         env:
           BASE: ${{ steps.auth.outputs.base }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
+          IGNORED: ${{ steps.check.outputs.ignored }}
           PR_TITLE: ${{ github.event.issue.title }}
           PR_BODY: ${{ github.event.issue.body }}
         run: |
           set -uo pipefail
-          gh pr comment "$PR" -R "$REPO" \
-            --body "Merging into \`$BASE\` with a merge commit, requested by @$COMMENTER. Log: $RUN_URL"
+          msg="Merging into \`$BASE\` with a merge commit, requested by @$COMMENTER. Log: $RUN_URL"
+          if [[ -n "$IGNORED" ]]; then
+            msg+=$'\n\n'"Ignoring checks that are not green (\`--ignore-checks\`):"$'\n'"$IGNORED"
+          fi
+          gh pr comment "$PR" -R "$REPO" --body "$msg"
+
+          # Re-validate the base right before merging; GitHub's merge API cannot
+          # pin the base branch the way --match-head-commit pins the head.
+          cur=$(gh pr view "$PR" -R "$REPO" --json baseRefName --jq .baseRefName)
+          if [[ "$cur" != "$BASE" ]]; then
+            echo "FAIL_REASON=The base branch changed from \`$BASE\` to \`$cur\` during the merge request. Please comment again." >> "$GITHUB_ENV"
+            exit 1
+          fi
 
           # --merge: always create a merge commit, keeping all PR commits as-is.
           if ! gh pr merge "$PR" -R "$REPO" --merge --admin \
