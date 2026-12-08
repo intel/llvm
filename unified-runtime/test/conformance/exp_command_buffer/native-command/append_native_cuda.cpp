@@ -16,7 +16,8 @@ struct urCudaCommandBufferNativeAppendTest
       GTEST_SKIP() << "Native append test is only supported on CUDA.";
     }
 
-    FAIL() << "Deliberate failure for CI rendering investigation; DO NOT MERGE.";
+    FAIL()
+        << "Deliberate failure for CI rendering investigation; DO NOT MERGE.";
 
     // CUDA-Graph supports adds sub-graph nodes to a parent graph
     ur_bool_t subgraph_support = false;
