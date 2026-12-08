@@ -13801,6 +13801,9 @@ def err_free_function_with_default_arg : Error<
   "a function with a default argument value cannot be used to define SYCL free function kernel">;
 def err_free_function_variadic_args : Error<
   "free function kernel cannot be a variadic function">;
+def err_sycl_khr_kernel_nd_item_unsupported : Error<
+  "the SYCL implementation cannot initialize the leading %0 parameter of the "
+  "free function kernel">;
 def err_free_function_return_type : Error<
   "SYCL free function kernel should have return type 'void'">;
 def err_free_function_first_occurrence_missing_attr: Error<

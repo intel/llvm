@@ -47,7 +47,7 @@ template <int Dimensions> class root_group;
 /// nd_range.
 ///
 /// \ingroup sycl_api
-template <int Dimensions = 1> class nd_item {
+template <int Dimensions = 1> class __SYCL_TYPE(nd_item) nd_item {
 public:
   static constexpr int dimensions = Dimensions;
 
@@ -531,6 +531,15 @@ public:
   friend bool operator!=(const nd_item &lhs, const nd_item &rhs) noexcept {
     return !(lhs == rhs);
   }
+
+#ifdef __SYCL_DEVICE_ONLY__
+  // The nd_item of the calling work-item. The device compiler uses it to
+  // initialize the leading nd_item parameter of a
+  // sycl_khr_free_function_kernels kernel, which is not a kernel argument.
+  static nd_item __get_current_nd_item() {
+    return detail::Builder::getElement(detail::declptr<nd_item>());
+  }
+#endif
 
 protected:
   friend class detail::Builder;

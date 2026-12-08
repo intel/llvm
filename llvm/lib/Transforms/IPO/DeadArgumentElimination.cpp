@@ -559,7 +559,8 @@ void DeadArgumentEliminationPass::surveyFunction(const Function &F) {
   // and dead argument elimination may interfere with their expectations.
   const bool FuncIsSyclFreeFunctionKernel =
       F.hasFnAttribute("sycl-single-task-kernel") ||
-      F.hasFnAttribute("sycl-nd-range-kernel");
+      F.hasFnAttribute("sycl-nd-range-kernel") ||
+      F.hasFnAttribute("sycl-khr-kernel");
   if (FuncIsSyclFreeFunctionKernel) {
     markFrozen(F);
     return;

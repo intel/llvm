@@ -31,6 +31,7 @@
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Lex/PreprocessorOptions.h"
 #include "clang/Sema/Attr.h"
+#include "clang/Sema/EnterExpressionEvaluationContext.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/ParsedAttr.h"
@@ -1211,6 +1212,48 @@ static target getAccessTarget(QualType FieldTy,
       AccTy->getTemplateArgs()[3].getAsIntegral().getExtValue());
 }
 
+// The IR attributes that mark a function as a free function kernel. The
+// sycl_ext_oneapi_free_function_kernels extension marks the kind of the kernel
+// (single task or ND-range of a given dimension); the
+// sycl_khr_free_function_kernels extension marks a kernel that may be launched
+// as either.
+static constexpr llvm::StringLiteral FreeFunctionNDRangeKernelAttr =
+    "sycl-nd-range-kernel";
+static constexpr llvm::StringLiteral FreeFunctionSingleTaskKernelAttr =
+    "sycl-single-task-kernel";
+static constexpr llvm::StringLiteral FreeFunctionKHRKernelAttr =
+    "sycl-khr-kernel";
+
+static bool isFreeFunctionKindAttrName(StringRef Name) {
+  return Name == FreeFunctionNDRangeKernelAttr ||
+         Name == FreeFunctionSingleTaskKernelAttr ||
+         Name == FreeFunctionKHRKernelAttr;
+}
+
+// Whether FD is decorated as a free function kernel of the
+// sycl_khr_free_function_kernels extension.
+static bool isKHRFreeFunctionKernel(ASTContext &Ctx, const FunctionDecl *FD) {
+  for (const FunctionDecl *Redecl : FD->redecls())
+    for (auto *IRAttr :
+         Redecl->specific_attrs<SYCLAddIRAttributesFunctionAttr>())
+      for (const auto &NameValuePair : IRAttr->getAttributeNameValuePairs(Ctx))
+        if (NameValuePair.first == FreeFunctionKHRKernelAttr)
+          return true;
+  return false;
+}
+
+// Whether Param is the leading nd_item parameter of a
+// sycl_khr_free_function_kernels kernel. The kernel does not take such a
+// parameter as a kernel argument; the device compiler initializes it with the
+// calling work-item instead.
+static bool isKHRFreeFunctionNDItemParam(ASTContext &Ctx,
+                                         const FunctionDecl *FD,
+                                         const ParmVarDecl *Param) {
+  return FD->getNumParams() > 0 && FD->getParamDecl(0) == Param &&
+         SemaSYCL::isSyclType(Param->getType(), SYCLTypeAttr::nd_item) &&
+         isKHRFreeFunctionKernel(Ctx, FD);
+}
+
 bool SemaSYCL::isFreeFunction(const FunctionDecl *FD) {
   SourceLocation Loc = FD->getLocation();
   bool NextDeclaredWithAttr = false;
@@ -1220,12 +1263,11 @@ bool SemaSYCL::isFreeFunction(const FunctionDecl *FD) {
          Redecl->specific_attrs<SYCLAddIRAttributesFunctionAttr>()) {
       SmallVector<std::pair<std::string, std::string>, 4> NameValuePairs =
           IRAttr->getAttributeNameValuePairs(getASTContext());
-      const auto it = std::find_if(
-          NameValuePairs.begin(), NameValuePairs.end(),
-          [](const auto &NameValuePair) {
-            return NameValuePair.first == "sycl-nd-range-kernel" ||
-                   NameValuePair.first == "sycl-single-task-kernel";
-          });
+      const auto it =
+          std::find_if(NameValuePairs.begin(), NameValuePairs.end(),
+                       [](const auto &NameValuePair) {
+                         return isFreeFunctionKindAttrName(NameValuePair.first);
+                       });
       IsFreeFunctionAttr = it != NameValuePairs.end();
       if (IsFreeFunctionAttr)
         break;
@@ -1246,16 +1288,21 @@ bool SemaSYCL::isFreeFunction(const FunctionDecl *FD) {
   return false;
 }
 
+// Returns the dimension of an ND-range free function kernel, 0 for a single
+// task free function kernel, and -1 for a sycl_khr_free_function_kernels
+// kernel, whose kind is not fixed at its declaration.
 static int getFreeFunctionRangeDim(SemaSYCL &SemaSYCLRef,
                                    const FunctionDecl *FD) {
   for (auto *IRAttr : FD->specific_attrs<SYCLAddIRAttributesFunctionAttr>()) {
     SmallVector<std::pair<std::string, std::string>, 4> NameValuePairs =
         IRAttr->getAttributeNameValuePairs(SemaSYCLRef.getASTContext());
     for (const auto &NameValuePair : NameValuePairs) {
-      if (NameValuePair.first == "sycl-nd-range-kernel")
+      if (NameValuePair.first == FreeFunctionNDRangeKernelAttr)
         return std::stoi(NameValuePair.second);
-      if (NameValuePair.first == "sycl-single-task-kernel")
+      if (NameValuePair.first == FreeFunctionSingleTaskKernelAttr)
         return 0;
+      if (NameValuePair.first == FreeFunctionKHRKernelAttr)
+        return -1;
     }
   }
   return false;
@@ -1686,8 +1733,15 @@ public:
   template <typename... HandlerTys>
   void VisitFunctionParameters(const FunctionDecl *FreeFunc,
                                HandlerTys &...Handlers) {
-    for (ParmVarDecl *Param : FreeFunc->parameters())
+    for (ParmVarDecl *Param : FreeFunc->parameters()) {
+      if (isKHRFreeFunctionNDItemParam(SemaSYCLRef.getASTContext(), FreeFunc,
+                                       Param)) {
+        QualType ParamTy = Param->getType();
+        KP_FOR_EACH(handleSyclNDItemType, Param, ParamTy);
+        continue;
+      }
       visitParam(Param, Param->getType(), Handlers...);
+    }
   }
 
 #undef KF_FOR_EACH
@@ -1716,6 +1770,10 @@ public:
   }
   virtual bool handleSyclSpecialType(FieldDecl *, QualType) { return true; }
   virtual bool handleSyclSpecialType(ParmVarDecl *, QualType) { return true; }
+
+  // The leading nd_item parameter of a sycl_khr_free_function_kernels kernel.
+  // It is not a kernel argument, so only the kernel body creator handles it.
+  virtual bool handleSyclNDItemType(ParmVarDecl *, QualType) { return true; }
 
   virtual bool handleStructType(FieldDecl *, QualType) { return true; }
   virtual bool handleStructType(ParmVarDecl *, QualType) { return true; }
@@ -4563,6 +4621,42 @@ public:
     DeclCreator.setBody(KernelBody);
   }
 
+  // The kernel takes no argument for the leading nd_item parameter of a
+  // sycl_khr_free_function_kernels kernel. Pass the free function the nd_item
+  // of the calling work-item instead, which nd_item::__get_current_nd_item
+  // builds from the work-item built-ins:
+  //
+  //   void __sycl_kernel_f(float *__arg_p) {
+  //     f(sycl::nd_item<1>::__get_current_nd_item(), __arg_p);
+  //   }
+  bool handleSyclNDItemType(ParmVarDecl *PD, QualType ParamTy) final {
+    Sema &SemaRef = SemaSYCLRef.SemaRef;
+    const CXXRecordDecl *RD = ParamTy->getAsCXXRecordDecl();
+    CXXMethodDecl *Method =
+        RD ? getMethodByName(RD, "__get_current_nd_item") : nullptr;
+    if (!Method || !Method->isStatic()) {
+      SemaSYCLRef.Diag(PD->getLocation(),
+                       diag::err_sycl_khr_kernel_nd_item_unsupported)
+          << ParamTy;
+      return false;
+    }
+    SemaRef.MarkFunctionReferenced(FreeFunctionSrcLoc, Method);
+    Expr *Fn = SemaRef.BuildDeclRefExpr(Method, Method->getType(), VK_LValue,
+                                        FreeFunctionSrcLoc);
+    ExprResult Current = SemaRef.BuildCallExpr(
+        /*Scope=*/nullptr, Fn, FreeFunctionSrcLoc, {}, FreeFunctionSrcLoc);
+    if (Current.isInvalid())
+      return false;
+    InitializedEntity Entity =
+        InitializedEntity::InitializeParameter(SemaSYCLRef.getASTContext(), PD);
+    ExprResult Arg = SemaRef.PerformCopyInitialization(
+        Entity, FreeFunctionSrcLoc, Current.get());
+    if (Arg.isInvalid())
+      return false;
+    ArgExprs.push_back(Arg.get());
+    return true;
+  }
+
   bool handleSyclSpecialType(FieldDecl *FD, QualType FieldTy) final {
     // FD represents a special type which is a field of a struct parameter
     // passed to a free function kernel. Get this struct parameter using
@@ -5390,10 +5484,8 @@ buildFreeFunctionPropertyAttr(SemaSYCL &S,
         SYCLAddIRAttributesFunctionAttr::getValidAttributeNameAsString(Names[I],
                                                                        Context);
     // Keep pairs whose name cannot be evaluated as-is; only filter out the
-    // known free-function-kernel-kind markers. Comparing the optional directly
-    // yields false when the name could not be evaluated (nullopt).
-    if (PropName == "sycl-nd-range-kernel" ||
-        PropName == "sycl-single-task-kernel")
+    // known free-function-kernel-kind markers.
+    if (PropName && isFreeFunctionKindAttrName(*PropName))
       continue;
     KeptNames.push_back(Names[I]);
     KeptValues.push_back(Values[I]);
@@ -6024,27 +6116,75 @@ static const NamedDecl *getFoundCallee(const CallExpr *CE) {
   return DRE ? DRE->getFoundDecl() : nullptr;
 }
 
-// The operand of __builtin_sycl_resolve_kernel_function is an ordinary call,
-// already resolved; the builtin evaluates to a pointer to its callee.
+// If Arg is a placeholder for a kernel argument that the device compiler
+// provides, such as sycl::khr::nd_item_arg, the type of that argument: the
+// type the placeholder class names with a member typedef
+// __sycl_khr_argument_type. Otherwise a null type.
+static QualType getSYCLPlaceholderArgumentType(Sema &S, const Expr *Arg) {
+  const auto *RD = Arg->getType()->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition())
+    return QualType();
+  LookupResult R(S, &S.getASTContext().Idents.get("__sycl_khr_argument_type"),
+                 Arg->getExprLoc(), Sema::LookupOrdinaryName);
+  S.LookupQualifiedName(R, const_cast<CXXRecordDecl *>(RD));
+  const auto *TD = R.getAsSingle<TypedefNameDecl>();
+  return TD ? TD->getUnderlyingType() : QualType();
+}
+
+// __builtin_sycl_resolve_kernel_function(kernel-name, args...) evaluates to a
+// pointer to the function that the unevaluated call kernel-name(args...)
+// selects, with a leading placeholder argument (sycl::khr::nd_item_arg)
+// replaced by a value of the type it stands for. The parser looks up an
+// unqualified kernel-name as the name of a called function, so the call
+// performs argument-dependent lookup. The operand may also be a single call,
+// already resolved: __builtin_sycl_resolve_kernel_function(kernel-name(args)).
 ExprResult SemaSYCL::BuildSYCLResolveKernelFunctionCall(CallExpr *TheCall) {
-  if (TheCall->getNumArgs() != 1) {
+  if (TheCall->getNumArgs() < 1) {
     Diag(TheCall->getBeginLoc(), diag::err_builtin_invalid_argument_count) << 1;
     return ExprError();
   }
 
-  Expr *KernelCall = TheCall->getArg(0);
-
   // A call with type-dependent arguments is built without being checked and is
   // checked when it is instantiated. A call that is only value-dependent has
   // already selected its callee, so it is resolved here.
-  if (KernelCall->isTypeDependent()) {
+  if (Expr::hasAnyTypeDependentArguments(
+          llvm::ArrayRef(TheCall->getArgs(), TheCall->getNumArgs()))) {
     TheCall->setType(getASTContext().DependentTy);
     return TheCall;
   }
 
   // The failed call has already been diagnosed.
-  if (KernelCall->containsErrors())
+  if (TheCall->containsErrors())
     return ExprError();
+
+  Expr *KernelCall = TheCall->getArg(0);
+  if (TheCall->getNumArgs() > 1 || !isa<CallExpr>(KernelCall->IgnoreParens())) {
+    if (!isa<OverloadExpr>(KernelCall->IgnoreParens()) &&
+        !KernelCall->getType()->isFunctionType()) {
+      Diag(KernelCall->getBeginLoc(),
+           diag::err_sycl_resolve_kernel_function_not_a_call);
+      return ExprError();
+    }
+    // Build the call kernel-name(args...) as an unevaluated operand.
+    EnterExpressionEvaluationContext Unevaluated(
+        SemaRef, Sema::ExpressionEvaluationContext::Unevaluated);
+    SmallVector<Expr *, 8> Args(TheCall->getArgs() + 1,
+                                TheCall->getArgs() + TheCall->getNumArgs());
+    if (!Args.empty()) {
+      QualType ArgTy = getSYCLPlaceholderArgumentType(SemaRef, Args.front());
+      if (!ArgTy.isNull())
+        Args.front() = new (getASTContext())
+            OpaqueValueExpr(Args.front()->getExprLoc(),
+                            ArgTy.getNonReferenceType(), VK_PRValue);
+    }
+    // Diagnosed the way the parser diagnoses the call kernel-name(args...).
+    ExprResult Call = SemaRef.ActOnCallExpr(/*Scope=*/nullptr, KernelCall,
+                                            KernelCall->getEndLoc(), Args,
+                                            TheCall->getRParenLoc());
+    if (Call.isInvalid() || Call.get()->containsErrors())
+      return ExprError();
+    KernelCall = Call.get();
+  }
 
   // Free function kernels are non-member functions called directly.
   auto *CE = dyn_cast<CallExpr>(KernelCall->IgnoreParens());
@@ -7922,10 +8062,12 @@ void SYCLIntegrationHeader::emit(raw_ostream &O) {
     if (Dim > 0)
       O << "struct ext::oneapi::experimental::is_nd_range_kernel<__sycl_shim"
         << ShimCounter << "(), " << Dim;
-    else
+    else if (Dim == 0)
       O << "struct "
            "ext::oneapi::experimental::is_single_task_kernel<__sycl_shim"
         << ShimCounter << "()";
+    else
+      O << "struct detail::is_khr_kernel<__sycl_shim" << ShimCounter << "()";
     O << "> {\n";
     O << "  static constexpr bool value = true;\n";
     O << "};\n";
