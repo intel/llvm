@@ -651,7 +651,8 @@ ExprResult Parser::tryParseCXXIdExpression(CXXScopeSpec &SS,
       isAddressOfOperand = false;
 
     E = Actions.ActOnIdExpression(
-        getCurScope(), SS, TemplateKWLoc, Name, Tok.is(tok::l_paren),
+        getCurScope(), SS, TemplateKWLoc, Name,
+        isCalleeName(SS.isNotEmpty() ? SS.getBeginLoc() : Name.getBeginLoc()),
         isAddressOfOperand, /*CCC=*/nullptr, /*IsInlineAsmIdentifier=*/false);
     break;
   }

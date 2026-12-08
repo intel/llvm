@@ -20,6 +20,17 @@
 namespace sycl {
 inline namespace _V1 {
 namespace khr {
+// Identifies a free function kernel; see sycl_khr_free_function_kernels.
+template <auto *Func> struct kernel_function_s;
+} // namespace khr
+
+namespace detail {
+template <typename T> constexpr bool is_khr_kernel_function = false;
+template <auto *Func>
+constexpr bool is_khr_kernel_function<khr::kernel_function_s<Func>> = true;
+} // namespace detail
+
+namespace khr {
 
 template <typename CommandGroupFunc>
 void submit(const queue &q, CommandGroupFunc &&cgf,
@@ -177,27 +188,33 @@ void launch_reduce(const queue &q, range<3> r, const KernelType &k,
   });
 }
 
-template <typename KernelType>
+template <typename KernelType, typename = std::enable_if_t<
+                                   !detail::is_khr_kernel_function<KernelType>>>
 void launch_grouped(handler &h, range<1> r, range<1> size,
                     const KernelType &k) {
   h.parallel_for(nd_range<1>(r, size), k);
 }
 
-template <typename KernelType>
+template <typename KernelType, typename = std::enable_if_t<
+                                   !detail::is_khr_kernel_function<KernelType>>>
 void launch_grouped(handler &h, range<2> r, range<2> size,
                     const KernelType &k) {
   h.parallel_for(nd_range<2>(r, size), k);
 }
 
-template <typename KernelType>
+template <typename KernelType, typename = std::enable_if_t<
+                                   !detail::is_khr_kernel_function<KernelType>>>
 void launch_grouped(handler &h, range<3> r, range<3> size,
                     const KernelType &k) {
   h.parallel_for(nd_range<3>(r, size), k);
 }
 
+// The overloads taking a kernel object must not take a sycl::kernel or a free
+// function kernel, which have overloads of their own.
 template <typename KernelType>
 constexpr bool enable_kernel_function_overload =
-    !std::is_same_v<typename std::decay_t<KernelType>, sycl::kernel>;
+    !std::is_same_v<typename std::decay_t<KernelType>, sycl::kernel> &&
+    !detail::is_khr_kernel_function<std::decay_t<KernelType>>;
 
 template <typename KernelType, typename = typename std::enable_if_t<
                                    enable_kernel_function_overload<KernelType>>>
@@ -349,7 +366,8 @@ void launch_grouped_reduce(const sycl::queue &q, sycl::range<3> r,
   });
 }
 
-template <typename KernelType>
+template <typename KernelType, typename = std::enable_if_t<
+                                   !detail::is_khr_kernel_function<KernelType>>>
 void launch_task(handler &h, const KernelType &k) {
   h.single_task(k);
 }

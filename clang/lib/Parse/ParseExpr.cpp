@@ -594,6 +594,14 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
   return Res;
 }
 
+// Whether Fn names __builtin_sycl_resolve_kernel_function.
+static bool isSYCLResolveKernelFunction(const Expr *Fn) {
+  const auto *DRE = dyn_cast<DeclRefExpr>(Fn);
+  const auto *FD = DRE ? dyn_cast<FunctionDecl>(DRE->getDecl()) : nullptr;
+  return FD && FD->getBuiltinID() ==
+                   Builtin::BI__builtin_sycl_resolve_kernel_function;
+}
+
 namespace {
 class CastExpressionIdValidator final : public CorrectionCandidateCallback {
 public:
@@ -1035,7 +1043,7 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     }
     Name.setIdentifier(&II, ILoc);
     Res = Actions.ActOnIdExpression(getCurScope(), ScopeSpec, TemplateKWLoc,
-                                    Name, Tok.is(tok::l_paren),
+                                    Name, isCalleeName(ILoc),
                                     isAddressOfOperand, &Validator,
                                     /*IsInlineAsmIdentifier=*/false);
     Res = tryParseCXXPackIndexingExpression(Res);
@@ -1947,6 +1955,13 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
         return PreferredType;
       };
       bool ExpressionListIsInvalid = false;
+      // The first operand of __builtin_sycl_resolve_kernel_function names the
+      // kernel that the builtin calls; see isCalleeName.
+      SaveAndRestore SavedKernelNameOperandLoc(SYCLKernelNameOperandLoc);
+      SYCLKernelNameOperandLoc = OpKind == tok::l_paren && !LHS.isInvalid() &&
+                                         isSYCLResolveKernelFunction(LHS.get())
+                                     ? Tok.getLocation()
+                                     : SourceLocation();
       if (OpKind == tok::l_paren || !LHS.isInvalid()) {
         if (Tok.isNot(tok::r_paren)) {
           if ((ExpressionListIsInvalid = ParseExpressionList(ArgExprs, [&] {

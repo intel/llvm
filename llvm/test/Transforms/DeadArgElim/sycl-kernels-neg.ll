@@ -32,7 +32,7 @@ define weak_odr void @ESIMDKernel(float %arg1, float %arg2) !sycl_explicit_simd 
   ret void
 }
 
-; The following two tests ensure that dead arguments are not eliminated
+; The following three tests ensure that dead arguments are not eliminated
 ; from a free function kernel.
 
 define weak_odr spir_kernel void @FreeFuncKernelSingleTask(float %arg1, float %arg2) "sycl-single-task-kernel"="0" {
@@ -48,6 +48,16 @@ define weak_odr spir_kernel void @FreeFuncKernelSingleTask(float %arg1, float %a
 define weak_odr spir_kernel void @FreeFuncKernelNdRange(float %arg1, float %arg2) "sycl-nd-range-kernel"="0" {
 ; CHECK-LABEL: define {{[^@]+}}@FreeFuncKernelNdRange
 ; CHECK-SAME: (float [[ARG1:%.*]], float [[ARG2:%.*]]) #[[ATTR1:[0-9]+]] {
+; CHECK-NEXT:    call void @foo(float [[ARG1]])
+; CHECK-NEXT:    ret void
+;
+  call void @foo(float %arg1)
+  ret void
+}
+
+define weak_odr spir_kernel void @FreeFuncKernelKHR(float %arg1, float %arg2) "sycl-khr-kernel"="1" {
+; CHECK-LABEL: define {{[^@]+}}@FreeFuncKernelKHR
+; CHECK-SAME: (float [[ARG1:%.*]], float [[ARG2:%.*]]) #[[ATTR2:[0-9]+]] {
 ; CHECK-NEXT:    call void @foo(float [[ARG1]])
 ; CHECK-NEXT:    ret void
 ;

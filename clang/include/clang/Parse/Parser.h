@@ -640,6 +640,11 @@ private:
   /// Used by code completion for ranking.
   PreferredTypeBuilder PreferredType;
 
+  /// The start of the first operand of the innermost call being parsed if the
+  /// callee is __builtin_sycl_resolve_kernel_function, else invalid. That
+  /// operand names the kernel that the builtin calls with its other operands.
+  SourceLocation SYCLKernelNameOperandLoc;
+
   unsigned short ParenCount = 0, BracketCount = 0, BraceCount = 0;
   unsigned short MisplacedModuleBeginCount = 0;
 
@@ -4118,6 +4123,18 @@ private:
 
   /// Returns true if the next token cannot start an expression.
   bool isNotExpressionStart();
+
+  /// Whether the id-expression that starts at \p NameLoc and ends before the
+  /// current token names the callee of a call, for which argument-dependent
+  /// lookup applies: it is followed by '(', or it is the entire first operand
+  /// of __builtin_sycl_resolve_kernel_function, which the builtin calls with
+  /// its other operands (the same way that a CUDA kernel launch treats a name
+  /// followed by '<<<').
+  bool isCalleeName(SourceLocation NameLoc) const {
+    return Tok.is(tok::l_paren) ||
+           (NameLoc.isValid() && NameLoc == SYCLKernelNameOperandLoc &&
+            Tok.isOneOf(tok::comma, tok::r_paren));
+  }
 
   /// Returns true if the next token would start a postfix-expression
   /// suffix.
