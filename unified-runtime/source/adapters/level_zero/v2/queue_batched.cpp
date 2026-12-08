@@ -583,17 +583,25 @@ ur_result_t ur_queue_batched_t::enqueueEventsWaitWithBarrierExt(
   const bool graphExternal =
       pProperties &&
       (pProperties->flags & UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL);
-  // Graph-external events are not supported yet.
-  if (graphExternal)
+  if (graphExternal &&
+      !hDevice->Platform->isGraphExternalEventsSupported(hDevice))
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 
   if (phEvent && *phEvent && !(*phEvent)->isCounter())
     return UR_RESULT_ERROR_INVALID_ARGUMENT;
 
+  // A graph-external signal needs a reusable event: a new one would come from
+  // the event pool, while the graph keeps referring to it.
+  if (graphExternal && phEvent && !*phEvent)
+    return UR_RESULT_ERROR_INVALID_VALUE;
+
   wait_list_view waitListView =
       wait_list_view(phEventWaitList, numEventsInWaitList, this);
 
   auto lockedBatch = currentCmdLists.lock();
+  if (graphExternal && !lockedBatch->isGraphCaptureActive())
+    return UR_RESULT_ERROR_COMMAND_LIST_NOT_CAPTURING;
+
   markIssuedCommandInBatch(lockedBatch);
 
   ur_event_handle_t event{};
@@ -607,7 +615,12 @@ ur_result_t ur_queue_batched_t::enqueueEventsWaitWithBarrierExt(
   if (!event)
     event = getEvent(lockedBatch, phEvent);
 
-  if (flags & UR_QUEUE_FLAG_PROFILING_ENABLE) {
+  if (graphExternal) {
+    // zeCommandListAppendBarrier takes no pNext, so a graph-external barrier
+    // always becomes a wait and a signal, also on profiling queues.
+    UR_CALL(lockedBatch->getListManager().appendEventsWait(waitListView, event,
+                                                           true));
+  } else if (flags & UR_QUEUE_FLAG_PROFILING_ENABLE) {
     UR_CALL(lockedBatch->getListManager().appendEventsWaitWithBarrier(
         waitListView, event));
   } else {
