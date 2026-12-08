@@ -16,6 +16,11 @@
 
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
+- Fixed linking SYCL device code from static libraries without
+  `--whole-archive`. An object compiled for a specific GPU (e.g.
+  `-fsycl-targets=intel_gpu_dg2`) now fails to link with an undefined reference
+  to `__sycl_registerlib_<id>` if no SYCL device link is run for that GPU.
+  intel/llvm#24051
 
 ### Component A
 
