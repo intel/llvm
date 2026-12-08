@@ -10,7 +10,7 @@
 #include "fallback-complex-fp64.hpp"
 #include "fallback-complex.hpp"
 
-#if defined(__SPIR__) || defined(__SPIRV__)
+#ifdef __LIBDEVICE_TARGET_SUPPORT
 
 DEVICE_EXTERN_C_INLINE
 float cimagf(float __complex__ z) { return __devicelib_cimagf(z); }
@@ -164,4 +164,4 @@ double __complex__ catanh(double __complex__ z) {
 DEVICE_EXTERN_C_INLINE
 double __complex__ catan(double __complex__ z) { return __devicelib_catan(z); }
 
-#endif // __SPIR__ || __SPIRV__
+#endif // __LIBDEVICE_TARGET_SUPPORT
