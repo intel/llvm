@@ -1,19 +1,20 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// FIXME: sycl-web does not default -fsycl to the new offloading driver, so
-/// --offload-new-driver and an explicit SYCL target are added. With the new
-/// driver, sycl-web also appends a compile-opts=... entry to Intel GPU device
-/// images compiled ahead of time, so the image strings allow for it.
+/// FIXME: sycl-web does not default -fsycl to the new offloading driver, and
+/// without an explicit SYCL target it maps --offload-arch=xe-mtl-u to
+/// spir64_gen instead of an IGCA target. sycl-web also appends a
+/// compile-opts=... entry to every SYCL device image, so the image strings
+/// allow for it.
 
 /// By default, or with --offload-embed-virtual-arch, no embed-virtual-arch
 /// entry is recorded, since keeping the virtual architecture code is the SYCL
 /// default.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=EMBED %s
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch \
 // RUN:   --offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=EMBED %s
@@ -22,7 +23,7 @@
 /// --no-offload-embed-virtual-arch is recorded for a device image compiled
 /// ahead of time.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=NO-EMBED %s
 // NO-EMBED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,embed-virtual-arch=0{{(,compile-opts=[^"]*)?}}"{{$}}
@@ -33,7 +34,7 @@
 /// It has no effect for an IGCA target given in --offload-arch, so it is
 /// reported as unused.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=igca_30r --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=DIRECT,UNUSED %s
 // DIRECT: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl{{(,compile-opts=[^"]*)?}}"{{$}}
@@ -41,14 +42,14 @@
 /// It still has no effect when one of the IGCA target's Intel GPUs is also
 /// given, so it is reported as unused.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=xe-mtl-u,igca_30r --no-offload-embed-virtual-arch \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=UNUSED,BOTH %s
 // BOTH: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u{{(,compile-opts=[^"]*)?}}"{{$}}
 
 /// With -Xarch_, it applies only to the device compile for that IGCA target.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=xe-mtl-u,xe-bmg-g21 \
 // RUN:   -Xarch_igca_40r --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=XARCH %s
@@ -57,7 +58,7 @@
 
 /// It has no effect without --offload-arch, so it is reported as unused.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-new-driver -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=GENERIC,UNUSED %s
 // GENERIC: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=generic,kind=sycl{{(,compile-opts=[^"]*)?}}"{{$}}
