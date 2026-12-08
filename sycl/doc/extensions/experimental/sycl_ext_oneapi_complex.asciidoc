@@ -522,17 +522,17 @@ template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> p
 /// Raise each complex element in x to the power of the decimal number y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, T y);
 /// Raise complex number x to the power of each decimal element in y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<T, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const complex<T> &x, const marray<T, NumElements> &y);
 /// Raise each complex element in x to the power of the corresponding complex element in y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<complex<T>, NumElements> &y);
 /// Raise each complex element in x to the power of the complex number y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<complex<T>, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const complex<T> &y);
 /// Raise complex number x to the power of each complex element in y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<complex<T>, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const complex<T> &x, const marray<complex<T>, NumElements> &y);
 /// Raise each decimal element in x to the power of the corresponding complex element in y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<T, NumElements> &x, const marray<complex<T>, NumElements> &y);
 /// Raise each decimal element in x to the power of the complex number y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<T, NumElements> &x, const marray<complex<T>, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<T, NumElements> &x, const complex<T> &y);
 /// Raise decimal number x to the power of each complex element in y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(T x, const marray<complex<T>, NumElements> &y);
 
