@@ -8118,7 +8118,7 @@ static StringRef getCanonicalArchString(Compilation &C,
     }
   } else if (Triple.isSPIRAOT() &&
              Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen &&
-             (Arch.isUnknown() || !Arch.isIntelGPU())) {
+             (Arch.isUnknown() || !Arch.isIntelGPUPhysicalDevice())) {
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "spir64_gen" << ArchStr;
     return StringRef();
@@ -8129,7 +8129,7 @@ static StringRef getCanonicalArchString(Compilation &C,
         << "spir64_x86_64" << ArchStr;
     return StringRef();
   } else if (Triple.isSPIRV() && ArchStr.starts_with("igca") &&
-             !Arch.isIntelIGCA()) {
+             !Arch.isIntelGPUVirtualArch()) {
     // Only an invalid IGCA target stops here; a valid one still needs the
     // SPIR-V target checks below.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
@@ -8162,7 +8162,7 @@ static StringRef getCanonicalArchString(Compilation &C,
     }
     return Args.MakeArgStringRef(*TargetID);
   }
-  if (Arch.isIntelGPU()) {
+  if (Arch.isIntelGPUPhysicalDevice()) {
     return Args.MakeArgStringRef(ArchStr);
   }
 
@@ -8416,13 +8416,14 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       // The device job for an Intel GPU is named after its IGCA target; other
       // values are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice = ID.isIntelGPU() && !ID.isIntelArchKind();
+      bool IsIGCADevice =
+          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);
       if (IsIGCADevice)
         C.addIGCADevice(&TC, Target, Arch);
-      else if (ID.isIntelIGCA())
+      else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
     }
     Archs = std::move(Targets);
