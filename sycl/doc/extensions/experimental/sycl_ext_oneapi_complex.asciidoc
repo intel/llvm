@@ -105,6 +105,11 @@ should resolve to `std::true_type`.
 _Constraints_: The `T` template parameter must be one of the types `float`,
 `double`, or `sycl::half`.
 
+The extension is available from `<sycl/sycl.hpp>`, which does not include the
+C++ standard library header `<complex>`. Applications that use the conversions
+between `complex` and `std::complex` must include `<complex>` themselves, either
+before or after `<sycl/sycl.hpp>`.
+
 Note: When performing operations between complex numbers and decimals,
 the decimal is treated as a complex number with a real component equal to
 the decimal and an imaginary component equal to 0.

@@ -8,9 +8,5 @@
 
 #pragma once
 
-#ifdef SYCL_EXT_ONEAPI_COMPLEX
-
 #include "./detail/complex.hpp"
 #include "./detail/complex_math.hpp"
-
-#endif // SYCL_EXT_ONEAPI_COMPLEX
