@@ -748,6 +748,18 @@ static bool haveNativeBF16(ArrayRef<std::string> Devices) {
   });
 }
 
+/// Returns the sycl-post-link target of an IGCA target compiled ahead of time
+/// for the single Intel GPU \p Code, e.g. "intel_gpu_mtl_u" for "xe-mtl-u".
+/// Returns an empty string if \p Code does not name exactly one Intel GPU.
+static std::string getIGCAAOTDeviceTarget(StringRef Code) {
+  if (Code.empty() || Code.contains(','))
+    return "";
+  Code.consume_front("xe-");
+  std::string Device = Code.str();
+  llvm::replace(Device, '-', '_');
+  return "intel_gpu_" + Device;
+}
+
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
 /// CPU or GPU: for a SPIR AOT \p Triple, or for an IGCA target with Intel GPUs.
 static bool isSPIRAOTImage(const ArgList &LinkerArgs,
@@ -968,20 +980,19 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
 
+  // Likewise for an IGCA target compiled ahead of time for a single Intel GPU,
+  // so that the kernels which the GPU does not support are dropped.
+  const std::string IGCADevice =
+      isIGCATargetAOT(Args) ? getIGCAAOTDeviceTarget(llvm::join(
+                                  Args.getAllArgValues(OPT_code_EQ), ","))
+                            : "";
+
   if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen && !Arch.empty() &&
       !IsDevicePassedWithSyclTargetBackend && Arch != "*")
     OutputPathWithArch = "intel_gpu_" + Arch.str() + "," + OutputPathWithArch;
-  else if (isIGCATargetAOT(Args) &&
-           Args.getAllArgValues(OPT_code_EQ).size() == 1) {
-    // Likewise for an IGCA target compiled ahead of time for a single Intel
-    // GPU, e.g. "xe-mtl-u" is passed as "intel_gpu_mtl_u", so that the kernels
-    // which the GPU does not support are dropped.
-    StringRef Code = Args.getLastArgValue(OPT_code_EQ);
-    Code.consume_front("xe-");
-    std::string Device = Code.str();
-    llvm::replace(Device, '-', '_');
-    OutputPathWithArch = "intel_gpu_" + Device + "," + OutputPathWithArch;
-  } else if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+  else if (!IGCADevice.empty())
+    OutputPathWithArch = IGCADevice + "," + OutputPathWithArch;
+  else if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
     OutputPathWithArch = "spir64_x86_64," + OutputPathWithArch;
 
   SmallVector<StringRef, 8> CmdArgs;
@@ -2623,9 +2634,12 @@ struct IGCATarget {
   std::vector<std::string> AOTDeviceArgs;
   bool EmitOnlyKernelsAsEntryPoints = false;
   /// The linked modules of the target and the entry points defined by each of
-  /// them.
+  /// them. The entry points which the Intel GPU of the target does not support
+  /// are left out, see collectEntryPoints.
   std::vector<StringRef> LinkedModules;
   std::vector<std::vector<std::string>> EntryPoints;
+  /// Whether each linked module defines entry points which are left out.
+  std::vector<bool> HasUnsupportedEntryPoints;
   /// The device images produced for the target.
   std::vector<module_split::SplitModule> Modules;
 };
@@ -2646,15 +2660,29 @@ struct IGCASlices {
   StringMap<size_t> SliceOf;
 };
 
-/// \returns The names of the entry points defined by the module in \p File.
-static Expected<std::vector<std::string>>
-collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
+/// The entry points defined by a linked module of an IGCA target.
+struct IGCAEntryPoints {
+  std::vector<std::string> Names;
+  /// Whether the module defines entry points which are not in Names because
+  /// the Intel GPU of the target does not support them.
+  bool HasUnsupported = false;
+};
+
+/// Collects the entry points defined by the module in \p File. If
+/// \p DeviceTarget names the Intel GPU the module is compiled for, the entry
+/// points whose device requirements the GPU does not support are left out, as
+/// sycl-post-link drops them when it is given the same target. They are then
+/// not part of the vertical slices of the target.
+static Expected<IGCAEntryPoints>
+collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints,
+                   const std::string &DeviceTarget) {
   // The linked modules don't exist in a dry run, so nothing is known about
   // their entry points.
   if (DryRun)
-    return std::vector<std::string>();
+    return IGCAEntryPoints();
 
-  // Only the function declarations are needed, so the bodies are not loaded.
+  // Only the function declarations are needed to find the entry points, so
+  // the bodies are loaded only if needed.
   LLVMContext Context;
   SMDiagnostic Err;
   std::unique_ptr<Module> M = getLazyIRFileModule(File, Err, Context);
@@ -2662,10 +2690,26 @@ collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
     return createStringError("failed to load module '" + File +
                              "': " + Err.getMessage());
 
-  std::vector<std::string> EntryPoints;
-  for (const Function &F : *M)
-    if (module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints))
-      EntryPoints.push_back(F.getName().str());
+  // The device requirements of an entry point depend on the functions it
+  // calls, so they are all loaded to check them.
+  if (!DeviceTarget.empty())
+    if (Error Err = M->materializeAll())
+      return std::move(Err);
+
+  IGCAEntryPoints EntryPoints;
+  for (const Function &F : *M) {
+    if (!module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints))
+      continue;
+    if (!DeviceTarget.empty()) {
+      if (!isTargetCompatibleWithRequirements(
+              DeviceTarget, computeDeviceRequirements(F),
+              module_split::isESIMDFunction(F))) {
+        EntryPoints.HasUnsupported = true;
+        continue;
+      }
+    }
+    EntryPoints.Names.push_back(F.getName().str());
+  }
   return EntryPoints;
 }
 
@@ -2704,12 +2748,13 @@ static IGCASlices computeIGCASlices(ArrayRef<IGCATarget> Targets) {
 }
 
 /// Creates a module from the module in \p File which defines only the entry
-/// points of slice \p SliceIndex. The other entry points are removed, so that
-/// the post-link processing drops the code which only they use.
+/// points in \p EntryPoints, those of slice \p SliceIndex. The other entry
+/// points are removed, so that the post-link processing drops the code which
+/// only they use.
 ///
 /// \returns The path of the created module.
 static Expected<StringRef> extractIGCASlice(StringRef File,
-                                            const IGCASlices &Slices,
+                                            ArrayRef<StringRef> EntryPoints,
                                             size_t SliceIndex,
                                             bool EmitOnlyKernelsAsEntryPoints) {
   LLVMContext Context;
@@ -2723,7 +2768,7 @@ static Expected<StringRef> extractIGCASlice(StringRef File,
   SmallVector<Function *> Functions;
   for (Function &F : *M) {
     if (!module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints) ||
-        Slices.SliceOf.lookup(F.getName()) == SliceIndex)
+        is_contained(EntryPoints, F.getName()))
       continue;
     // Kernels cannot be called, so they are removed. Other entry points may
     // be called from the entry points of the slice, so only their definitions
@@ -2756,29 +2801,29 @@ static Expected<StringRef> extractIGCASlice(StringRef File,
 }
 
 /// Splits the linked modules of \p Target along the boundaries of the
-/// vertical slices in \p Slices. A module whose entry points all belong to the
-/// same slice is kept as is.
+/// vertical slices in \p Slices. The entry points which the Intel GPU of the
+/// target does not support are removed. A module whose entry points all belong
+/// to the same slice and are all supported is kept as is.
 ///
 /// \returns The list of modules, each defining the entry points of a single
 /// slice.
 static Expected<std::vector<StringRef>>
 splitIGCATargetBySlices(const IGCATarget &Target, const IGCASlices &Slices) {
   std::vector<StringRef> Modules;
-  for (auto [File, EntryPoints] :
-       llvm::zip_equal(Target.LinkedModules, Target.EntryPoints)) {
-    SmallVector<size_t> SliceIndices;
+  for (auto [File, EntryPoints, HasUnsupported] :
+       llvm::zip_equal(Target.LinkedModules, Target.EntryPoints,
+                       Target.HasUnsupportedEntryPoints)) {
+    std::map<size_t, SmallVector<StringRef>> SliceEntryPoints;
     for (const std::string &Name : EntryPoints)
-      SliceIndices.push_back(Slices.SliceOf.lookup(Name));
-    llvm::sort(SliceIndices);
-    SliceIndices.erase(llvm::unique(SliceIndices), SliceIndices.end());
+      SliceEntryPoints[Slices.SliceOf.lookup(Name)].push_back(Name);
 
-    if (SliceIndices.size() <= 1) {
+    if (SliceEntryPoints.size() <= 1 && !HasUnsupported) {
       Modules.push_back(File);
       continue;
     }
-    for (size_t SliceIndex : SliceIndices) {
+    for (const auto &[SliceIndex, Names] : SliceEntryPoints) {
       Expected<StringRef> SliceFileOrErr = extractIGCASlice(
-          File, Slices, SliceIndex, Target.EmitOnlyKernelsAsEntryPoints);
+          File, Names, SliceIndex, Target.EmitOnlyKernelsAsEntryPoints);
       if (!SliceFileOrErr)
         return SliceFileOrErr.takeError();
       Modules.push_back(*SliceFileOrErr);
@@ -3851,13 +3896,17 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
             sycl::getSYCLPostLinkSettings(LinkerArgs, TargetTriple)
                 .EmitOnlyKernelsAsEntryPoints;
         Target.LinkedModules = std::move(*LinkedModulesOrErr);
+        const std::string DeviceTarget =
+            sycl::getIGCAAOTDeviceTarget(Target.Code);
         for (StringRef File : Target.LinkedModules) {
-          Expected<std::vector<std::string>> EntryPointsOrErr =
-              sycl::collectEntryPoints(File,
-                                       Target.EmitOnlyKernelsAsEntryPoints);
+          Expected<sycl::IGCAEntryPoints> EntryPointsOrErr =
+              sycl::collectEntryPoints(
+                  File, Target.EmitOnlyKernelsAsEntryPoints, DeviceTarget);
           if (!EntryPointsOrErr)
             return EntryPointsOrErr.takeError();
-          Target.EntryPoints.push_back(std::move(*EntryPointsOrErr));
+          Target.EntryPoints.push_back(std::move(EntryPointsOrErr->Names));
+          Target.HasUnsupportedEntryPoints.push_back(
+              EntryPointsOrErr->HasUnsupported);
         }
 
         std::scoped_lock<std::mutex> Guard(IGCATargetsMtx);

@@ -8,6 +8,7 @@
 // RUN: llvm-as %t/unresolved.ll -o %t/unresolved.bc
 // RUN: llvm-as %t/two-kernels.ll -o %t/two-kernels.bc
 // RUN: llvm-as %t/bf16.ll -o %t/bf16.bc
+// RUN: llvm-as %t/features.ll -o %t/features.bc
 // RUN: mkdir -p %t/lib
 // RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-fallback-bfloat16.bc
 // RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-native-bfloat16.bc
@@ -128,6 +129,32 @@
 // BF16-CONTAINER-COUNT-3: producer sycl
 // BF16-CONTAINER-NOT: OFFLOADING IMAGE
 
+// The kernels which the Intel GPU of an IGCA target does not support are left
+// out of its vertical slices: the kernel requiring sub-group size 8 is only
+// compiled for xe-dg2, the kernel calling a function which uses fp64 only for
+// xe-pvc, and the kernel requiring sub-group size 64 for neither. Only the
+// images of the kernel supported by both targets are concatenated.
+// RUN: llvm-offload-binary -o %t/features.pack \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-dg2
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/features.pack -o %t/features.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=FEATURES
+// FEATURES: ocloc-stub: concat {{.*}}.out {{.*}}.out -out {{.*}}.bin
+// FEATURES-NOT: ocloc-stub: concat
+// RUN: llvm-objdump --offloading %t/features.fatbin \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-CONTAINER
+// FEATURES-CONTAINER-COUNT-3: producer sycl
+// FEATURES-CONTAINER-NOT: OFFLOADING IMAGE
+// RUN: llvm-strings %t/features.fatbin \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-KERNELS
+// FEATURES-KERNELS-DAG: kernel_common
+// FEATURES-KERNELS-DAG: kernel_sg8
+// FEATURES-KERNELS-DAG: kernel_fp64
+// RUN: llvm-strings %t/features.fatbin \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-UNSUPPORTED
+// FEATURES-UNSUPPORTED-NOT: kernel_sg64
+
 //--- resolved.ll
 target triple = "spir64-unknown-unknown"
 
@@ -183,6 +210,35 @@ target triple = "spir64-unknown-unknown"
 define spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) %p) {
   ret i16 0
 }
+
+//--- features.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel_common() {
+  ret void
+}
+
+define spir_kernel void @kernel_sg8() !intel_reqd_sub_group_size !0 {
+  ret void
+}
+
+define spir_kernel void @kernel_fp64() {
+  call spir_func void @uses_fp64()
+  ret void
+}
+
+define spir_kernel void @kernel_sg64() !intel_reqd_sub_group_size !1 {
+  ret void
+}
+
+define internal spir_func void @uses_fp64() !sycl_used_aspects !2 {
+  ret void
+}
+
+!0 = !{i32 8}
+!1 = !{i32 64}
+!2 = !{!3}
+!3 = !{!"fp64", i32 6}
 
 //--- ocloc
 #!/bin/sh
