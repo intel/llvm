@@ -1,9 +1,9 @@
-// REQUIRES: target-nvidia
+// REQUIRES: target-nvidia, cuda_dev_kit || !build-mode
 
 // UNSUPPORTED: cuda
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/16951
 
-// RUN: %if cuda_dev_kit %{ %{build} %cuda_options -o %t.out %}
+// RUN: %{build} %cuda_options -o %t.out
 // RUN: %{run} %t.out
 
 #include <cuda.h>

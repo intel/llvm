@@ -1,6 +1,6 @@
-// REQUIRES: target-nvidia
+// REQUIRES: target-nvidia, cuda_dev_kit || !build-mode
 
-// RUN: %if cuda_dev_kit %{ %{build} %cuda_options -o %t.out %}
+// RUN: %{build} %cuda_options -o %t.out
 // RUN: %{run} %t.out
 
 // Check that queue priority is passed to CUDA runtime
