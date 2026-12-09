@@ -28,7 +28,7 @@
 // SAME-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_A:[^ ]*\.bc]]
 // SAME-DEVICES-NEXT: spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-b-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_B:[^ ]*\.bc]]
 // SAME-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH_A]] [[UH_B]] -o
-// SAME-DEVICES-NEXT: sycl-post-link"{{.*}} -spec-const=emulation
+// SAME-DEVICES-NEXT: sycl-post-link"{{.*}} -spec-const=native
 // SAME-DEVICES-NEXT: llvm-spirv"
 // SAME-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
 // SAME-DEVICES-NEXT: offload-wrapper:

@@ -125,6 +125,18 @@
 // EXPORT-SAME: --ocloc-options=-library-compilation
 // EXPORT-NOT: -library-compilation
 
+// With --offload-arch, ocloc links only the IGCA target that has a GPU, so its
+// link options are keyed by that IGCA target. igca_30r stays JIT.
+// RUN: %clangxx --target=x86_64-unknown-linux-gnu -ccc-install-dir %{clang_install_dir} \
+// RUN:   --offload-new-driver -fsycl --offload-arch=igca_30r,xe-pvc \
+// RUN:   -ftarget-export-symbols -### %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA
+// EXPORT-IGCA-NOT: argument unused
+// EXPORT-IGCA: clang-linker-wrapper
+// EXPORT-IGCA-SAME: "--device-linker=sycl:spirv64-unknown-unknown/igca_20ca=--ocloc-options=-options"
+// EXPORT-IGCA-SAME: "--device-linker=sycl:spirv64-unknown-unknown/igca_20ca=--ocloc-options=-library-compilation"
+// EXPORT-IGCA-NOT: igca_30r=--{{.*}}-library-compilation
+
 // Link-only SYCLBIN settings retain their full-context implications.
 // RUN: %clangxx --target=x86_64-unknown-linux-gnu --offload-new-driver \
 // RUN:   -fsycl -fsycl-targets=intel_gpu_pvc -fsyclbin=object \
