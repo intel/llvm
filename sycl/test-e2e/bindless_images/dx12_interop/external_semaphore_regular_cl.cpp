@@ -32,11 +32,9 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <string>
 #include <sycl/detail/core.hpp>
-#include <sycl/ext/intel/info/device.hpp>
 #include <sycl/ext/oneapi/bindless_images.hpp>
 #include <sycl/properties/queue_properties.hpp>
 #include <thread>
@@ -45,22 +43,6 @@
 #include <windows.h>
 
 namespace syclexp = sycl::ext::oneapi::experimental;
-
-D3D12Context createSyclD3D12Context(const sycl::device &device) {
-  auto syclLuid = device.get_info<sycl::ext::intel::info::device::luid>();
-  static_assert(sizeof(LUID) == sizeof(syclLuid));
-  LUID adapterLuid{};
-  std::memcpy(&adapterLuid, syclLuid.data(), sizeof(adapterLuid));
-
-  ComPtr<IDXGIFactory4> factory;
-  ThrowIfFailed(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),
-                "Failed to create DXGI factory");
-
-  ComPtr<IDXGIAdapter1> adapter;
-  ThrowIfFailed(factory->EnumAdapterByLuid(adapterLuid, IID_PPV_ARGS(&adapter)),
-                "Failed to find the DXGI adapter for the SYCL device");
-  return createD3D12Context(adapter.Get());
-}
 
 [[noreturn]] void failWithoutCleanup(const std::string &message) {
   std::cerr << message << std::endl;
@@ -98,7 +80,7 @@ int main() {
   auto device = q.get_device();
   auto context = q.get_context();
 
-  D3D12Context d3dCtx = createSyclD3D12Context(device);
+  D3D12Context d3dCtx = createD3D12Context(device);
   D3D12ExportableFence extFence = createExportableFence(d3dCtx);
 
   auto semDesc =

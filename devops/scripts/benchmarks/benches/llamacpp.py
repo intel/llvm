@@ -148,7 +148,7 @@ class LlamaBench(Benchmark):
             command,
             env_vars,
             ld_library=self.suite.oneapi.ld_libraries(),
-            run_trace=run_trace,
+            flamegraph_enabled=flamegraph_enabled,
             force_trace=force_trace,
         )
         parsed = self.parse_output(result)
