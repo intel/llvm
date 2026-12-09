@@ -2339,6 +2339,8 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
   // --syclbin.
   if (clang::StringToOffloadArch(LinkerArgs.getLastArgValue(OPT_arch_EQ))
           .isIntelIGCA())
+    // TODO: Switch to isIntelGPUVirtualArch() once it is pulled down from
+    // llvm-project.
     for (module_split::SplitModule &M : SplitModules)
       M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
                        "isIgcaModule", static_cast<uint32_t>(1));
