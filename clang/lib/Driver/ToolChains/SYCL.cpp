@@ -17,6 +17,7 @@
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include <sstream>
 
 using namespace clang::driver;
@@ -1790,7 +1791,8 @@ void SYCLToolChain::TranslateTargetOpt(const llvm::Triple &Triple,
 
 llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     const llvm::Triple &Triple, const llvm::opt::ArgList &Args,
-    const JobAction &JA, const ToolChain &HostTC, StringRef Device) const {
+    const JobAction &JA, const ToolChain &HostTC, StringRef Device,
+    ArrayRef<StringRef> AOTDevices) const {
   llvm::opt::ArgStringList CmdArgs;
   // Current implied args are for debug information and disabling of
   // optimizations.  They are passed along to the respective areas as follows:
@@ -1802,9 +1804,13 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   // Per-device argument vector storing the device name and the backend argument
   // string
   llvm::SmallVector<std::pair<StringRef, StringRef>, 16> PerDeviceArgs;
-  bool IsGen = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
-  bool IsJIT =
-      Triple.isSPIROrSPIRV() && Triple.getSubArch() == llvm::Triple::NoSubArch;
+  // An IGCA target compiled ahead of time for Intel GPUs takes the options of
+  // spir64_gen. The linker wrapper passes the Intel GPUs to ocloc.
+  bool IsIGCAAOT = !AOTDevices.empty();
+  bool IsGen =
+      Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen || IsIGCAAOT;
+  bool IsJIT = !IsIGCAAOT && Triple.isSPIROrSPIRV() &&
+               Triple.getSubArch() == llvm::Triple::NoSubArch;
   if (IsGen && Args.hasArg(options::OPT_fsycl_fp64_conv_emu))
     BeArgs.push_back("-ze-fp64-gen-conv-emu");
   if (Arg *A = Args.getLastArg(options::OPT_g_Group, options::OPT__SLASH_Z7))
@@ -1812,7 +1818,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       BeArgs.push_back("-g");
   // Only pass -cl-opt-disable for non-JIT, as the runtime
   // handles O0 for the JIT case.
-  if (Triple.getSubArch() != llvm::Triple::NoSubArch)
+  if (Triple.getSubArch() != llvm::Triple::NoSubArch || IsIGCAAOT)
     if (Arg *A = Args.getLastArg(options::OPT_O_Group))
       if (A->getOption().matches(options::OPT_O0))
         BeArgs.push_back("-cl-opt-disable");
@@ -1867,7 +1873,12 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     }
     // Check for any -device settings.
     std::string DevArg;
-    if (IsJIT || Device == "pvc" || hasPVCDevice(TargArgs, DevArg)) {
+    // An Intel GPU in AOTDevices can be spelled e.g. "xe-pvc" or "xe_12.60.7".
+    auto IsPVC = [](StringRef AOTDevice) {
+      return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
+    };
+    if (IsJIT || Device == "pvc" || llvm::any_of(AOTDevices, IsPVC) ||
+        hasPVCDevice(TargArgs, DevArg)) {
       // The -device option passed in by the user may not be 'pvc'. Use the
       // value provided by the user if it was specified.
       StringRef DeviceName = "pvc";
@@ -1887,7 +1898,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // of intel_gpu_ as a target.  Handle those here, and also check that no
     // other -device was passed, as that is a conflict.
     StringRef DepInfo = JA.getOffloadingArch().ArchName;
-    if (!DepInfo.empty()) {
+    if (!IsIGCAAOT && !DepInfo.empty()) {
       ArgStringList TargArgs;
       Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
       Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
@@ -1942,7 +1953,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   }
   if (BeArgs.empty())
     return CmdArgs;
-  if (Triple.getSubArch() == llvm::Triple::NoSubArch) {
+  if (!IsIGCAAOT && Triple.getSubArch() == llvm::Triple::NoSubArch) {
     for (StringRef A : BeArgs)
       CmdArgs.push_back(Args.MakeArgString(A));
     return CmdArgs;

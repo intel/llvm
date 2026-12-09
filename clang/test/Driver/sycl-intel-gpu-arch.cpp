@@ -10,13 +10,14 @@
 // CHK-SYCL-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_15ra)"
 
 /// A device name, an alias and a numeric name of the same device result in one
-/// device image for its IGCA target, with all names kept as given. On sycl-web,
-/// a SPIR-V image also gets compile-opts for the default GRF mode.
+/// device image for its IGCA target, with all names kept as given. The image is
+/// compiled ahead of time for these Intel GPUs, so it gets the compile-opts of
+/// spir64_gen, which has none for them.
 // RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   --offload-arch=xe-arl-u --offload-arch=xe_12.70.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-AS-GIVEN %s
-// CHK-AS-GIVEN: llvm-offload-binary" "-o" "{{[^"]*}}" "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-arl-u,code=xe-mtl-u,code=xe_12.70.0,compile-opts={{[^",]*}}"{{$}}
+// CHK-AS-GIVEN: llvm-offload-binary" "-o" "{{[^"]*}}" "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-arl-u,code=xe-mtl-u,code=xe_12.70.0"{{$}}
 
 /// The devices are sorted, so that objects compiled for the same devices in any
 /// order have the same list.
@@ -26,7 +27,7 @@
 // RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-SORTED %s
-// CHK-SORTED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-h,code=xe-mtl-u,compile-opts=
+// CHK-SORTED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-h,code=xe-mtl-u"{{$}}
 
 /// An IGCA target given directly together with one of its Intel GPUs gives one
 /// device compile, which lists that GPU.
@@ -38,9 +39,26 @@
 // RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED %s
-// CHK-MIXED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,compile-opts={{[^",]*}}"{{$}}
+// CHK-MIXED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u"{{$}}
 
-/// An IGCA target given directly lists no devices.
+/// The compile-opts of an image compiled ahead of time for xe-pvc are those of
+/// spir64_gen for pvc, which ocloc takes as given.
+// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-PVC-OPTS %s
+// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc -O0 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-PVC-OPTS-O0 %s
+// CHK-PVC-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
+// CHK-PVC-OPTS-O0: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode -options -cl-opt-disable"{{$}}
+/// The numeric name of xe-pvc gets the same compile-opts.
+// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60.7 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-PVC-NUMERIC-OPTS %s
+// CHK-PVC-NUMERIC-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe_12.60.7,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
+
+/// An IGCA target given directly lists no devices, and its SPIR-V image gets
+/// the JIT compile-opts for the default GRF mode.
 // RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-IGCA-ONLY %s
@@ -88,22 +106,11 @@
 // CHK-EXTRACT-SAME: "--should-extract=igca_30r"
 // CHK-EXTRACT-NOT: --should-extract=
 
-/// The same holds on spir64_gen, which sycl-web picks without
-/// --offload-targets, while an intel/llvm device name, e.g. pvc, has no IGCA
-/// target and is searched for as given.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-mtl-u,xe-mtl-h,pvc %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-EXTRACT-GEN %s
-// CHK-EXTRACT-GEN: clang-linker-wrapper"
-// CHK-EXTRACT-GEN-SAME: "--should-extract=pvc" "--should-extract=igca_30r"
-// CHK-EXTRACT-GEN-NOT: --should-extract=
-
-/// Without --offload-targets, an IGCA target or "generic" picks SPIR-V of the
-/// host's width. On sycl-web, an Intel GPU (by name or numeric name) or an Intel
-/// CPU instead keeps the SPIR AOT triple from OffloadArchToTriple (spir64_gen /
-/// spir64_x86_64), and --offload-arch with -fsycl requires --offload-new-driver.
-/// An Intel GPU is still compiled once per IGCA target, e.g. xe-pvc and
-/// xe_12.60.7 share one spir64_gen device job for igca_20ca.
+/// Without --offload-targets, an Intel GPU (by name or numeric name), an IGCA
+/// target or "generic" picks SPIR-V of the host's width, and the Intel GPUs that
+/// share an IGCA target give one device job. On sycl-web, an Intel CPU instead
+/// keeps the SPIR AOT triple from OffloadArchToTriple (spir64_x86_64), and
+/// --offload-arch with -fsycl requires --offload-new-driver.
 // RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 --offload-arch=graniterapids \
 // RUN:   --offload-arch=generic --offload-arch=igca_20ca --offload-arch=xe_12.60.7 \
@@ -111,29 +118,29 @@
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:generic)"
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spir64_x86_64-unknown-unknown:graniterapids)"
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spir64_gen-unknown-unknown:igca_40r)"
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spir64_gen-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-NOT: "device-sycl (spir64_gen-unknown-unknown:xe
+// CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)"
+// CHK-NO-TARGETS-NOT: device-sycl (spir64_gen
 // RUN: %clang --offload-new-driver -ccc-print-phases --target=i386-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=igca_20ca -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-32 %s
-// CHK-NO-TARGETS-32-DAG: offload, "device-sycl (spir64_gen-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-32-DAG: offload, "device-sycl (spirv32-unknown-unknown:igca_20ca)"
-/// On spir64_gen, a device and its alias make one device image for their IGCA
-/// target, with both names kept as given, and --no-offload-arch removes a name.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// CHK-NO-TARGETS-32: offload, "device-sycl (spirv32-unknown-unknown:igca_20ca)"
+// CHK-NO-TARGETS-32-NOT: device-sycl (spir
+/// Two aliases of one device make one device job, and --no-offload-arch
+/// removes a name.
+// RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u --offload-arch=xe-arl-u --offload-arch=xe-pvc \
 // RUN:   --no-offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-AS-GIVEN %s
-// CHK-NO-TARGETS-AS-GIVEN: llvm-offload-binary" "-o" "{{[^"]*}}" "--image=file={{[^"]*}},triple=spir64_gen-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-arl-u,code=xe-mtl-u"{{$}}
+// CHK-NO-TARGETS-AS-GIVEN-NOT: igca_20ca
+// CHK-NO-TARGETS-AS-GIVEN: offload, "device-sycl (spirv64-unknown-unknown:igca_30r)"
+// CHK-NO-TARGETS-AS-GIVEN-NOT: device-sycl (spir
 
 /// As for CUDA and HIP, -foffload-via-llvm gives the inferred target the LLVM
 /// environment.
-/// On sycl-web the inferred target of an Intel GPU is spir64_gen.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
 // RUN:   --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-VIA-LLVM %s
-// CHK-VIA-LLVM: "-cc1" "-triple" "spir64_gen-unknown-unknown-llvm"
+// CHK-VIA-LLVM: "-cc1" "-triple" "spirv64-unknown-unknown-llvm"
 
 /// Only SYCL infers a target from an Intel name.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -x cuda -nocudainc \

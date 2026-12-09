@@ -11250,9 +11250,9 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
       // Interpret the complete target context, but serialize only options
       // owned by compilation. Linker options are emitted by the
       // linker wrapper driver, not copied into each compilation's metadata.
-      llvm::append_range(
-          BuildArgs, SYCLTC.getSPIRVCompilationOptions(
-                         TC->getTriple(), Args, JA, *HostTC, Arch.ArchName));
+      llvm::append_range(BuildArgs, SYCLTC.getSPIRVCompilationOptions(
+                                        TC->getTriple(), Args, JA, *HostTC,
+                                        Arch.ArchName, Devices));
       // Filter -Xsycl-target-backend tokens by arch when this image is
       // bound to a single arch. Archs.size() > 1 happens on the legacy
       // syntax where a single -fsycl-targets=spir64_gen entry names
@@ -12377,7 +12377,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // A SYCL device image for an Intel GPU is labeled with the GPU's IGCA
         // target.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
-        if (Kind == Action::OFK_SYCL)
+        if (Kind == Action::OFK_SYCL && !TC->getTriple().isSPIRAOT())
           if (OffloadArch ID = StringToOffloadArch(Name);
               ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind())
             Name = OffloadArchToVirtualArchString(ID);
