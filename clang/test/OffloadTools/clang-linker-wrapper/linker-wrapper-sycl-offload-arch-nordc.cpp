@@ -155,6 +155,63 @@
 // RUN:   | FileCheck %s --check-prefix=FEATURES-UNSUPPORTED
 // FEATURES-UNSUPPORTED-NOT: kernel_sg64
 
+// IGCA targets compiled ahead of time are combined with IGCA targets kept as
+// SPIR-V: `ocloc concat` combines the native binary with the SPIR-V, while the
+// kernels which the Intel GPU does not support are kept as SPIR-V only. Level
+// Zero selects the sub-module of an uber-module for the device, so the
+// uber-modules are registered for spir64_gen and are not restricted to the
+// Intel GPU of their first sub-module.
+// RUN: llvm-offload-binary -o %t/mixed.pack \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/mixed.pack -o %t/mixed.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MIXED
+// MIXED: ocloc-stub: {{.*}}-device pvc
+// MIXED-NEXT: ocloc-stub: concat {{.*}}.out {{.*}}.spv -out {{.*}}.bin
+// MIXED-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/mixed.fatbin \
+// RUN:   | FileCheck %s --check-prefix=MIXED-CONTAINER
+// MIXED-CONTAINER-COUNT-3: producer sycl
+// MIXED-CONTAINER-NOT: OFFLOADING IMAGE
+// RUN: llvm-strings %t/mixed.fatbin | FileCheck %s --check-prefix=MIXED-STRINGS \
+// RUN:   --implicit-check-not=compile_target
+// MIXED-STRINGS: spir64_gen
+
+// The device images of several IGCA targets kept as SPIR-V are concatenated
+// too.
+// RUN: llvm-offload-binary -o %t/spirv.pack \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/spirv.pack -o %t/spirv.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SPIRV
+// SPIRV: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SPIRV-NOT: ocloc-stub
+// RUN: llvm-strings %t/spirv.fatbin | FileCheck %s --check-prefix=SPIRV-TARGET
+// SPIRV-TARGET: spir64_gen
+
+// When several IGCA targets are combined, the bfloat16 device library is
+// linked into the device code of every target, so that all the sub-modules of
+// an uber-module define the same kernels. A target kept as SPIR-V uses the
+// fallback library.
+// RUN: llvm-offload-binary -o %t/bf16-mixed.pack \
+// RUN:   --image=file=%t/bf16.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
+// RUN:   --image=file=%t/bf16.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --ocloc-path=%t --sycl-device-library-location=%t/lib \
+// RUN:   --linker-path=/usr/bin/ld %t/bf16-mixed.pack -o %t/bf16-mixed.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-MIXED --implicit-check-not=--device-lib-dir
+// BF16-MIXED-DAG: llvm-link"{{.*}}igca_20ca{{.*}}.bc {{.*}}libsycl-native-bfloat16.bc
+// BF16-MIXED-DAG: llvm-link"{{.*}}igca_30r{{.*}}.bc {{.*}}libsycl-fallback-bfloat16.bc
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --sycl-device-library-location=%t/lib --linker-path=/usr/bin/ld \
+// RUN:   %t/bf16-mixed.pack -o %t/bf16-mixed.fatbin
+// RUN: llvm-objdump --offloading %t/bf16-mixed.fatbin \
+// RUN:   | FileCheck %s --check-prefix=BF16-MIXED-CONTAINER
+// BF16-MIXED-CONTAINER: producer sycl
+// BF16-MIXED-CONTAINER-NOT: OFFLOADING IMAGE
+
 //--- resolved.ll
 target triple = "spir64-unknown-unknown"
 

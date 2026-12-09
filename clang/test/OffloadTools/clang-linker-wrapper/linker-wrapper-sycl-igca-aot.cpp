@@ -10,13 +10,14 @@
 // The Intel GPUs are passed to ocloc in -device. ocloc does not accept the
 // "xe-" prefix of the device names yet, so it is dropped. The compile-opts of
 // the image are given in the format of spir64_gen and are passed on as given.
-// Specialization constants are emulated, as for spir64_gen.
+// Specialization constants are native, unlike for spir64_gen, because all
+// IGCA targets support them.
 // RUN: llvm-offload-binary -o %t/pvc.pack \
 // RUN:   "--image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"
 // RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
 // RUN:   %t/pvc.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=PVC
-// PVC: sycl-post-link"{{.*}} -spec-const=emulation
+// PVC: sycl-post-link"{{.*}} -spec-const=native
 // PVC-NEXT: llvm-spirv"{{.*}} --spirv-igca-target=igca_20ca -o [[SPV:[^ ]*\.spv]]
 // PVC-NEXT: ocloc" -output_no_suffix -spirv_input -device pvc -device_options pvc -ze-intel-enable-auto-large-GRF-mode -output [[BIN:[^ ]*]] -file [[SPV]]{{$}}
 // PVC-NEXT: offload-wrapper: {{.*}} input: [[BIN]],
@@ -75,18 +76,23 @@
 // SPIRV: sycl-post-link"{{.*}} -spec-const=native
 // SPIRV-NOT: ocloc
 
-// IGCA targets compiled ahead of time cannot be combined with IGCA targets kept
-// as SPIR-V.
+// The native binary of an IGCA target compiled ahead of time is concatenated
+// with the SPIR-V of an IGCA target kept as SPIR-V.
 // RUN: llvm-offload-binary -o %t/mixed.pack \
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
-// RUN: not clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/mixed.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=MIXED
-// MIXED: error: IGCA targets compiled ahead of time for Intel GPUs cannot be combined with IGCA targets kept as SPIR-V
+// RUN:   %t/mixed.pack -o %t/a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MIXED --implicit-check-not=-spec-const=emulation
+// MIXED-DAG: llvm-spirv"{{.*}} --spirv-igca-target=igca_20ca -o [[SPV0:[^ ]*\.spv]]
+// MIXED-DAG: ocloc" {{.*}}-device pvc -output [[BIN:[^ ]*]] -file [[SPV0]]{{$}}
+// MIXED-DAG: llvm-spirv"{{.*}} --spirv-igca-target=igca_30r -o [[SPV1:[^ ]*\.spv]]
+// MIXED: ocloc" concat [[BIN]] [[SPV1]] -out {{.*}}.sycl.uber{{.*}}.bin
 
 // Device images compiled ahead of time are registered for spir64_gen, which
-// the SYCL runtime matches only to Intel GPUs. SPIR-V is registered for
+// the SYCL runtime matches only to Intel GPUs, and so are the uber-modules of
+// several IGCA targets. The SPIR-V of a single IGCA target is registered for
 // spir64.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj \
 // RUN:   -fembed-offload-object=%t/pvc.pack %t/host.c -o %t/pvc.o
@@ -101,6 +107,13 @@
 // RUN:   -r %t/spirv.o -o %t/spirv.r.o 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=WRAPPED-SPIRV
 // WRAPPED-SPIRV: @.sycl_offloading.target.0 = internal unnamed_addr constant [7 x i8] c"spir64\00"
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj \
+// RUN:   -fembed-offload-object=%t/mixed.pack %t/host.c -o %t/mixed.o
+// RUN: clang-linker-wrapper --print-wrapped-module --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   -r %t/mixed.o -o %t/mixed.r.o 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=WRAPPED-MIXED
+// WRAPPED-MIXED: @.sycl_offloading.target.0 = internal unnamed_addr constant [11 x i8] c"spir64_gen\00"
 
 //--- kernel.ll
 target triple = "spir64-unknown-unknown"
@@ -114,6 +127,13 @@ define spir_kernel void @kernel() {
 //--- ocloc
 #!/bin/sh
 echo "ocloc-stub: $*" >&2
+if [ "$1" = concat ]; then
+  shift
+  inputs=""
+  while [ "$1" != "-out" ]; do inputs="$inputs $1"; shift; done
+  cat $inputs > "$2"
+  exit 0
+fi
 while [ $# -gt 0 ]; do
   case "$1" in
     -output) output="$2"; shift ;;
