@@ -119,12 +119,6 @@ void collectUsesLookThroughCasts(const Value *V,
 void collectUsesLookThroughCastsAndZeroOffsetAddress(
     const Value *V, SmallPtrSetImpl<const Use *> &Uses);
 
-void collectUsesLookThroughCasts(const Value *V,
-                                 SmallPtrSetImpl<const Use *> &Uses);
-
-void collectUsesLookThroughCastsAndZeroOffsetAddress(
-    const Value *V, SmallPtrSetImpl<const Use *> &Uses);
-
 bool collectPossibleStoredVals(
     Value *Addr, SmallPtrSetImpl<Value *> &Vals,
     std::function<bool(const CallInst *)> EscapesIfAddrIsArgOf =

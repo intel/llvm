@@ -115,8 +115,6 @@ Value *stripCasts(Value *V) {
   return const_cast<Value *>(stripCasts(const_cast<const Value *>(V)));
 }
 
-const Value *stripCastsAndZeroOffsetAddress(const Value *V);
-
 Value *stripCastsAndZeroOffsetAddress(Value *V) {
   return const_cast<Value *>(
       stripCastsAndZeroOffsetAddress(const_cast<const Value *>(V)));
