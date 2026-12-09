@@ -14369,8 +14369,7 @@ typedef struct ur_exp_event_desc_t {
   /// ::UR_EXP_EVENT_FLAG_ENABLE_PROFILING is set, the event captures
   /// UR_PROFILING_INFO_COMMAND_START and UR_PROFILING_INFO_COMMAND_END
   /// timestamps when signalled. If it is not set, profiling info queries on
-  /// this event return ::UR_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE
-  /// unless the queue used to signal the event has profiling enabled.
+  /// this event return ::UR_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE.
   ur_exp_event_flags_t flags;
 
 } ur_exp_event_desc_t;
