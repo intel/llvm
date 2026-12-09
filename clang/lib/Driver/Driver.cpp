@@ -54,6 +54,7 @@
 #include "ToolChains/XCore.h"
 #include "ToolChains/ZOS.h"
 #include "clang/Basic/DiagnosticDriver.h"
+#include "clang/Basic/SYCL.h"
 #include "clang/Basic/TargetID.h"
 #include "clang/Basic/Version.h"
 #include "clang/Config/config.h"
@@ -97,9 +98,9 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FileUtilities.h"
 #include "llvm/Support/FormatVariadic.h"
-#include "llvm/Support/LineIterator.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
@@ -1322,12 +1323,14 @@ static void diagnoseSYCLOptions(Compilation &C, bool IsSYCL) {
 
     for (const Arg *A :
          C.getInputArgs().filtered(options::OPT_offload_targets_EQ)) {
-      // Report the spelling the user wrote, e.g. -fsycl-targets=.
-      StringRef Spelling =
-          A->getAlias() ? A->getAlias()->getSpelling() : A->getSpelling();
+      // Skip -fopenmp-targets=. It is an alias of --offload-targets=, but it
+      // names OpenMP targets, not SYCL targets.
+      const Arg *UserArg = A->getAlias() ? A->getAlias() : A;
+      if (UserArg->getOption().getID() == options::OPT_fopenmp_targets_EQ)
+        continue;
       for (StringRef Target : A->getValues())
         if (IsSPIRGenTarget(Target))
-          DiagnoseSPIRGenTarget(Spelling, Target);
+          DiagnoseSPIRGenTarget(UserArg->getSpelling(), Target);
     }
     for (const Arg *A : C.getInputArgs().filtered(
              options::OPT_Xsycl_backend_EQ, options::OPT_Xsycl_frontend_EQ,
@@ -6286,6 +6289,8 @@ class OffloadingActionBuilder final {
       if (LinkDeviceLibc) {
         ToolChain::BitCodeLibraryInfo DeviceLibcInfo("libc.bc");
         DeviceLibraries.emplace_back(DeviceLibcInfo);
+        ToolChain::BitCodeLibraryInfo DeviceLibmInfo("libm.bc");
+        DeviceLibraries.emplace_back(DeviceLibmInfo);
       }
       // There is some work in upstream to enable compiler-rt builtins for
       // SYCL: https://github.com/llvm/llvm-project/pull/218528, we will
