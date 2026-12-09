@@ -321,6 +321,8 @@ ur_result_t MsanShadowMemoryGPU::EnqueuePoisonShadowWithOrigin(
     return UR_RESULT_SUCCESS;
   }
 
+  UR_CALL(CheckShadowRange(Ptr, Size));
+
   std::vector<ur_event_handle_t> Events(EventWaitList,
                                         EventWaitList + NumEvents);
   {

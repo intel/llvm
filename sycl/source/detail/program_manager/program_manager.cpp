@@ -548,17 +548,32 @@ static const char *getUrDeviceTarget(const char *URDeviceTarget) {
   return UR_DEVICE_BINARY_TARGET_UNKNOWN;
 }
 
+// Returns the compile_target of an AOT image, or an empty view if it has none.
+static std::string_view getCompileTarget(const RTDeviceBinaryImage &Img) {
+  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
+  auto PropIt = std::find_if(Range.begin(), Range.end(), [](const auto &Prop) {
+    return Prop->Name == std::string_view("compile_target");
+  });
+  return PropIt == Range.end() ? std::string_view{}
+                               : DeviceBinaryProperty(*PropIt).asStringView();
+}
+
 // An image with a compile_target was built for that device architecture only,
 // so it only matches a device of that architecture. Images without a
 // compile_target are not filtered here.
 static bool doesCompileTargetMatchDevice(const RTDeviceBinaryImage &Img,
                                          const device_impl &Dev) {
-  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
-  const bool HasCompileTarget =
-      std::any_of(Range.begin(), Range.end(), [](const auto &Prop) {
-        return Prop->Name == std::string_view("compile_target");
-      });
-  return !HasCompileTarget || doesImageTargetMatchDevice(Img, Dev);
+  return getCompileTarget(Img).empty() || doesImageTargetMatchDevice(Img, Dev);
+}
+
+// A device may accept images built for several architectures (e.g. an
+// intel_gpu_mtl_u device accepts intel_gpu_mtl images too), but images linked
+// together must all be built for the same one.
+static bool doesCompileTargetMatchImage(const RTDeviceBinaryImage &DepImg,
+                                        const RTDeviceBinaryImage &MainImg) {
+  std::string_view DepTarget = getCompileTarget(DepImg);
+  std::string_view MainTarget = getCompileTarget(MainImg);
+  return DepTarget.empty() || MainTarget.empty() || DepTarget == MainTarget;
 }
 
 static bool compatibleWithDevice(const RTDeviceBinaryImage *BinImage,
@@ -709,7 +724,8 @@ ProgramManager::collectDeviceImageDepsForImportedSymbols(
     for (auto It = Range.first; It != Range.second; ++It) {
       const RTDeviceBinaryImage *Img = It->second;
 
-      if (!doesDevSupportDeviceRequirements(Dev, *Img) ||
+      if (!doesCompileTargetMatchImage(*Img, MainImg) ||
+          !doesDevSupportDeviceRequirements(Dev, *Img) ||
           !compatibleWithDevice(Img, Dev))
         continue;
 
@@ -809,7 +825,8 @@ ProgramManager::collectDependentDeviceImagesForVirtualFunctions(
         // "dummy" version to avoid link errors about unresolved external
         // symbols.
         if (doesDevSupportDeviceRequirements(Dev, *BinImage) &&
-            doesCompileTargetMatchDevice(*BinImage, Dev))
+            doesCompileTargetMatchDevice(*BinImage, Dev) &&
+            doesCompileTargetMatchImage(*BinImage, Img))
           DeviceImagesToLink.insert(BinImage);
       }
     }

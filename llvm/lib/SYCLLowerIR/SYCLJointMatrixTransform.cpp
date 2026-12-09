@@ -51,15 +51,12 @@ Value *stripPointerCastsAndOffsets(Value *V, bool StopOnGEP = false) {
 
   Visited.insert(V);
   do {
-    if (auto *GEP = dyn_cast<GEPOperator>(V)) {
-      if (StopOnGEP && isa<GetElementPtrInst>(GEP))
+    if (auto *Base = sycl::utils::getAddressBasePointer(V)) {
+      // Stop on address-computing instructions (GEPs, and other similar);
+      // always look through constant-expression GEPs.
+      if (StopOnGEP && isa<Instruction>(V))
         return V;
-      V = GEP->getPointerOperand();
-    } else if (auto *ABP = sycl::utils::getAddressBasePointer(V)) {
-      // llvm.intel.subscript / llvm.intel.struct.fieldaccess
-      if (StopOnGEP)
-        return V;
-      V = ABP;
+      V = Base;
     } else if (auto *BC = dyn_cast<BitCastOperator>(V)) {
       Value *NewV = BC->getOperand(0);
       if (!NewV->getType()->isPointerTy())
@@ -113,7 +110,7 @@ bool transformAccessChain(Function *F) {
     // instruction, but a zero GEP. This zero GEP is no-op, but can confuse a
     // SPIR-V consumer, so lets remove it here.
     auto *Unique = CI->getUniqueUndroppableUser();
-    if (Unique && sycl::utils::isZeroGEP(Unique)) {
+    if (Unique && sycl::utils::isZeroOffsetAddress(Unique)) {
       auto *Inst = cast<Instruction>(Unique);
       Inst->replaceAllUsesWith(CI);
       Inst->dropAllReferences();
@@ -166,15 +163,13 @@ bool transformAccessChain(Function *F) {
     // insert GEP to get pointer to target exention type and use it instead of
     // pointer to sycl::joint_matrix class object when it is passed to
     // __spirv_AccessChain
-    // First we check if the argument came from a GEP instruction
-    GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(
+    Type *ResultElementTy = sycl::utils::getAddressResultElementType(
         stripPointerCastsAndOffsets(CI->getArgOperand(0), /*StopOnGEP=*/true));
-    if (!GEP)
+    if (!ResultElementTy)
       continue;
 
-    // Check if GEP return type is a pointer to sycl::joint_matrix class object
-    StructType *WrapperMatrixTy =
-        dyn_cast<StructType>(GEP->getResultElementType());
+    // Check if the result element type is the sycl::joint_matrix class type.
+    StructType *WrapperMatrixTy = dyn_cast<StructType>(ResultElementTy);
     if (!extractMatrixType(WrapperMatrixTy))
       continue;
 

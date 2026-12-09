@@ -64,6 +64,7 @@ runs:
       -DCMAKE_CXX_COMPILER=cl \
       -DCMAKE_BUILD_TYPE=Release \
       -DDPCPP_ENABLE_PREVIEW_CHANGES=OFF \
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       $CMAKE_EXTRA_ARGS
       # Ignore errors so that if one category build fails others still have a
       # chance to finish and be executed at the run stage. Note that
