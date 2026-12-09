@@ -61,7 +61,7 @@ jobs:
     with:
       build_cache_root: "/__w/"
       build_configure_extra_args: '--cuda -DSYCL_BUILD_INFO="Nightly ${{ needs.get_date.outputs.date }}"'
-      build_image: ghcr.io/intel/llvm/ubuntu2204_build_cuda12:latest
+      build_image: ghcr.io/bratpiorka/ubuntu2204_build_cuda12@sha256:7a4bda36cd78cebb6e9b5e5283489b455fb93f78e0959ec1442c0de022f416c4
 
       toolchain_artifact: sycl_linux_default_cuda12
       # We upload the build for people to download/use, override its name and
