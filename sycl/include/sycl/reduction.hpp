@@ -2579,16 +2579,12 @@ template <> struct NDRangeReduction<reduction::strategy::basic> {
     auto First = [&](auto KernelTag) {
       using KernelTagType = decltype(KernelTag);
       // We can deduce IsOneWG from the tag type.
-      constexpr bool IsOneWG =
+      [[maybe_unused]] constexpr bool IsOneWG =
           std::is_same_v<std::remove_reference_t<KernelTagType>,
                          KernelOneWGTag>;
 
-      size_t NElements = Reduction::num_elements;
+      [[maybe_unused]] constexpr size_t NElements = Reduction::num_elements;
       size_t WGSize = NDRange.get_local_range().size();
-
-      using RedVarType = decltype(Redu.getUserRedVarAccess(CGH));
-      using PartialRedsType = decltype(Redu.getWriteAccForPartialReds(
-          NWorkGroups * NElements, CGH));
 
       auto Out = [&]() {
         if constexpr (IsOneWG)
@@ -2640,11 +2636,11 @@ template <> struct NDRangeReduction<reduction::strategy::basic> {
         HandlerAccess::postProcess(CGH, [&](handler &AuxHandler) {
           using KernelTagType = decltype(KernelTag);
           // We can deduce IsOneWG from the tag type.
-          constexpr bool IsOneWG =
+          [[maybe_unused]] constexpr bool IsOneWG =
               std::is_same_v<std::remove_reference_t<KernelTagType>,
                              KernelOneWGTag>;
 
-          constexpr size_t NElements = Reduction::num_elements;
+          [[maybe_unused]] constexpr size_t NElements = Reduction::num_elements;
 
           // The last work-group may be not fully loaded with work, or the work
           // group size may be not power of two. Those two cases considered
