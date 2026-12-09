@@ -12377,7 +12377,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // A SYCL device image for an Intel GPU is labeled with the GPU's IGCA
         // target.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
-        if (Kind == Action::OFK_SYCL && !TC->getTriple().isSPIRAOT())
+        if (Kind == Action::OFK_SYCL)
           if (OffloadArch ID = StringToOffloadArch(Name);
               ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind())
             Name = OffloadArchToVirtualArchString(ID);

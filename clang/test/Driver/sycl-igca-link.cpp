@@ -46,3 +46,38 @@
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
+
+/// On spir64_gen, which sycl-web picks without an explicit SYCL target, the
+/// device code for igca_30r is compiled ahead of time once for both devices,
+/// and gets no single compile_target, i.e. no intel_gpu_<device>, in the
+/// sycl-post-link output.
+// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN:   --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-gen-uh.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t-gen-uh.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GEN
+// GEN:      sycl-post-link"
+// GEN-NOT:  intel_gpu_
+// GEN-SAME: -o {{[^ ,]*}}.table
+// GEN:      ocloc" -output_no_suffix -spirv_input -device xe-mtl-h,xe-mtl-u -output
+// GEN-NOT:  ocloc"
+
+/// --no-offload-embed-virtual-arch drops the SPIR-V from the ocloc output.
+// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN:   --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c %s \
+// RUN:   -o %t-gen-u-no-embed.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t-gen-u-no-embed.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GEN-NO-EMBED
+// GEN-NO-EMBED: ocloc" -output_no_suffix -spirv_input -device xe-mtl-u -exclude_ir -output
+
+/// An intel/llvm device name, e.g. mtl_u from -fsycl-targets=intel_gpu_mtl_u,
+/// has no IGCA target, so it keeps its device as the compile_target and ocloc
+/// device.
+// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN:   -fsycl-targets=intel_gpu_mtl_u -c %s -o %t-gen-mtl_u.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t-gen-mtl_u.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GEN-INTEL-NAME
+// GEN-INTEL-NAME: sycl-post-link"{{.*}} -o intel_gpu_mtl_u,{{[^ ]*}}.table
+// GEN-INTEL-NAME: ocloc" -output_no_suffix -spirv_input -device mtl_u -output

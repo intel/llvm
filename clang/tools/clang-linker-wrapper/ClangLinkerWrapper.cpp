@@ -829,8 +829,12 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
 
+  // Device code for an IGCA target, e.g. igca_30r with --code=xe-mtl-h and
+  // --code=xe-mtl-u, is compiled for every GPU in the code list, so like
+  // "-device pvc,bdw" it gets no single intel_gpu_<device> compile target.
   if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen && !Arch.empty() &&
-      !IsDevicePassedWithSyclTargetBackend && Arch != "*")
+      !IsDevicePassedWithSyclTargetBackend && Arch != "*" &&
+      !Args.hasArg(OPT_code_EQ))
     OutputPathWithArch = "intel_gpu_" + Arch.str() + "," + OutputPathWithArch;
   else if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
     OutputPathWithArch = "spir64_x86_64," + OutputPathWithArch;
@@ -1174,10 +1178,19 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
   // The next line prevents ocloc from modifying the image name
   CmdArgs.push_back("-output_no_suffix");
   CmdArgs.push_back("-spirv_input");
-  if (!Arch.empty()) {
+  // Compile for the --code list, e.g. "xe-mtl-u,xe-mtl-h" for an IGCA target,
+  // or otherwise for the Intel GPU in --arch.
+  std::string Devices = llvm::join(Args.getAllArgValues(OPT_code_EQ), ",");
+  if (Devices.empty())
+    Devices = Arch;
+  if (!Devices.empty()) {
     CmdArgs.push_back("-device");
-    CmdArgs.push_back(Arch);
+    CmdArgs.push_back(Devices);
   }
+  // Pass -exclude_ir to ocloc to drop the SPIR-V if --no-embed-virtual-arch is
+  // given.
+  if (Args.hasArg(OPT_no_embed_virtual_arch))
+    CmdArgs.push_back("-exclude_ir");
   addOclocOptions(BackendOptions, AOTDeviceArgs, CmdArgs);
   // Create a new file to write the translated file to.
   auto TempFileOrErr =
