@@ -9,8 +9,8 @@
 // RUN:   -fclangir -fembed-offload-object=%t.out -emit-llvm %s -o - \
 // RUN:   | FileCheck %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host -fgpu-rdc \
-// RUN:   -fembed-offload-object=%t.out -emit-llvm %s -o - \
-// RUN:   | FileCheck %s
+// RUN:   -fsycl-unique-prefix=uid -fembed-offload-object=%t.out -emit-llvm %s \
+// RUN:   -o - | FileCheck %s
 
 // Object emission must produce the ".llvm.offloading" section.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host -fgpu-rdc \
