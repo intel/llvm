@@ -83,7 +83,6 @@ class SYCLHeadersTest(lit.formats.TestFormat):
             return lit.TestRunner.executeShTest(
                 test,
                 litConfig,
-                False,  # execute_external
                 [],  # extra_substitutions
                 [],  # preamble_commands
             )
