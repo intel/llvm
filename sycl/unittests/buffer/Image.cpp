@@ -45,8 +45,8 @@ TEST(ImageTest, InteropImageRejectsSRGBChannelType) {
             sycl::range<2>(4, 4),
             sycl::ext::oneapi::level_zero::ownership::keep};
   try {
-    sycl::make_image<sycl::backend::ext_oneapi_level_zero, 2>(Input, Ctx,
-                                                              sycl::event{});
+    sycl::make_image<sycl::backend::ext_oneapi_level_zero, 2,
+                     sycl::image_allocator>(Input, Ctx, sycl::event{});
     FAIL() << "Expected sycl::exception";
   } catch (const sycl::exception &E) {
     EXPECT_EQ(E.code(), sycl::errc::invalid);
