@@ -1,7 +1,5 @@
 // REQUIRES: aspect-ext_intel_device_info_luid
-// REQUIRES: gpu, target-nvidia, cuda_dev_kit, windows
-// XFAIL: windows && run-mode && cuda
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
+// REQUIRES: gpu, target-nvidia, cuda_dev_kit || !build-mode, windows
 
 // RUN: %{build} %cuda_options -o %t.out
 // RUN: %{run} %t.out
@@ -15,6 +13,7 @@
 #include <cuda.h>
 #include <sycl/backend.hpp>
 #include <sycl/detail/core.hpp>
+#include <sycl/ext/intel/info/device.hpp>
 
 int main() {
   sycl::device dev;
@@ -30,8 +29,9 @@ int main() {
   CUdevice cudaDevice = sycl::get_native<sycl::backend::ext_oneapi_cuda>(dev);
 
   std::array<char, 8> luidCuda{};
+  uint32_t nodeMask = 0;
 
-  cuDeviceGetLuid(luidCuda.data(), nullptr, cudaDevice);
+  cuDeviceGetLuid(luidCuda.data(), &nodeMask, cudaDevice);
 
   // Cuda returns luid as char, not unsigned char so convert that here.
   std::array<unsigned char, 8> luidCudaConverted{};
