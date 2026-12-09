@@ -71,17 +71,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Intel GEN12 Graphics with Level Zero
-            runner: '["Windows","gen12"]'
-          - name: Intel Arc Graphics with Level Zero
-            runner: '["Windows","arc"]'
-          - name: Intel Battlemage Graphics with Level Zero
-            runner: '["Windows","bmg"]'
+        attempt: [1, 2, 3, 4, 5, 6, 7, 8]   # TEMP: DO NOT MERGE
     uses: ./.github/workflows/sycl-windows-run-tests.yml
     with:
-      name: ${{ matrix.name }}
-      runner: ${{ matrix.runner }}
+      name: Intel Battlemage Graphics with Level Zero (attempt ${{ matrix.attempt }})
+      runner: '["Windows","bmg"]'
       target_devices: "level_zero:gpu"
       toolchain_artifact_filename: ${{ needs.build.outputs.toolchain_artifact_filename }}
       testing_mode: run-only
