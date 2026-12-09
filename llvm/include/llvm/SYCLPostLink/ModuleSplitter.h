@@ -361,7 +361,22 @@ Error splitSYCLModule(
     std::unique_ptr<Module> M, ModuleSplitterSettings Settings,
     function_ref<Error(std::unique_ptr<ModuleDesc>)> PostSplitCallback);
 
+/// Returns true if \p F is an entry point of the device code. Kernels are
+/// always entry points. Unless \p EmitOnlyKernelsAsEntryPoints is set,
+/// SYCL_EXTERNAL functions are entry points as well.
+bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints);
+
 bool isESIMDFunction(const Function &F);
+
+/// Returns true if \p F is used but neither defined in its module nor an
+/// intrinsic or builtin which is resolved by the device backend.
+bool isCallToUndefinedFunction(const Function &F);
+
+/// Returns an error listing the symbols which are used but not defined in
+/// \p M, if there are any. These are the functions for which
+/// isCallToUndefinedFunction() is true and the global variables other than
+/// SPIR-V built-in variables.
+Error diagnoseUndefinedSymbols(const Module &M);
 bool canBeImportedFunction(const Function &F,
                            bool AllowDeviceImageDependencies);
 
