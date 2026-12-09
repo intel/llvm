@@ -15,7 +15,7 @@ on:
         description: 'PyTorch git ref to build'
         required: false
         type: string
-        default: 'v2.13.0-rc2'
+        default: 'v2.15.0'
 
 env:
   # Name of the artifact carrying the built PyTorch wheel from build to test.
@@ -81,7 +81,7 @@ jobs:
           USE_ONEMKL_XPU=0 \
           USE_CUDA=0 \
           USE_ROCM=0 \
-            python3 setup.py --verbose bdist_wheel
+            python3 -m build --wheel --no-isolation
 
       - name: Upload PyTorch
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -166,7 +166,8 @@ jobs:
         run: |
           source "$VENV_DIR/bin/activate"
           cd "$PYTORCH_SRC_DIR"
-          python3 -m pytest -rsf -k "not test_xpu_pluggable_allocator" test/test_xpu.py
+          # https://github.com/intel/llvm/issues/24095
+          python3 -m pytest -rsf -k "not test_xpu_pluggable_allocator and not TestCachingHostAllocatorXpuGraph" test/test_xpu.py
 
       - name: Cleanup
         shell: bash
