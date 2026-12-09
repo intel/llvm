@@ -3284,23 +3284,35 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
   if (OffloadFiles.size() == 0)
     return std::pair<std::string, std::string>{};
 
-  const OffloadBinary *OB = OffloadFiles[0].getBinary();
+  // A "generic" image, e.g. from a static library, records the options for
+  // JIT. When it is linked with images for a specific arch, e.g. an IGCA target
+  // with Intel GPUs, the options of those images apply, so skip its options.
+  auto IsGeneric = [](const OffloadFile &F) {
+    return F.getBinary()->getArch() == "generic";
+  };
+  bool SkipGeneric = !llvm::all_of(OffloadFiles, IsGeneric);
+  size_t RefIdx = SkipGeneric ? llvm::find_if_not(OffloadFiles, IsGeneric) -
+                                    OffloadFiles.begin()
+                              : 0;
+  const OffloadBinary *OB = OffloadFiles[RefIdx].getBinary();
   StringRef RefCompileOpts = OB->getString("compile-opts");
   StringRef RefLinkOpts = OB->getString("link-opts");
 
-  for (size_t I = 1, E = OffloadFiles.size(); I != E; ++I) {
+  for (size_t I = RefIdx + 1, E = OffloadFiles.size(); I != E; ++I) {
+    if (SkipGeneric && IsGeneric(OffloadFiles[I]))
+      continue;
     OB = OffloadFiles[I].getBinary();
     StringRef CompileOptions = OB->getString("compile-opts");
     StringRef LinkOptions = OB->getString("link-opts");
 
     if (CompileOptions != RefCompileOpts || LinkOptions != RefLinkOpts)
-      return createStringError(
-          formatv("compile and link options passed to the backend of the "
-                  "target device compiler must be identical for device images "
-                  "of the same target. Mismatched options:\n"
-                  "Input[0]: compile_options: {0}, link_options: {1}\n"
-                  "Input[{2}]: compile_options: {3}, link_options: {4}\n",
-                  RefCompileOpts, RefLinkOpts, I, CompileOptions, LinkOptions));
+      return createStringError(formatv(
+          "compile and link options passed to the backend of the "
+          "target device compiler must be identical for device images "
+          "of the same target. Mismatched options:\n"
+          "Input[{5}]: compile_options: {0}, link_options: {1}\n"
+          "Input[{2}]: compile_options: {3}, link_options: {4}\n",
+          RefCompileOpts, RefLinkOpts, I, CompileOptions, LinkOptions, RefIdx));
   }
 
   return std::make_pair(std::string(RefCompileOpts), std::string(RefLinkOpts));
