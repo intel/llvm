@@ -36,8 +36,8 @@
 ; CHECK-NEXT:   ee-instrument<post-inline>
 ; CHECK-NEXT:   scalarize-masked-mem-intrin
 ; CHECK-NEXT:   expand-reductions
-; CHECK-NEXT:   fpbuiltin-fn-selection
 ; CHECK-NEXT:   select-optimize
+; CHECK-NEXT:   fpbuiltin-fn-selection
 ; CHECK-NEXT:   typepromotion
 ; CHECK-NEXT:   codegenprepare
 ; CHECK-NEXT:   sjlj-eh-prepare
@@ -123,7 +123,7 @@
 ; CHECK-NEXT:     funclet-layout
 ; CHECK-NEXT:     remove-loads-into-fake-uses
 ; CHECK-NEXT:     StackMapLivenessPass
-; CHECK-NEXT:     live-debug-values<emit-debug-entry-values>
+; CHECK-NEXT:     live-debug-values
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT: MachineOutlinerPass
 ; CHECK-NEXT: function
