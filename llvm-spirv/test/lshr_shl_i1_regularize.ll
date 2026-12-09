@@ -17,8 +17,8 @@ entry:
 ; CHECK-LLVM: [[TRUNC_0:%[0-9]+]] = icmp ne i32 [[LSHRI32_0]], 0
   %1 = zext i1 %0 to i32
   %2 = zext i1 %0 to i32
-; CHECK-LLVM-NOT zext
-; CHECK-LLVM-NOT select
+; CHECK-LLVM-NOT: zext
+; CHECK-LLVM-NOT: select
   store i1 %0, ptr addrspace(1) @G.0, align 1
 ; CHECK-LLVM: store i1 [[TRUNC_0]], ptr addrspace(1) @G.0, align 1
   ret void

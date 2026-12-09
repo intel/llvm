@@ -21,7 +21,7 @@ entry:
   ; IR-NEXT:   %{{.*}} = fadd contract half %{{.*}}, %{{.*}}
   ; IR-NEXT:   %{{.*}} = fadd contract float %{{.*}}, %{{.*}}
   ; IR-NEXT:   %{{.*}} = fadd contract double %{{.*}}, %{{.*}}
-  ; IR-NEXT    call void @bar(half %rh, half %bh, float %rf, float %bf, double %rd, double %bd)
+  ; IR-NEXT:   call spir_func void @bar(half %rh, half %bh, float %rf, float %bf, double %rd, double %bd)
   %rh = fadd contract half %ah, %bh
   %rf = fadd contract float %af, %bf
   %rd = fadd contract double %ad, %bd
