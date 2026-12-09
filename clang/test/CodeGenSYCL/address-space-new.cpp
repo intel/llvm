@@ -52,19 +52,19 @@ void test() {
   int arr[42];
   char *cpp = (char *)arr;
   *cpp = 43;
-  // CHECK: [[ARRAYDECAY:%.*]] = getelementptr inbounds [42 x i32], ptr addrspace(4) [[ARR_ASCAST]], i64 0, i64 0
+  // CHECK: [[ARRAYDECAY:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARR_ASCAST]], i64 0
   // CHECK: store ptr addrspace(4) [[ARRAYDECAY]], ptr addrspace(4) %{{.*}}
 
   int *aptr = arr + 10;
-  // CHECK: [[ARRAYDECAY1:%.*]] = getelementptr inbounds [42 x i32], ptr addrspace(4) [[ARR_ASCAST]], i64 0, i64 0
-  // CHECK: [[ADD_PTR:%.*]] = getelementptr inbounds i32, ptr addrspace(4) [[ARRAYDECAY1]], i64 10
+  // CHECK: [[ARRAYDECAY1:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARR_ASCAST]], i64 0
+  // CHECK: [[ADD_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARRAYDECAY1]], i64 40
   // CHECK: store ptr addrspace(4) [[ADD_PTR]], ptr addrspace(4) %{{.*}}
 
   if (aptr < arr + sizeof(arr))
     *aptr = 44;
   // CHECK: [[TMP13:%.*]] = load ptr addrspace(4), ptr addrspace(4) %aptr.ascast
-  // CHECK: [[ARRAYDECAY2:%.*]] = getelementptr inbounds [42 x i32], ptr addrspace(4) [[ARR_ASCAST]], i64 0, i64 0
-  // CHECK: [[ADD_PTR3:%.*]] = getelementptr inbounds nuw i32, ptr addrspace(4) [[ARRAYDECAY2]], i64 168
+  // CHECK: [[ARRAYDECAY2:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARR_ASCAST]], i64 0
+  // CHECK: [[ADD_PTR3:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[ARRAYDECAY2]], i64 672
   // CHECK: [[CMP4:%.*]] = icmp ult ptr addrspace(4) [[TMP13]], [[ADD_PTR3]]
 
   const char *str = "Hello, world!";

@@ -1545,28 +1545,36 @@ void OCLToSPIRVBase::visitCallEnqueueKernel(CallInst *CI,
     Value *Base = getUnderlyingObject(BlockLiteral);
     Value *ParamSizeVal = nullptr;
     Value *ParamAlignVal = nullptr;
-
-    for (User *U : Base->users()) {
-      if (auto *GEP = dyn_cast<GetElementPtrInst>(U)) {
-        if (GEP->getNumIndices() < 2)
-          continue;
-        auto *CI1 = dyn_cast<ConstantInt>(GEP->getOperand(2));
-        if (!CI1)
-          continue;
-        uint64_t FieldIndex = CI1->getZExtValue();
-        for (User *GEPUser : GEP->users()) {
-          if (auto *Store = dyn_cast<StoreInst>(GEPUser)) {
-            if (FieldIndex == 0)
-              ParamSizeVal = dyn_cast<ConstantInt>(Store->getValueOperand());
-            else if (FieldIndex == 1)
-              ParamAlignVal = dyn_cast<ConstantInt>(Store->getValueOperand());
-          }
-        }
-      }
-      if (ParamSizeVal && ParamAlignVal)
-        break;
-    }
     Type *ParamType = getBlockStructType(BlockLiteral);
+
+    // The size and the alignment are the first two fields of the block
+    // literal. Match the stores to them by byte offset, so that both
+    // struct-typed GEPs and byte-offset GEPs are recognized.
+    if (auto *BlockTy = dyn_cast<StructType>(ParamType);
+        BlockTy && BlockTy->getNumElements() >= 2) {
+      const StructLayout *SL = DL.getStructLayout(BlockTy);
+      const uint64_t SizeOffset = SL->getElementOffset(0);
+      const uint64_t AlignOffset = SL->getElementOffset(1);
+      for (User *U : Base->users()) {
+        auto *GEP = dyn_cast<GetElementPtrInst>(U);
+        if (!GEP)
+          continue;
+        APInt Offset(DL.getIndexTypeSizeInBits(GEP->getType()), 0);
+        if (!GEP->accumulateConstantOffset(DL, Offset))
+          continue;
+        for (User *GEPUser : GEP->users()) {
+          auto *Store = dyn_cast<StoreInst>(GEPUser);
+          if (!Store || Store->getPointerOperand() != GEP)
+            continue;
+          if (Offset == SizeOffset)
+            ParamSizeVal = dyn_cast<ConstantInt>(Store->getValueOperand());
+          else if (Offset == AlignOffset)
+            ParamAlignVal = dyn_cast<ConstantInt>(Store->getValueOperand());
+        }
+        if (ParamSizeVal && ParamAlignVal)
+          break;
+      }
+    }
     // Fallback to default if not found
     if (!ParamSizeVal)
       ParamSizeVal = getInt32(M, DL.getTypeStoreSize(ParamType));
@@ -1581,17 +1589,18 @@ void OCLToSPIRVBase::visitCallEnqueueKernel(CallInst *CI,
   // so we need to unpack them
   if (DemangledName.find("_varargs") != StringRef::npos) {
     const unsigned LocalSizeArrayIdx = HasEvents ? 9 : 6;
-    auto *LocalSizeArray =
-        cast<GetElementPtrInst>(CI->getArgOperand(LocalSizeArrayIdx));
+    // The operand points to the first element of the local size array. Clang
+    // may emit it as a typed GEP into the array or as a byte-offset GEP, so
+    // look through it to the alloca to get the array type.
+    auto *LocalSizeArray = cast<AllocaInst>(
+        CI->getArgOperand(LocalSizeArrayIdx)->stripPointerCasts());
     auto *LocalSizeArrayTy =
-        cast<ArrayType>(LocalSizeArray->getSourceElementType());
+        cast<ArrayType>(LocalSizeArray->getAllocatedType());
     const uint64_t LocalSizeNum = LocalSizeArrayTy->getNumElements();
     for (unsigned I = 0; I < LocalSizeNum; ++I)
-      Args.push_back(GetElementPtrInst::Create(
-          LocalSizeArray->getSourceElementType(), // Pointee type
-          LocalSizeArray->getPointerOperand(),    // Alloca
-          {getInt32(M, 0), getInt32(M, I)},       // Indices
-          "", CI->getIterator()));
+      Args.push_back(GetElementPtrInst::Create(LocalSizeArrayTy, LocalSizeArray,
+                                               {getInt32(M, 0), getInt32(M, I)},
+                                               "", CI->getIterator()));
   }
 
   StringRef NewName = "__spirv_EnqueueKernel__";

@@ -330,7 +330,6 @@ struct NonCopyable {
   NonCopyable(const NonCopyable&) = delete;
   int a;
 };
-// CHECK-DAG: %struct.NonCopyable = type { i32 }
 
 SYCL_DEVICE int __regcall bar(NonCopyable x) {
 // CHECK-DAG: define dso_local x86_regcallcc noundef i32 @_Z15__regcall3__bar11NonCopyable(ptr nofreeobj noundef align 4 dead_on_return dereferenceable(4) %x)
