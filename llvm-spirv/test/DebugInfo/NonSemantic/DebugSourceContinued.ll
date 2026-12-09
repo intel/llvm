@@ -14,18 +14,20 @@
 ; RUN: FileCheck %s --input-file %t.rev.ll --check-prefix CHECK-LLVM
 
 ; CHECK-LLVM: !DIFile(filename: "t.c", directory: "/test", source: "A
-; CHECK-LLVM-SAME-COUNT-200000: A
+; CHECK-LLVM-COUNT-199999: A
 ; CHECK-LLVM-SAME: MayThe4thBeWithYou
-; CHECK-LLVM-SAME-COUNT-330000: A
+; CHECK-LLVM-COUNT-330000: A
+; CHECK-LLVM-SAME: ")
 
-; CHECK-SPIRV: String [[#Str:]] "A
-; CHECK-SPIRV-SAME-COUNT-19999: A
+; CHECK-SPIRV: 65535 String [[#Str:]] "A
+; CHECK-SPIRV-COUNT-199999: A
 ; CHECK-SPIRV-SAME: MayThe4thBeWithYou
-; CHECK-SPIRV-SAME-COUNT-62113: A
-; CHECK-SPIRV: String [[#Str2:]] "A
-; CHECK-SPIRV-SAME-COUNT-262130: A
-; CHECK-SPIRV: String [[#Str3:]] "A
-; CHECK-SPIRV-SAME-COUNT-5755: A
+; CHECK-SPIRV-COUNT-62113: A
+; CHECK-SPIRV: 65535 String [[#Str2:]] "A
+; CHECK-SPIRV-COUNT-262130: A
+; CHECK-SPIRV: 1442 String [[#Str3:]] "A
+; CHECK-SPIRV-COUNT-5755: A
+; CHECK-SPIRV-SAME: "{{ *$}}
 ; CHECK-SPIRV-100: DebugSource [[#]] [[#Str]]
 ; CHECK-SPIRV-200: [[#NONE:]] [[#]] DebugInfoNone
 ; CHECK-SPIRV-200: DebugSource [[#]] [[#NONE]] [[#NONE]] [[#Str]]

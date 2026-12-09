@@ -11,7 +11,7 @@
 ; CHECK-SPIRV: String [[#LocalVarNameId:]] "A$1$upperbound"
 ; CHECK-SPIRV-DAG: TypeInt [[#TyInt32Id:]] 32 0
 ; CHECK-SPIRV-DAG: TypeInt [[#TyInt64Id:]] 64 0
-; CHECK-NOT: THIS LINE IS USED TO SEPARATE DAGs
+; CHECK-SPIRV-NOT: THIS LINE IS USED TO SEPARATE DAGs
 ; CHECK-SPIRV-DAG: Constant [[#TyInt32Id]] [[#Constant15Id:]] 15{{[[:space:]]}}
 ; CHECK-SPIRV-DAG: Constant [[#TyInt32Id]] [[#Constant24Id:]] 24{{[[:space:]]}}
 ; CHECK-SPIRV-DAG: Constant [[#TyInt32Id]] [[#Constant25Id:]] 25{{[[:space:]]}}
