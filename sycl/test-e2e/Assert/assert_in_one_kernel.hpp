@@ -11,6 +11,7 @@
 /// Each work-item triggers an assertion.
 ///
 //===----------------------------------------------------------------------===//
+#include <array>
 #include <cassert>
 #include <iostream>
 #include <sycl/builtins.hpp>

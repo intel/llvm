@@ -84,6 +84,7 @@ void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
   bool IsOpenCLV1x = false;   // Backend is OpenCL 1.x
   bool IsOpenCLVGE20 = false; // Backend is Greater or Equal to OpenCL 2.0
   bool IsLevelZero = false;   // Backend is any OneAPI Level 0 version
+  bool IsCUDA = false;        // Backend is any CUDA version
   auto Backend = Platform.get_backend();
   if (Backend == sycl::backend::opencl) {
     std::string VersionString =
@@ -94,6 +95,8 @@ void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
         (VersionString.find("2.") == 0) || (VersionString.find("3.") == 0);
   } else if (Backend == sycl::backend::ext_oneapi_level_zero) {
     IsLevelZero = true;
+  } else if (Backend == sycl::backend::ext_oneapi_cuda) {
+    IsCUDA = true;
   }
 
   adapter_impl &Adapter = DeviceImpl.getAdapter();
@@ -224,8 +227,8 @@ void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
           make_error_code(errc::nd_range),
           "Total number of work-items in a work-group cannot exceed " +
               std::to_string(MaxWGSize));
-  } else if (IsOpenCLVGE20 || IsLevelZero) {
-    // OpenCL 2.x or OneAPI Level Zero:
+  } else if (IsOpenCLVGE20 || IsLevelZero || IsCUDA) {
+    // OpenCL 2.x or OneAPI Level Zero or CUDA:
     // UR_RESULT_ERROR_INVALID_WORK_GROUP_SIZE if local_work_size is specified
     // and the total number of work-items in the work-group computed as
     // local_work_size[0] * ... * local_work_size[work_dim - 1] is greater

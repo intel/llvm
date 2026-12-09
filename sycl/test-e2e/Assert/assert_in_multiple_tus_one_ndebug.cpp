@@ -24,12 +24,12 @@
 
 // RUN: %{build} %cxx_std_optionc++20 -DDEFINE_NDEBUG_INFILE2 %S/assert_in_multiple_tus.cpp %S/Inputs/kernels_in_file2.cpp -o %t.out
 // RUN: %{run} %t.out &> %t.txt ; \
-// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK,%if native_cpu %{NATIVE%} %else %{OTHER%}
+// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if cuda %{,CUDA%} %else %{%if !native_cpu %{,NONNATIVE-NOCUDA%}%}
 
 // CHECK-NOT:  this message from calculus
-// NATIVE:     {{.*}}assert_in_multiple_tus.hpp:35: int checkFunction():
-// OTHER:      {{.*}}assert_in_multiple_tus.hpp:35: int checkFunction():
-// OTHER-SAME: {{.*}} [15,0,0]
+// CHECK:      {{.*}}assert_in_multiple_tus.hpp:36: int checkFunction():
+// CUDA-SAME:  block: [3,0,0], thread: [3,0,0]
+// NONNATIVE-NOCUDA-SAME: global id: [15,0,0], local id: [3,0,0]
 // CHECK-SAME: Assertion `X && "Nil in result"{{[`']}} failed
 // CHECK-NOT:  this message from file2
 // CHECK-NOT:  The test ended.

@@ -7,10 +7,11 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Tests device assertion handling in an application with a multiple kernels,
-/// one kernel working at a time. Each work-item triggers an assertion.
+/// Tests device assertion handling in an application with multiple kernels,
+/// one kernel working at a time.
 ///
 //===----------------------------------------------------------------------===//
+#include <array>
 #include <cassert>
 #include <iostream>
 #include <sycl/builtins.hpp>

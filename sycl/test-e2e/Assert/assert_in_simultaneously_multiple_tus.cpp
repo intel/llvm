@@ -14,7 +14,6 @@
 ///
 //===----------------------------------------------------------------------===//
 // FIXME flaky on HIP
-
 // UNSUPPORTED: hip
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/22300
 
@@ -37,8 +36,10 @@
 #include <cstdio>
 #include <iostream>
 #include <latch>
+#include <memory>
 #include <sycl/detail/core.hpp>
 #include <thread>
+#include <vector>
 
 #ifdef DEFINE_NDEBUG_INFILE1
 #define NDEBUG
@@ -104,7 +105,7 @@ int main() {
   // On windows stderr output becomes messed up if several thread
   // output simultaneously. Hence, setting explicit line buffering here.
   if (setvbuf(stderr, nullptr, _IOLBF, BUFSIZ)) {
-    std::cerr << "Can't set line-buffering mode fo stderr\n";
+    std::cerr << "Can't set line-buffering mode for stderr\n";
     return 1;
   }
 #endif

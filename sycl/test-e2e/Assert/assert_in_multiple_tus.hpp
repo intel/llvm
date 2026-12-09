@@ -29,6 +29,7 @@ using namespace sycl;
 using namespace sycl::access;
 
 static constexpr size_t BUFFER_SIZE = 16;
+static constexpr size_t LOCAL_RANGE_SIZE = 4;
 
 int checkFunction() {
   int X = calculus(0);
@@ -43,12 +44,15 @@ void enqueueKernel_1_fromFile1(queue *Q) {
   Q->submit([&](handler &CGH) {
     auto Acc = Buf.template get_access<access_mode::read_write>(CGH);
 
-    CGH.parallel_for<class Kernel_1>(numOfItems, [=](sycl::id<1> wiID) {
-      int X = 0;
-      if (wiID == BUFFER_SIZE - 1)
-        X = checkFunction();
-      Acc[wiID] = X;
-    });
+    CGH.parallel_for<class Kernel_1>(
+        sycl::nd_range(numOfItems, sycl::range<1>(LOCAL_RANGE_SIZE)),
+        [=](sycl::nd_item<1> ndi) {
+          auto gid = ndi.get_global_id(0);
+          int X = 0;
+          if (gid == BUFFER_SIZE - 1)
+            X = checkFunction();
+          Acc[gid] = X;
+        });
   });
 }
 

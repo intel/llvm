@@ -30,6 +30,7 @@ int main() {
       sycl::ext::oneapi::property::queue::discard_events{}};
   sycl::queue Q(Props);
 
+  sycl::range<1> Range(BUFFER_SIZE);
   int *Harray = sycl::malloc_host<int>(BUFFER_SIZE, Q);
   if (Harray == nullptr) {
     return -1;
@@ -38,14 +39,15 @@ int main() {
     Harray[i] = MAGIC_NUM;
   }
 
-  Q.parallel_for<class kernel_using_assert>(sycl::range<1>(BUFFER_SIZE),
-                                            [=](sycl::id<1> wiID) {
-                                              size_t i = wiID[0];
-                                              Harray[i] = i + 10;
-                                              assert(Harray[i] == i + 10 &&
-                                                     "assert message");
-                                            })
-      .wait();
+  Q.submit([&](sycl::handler &CGH) {
+    CGH.parallel_for<class kernel_using_assert>(
+        Range, [=](sycl::item<1> itemID) {
+          size_t i = itemID.get_id(0);
+          Harray[i] = i + 10;
+          assert(Harray[i] == i + 10 && "assert message");
+        });
+  });
+  Q.wait();
 
   // Checks result
   for (size_t i = 0; i < BUFFER_SIZE; ++i) {

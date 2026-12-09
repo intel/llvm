@@ -15,25 +15,30 @@
 #include <cstdio>
 #include <iostream>
 #include <latch>
+#include <memory>
 #include <sycl/builtins.hpp>
 #include <sycl/detail/core.hpp>
 #include <thread>
+#include <vector>
 
 using namespace sycl;
 using namespace sycl::access;
 
 static constexpr size_t NUM_THREADS = 4;
-static constexpr size_t RANGE_SIZE = 16;
+static constexpr size_t RANGE_SIZE = 1024;
 
 void assertFunc() { assert(false && "from assert statement"); }
 
 template <class kernel_name> void assertTest(queue *Q, std::latch *Sync) {
   Sync->arrive_and_wait();
 
-  Q->parallel_for<kernel_name>(RANGE_SIZE, [=](sycl::id<1> wiID) {
-     if (wiID == RANGE_SIZE - 1)
-       assertFunc();
-   }).wait();
+  Q->parallel_for<kernel_name>(nd_range<2>{{RANGE_SIZE, RANGE_SIZE}, {1, 1}},
+                               [=](sycl::nd_item<2> ndi) {
+                                 if (ndi.get_global_id(0) == RANGE_SIZE - 1 &&
+                                     ndi.get_global_id(1) == RANGE_SIZE - 1)
+                                   assertFunc();
+                               })
+      .wait();
 }
 
 void runTestForTid(queue *Q, size_t Tid) {
@@ -68,7 +73,7 @@ int main() {
   // output simultaneously. Hence, setting explicit line buffering here.
 #ifndef __SYCL_DEVICE_ONLY__
   if (setvbuf(stderr, nullptr, _IOLBF, BUFSIZ)) {
-    std::cerr << "Can't set line-buffering mode fo stderr\n";
+    std::cerr << "Can't set line-buffering mode for stderr\n";
     return 1;
   }
 #endif

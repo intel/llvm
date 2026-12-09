@@ -21,13 +21,12 @@
 
 // RUN: %{build} -o %t.out
 // RUN: %{run} %t.out &> %t.txt ; \
-// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK,%if native_cpu %{NATIVE%} %else %{OTHER%}
+// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if !native_cpu %{,NONNATIVE%}
 
 // FIXME Windows version prints '(null)' instead of '<unknown func>' once in a
 // while for some insane reason.
-// NATIVE:     {{.*}}assert_in_one_kernel.hpp:24: {{<unknown func>|\(null\)}}:
-// OTHER:      {{.*}}assert_in_one_kernel.hpp:24: {{<unknown func>|\(null\)}}:
-// {{.*}} [{{[0-3]}},0,0]
+// CHECK:      {{.*}}assert_in_one_kernel.hpp:25: {{<unknown func>|\(null\)}}:
+// NONNATIVE-SAME: {{.*}} [{{[0-3]}},0,0]
 // CHECK-SAME: Assertion `Buf[wiID] != 0 && "from assert statement"{{[`']}} failed.
 // CHECK-NOT:  The test ended.
 

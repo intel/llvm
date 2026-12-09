@@ -20,8 +20,8 @@
 // RUN: env SYCL_UR_TRACE=2 %{run} %t.out &> %t.txt && \
 // RUN: FileCheck %s --input-file %t.txt
 
-// CHECK-NOT: <--- urEnqueueKernelLaunchWithArgsExp({{.*}}.phEvent = nullptr
 // CHECK: <--- urEnqueueKernelLaunchWithArgsExp
+// CHECK-NOT: ({{.*}}.phEvent = nullptr
 // CHECK: -> UR_RESULT_SUCCESS
 // CHECK: The test passed.
 
