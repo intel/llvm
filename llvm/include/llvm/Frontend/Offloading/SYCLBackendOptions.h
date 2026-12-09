@@ -22,8 +22,8 @@ inline bool supportsBFloat16(StringRef Arch) {
 /// Option namespace shared by the driver and linker wrapper for SYCL SPIR
 /// backends. AOT tools have one namespace for compile and link options; JIT
 /// uses separate namespaces. Other targets use clang and need no prefix.
-/// \p IsIGCAAOT is true for an IGCA target with GPUs that ocloc compiles ahead
-/// of time, whose triple (spirv64) is otherwise a JIT triple.
+/// \p IsIGCAAOT selects the ocloc namespace for an IGCA target with Intel GPUs,
+/// whose triple (spirv64) is otherwise a JIT triple.
 inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
                                             bool IsLink,
                                             bool IsIGCAAOT = false) {

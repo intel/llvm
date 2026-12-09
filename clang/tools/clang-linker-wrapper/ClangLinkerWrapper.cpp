@@ -73,6 +73,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include <optional>
 
 #define COMPILE_OPTS "compile-opts"
@@ -694,24 +695,23 @@ fatbinary(ArrayRef<std::tuple<StringRef, StringRef, StringRef>> InputFiles,
 
 namespace sycl {
 
-/// Returns true if the SYCL device code described by \p LinkerArgs was
-/// compiled with `--offload-arch` for an IGCA target. This holds in both the
-/// "rdc" and "no-rdc" modes.
+/// Returns true if \p LinkerArgs is for an IGCA target, e.g. igca_30r.
 static bool isIGCATarget(const ArgList &LinkerArgs) {
-  // TODO: Query the OffloadArch IGCA target list once it is available here.
-  return LinkerArgs.getLastArgValue(OPT_arch_EQ).starts_with("igca_");
+  return llvm::IntelGPU::parseIGCATarget(
+             LinkerArgs.getLastArgValue(OPT_arch_EQ))
+      .isValid();
 }
 
-/// Returns true if the IGCA target described by \p LinkerArgs is compiled
-/// ahead of time for the Intel GPUs in its `--code` list.
+/// Returns true if \p LinkerArgs is for an IGCA target with Intel GPUs in
+/// `--code`, which ocloc compiles ahead of time.
 static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
   return isIGCATarget(LinkerArgs) && LinkerArgs.hasArg(OPT_code_EQ);
 }
 
-/// Returns true if the SYCL device code for \p Triple is compiled ahead of
-/// time for an Intel CPU or GPU, either for a SPIR AOT triple or for the Intel
-/// GPUs of an IGCA target.
-static bool isSPIRAOT(const ArgList &LinkerArgs, const llvm::Triple &Triple) {
+/// Returns true if the SYCL device image is compiled ahead of time for an Intel
+/// CPU or GPU: for a SPIR AOT \p Triple, or for an IGCA target with Intel GPUs.
+static bool isSPIRAOTImage(const ArgList &LinkerArgs,
+                           const llvm::Triple &Triple) {
   return Triple.isSPIRAOT() || isIGCATargetAOT(LinkerArgs);
 }
 
@@ -768,8 +768,8 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
 static sycl_post_link::PostLinkSettings
 getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   sycl_post_link::PostLinkSettings Settings;
-  // Device code for an IGCA target keeps native specialization constants even
-  // when it is also compiled ahead of time, so only check the triple here.
+  // IGCA targets keep native specialization constants, also with Intel GPUs,
+  // so check only the triple.
   bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
                               !Triple.isSPIRAOT() && !Triple.isNativeCPU());
   if (SpecConstsSupported)
@@ -835,8 +835,8 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
                                SmallVector<StringRef, 8> &PostLinkArgs,
                                const llvm::Triple Triple) {
   const llvm::Triple HostTriple(Args.getLastArgValue(OPT_host_triple_EQ));
-  // Device code for an IGCA target keeps native specialization constants even
-  // when it is also compiled ahead of time, so only check the triple here.
+  // IGCA targets keep native specialization constants, also with Intel GPUs,
+  // so check only the triple.
   bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
                               !Triple.isSPIRAOT() && !Triple.isNativeCPU());
   if (SpecConstsSupported)
@@ -925,7 +925,7 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*SYCLPostLinkPath);
   Arg *SYCLDeviceLibLoc = Args.getLastArg(OPT_sycl_device_library_location_EQ);
-  if (SYCLDeviceLibLoc && !isSPIRAOT(Args, Triple)) {
+  if (SYCLDeviceLibLoc && !isSPIRAOTImage(Args, Triple)) {
     std::string SYCLDeviceLibLocParam = SYCLDeviceLibLoc->getValue();
     std::string BF16DeviceLibLoc =
         SYCLDeviceLibLocParam + "/libsycl-native-bfloat16.bc";
@@ -1261,11 +1261,10 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
   // The next line prevents ocloc from modifying the image name
   CmdArgs.push_back("-output_no_suffix");
   CmdArgs.push_back("-spirv_input");
-  // Compile for the --code list, e.g. "xe-mtl-u,xe-mtl-h" for an IGCA target,
-  // or otherwise for the Intel GPU in --arch.
-  // TODO: Pass the Intel GPU names as given once ocloc accepts the "xe-" and
-  // "xe_" spellings. Until then the prefix is dropped, e.g. "xe-mtl-u" is
-  // passed as "mtl-u" and "xe_12.70.4" as the IP version "12.70.4".
+  // Compile for the Intel GPUs in --code if any, otherwise for --arch.
+  // TODO: Pass the names as given once ocloc accepts "xe-" and "xe_". Until
+  // then drop the prefix, e.g. "xe-mtl-u" -> "mtl-u", "xe_12.70.4" ->
+  // "12.70.4".
   SmallVector<std::string> Devices;
   for (StringRef Device : Args.getAllArgValues(OPT_code_EQ)) {
     if (!Device.consume_front("xe-"))
@@ -1278,8 +1277,7 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
     CmdArgs.push_back("-device");
     CmdArgs.push_back(DeviceList);
   }
-  // Pass -exclude_ir to ocloc to drop the SPIR-V if --no-embed-virtual-arch is
-  // given.
+  // With --no-embed-virtual-arch, have ocloc drop the SPIR-V.
   if (Args.hasArg(OPT_no_embed_virtual_arch))
     CmdArgs.push_back("-exclude_ir");
   addOclocOptions(BackendOptions, AOTDeviceArgs, CmdArgs);
@@ -1382,9 +1380,8 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
   StringRef RegularTarget(Target.getArchName());
   if (RegularTarget == "spirv64")
     RegularTarget = "spir64";
-  // Device code for an IGCA target compiled ahead of time is a native Intel GPU
-  // binary, so it gets the runtime target of spir64_gen, which is matched only
-  // to Intel GPUs.
+  // An IGCA target with Intel GPUs is a native GPU binary, so give it the
+  // spir64_gen runtime target, which matches only Intel GPUs.
   if (!IsEmbeddedIR && isIGCATargetAOT(Args))
     RegularTarget = "spir64_gen";
 
@@ -2557,12 +2554,12 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // deprecating and removing those options so backend/linker options can be
   // forwarded as opaque tokens without this kind of string surgery.
   std::string AOTOptions;
-  // TODO: This isSPIRAOT() check must stay in sync with the equivalent check
-  // in linkAndWrapDeviceFiles() above, which decides whether CLI-supplied
+  // TODO: This isSPIRAOTImage() check must stay in sync with the equivalent
+  // check in linkAndWrapDeviceFiles() above, which decides whether CLI-supplied
   // options for this triple go into AOTDeviceArgs (token vector) or get
   // folded into CompileLinkOptions (flat string). Nothing enforces
   // agreement between the two.
-  if (isSPIRAOT(LinkerArgs, Triple)) {
+  if (isSPIRAOTImage(LinkerArgs, Triple)) {
     AOTOptions = CompileLinkOptions.first;
     if (!CompileLinkOptions.second.empty()) {
       if (!AOTOptions.empty())
@@ -2570,7 +2567,7 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
       AOTOptions += CompileLinkOptions.second;
     }
   }
-  StringRef BackendOptions = isSPIRAOT(LinkerArgs, Triple)
+  StringRef BackendOptions = isSPIRAOTImage(LinkerArgs, Triple)
                                  ? StringRef(AOTOptions)
                                  : StringRef(CompileLinkOptions.first);
 
@@ -3284,9 +3281,8 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
   if (OffloadFiles.size() == 0)
     return std::pair<std::string, std::string>{};
 
-  // A "generic" image, e.g. from a static library, records the options for
-  // JIT. When it is linked with images for a specific arch, e.g. an IGCA target
-  // with Intel GPUs, the options of those images apply, so skip its options.
+  // A "generic" image, e.g. from a static library, records JIT options. When
+  // linked with images for a specific arch, use only the options of those.
   auto IsGeneric = [](const OffloadFile &F) {
     return F.getBinary()->getArch() == "generic";
   };
@@ -3389,7 +3385,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       // the rest (e.g. -flto). Other targets use clang as the device backend
       // and take all options. AOT options are kept as individual argv tokens;
       // the others are joined into the compile/link option strings.
-      // TODO: The isSPIRAOT() check must stay in sync with the equivalent
+      // TODO: The isSPIRAOTImage() check must stay in sync with the equivalent
       // check in runSYCLOffloadingPipeline().
       const llvm::Triple TargetTriple(
           LinkerArgs.getLastArgValue(OPT_triple_EQ));
@@ -3404,11 +3400,10 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
           return createStringError("--emit-fatbin-only is not supported with "
                                    "--sycl-embed-ir for NVPTX or AMDGCN");
       }
-      const bool IsAOT = sycl::isSPIRAOT(LinkerArgs, TargetTriple);
+      const bool IsAOT = sycl::isSPIRAOTImage(LinkerArgs, TargetTriple);
       std::vector<std::string> AOTDeviceArgs;
-      // An IGCA target with GPUs takes --ocloc-options=. It also takes the JIT
-      // spelling, because options for the whole spirv64 triple cannot tell
-      // IGCA targets compiled ahead of time from JIT ones.
+      // An IGCA target with Intel GPUs takes --ocloc-options= and also the JIT
+      // spelling, which the driver uses for options of the whole triple.
       const bool IsIGCAAOT = sycl::isIGCATargetAOT(LinkerArgs);
       auto AddDeviceOptions = [&](opt::OptSpecifier OptID, bool IsLink,
                                   std::string &Joined) {

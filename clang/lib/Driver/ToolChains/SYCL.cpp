@@ -1804,8 +1804,8 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   // Per-device argument vector storing the device name and the backend argument
   // string
   llvm::SmallVector<std::pair<StringRef, StringRef>, 16> PerDeviceArgs;
-  // An IGCA target compiled ahead of time for Intel GPUs takes the options of
-  // spir64_gen. The linker wrapper passes the Intel GPUs to ocloc.
+  // ocloc compiles an IGCA target with Intel GPUs ahead of time, so it takes
+  // the spir64_gen options.
   bool IsIGCAAOT = !AOTDevices.empty();
   bool IsGen =
       Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen || IsIGCAAOT;
@@ -1873,7 +1873,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     }
     // Check for any -device settings.
     std::string DevArg;
-    // An Intel GPU in AOTDevices can be spelled e.g. "xe-pvc" or "xe_12.60.7".
+    // AOTDevices may be spelled e.g. "xe-pvc" or "xe_12.60.7".
     auto IsPVC = [](StringRef AOTDevice) {
       return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
     };
