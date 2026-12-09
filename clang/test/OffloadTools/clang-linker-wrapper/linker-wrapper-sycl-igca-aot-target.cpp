@@ -19,6 +19,31 @@
 // AOT: igca_30r
 // AOT: spir64_gen
 
+/// ocloc gets both --ocloc-options= and the JIT spelling used for options
+/// that the driver passes for the whole spirv64 triple.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown/igca_30r=--ocloc-options=-from-ocloc \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
+// RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--opencl-aot-options=-wrong-tool \
+// RUN:   2>&1 | FileCheck %s --check-prefix=OPTS
+// OPTS: ocloc{{.*}} -device mtl-u
+// OPTS-SAME: -from-jit-compile
+// OPTS-SAME: -from-ocloc
+// OPTS-SAME: -from-jit-link
+// OPTS-NOT: -wrong-tool
+
+/// Specialization constants stay native for an IGCA target, even when it is
+/// also compiled ahead of time, so no image with default values is made.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   -sycl-add-default-spec-consts-image 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SPEC-CONSTS
+// SPEC-CONSTS: sycl-post-link{{.*}} -spec-const=native
+// SPEC-CONSTS-NOT: -generate-device-image-default-spec-consts
+// SPEC-CONSTS: ocloc
+
 /// Without an Intel GPU, the IGCA target is kept as SPIR-V for spir64.
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
 // RUN:   --offload-arch=igca_30r --no-offloadlib \
