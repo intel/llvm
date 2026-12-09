@@ -768,9 +768,10 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
 static sycl_post_link::PostLinkSettings
 getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   sycl_post_link::PostLinkSettings Settings;
-  bool SpecConstsSupported =
-      (!Triple.isNVPTX() && !Triple.isAMDGCN() && !isSPIRAOT(Args, Triple) &&
-       !Triple.isNativeCPU());
+  // Device code for an IGCA target keeps native specialization constants even
+  // when it is also compiled ahead of time, so only check the triple here.
+  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
+                              !Triple.isSPIRAOT() && !Triple.isNativeCPU());
   if (SpecConstsSupported)
     Settings.SpecConstMode = SpecConstantsPass::HandlingMode::native;
   else
@@ -808,7 +809,7 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   // Therefore, it is always set true.
   Settings.ESIMDOptions.LowerESIMD = true;
 
-  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() || isSPIRAOT(Args, Triple);
+  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isSPIRAOT();
   if (Args.hasFlag(OPT_sycl_add_default_spec_consts_image,
                    OPT_no_sycl_add_default_spec_consts_image, false) &&
       IsAOT)
@@ -834,9 +835,10 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
                                SmallVector<StringRef, 8> &PostLinkArgs,
                                const llvm::Triple Triple) {
   const llvm::Triple HostTriple(Args.getLastArgValue(OPT_host_triple_EQ));
-  bool SpecConstsSupported =
-      (!Triple.isNVPTX() && !Triple.isAMDGCN() && !isSPIRAOT(Args, Triple) &&
-       !Triple.isNativeCPU());
+  // Device code for an IGCA target keeps native specialization constants even
+  // when it is also compiled ahead of time, so only check the triple here.
+  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
+                              !Triple.isSPIRAOT() && !Triple.isNativeCPU());
   if (SpecConstsSupported)
     PostLinkArgs.push_back("-spec-const=native");
   else
@@ -879,7 +881,7 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
     PostLinkArgs.push_back("-split-esimd");
   PostLinkArgs.push_back("-lower-esimd");
 
-  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() || isSPIRAOT(Args, Triple);
+  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isSPIRAOT();
   if (Args.hasFlag(OPT_sycl_add_default_spec_consts_image,
                    OPT_no_sycl_add_default_spec_consts_image, false) &&
       IsAOT)
@@ -3392,12 +3394,21 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       }
       const bool IsAOT = sycl::isSPIRAOT(LinkerArgs, TargetTriple);
       std::vector<std::string> AOTDeviceArgs;
+      // An IGCA target with GPUs takes --ocloc-options=. It also takes the JIT
+      // spelling, because options for the whole spirv64 triple cannot tell
+      // IGCA targets compiled ahead of time from JIT ones.
+      const bool IsIGCAAOT = sycl::isIGCATargetAOT(LinkerArgs);
       auto AddDeviceOptions = [&](opt::OptSpecifier OptID, bool IsLink,
                                   std::string &Joined) {
-        StringRef Prefix =
+        StringRef Prefix = llvm::offloading::getSYCLBackendOptionPrefix(
+            TargetTriple, IsLink, IsIGCAAOT);
+        StringRef JITPrefix =
             llvm::offloading::getSYCLBackendOptionPrefix(TargetTriple, IsLink);
         for (StringRef Value : LinkerArgs.getAllArgValues(OptID)) {
-          if (!Value.consume_front(Prefix) || Value.empty())
+          if (!Value.consume_front(Prefix) &&
+              !(IsIGCAAOT && Value.consume_front(JITPrefix)))
+            continue;
+          if (Value.empty())
             continue;
           if (IsAOT) {
             AOTDeviceArgs.push_back(Value.str());

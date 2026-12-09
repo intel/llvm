@@ -160,10 +160,12 @@ public:
       ArrayRef<StringRef> AOTDevices = {}) const;
 
   /// Interpret only linker options. Do not process compiler options or
-  /// generate compiler defaults during link orchestration.
-  llvm::opt::ArgStringList
-  getSPIRVLinkOptions(const llvm::Triple &Triple,
-                      const llvm::opt::ArgList &Args) const;
+  /// generate compiler defaults during link orchestration. \p IsIGCAAOT is
+  /// true for an IGCA target with GPUs to compile ahead of time, which ocloc
+  /// links like spir64_gen.
+  llvm::opt::ArgStringList getSPIRVLinkOptions(const llvm::Triple &Triple,
+                                               const llvm::opt::ArgList &Args,
+                                               bool IsIGCAAOT = false) const;
 
   /// Append compilation options and any applicable linker options for the old
   /// offload driver, which does not split their ownership. Used by AOT backend
