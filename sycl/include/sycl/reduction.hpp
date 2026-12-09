@@ -3699,7 +3699,11 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
     auto Group = NDId.get_group();
     size_t GroupId = Group.get_group_linear_id();
     size_t NumGroups = Group.get_group_linear_range();
-    size_t PerGroup = Range.size() / NumGroups;
+    // The number of groups is only known after the work-group size is clamped,
+    // which happens after this lambda is created, so it is derived here. It is
+    // never 0 on the device; the check keeps MSVC from warning (C4723) about
+    // the host instance, which is never executed.
+    size_t PerGroup = NumGroups != 0 ? Range.size() / NumGroups : 0;
     size_t GroupStart = GroupId * PerGroup;
     // The last group also handles any elements left over from the division.
     size_t GroupEnd =
