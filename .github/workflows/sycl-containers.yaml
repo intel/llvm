@@ -43,11 +43,11 @@ jobs:
     strategy:
       matrix:
         include:
-          - name: Build Ubuntu 22.04 (CUDA 12.6) Docker image
+          - name: Build Ubuntu 22.04 (CUDA 12.9) Docker image
             file: ubuntu2204_build
             image_name: ubuntu2204_build_cuda12
             tag: latest
-            build_args: "base_image=nvidia/cuda:12.6.3-devel-ubuntu22.04"
+            build_args: "base_image=nvidia/cuda:12.9.1-devel-ubuntu22.04"
           - name: Build Ubuntu 22.04 (CUDA 13.1) Docker image
             file: ubuntu2204_build
             tag: latest
