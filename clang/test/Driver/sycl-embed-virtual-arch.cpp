@@ -1,9 +1,8 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// FIXME: sycl-web does not default -fsycl to the new offloading driver, and
-/// without an explicit SYCL target it maps --offload-arch=xe-mtl-u to
-/// spir64_gen rather than spirv64. sycl-web also appends a compile-opts=...
-/// entry to every SYCL device image, so the image strings allow for it.
+/// FIXME: sycl-web does not default -fsycl to the new offloading driver.
+/// sycl-web also appends a compile-opts=... entry to every SYCL device image,
+/// so the image strings allow for it.
 
 /// By default, or with --offload-embed-virtual-arch, no embed-virtual-arch
 /// entry is recorded, since keeping the virtual architecture code is the SYCL
@@ -26,14 +25,6 @@
 // RUN:   --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=NO-EMBED %s
 // NO-EMBED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,embed-virtual-arch=0{{(,compile-opts=[^"]*)?}}"{{$}}
-
-/// The same holds on spir64_gen, which sycl-web picks without an explicit SYCL
-/// target.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-new-driver --offload-arch=xe-mtl-u \
-// RUN:   --no-offload-embed-virtual-arch -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=NO-EMBED-GEN %s
-// NO-EMBED-GEN: "--image=file={{[^"]*}},triple=spir64_gen-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,embed-virtual-arch=0{{(,compile-opts=[^"]*)?}}"{{$}}
 
 /// Where the option can't do anything, it is reported as unused.
 // UNUSED: warning: argument unused during compilation: '--no-offload-embed-virtual-arch'
