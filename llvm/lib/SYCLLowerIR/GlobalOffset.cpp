@@ -224,8 +224,10 @@ void GlobalOffsetPass::addImplicitParameterToCallers(
 
   for (User *U : Users) {
     auto *CallToOld = dyn_cast<CallInst>(U);
-    if (!CallToOld)
-      return;
+    // Only direct calls to Callee can receive the offset. Skip other uses so
+    // they don't prevent the remaining direct calls from being rewritten.
+    if (!CallToOld || CallToOld->getCalledOperand() != Callee)
+      continue;
 
     auto *Caller = CallToOld->getFunction();
 
@@ -274,10 +276,18 @@ void GlobalOffsetPass::addImplicitParameterToCallers(
       }
       ImplicitOffsets.push_back(ImplicitOffset);
 
+      // Preserve the call's function type: its argument types can differ from
+      // the callee's declared parameter types (e.g. ptr vs ptr addrspace(4)).
+      FunctionType *OldCallTy = CallToOld->getFunctionType();
+      SmallVector<Type *, 8> NewParamTypes(OldCallTy->params());
+      NewParamTypes.push_back(ImplicitOffset->getType());
+      FunctionType *NewCallTy = FunctionType::get(
+          OldCallTy->getReturnType(), NewParamTypes, OldCallTy->isVarArg());
+
       // Replace call to other function (which now has a new parameter),
       // with a call including the new parameter to that same function.
       auto *NewCallInst = CallInst::Create(
-          /* Ty= */ CalleeWithImplicitParam->getFunctionType(),
+          /* Ty= */ NewCallTy,
           /* Func= */ CalleeWithImplicitParam,
           /* Args= */ ImplicitOffsets,
           /* NameStr= */ Twine(),

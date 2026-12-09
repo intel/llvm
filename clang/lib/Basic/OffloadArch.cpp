@@ -123,7 +123,8 @@ OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {
 }
 
 llvm::IntelGPU::IGCATarget OffloadArch::igcaTarget() const {
-  assert(isIntelIGCA() && "cannot get IGCA target from a non-IGCA OffloadArch");
+  assert(isIntelGPUVirtualArch() &&
+         "cannot get IGCA target from a non-IGCA OffloadArch");
   return llvm::IntelGPU::IGCATarget::unpack(Kind);
 }
 
@@ -244,25 +245,10 @@ llvm::Triple OffloadArchToTriple(const llvm::Triple &DefaultToolchainTriple,
   if (ID.isIntelCPU())
     return llvm::Triple("spir64_x86_64-unknown-unknown");
 
-  if (ID.isIntelGPU())
+  if (ID.isIntelGPUPhysicalDevice())
     return llvm::Triple("spir64_gen-unknown-unknown");
 
   return {};
-}
-
-bool IsAMDGenericGPUArch(OffloadArch Arch) {
-  return Arch.isAMDGPU() && llvm::AMDGPU::isPseudoTarget(Arch.amdgpuKind());
-}
-
-bool IsSYCLSupportedAMDGPUArch(OffloadArch Arch) {
-  return Arch.isAMDGPU() && !IsAMDGenericGPUArch(Arch);
-}
-
-bool IsSYCLSupportedNVidiaGPUArch(OffloadArch Arch) {
-  if (!Arch.isNVPTX())
-    return false;
-  unsigned SmVersion = llvm::NVPTX::getSmVersion(Arch.nvptxKind());
-  return SmVersion >= 500 && SmVersion <= 900;
 }
 
 } // namespace clang

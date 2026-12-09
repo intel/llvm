@@ -165,9 +165,15 @@ public:
   bool isAMDGPU() const { return V == TargetArch::AMDGPU; }
   bool isAMDGCNSPIRV() const { return V == TargetArch::AMDGCNSPIRV; }
   bool isIntelCPU() const { return V == TargetArch::IntelCPU; }
-  bool isIntelGPU() const { return V == TargetArch::IntelGPU; }
-  bool isIntelIGCA() const { return V == TargetArch::IntelIGCA; }
-  bool isIntel() const { return isIntelCPU() || isIntelGPU() || isIntelIGCA(); }
+  /// True for a physical Intel GPU, e.g. xe-mtl-u.
+  bool isIntelGPUPhysicalDevice() const { return V == TargetArch::IntelGPU; }
+  /// True for an Intel GPU virtual architecture (an IGCA target), e.g.
+  /// igca_30r, which several physical Intel GPUs share.
+  bool isIntelGPUVirtualArch() const { return V == TargetArch::IntelIGCA; }
+  bool isIntel() const {
+    return isIntelCPU() || isIntelGPUPhysicalDevice() ||
+           isIntelGPUVirtualArch();
+  }
   bool isGeneric() const { return V == TargetArch::Generic; }
   bool isUnused() const { return V == TargetArch::Unused; }
   bool isUnknown() const { return V == TargetArch::Unknown; }
@@ -179,15 +185,15 @@ public:
   llvm::AMDGPU::GPUKind amdgpuKind() const {
     return static_cast<llvm::AMDGPU::GPUKind>(Kind);
   }
-  /// Which Intel GPU this is; only meaningful when isIntelGPU() and
-  /// !isIntelArchKind().
+  /// Which Intel GPU this is; only meaningful when isIntelGPUPhysicalDevice()
+  /// and !isIntelArchKind().
   llvm::IntelGPU::GPUKind intelGPUKind() const {
     return static_cast<llvm::IntelGPU::GPUKind>(Kind);
   }
   // True when this Intel arch was named by one of the IntelArch spellings.
   bool isIntelArchKind() const {
     // IGCA targets pack their own encoding into Kind, so they never qualify.
-    if (isIntelIGCA())
+    if (isIntelGPUVirtualArch())
       return false;
     return isIntel() && Kind >= IntelArchKindBase;
   }
@@ -195,7 +201,7 @@ public:
   IntelArch intelKind() const {
     return static_cast<IntelArch>(Kind - IntelArchKindBase);
   }
-  /// Which IGCA target this is; only valid when isIntelIGCA().
+  /// Which IGCA target this is; only valid when isIntelGPUVirtualArch().
   llvm::IntelGPU::IGCATarget igcaTarget() const;
 
   bool operator==(const OffloadArch &Other) const {
@@ -207,18 +213,6 @@ public:
     return std::tie(V, Kind) < std::tie(Other.V, Other.Kind);
   }
 };
-
-// Check if the given Arch value is a Generic AMD GPU.
-// Currently GFX*_GENERIC AMD GPUs do not support SYCL offloading.
-// This is used to filter out GFX*_GENERIC AMD GPUs in
-// `IsSYCLSupportedAMDGPUArch`.
-bool IsAMDGenericGPUArch(OffloadArch Arch);
-
-// Check if the given Arch value is a valid SYCL supported AMD GPU.
-bool IsSYCLSupportedAMDGPUArch(OffloadArch Arch);
-
-// Check if the given Arch value is a valid SYCL supported NVidia GPU.
-bool IsSYCLSupportedNVidiaGPUArch(OffloadArch Arch);
 
 llvm::StringRef OffloadArchToString(OffloadArch A);
 llvm::StringRef OffloadArchToVirtualArchString(OffloadArch A);

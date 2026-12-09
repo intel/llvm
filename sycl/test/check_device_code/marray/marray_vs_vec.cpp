@@ -474,9 +474,9 @@ vec<ext::oneapi::bfloat16, 8>
 // CHECK-LABEL: @_Z21arithmetic_bf16x8_vecN4sycl3_V13vecINS0_3ext6oneapi8bfloat16ELi8EEES5_(
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    [[REF_TMP_I_I_I_I_I:%.*]] = alloca float, align 4
-// CHECK-NEXT:    [[RES_I_I_I:%.*]] = alloca %"class.sycl::_V1::vec.280", align 16
-// CHECK-NEXT:    [[REF_TMP4_I_I:%.*]] = alloca %"class.sycl::_V1::vec.280", align 16
-// CHECK-NEXT:    [[REF_TMP5_I_I:%.*]] = alloca %"class.sycl::_V1::vec.280", align 16
+// CHECK-NEXT:    [[RES_I_I_I:%.*]] = alloca %"class.sycl::_V1::vec.298", align 16
+// CHECK-NEXT:    [[REF_TMP4_I_I:%.*]] = alloca %"class.sycl::_V1::vec.298", align 16
+// CHECK-NEXT:    [[REF_TMP5_I_I:%.*]] = alloca %"class.sycl::_V1::vec.298", align 16
 // CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP4_I_I]]), !noalias [[META130:![0-9]+]]
 // CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP5_I_I]]), !noalias [[META130]]
 // CHECK-NEXT:    [[REF_TMP4_ASCAST_I_I:%.*]] = addrspacecast ptr [[REF_TMP4_I_I]] to ptr addrspace(4)

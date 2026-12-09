@@ -1326,7 +1326,7 @@ void TargetPassConfig::addRegAssignAndRewriteOptimized() {
 
   // Regalloc scoring for ML-driven eviction - noop except when learning a new
   // eviction policy.
-  addPass(createRegAllocScoringPass());
+  addPass(createRegAllocScoringLegacyPass());
 }
 
 /// Return true if the default global register allocator is in use and

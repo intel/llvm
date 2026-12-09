@@ -941,7 +941,7 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
         return true;
       if (InputFilename.starts_with("libclang_rt.builtins"))
         return true;
-      if (InputFilename == "libc.bc")
+      if ((InputFilename == "libc.bc") || (InputFilename == "libm.bc"))
         return isInStdlibPath(getToolChain(), FileName);
       StringRef LibSyclPrefix("libsycl-");
       if (!InputFilename.starts_with(LibSyclPrefix) ||
@@ -2167,20 +2167,21 @@ SYCLToolChain::getDeviceLibs(
 
   bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
                                           options::OPT_no_offloadlib, true);
-  // Link device libc for spirv64 target.
+  // Link device libc and libm for spirv64 target.
   if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
       !NoOffloadLib) {
-    bool LinkDeviceLibc = false;
-    if (std::optional<std::string> StdlibPath = getStdlibPath()) {
-      SmallString<128> FullLibcName(*StdlibPath);
-      llvm::sys::path::append(FullLibcName, "libc.bc");
-      if (getDriver().getVFS().exists(FullLibcName)) {
-        LinkDeviceLibc = true;
-        BCLibs.emplace_back(BitCodeLibraryInfo(FullLibcName, true));
+    std::optional<std::string> StdlibPath = getStdlibPath();
+    for (StringRef LibName : {"libc.bc", "libm.bc"}) {
+      if (StdlibPath) {
+        SmallString<128> FullLibName(*StdlibPath);
+        llvm::sys::path::append(FullLibName, LibName);
+        if (getDriver().getVFS().exists(FullLibName)) {
+          BCLibs.emplace_back(BitCodeLibraryInfo(FullLibName, true));
+          continue;
+        }
       }
+      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << LibName;
     }
-    if (!LinkDeviceLibc)
-      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libc.bc";
   }
 
   return BCLibs;
