@@ -660,6 +660,103 @@ The behavior of the SYCL buffer destructor depends on the Ownership flag. As wit
 |-------------|:------------|
 |`info::device::backend_version`|The Level Zero backend does not define the value of this information descriptor. Applications should not use it, and implementations are encouraged to return the empty string.
 
+## 6. Level-Zero Sysman initialization
+
+Some device queries of the [sycl_ext_intel_device_info](sycl_ext_intel_device_info.asciidoc) extension
+(`free_memory`, `current_clock_throttle_reasons`, `fan_speed`, `min_power_limit` and `max_power_limit`)
+are implemented with the Level-Zero System Resource Management (Sysman) API, so the SYCL runtime initializes
+Sysman together with the Level-Zero backend.
+
+Level-Zero provides two Sysman initialization modes, described in the
+[Sysman programmer's guide](https://github.com/intel/compute-runtime/blob/master/programmers-guide/SYSMAN.md#support-and-limitations):
+
+* **Legacy mode**: `zeInit` is called with the `ZES_ENABLE_SYSMAN=1` environment variable set.
+  A Level-Zero device handle (`ze_device_handle_t`) is used directly as a Sysman device handle
+  (`zes_device_handle_t`). This mode supports Sysman features up to version 1.5 of the Level-Zero specification,
+  and is supported only on platforms up to Xe-HPC (PVC), only with the i915 kernel-mode driver, and only when
+  Level-Zero operates in the composite device hierarchy model.
+* **`zesInit` mode**: `zesInit` is called and `ZES_ENABLE_SYSMAN` is not set to `1`.
+  Sysman device handles are obtained with `zesDriverGet` and `zesDeviceGet`, and are mapped to Level-Zero device
+  handles by UUID, e.g. with `zesDriverGetDeviceByUuidExp`. This mode is supported on all platforms.
+
+The two modes cannot be combined in one process, in any order. In particular, calling `zesInit` after `zeInit`
+was called with `ZES_ENABLE_SYSMAN=1` is not supported, and on some platforms `zesInit` returns an error.
+Any code in the process that uses the Sysman API, including libraries, must therefore use the same mode as the
+SYCL runtime.
+
+### 6.1 Mode selected by the SYCL runtime
+
+The SYCL runtime selects the mode once, when it initializes the Level-Zero backend (the first time platforms or
+devices are enumerated), based on the Intel GPUs present in the system:
+
+|Intel GPUs in the system|Mode used by the SYCL runtime|Sysman usage allowed in the application|
+|-------------|:------------|:------------|
+|Only GPUs older than Xe2|Legacy mode. The SYCL runtime sets `ZES_ENABLE_SYSMAN=1` before calling `zeInit`.|Legacy mode. The application must not call `zesInit`.
+|At least one Xe2 or newer GPU|`zesInit` mode, for all devices. The SYCL runtime calls `zesInit` and leaves `ZES_ENABLE_SYSMAN` set to `0`.|`zesInit` mode. The application must not set `ZES_ENABLE_SYSMAN=1` or use Level-Zero device handles as Sysman device handles.
+
+The SYCL runtime also selects legacy mode on GPUs older than Xe2 that run on the xe kernel-mode driver. Legacy
+mode is not supported there, so the application should select `zesInit` mode as described in section 6.2.
+
+Unless configured as described in section 6.2, the SYCL runtime overwrites `ZES_ENABLE_SYSMAN` in the process
+environment: a value set by the application has no effect, and child processes inherit the value set by the
+SYCL runtime.
+
+### 6.2 Selecting the mode explicitly
+
+On systems with only GPUs older than Xe2, the application can make the SYCL runtime use `zesInit` mode, and then
+use the Sysman API in that mode, by setting both of the following environment variables before the SYCL runtime
+initializes the Level-Zero backend:
+
+```
+UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=0
+UR_L0_ENABLE_ZESINIT_DEFAULT=1
+```
+
+If only `UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=0` is set, the SYCL runtime does not initialize Sysman on these systems,
+and the device queries listed above are not available unless the application sets `ZES_ENABLE_SYSMAN=1` itself.
+
+On systems with an Xe2 or newer GPU, legacy mode cannot be selected.
+
+### 6.3 Obtaining a Sysman device handle for a SYCL device
+
+In addition to the headers listed in section 4, the application must include `level_zero/zes_api.h` to use the
+Sysman API. In both modes, the application starts from the native Level-Zero device handle:
+
+``` C++
+ze_device_handle_t ZeDevice =
+    sycl::get_native<sycl::backend::ext_oneapi_level_zero>(SyclDevice);
+```
+
+In legacy mode, the Level-Zero device handle is the Sysman device handle:
+
+``` C++
+zes_device_handle_t ZesDevice = ZeDevice;
+```
+
+In `zesInit` mode, the Sysman device handle is found by the device UUID:
+
+``` C++
+ze_device_properties_t Props{ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES};
+zeDeviceGetProperties(ZeDevice, &Props);
+zes_uuid_t Uuid;
+std::memcpy(Uuid.id, Props.uuid.id, ZE_MAX_DEVICE_UUID_SIZE);
+
+zesInit(0);
+uint32_t DriverCount = 0;
+zesDriverGet(&DriverCount, nullptr);
+std::vector<zes_driver_handle_t> Drivers(DriverCount);
+zesDriverGet(&DriverCount, Drivers.data());
+
+zes_device_handle_t ZesDevice = nullptr;
+ze_bool_t OnSubdevice = false;
+uint32_t SubdeviceId = 0;
+for (zes_driver_handle_t Driver : Drivers) {
+  if (zesDriverGetDeviceByUuidExp(Driver, Uuid, &ZesDevice, &OnSubdevice,
+                                  &SubdeviceId) == ZE_RESULT_SUCCESS)
+    break;
+}
+```
+
 ## Revision History
 |Rev|Date|Author|Changes|
 |-------------|:------------|:------------|:------------|
@@ -676,3 +773,4 @@ The behavior of the SYCL buffer destructor depends on the Ownership flag. As wit
 |11|2023-03-14|Rajiv Deodhar|Added support for Level Zero immediate command lists
 |12|2023-04-06|Chris Perkins|Introduced make_image() API
 |13|2023-04-06|Ewan Crawford|Add backend_return_t for SYCL-Graph
+|14|2026-12-09|Krzysztof Swiecicki|Documented Level-Zero Sysman initialization
