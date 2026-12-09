@@ -180,38 +180,38 @@ int main() {
   // CHECK-IR: spir_kernel void @{{.*}}WGSizeHintKernel17(){{.*}} #[[WGSizeHintAttr8]]
   Q.parallel_for<class WGSizeHintKernel17>(R3, {Ev}, TestKernel_id3{});
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel18{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel18{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   parallel_for<class WGSizeHintKernel18>(Q, R1, TestKernel_id1_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel19{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel19{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeHintKernel19>(Q, R1, TestKernel_id1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel20{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel20{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeHintKernel20>(Q, R1, TestKernel_id1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel21{{.*}}{{.*}} #[[WGSizeHintAttr7:[0-9]+]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel21{{.*}}{{.*}} #[[WGSizeHintAttr7:[0-9]+]]
   parallel_for<class WGSizeHintKernel21>(Q, R2, TestKernel_id2_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel22{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel22{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeHintKernel22>(Q, R2, TestKernel_id2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel23{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel23{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeHintKernel23>(Q, R2, TestKernel_id2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel24{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel24{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   parallel_for<class WGSizeHintKernel24>(Q, R3, TestKernel_id3_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel25{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel25{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeHintKernel25>(Q, R3, TestKernel_id3_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel26{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel26{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeHintKernel26>(Q, R3, TestKernel_id3_1{}, Redu1);
@@ -254,89 +254,89 @@ int main() {
     nd_launch<class WGSizeHintKernel35>(CGH, NDR3, TestKernel_nd_item3{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel36{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel36{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   nd_launch<class WGSizeHintKernel36>(Q, NDR1, TestKernel_nd_item1_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel37{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel37{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel37>(CGH, NDR1, TestKernel_nd_item1_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel38{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel38{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeHintKernel38>(CGH, NDR1, TestKernel_nd_item1_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel39{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel39{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   nd_launch<class WGSizeHintKernel39>(Q, NDR2, TestKernel_nd_item2_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel40{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel40{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel40>(CGH, NDR2, TestKernel_nd_item2_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel41{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel41{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeHintKernel41>(CGH, NDR2, TestKernel_nd_item2_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel42{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel42{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   nd_launch<class WGSizeHintKernel42>(Q, NDR3, TestKernel_nd_item3_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel43{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel43{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel43>(CGH, NDR3, TestKernel_nd_item3_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel44{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel44{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeHintKernel44>(CGH, NDR3, TestKernel_nd_item3_1{},
                                         Redu1);
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel45{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel45{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   nd_launch<class WGSizeHintKernel45>(Q, NDR1, TestKernel_nd_item1_2{}, Redu1,
                                       Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel46{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel46{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel46>(CGH, NDR1, TestKernel_nd_item1_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel47{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel47{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel47>(CGH, NDR1, TestKernel_nd_item1_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel48{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel48{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   nd_launch<class WGSizeHintKernel48>(Q, NDR2, TestKernel_nd_item2_2{}, Redu1,
                                       Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel49{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel49{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel49>(CGH, NDR2, TestKernel_nd_item2_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel50{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel50{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeHintKernel50>(CGH, NDR2, TestKernel_nd_item2_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel51{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel51{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   nd_launch<class WGSizeHintKernel51>(Q, NDR3, TestKernel_nd_item3_2{}, Redu1,
                                       Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel52{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel52{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeHintKernel52>(CGH, NDR3, TestKernel_nd_item3_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel53{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel53{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeHintKernel53>(CGH, NDR3, TestKernel_nd_item3_2{},
@@ -369,15 +369,15 @@ int main() {
     CGH.parallel_for<class WGSizeHintKernel59>(R3, TestKernel_id3{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel60{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel60{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](handler &CGH) {
     parallel_for<class WGSizeHintKernel60>(CGH, R1, TestKernel_id1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel61{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel61{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](handler &CGH) {
     parallel_for<class WGSizeHintKernel61>(CGH, R2, TestKernel_id2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel62{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel62{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](handler &CGH) {
     parallel_for<class WGSizeHintKernel62>(CGH, R3, TestKernel_id3_1{}, Redu1);
   });
@@ -395,33 +395,33 @@ int main() {
     nd_launch<class WGSizeHintKernel65>(CGH, NDR3, TestKernel_nd_item3{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel66{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel66{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeHintKernel66>(CGH, NDR1, TestKernel_nd_item1_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel67{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel67{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeHintKernel67>(CGH, NDR2, TestKernel_nd_item2_1{},
                                         Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel68{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel68{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeHintKernel68>(CGH, NDR3, TestKernel_nd_item3_1{},
                                         Redu1);
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel69{{.*}}{{.*}} #[[WGSizeHintAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel69{{.*}}{{.*}} #[[WGSizeHintAttr4]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeHintKernel69>(CGH, NDR1, TestKernel_nd_item1_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel70{{.*}}{{.*}} #[[WGSizeHintAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel70{{.*}}{{.*}} #[[WGSizeHintAttr7]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeHintKernel70>(CGH, NDR2, TestKernel_nd_item2_2{},
                                         Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeHintKernel71{{.*}}{{.*}} #[[WGSizeHintAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeHintKernel71{{.*}}{{.*}} #[[WGSizeHintAttr8]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeHintKernel71>(CGH, NDR3, TestKernel_nd_item3_2{},
                                         Redu1, Redu2);
