@@ -317,6 +317,7 @@ static ur_result_t getMemoryPciProperties(ze_device_handle_t Device,
 static ur_result_t
 getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
                      const ur_zes_device_handle_data_t &ZesDeviceData,
+                     bool LegacySysman, bool MayHaveHiddenPeers,
                      std::optional<uint32_t> &SubdeviceId) {
   SubdeviceId.reset();
   if (ZesDeviceData.SubDevice) {
@@ -337,7 +338,7 @@ getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
     return UR_RESULT_SUCCESS;
 
   std::vector<ze_device_handle_t> Peers;
-  if (!getenv_tobool("ZES_ENABLE_SYSMAN", false)) {
+  if (!LegacySysman) {
     for (const auto &[ZeDevice, Data] :
          Device->Platform->ZedeviceToZesDeviceMap) {
       if (ZeDevice != Device->ZeDevice && Data.ZesDevice == ZesDevice)
@@ -382,10 +383,8 @@ getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
   }
   // A mask can hide the other tile, so absence of a peer no longer proves
   // that an unscoped module belongs to a single-tile GPU.
-  const char *AffinityMask = std::getenv("ZE_AFFINITY_MASK");
   return getSysmanRootMemoryScope(Device->ZeDeviceProperties->subdeviceId,
-                                  PeerIds, AffinityMask && *AffinityMask,
-                                  SubdeviceId);
+                                  PeerIds, MayHaveHiddenPeers, SubdeviceId);
 }
 
 // Sum the free memory of the Sysman memory modules belonging to the device.
@@ -396,7 +395,16 @@ static ur_result_t getFreeMemoryFromSysman(ur_device_handle_t Device,
     return Result;
 
   std::optional<uint32_t> SubdeviceId;
-  UR_CALL(getSysmanMemoryScope(Device, ZesDevice, ZesDeviceData, SubdeviceId));
+  const bool LegacySysman = getenv_tobool("ZES_ENABLE_SYSMAN", false);
+  const char *AffinityMask = std::getenv("ZE_AFFINITY_MASK");
+  const bool MayHaveHiddenPeers = AffinityMask && *AffinityMask;
+  UR_CALL(Device->SysmanMemoryScope.get(
+      {ZesDevice, LegacySysman, MayHaveHiddenPeers},
+      [&](std::optional<uint32_t> &Id) {
+        return getSysmanMemoryScope(Device, ZesDevice, ZesDeviceData,
+                                    LegacySysman, MayHaveHiddenPeers, Id);
+      },
+      SubdeviceId));
 
   uint32_t MemCount = 0;
   const auto ZeResult = ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,

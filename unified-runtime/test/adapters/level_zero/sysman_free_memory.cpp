@@ -8,7 +8,76 @@
 
 #include <gtest/gtest.h>
 
+#include <thread>
+
 namespace {
+
+TEST(SysmanMemoryScopeCache, ReusesScopeAcrossConcurrentQueries) {
+  ur::level_zero::SysmanMemoryScopeCache Cache;
+  unsigned Queries = 0;
+  auto Query = [&](std::optional<uint32_t> &Id) {
+    ++Queries;
+    Id = 1;
+    return UR_RESULT_SUCCESS;
+  };
+  std::vector<std::thread> Threads;
+  for (unsigned I = 0; I != 8; ++I) {
+    Threads.emplace_back([&] {
+      std::optional<uint32_t> Id;
+      EXPECT_EQ(Cache.get({nullptr, true, false}, Query, Id),
+                UR_RESULT_SUCCESS);
+      EXPECT_EQ(Id, 1u);
+    });
+  }
+  for (auto &Thread : Threads)
+    Thread.join();
+  EXPECT_EQ(Queries, 1u);
+}
+
+TEST(SysmanMemoryScopeCache, CachesUnsupportedButRetriesDeviceErrors) {
+  ur::level_zero::SysmanMemoryScopeCache Cache;
+  unsigned Queries = 0;
+  ur_result_t Result = UR_RESULT_ERROR_DEVICE_LOST;
+  auto Query = [&](std::optional<uint32_t> &) {
+    ++Queries;
+    return Result;
+  };
+  std::optional<uint32_t> Id = 42;
+  EXPECT_EQ(Cache.get({nullptr, true, false}, Query, Id),
+            UR_RESULT_ERROR_DEVICE_LOST);
+  Result = UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  for (unsigned I = 0; I != 2; ++I) {
+    EXPECT_EQ(Cache.get({nullptr, true, false}, Query, Id),
+              UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION);
+    EXPECT_EQ(Id, 42u);
+  }
+  EXPECT_EQ(Queries, 2u);
+}
+
+TEST(SysmanMemoryScopeCache, RecomputesForDifferentSysmanInputs) {
+  ur::level_zero::SysmanMemoryScopeCache Cache;
+  unsigned Queries = 0;
+  auto Query = [&](std::optional<uint32_t> &Id) {
+    ++Queries;
+    Id.reset();
+    return UR_RESULT_SUCCESS;
+  };
+  int HandleStorage;
+  auto Handle = reinterpret_cast<zes_device_handle_t>(&HandleStorage);
+  const ur::level_zero::SysmanMemoryScopeCache::Key Keys[] = {
+      {nullptr, true, false},
+      {Handle, true, false},
+      {Handle, false, false},
+      {Handle, false, true}};
+  for (const auto &Key : Keys) {
+    for (unsigned I = 0; I != 2; ++I) {
+      std::optional<uint32_t> Id = 42;
+      EXPECT_EQ(Cache.get(Key, Query, Id), UR_RESULT_SUCCESS);
+      EXPECT_FALSE(Id.has_value());
+    }
+  }
+  EXPECT_EQ(Queries, 4u);
+}
 
 TEST(SysmanMemoryScope, SharedRootsSelectOneTile) {
   std::optional<uint32_t> Id;
