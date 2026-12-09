@@ -1121,10 +1121,13 @@ static TripleSet inferOffloadToolchains(Compilation &C,
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
     // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
     // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise. Intel GPU and CPU architectures that OffloadArchToTriple
-    // already maps to a SPIR AOT triple (spir64_gen / spir64_x86_64) keep it.
+    // otherwise. The SYCL spellings of Intel GPUs and CPUs, e.g. pvc, that
+    // OffloadArchToTriple maps to a SPIR AOT triple (spir64_gen /
+    // spir64_x86_64) keep it. The other Intel GPUs, e.g. xe-pvc, are compiled
+    // for their IGCA target and ahead of time for the GPU.
+    bool IsIGCADevice = ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
-        Triple.getArch() == llvm::Triple::UnknownArch)
+        (Triple.getArch() == llvm::Triple::UnknownArch || IsIGCADevice))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
       Triple.setEnvironment(llvm::Triple::LLVM);
@@ -8407,9 +8410,10 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
   // TODO: Do this for other offload kinds too. Their SPIR-V device link
   // (spirv-link or llvm-lto) doesn't run ocloc for the "code" list yet; only
   // the SYCL device link (clang-sycl-linker) does.
-  // A SYCL spelling of an Intel GPU, e.g. pvc from -fsycl-targets=intel_gpu_pvc
-  // or --offload-arch=pvc, has no IGCA target, so it keeps the name as given.
-  if (Kind == Action::OFK_SYCL) {
+  // A SPIR AOT target passes the Intel GPU to ocloc with -device, and a SYCL
+  // spelling of an Intel GPU, e.g. pvc, has no IGCA target, so both keep the
+  // name as given.
+  if (Kind == Action::OFK_SYCL && !TC.getTriple().isSPIRAOT()) {
     llvm::DenseSet<StringRef> Targets;
     for (StringRef Arch : Archs) {
       // The device job for an Intel GPU is named after its IGCA target; other
