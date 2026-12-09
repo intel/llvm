@@ -22,6 +22,7 @@
 
 namespace DynamicLinkingCompileTargetTest {
 class MultiArchKernel;
+class SharedArchKernel;
 } // namespace DynamicLinkingCompileTargetTest
 
 namespace sycl {
@@ -31,6 +32,11 @@ template <>
 struct KernelInfo<DynamicLinkingCompileTargetTest::MultiArchKernel>
     : public unittest::MockKernelInfoBase {
   static constexpr const char *getName() { return "MultiArchKernel"; }
+};
+template <>
+struct KernelInfo<DynamicLinkingCompileTargetTest::SharedArchKernel>
+    : public unittest::MockKernelInfoBase {
+  static constexpr const char *getName() { return "SharedArchKernel"; }
 };
 } // namespace detail
 } // namespace _V1
@@ -42,8 +48,15 @@ static constexpr unsigned TGLLP_PRG_DEP = 37;
 static constexpr unsigned PVC_PRG = 41;
 static constexpr unsigned PVC_PRG_DEP = 43;
 
+static constexpr unsigned MTL_PRG = 47;
+static constexpr unsigned MTL_PRG_DEP = 53;
+static constexpr unsigned MTL_U_PRG = 59;
+static constexpr unsigned MTL_U_PRG_DEP = 61;
+
 // IP version of a PVC device.
 static constexpr uint32_t PvcIp = 0x030f0000;
+// IP version of an intel_gpu_mtl_u device, e.g. ARL-S.
+static constexpr uint32_t MtlUIp = 0x03118004;
 
 sycl::unittest::MockDeviceImage
 generateImage(std::initializer_list<std::string> KernelNames,
@@ -94,10 +107,24 @@ static sycl::unittest::MockDeviceImage Imgs[] = {
                   "intel_gpu_pvc")};
 static sycl::unittest::MockDeviceImageArray<4> ImgArray{Imgs};
 
-ur_result_t redefinedDeviceGetInfo(void *pParams) {
+// An intel_gpu_mtl_u device accepts both of these image sets, but the kernel
+// and its dependency must come from the same one.
+static sycl::unittest::MockDeviceImage SharedArchImgs[] = {
+    generateImage({"SharedArchKernel"}, "", "SharedArchKernelDep", MTL_U_PRG,
+                  "intel_gpu_mtl_u"),
+    generateImage({"SharedArchKernelDep"}, "SharedArchKernelDep", "",
+                  MTL_U_PRG_DEP, "intel_gpu_mtl_u"),
+    generateImage({"SharedArchKernel"}, "", "SharedArchKernelDep", MTL_PRG,
+                  "intel_gpu_mtl"),
+    generateImage({"SharedArchKernelDep"}, "SharedArchKernelDep", "",
+                  MTL_PRG_DEP, "intel_gpu_mtl")};
+static sycl::unittest::MockDeviceImageArray<4> SharedArchImgArray{
+    SharedArchImgs};
+
+template <uint32_t Ip> ur_result_t redefinedDeviceGetInfo(void *pParams) {
   auto Params = *static_cast<ur_device_get_info_params_t *>(pParams);
   if (*Params.ppropName == UR_DEVICE_INFO_IP_VERSION && *Params.ppPropValue)
-    *static_cast<uint32_t *>(*Params.ppPropValue) = PvcIp;
+    *static_cast<uint32_t *>(*Params.ppPropValue) = Ip;
   if (*Params.ppropName == UR_DEVICE_INFO_TYPE && *Params.ppPropValue)
     *static_cast<ur_device_type_t *>(*Params.ppPropValue) = UR_DEVICE_TYPE_GPU;
   return UR_RESULT_SUCCESS;
@@ -108,7 +135,7 @@ TEST(DynamicLinking, AheadOfTimeDependencyForDevice) {
   sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
   setupRuntimeLinkingMock();
   mock::getCallbacks().set_after_callback("urDeviceGetInfo",
-                                          &redefinedDeviceGetInfo);
+                                          &redefinedDeviceGetInfo<PvcIp>);
 
   sycl::platform Plt = sycl::platform();
   sycl::queue Q(Plt.get_devices()[0]);
@@ -127,7 +154,7 @@ TEST(DynamicLinking, AheadOfTimeKernelBundleForDevice) {
   sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
   setupRuntimeLinkingMock();
   mock::getCallbacks().set_after_callback("urDeviceGetInfo",
-                                          &redefinedDeviceGetInfo);
+                                          &redefinedDeviceGetInfo<PvcIp>);
 
   sycl::platform Plt = sycl::platform();
   sycl::queue Q(Plt.get_devices()[0]);
@@ -149,6 +176,24 @@ TEST(DynamicLinking, AheadOfTimeKernelBundleForDevice) {
             PVC_PRG * PVC_PRG_DEP);
 }
 
+TEST(DynamicLinking, AheadOfTimeDependencyForSharedArchDevice) {
+  sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
+  setupRuntimeLinkingMock();
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &redefinedDeviceGetInfo<MtlUIp>);
+
+  sycl::platform Plt = sycl::platform();
+  sycl::queue Q(Plt.get_devices()[0]);
+
+  CapturedLinkingData.clear();
+
+  Q.single_task<DynamicLinkingCompileTargetTest::SharedArchKernel>([=]() {});
+  ASSERT_EQ(CapturedLinkingData.NumOfUrProgramLinkCalls, 1u);
+  EXPECT_TRUE(
+      CapturedLinkingData.LinkedProgramsContains({MTL_PRG, MTL_PRG_DEP}) ||
+      CapturedLinkingData.LinkedProgramsContains({MTL_U_PRG, MTL_U_PRG_DEP}));
+}
+
 // Images are also picked from a given set, e.g. for device_global accesses.
 // The selection by the backend only sees the image targets, which are the same
 // for all images here, so make it pick the TGLLP image whenever it is offered.
@@ -166,7 +211,7 @@ ur_result_t redefinedDeviceSelectBinary(void *pParams) {
 TEST(DynamicLinking, AheadOfTimeImageFromSetForDevice) {
   sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
   mock::getCallbacks().set_after_callback("urDeviceGetInfo",
-                                          &redefinedDeviceGetInfo);
+                                          &redefinedDeviceGetInfo<PvcIp>);
 
   sycl::queue Q(sycl::platform().get_devices()[0]);
   auto &PM = sycl::detail::ProgramManager::getInstance();
@@ -191,7 +236,7 @@ TEST(DynamicLinking, AheadOfTimeImageFromSetForDevice) {
 TEST(DynamicLinking, AheadOfTimeImageFromSetForOtherDevice) {
   sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
   mock::getCallbacks().set_after_callback("urDeviceGetInfo",
-                                          &redefinedDeviceGetInfo);
+                                          &redefinedDeviceGetInfo<PvcIp>);
 
   sycl::queue Q(sycl::platform().get_devices()[0]);
   auto &PM = sycl::detail::ProgramManager::getInstance();

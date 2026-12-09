@@ -24,6 +24,7 @@
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/MakeSupport.h"
 #include "clang/Basic/ObjCRuntime.h"
+#include "clang/Basic/TargetID.h"
 #include "clang/Basic/Version.h"
 #include "clang/Config/config.h"
 #include "clang/Driver/Action.h"
@@ -730,6 +731,12 @@ static void addPGOAndCoverageFlags(const ToolChain &TC, Compilation &C,
     if (EmitCovNotes) {
       CmdArgs.push_back(
           Args.MakeArgString("-coverage-notes-file=" + CoverageFilename));
+
+      bool UseAbsolutePathsInNotes =
+          Args.hasFlag(options::OPT_fprofile_abs_path,
+                       options::OPT_fno_profile_abs_path, false);
+      if (UseAbsolutePathsInNotes)
+        CmdArgs.push_back(Args.MakeArgString("-coverage-notes-abs-paths"));
     }
 
     if (EmitCovData) {
@@ -1300,7 +1307,7 @@ static bool isSignedCharDefault(const llvm::Triple &Triple) {
   case llvm::Triple::armeb:
   case llvm::Triple::thumb:
   case llvm::Triple::thumbeb:
-    if (Triple.isOSDarwin() || Triple.isOSWindows())
+    if (Triple.isOSDarwin() || Triple.isOSWindowsOrUEFI())
       return true;
     return false;
 
@@ -1543,9 +1550,9 @@ static void CollectARMPACBTIOptions(const ToolChain &TC, const ArgList &Args,
     if (Scope != "none" && Scope != "non-leaf" && Scope != "all")
       D.Diag(diag::err_drv_unsupported_option_argument)
           << A->getSpelling() << Scope;
-    // This spelling cannot express a key, and AArch64 Windows only supports
-    // B-key, so default to it there as parseBranchProtection() does.
-    Key = isAArch64 && Triple.isOSWindows() ? "b_key" : "a_key";
+    // This spelling cannot express a key, and AArch64 Windows and UEFI only
+    // support B-key, so default to it there as parseBranchProtection() does.
+    Key = isAArch64 && Triple.isOSWindowsOrUEFI() ? "b_key" : "a_key";
     IndirectBranches =
         (Triple.isOSOpenBSD() || Triple.isAndroid()) && isAArch64;
     BranchProtectionPAuthLR = false;
@@ -2883,11 +2890,13 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
-                .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3"})
+                .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
+                                    "+ua2005", "+ua2007"})
                 .Case("-Av9", {"+v9"})
                 .Case("-Av9a", {"+v9", "+vis"})
                 .Case("-Av9b", {"+v9", "+vis", "+vis2"})
-                .Case("-Av9d", {"+v9", "+vis", "+vis2", "+vis3"})
+                .Case("-Av9d",
+                      {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
                 .Default({});
         if (!SparcTargetFeatures.empty())
           continue;
@@ -4195,6 +4204,7 @@ static void RenderHLSLOptions(const Driver &D, const ArgList &Args,
       options::OPT_hlsl_entrypoint,
       options::OPT_fdx_rootsignature_define,
       options::OPT_fdx_rootsignature_version,
+      options::OPT_fdx_semantic_signature_packing_mode_EQ,
       options::OPT_fhlsl_spv_use_unknown_image_format,
       options::OPT_fhlsl_spv_use_legacy_buffer_matrix_order,
       options::OPT_fhlsl_spv_enable_maximal_reconvergence,
@@ -4229,6 +4239,7 @@ static void RenderHLSLOptions(const Driver &D, const ArgList &Args,
     CmdArgs.push_back("-mllvm");
     CmdArgs.push_back("--dx-pdb-in-private");
   }
+  CmdArgs.push_back("-load-bool-from-mem=nonzero");
 }
 
 static void RenderOpenACCOptions(const Driver &D, const ArgList &Args,
@@ -4339,8 +4350,8 @@ static bool RenderModulesOptions(Compilation &C, const Driver &D,
                    options::OPT_fno_modules_strict_decluse, false))
     CmdArgs.push_back("-fmodules-strict-decluse");
 
-  Args.addOptOutFlag(CmdArgs, options::OPT_fmodulemap_allow_subdirectory_search,
-                     options::OPT_fno_modulemap_allow_subdirectory_search);
+  Args.addOptInFlag(CmdArgs, options::OPT_fmodulemap_allow_subdirectory_search,
+                    options::OPT_fno_modulemap_allow_subdirectory_search);
 
   // -fno-implicit-modules turns off implicitly compiling modules on demand.
   bool ImplicitModules = false;
@@ -5356,7 +5367,8 @@ static bool ContainsWrapperAction(const Action *A) {
 void Clang::ConstructHostCompilerJob(Compilation &C, const JobAction &JA,
                                      const InputInfo &Output,
                                      const InputInfoList &Inputs,
-                                     const llvm::opt::ArgList &TCArgs) const {
+                                     const llvm::opt::ArgList &TCArgs,
+                                     bool IsRDCMode) const {
 
   // The Host compilation step that occurs here is constructed based on the
   // input from the user.  This consists of the compiler to call and the
@@ -5413,6 +5425,21 @@ void Clang::ConstructHostCompilerJob(Compilation &C, const JobAction &JA,
   if (TCArgs.hasArg(options::OPT_fpreview_breaking_changes)) {
     HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
     HostCompileArgs.push_back("__INTEL_PREVIEW_BREAKING_CHANGES");
+  }
+
+  // Tell the SYCL headers that this is the host pass of a
+  // -fsycl-host-compiler build, matching the device compilation. Command-line
+  // defines are seen before the integration header, so this is in effect
+  // before any SYCL header is processed.
+  HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
+  HostCompileArgs.push_back("__SYCL_EXTERNAL_HOST_COMPILER__");
+
+  // SYCL_EXTERNAL is only defined when external linkage is supported (RDC).
+  // The external host compiler doesn't run clang's InitPreprocessor, so
+  // provide the host-side (empty) definition here to match it.
+  if (IsRDCMode) {
+    HostCompileArgs.push_back(IsMSVCHostCompiler ? "/D" : "-D");
+    HostCompileArgs.push_back("SYCL_EXTERNAL=");
   }
 
   // FIXME: Reuse existing toolchains which are already supported to put
@@ -5731,7 +5758,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // requested.
   if (Args.hasArg(options::OPT_fsycl_host_compiler_EQ) && IsSYCL &&
       !IsSYCLDevice) {
-    ConstructHostCompilerJob(C, JA, Output, Inputs, Args);
+    ConstructHostCompilerJob(C, JA, Output, Inputs, Args, IsRDCMode);
     return;
   }
 
@@ -6597,9 +6624,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-fembed-bitcode=marker");
 
   // We normally speed up the clang process a bit by skipping destructors at
-  // exit, but when we're generating diagnostics we can rely on some of the
-  // cleanup.
-  if (!C.isForDiagnostics())
+  // exit. Diagnostic compilations and reusable in-process callbacks must run
+  // the normal cleanup instead.
+  if (!C.isForDiagnostics() &&
+      (!C.isCC1MainReusable() || D.CCPrintProcessStats))
     CmdArgs.push_back("-disable-free");
   CmdArgs.push_back("-clear-ast-before-backend");
 
@@ -8175,14 +8203,16 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
             << A->getAsString(Args) << TripleStr;
     }
     if (Arg *A = Args.getLastArg(options::OPT_mnop_mcount)) {
-      if (Arch == llvm::Triple::systemz)
+      if (Arch == llvm::Triple::systemz ||
+          (TC.getTriple().isX86() && TC.getTriple().isOSBinFormatELF()))
         A->render(Args, CmdArgs);
       else
         D.Diag(diag::err_drv_unsupported_opt_for_target)
             << A->getAsString(Args) << TripleStr;
     }
     if (Arg *A = Args.getLastArg(options::OPT_mrecord_mcount)) {
-      if (Arch == llvm::Triple::systemz)
+      if (Arch == llvm::Triple::systemz ||
+          (TC.getTriple().isX86() && TC.getTriple().isOSBinFormatELF()))
         A->render(Args, CmdArgs);
       else
         D.Diag(diag::err_drv_unsupported_opt_for_target)
@@ -8239,6 +8269,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString("-ftime-trace=" + Twine(Name)));
     Args.AddLastArg(CmdArgs, options::OPT_ftime_trace_granularity_EQ);
     Args.AddLastArg(CmdArgs, options::OPT_ftime_trace_verbose);
+    Args.AddLastArg(CmdArgs, options::OPT_ftime_trace_compress_EQ);
   }
 
   if (Arg *A = Args.getLastArg(options::OPT_ftrapv_handler_EQ)) {
@@ -8330,6 +8361,9 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     Args.AddLastArg(CmdArgs, options::OPT_hipstdpar_interpose_alloc);
     Args.addOptInFlag(CmdArgs, options::OPT_fhip_kernel_arg_name,
                       options::OPT_fno_hip_kernel_arg_name);
+    if (TC.getTriple().isSPIRV() &&
+        TC.getTriple().getVendor() == llvm::Triple::VendorType::AMD)
+      Args.addLastArg(CmdArgs, options::OPT_fenable_spirv_size_optimization);
   }
 
   if (IsCuda || IsHIP || IsSYCL) {
@@ -8643,12 +8677,13 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
                              .Case("c++14", "-std=c++14")
                              .Case("c++17", "-std=c++17")
                              .Case("c++20", "-std=c++20")
+                             .Case("c++23", "-std=c++23")
                              // If you add cases below for spellings that are
                              // not in LangStandards.def, update
                              // TransferableCommand::tryParseStdArg() in
                              // lib/Tooling/InterpolatingCompilationDatabase.cpp
                              // to match.
-                             // TODO add c++23, c++26, c++29 when MSVC supports
+                             // TODO add c++26, c++29 when MSVC supports
                              // it.
                              .Case("c++23preview", "-std=c++23")
                              .Case("c++26preview", "-std=c++26")
@@ -9470,6 +9505,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
                     options::OPT_fno_keep_persistent_storage_variables);
   Args.addOptInFlag(CmdArgs, options::OPT_fkeep_inline_functions,
                     options::OPT_fno_keep_inline_functions);
+  Args.addOptInFlag(CmdArgs, options::OPT_fmodule_local_hints,
+                    options::OPT_fno_module_local_hints);
   Args.addOptInFlag(CmdArgs, options::OPT_fcomplete_member_pointers,
                     options::OPT_fno_complete_member_pointers);
   if (Arg *A = Args.getLastArg(options::OPT_cxx_static_destructors_EQ))
@@ -10091,6 +10128,9 @@ void Clang::AddClangCLArgs(const ArgList &Args, types::ID InputType,
     // This option does not allow the user redefinitions for these macros.
     if (!HasNoDateTime)
       CmdArgs.push_back("-init-datetime-macros=literalone");
+    // Omit tool, current workdir and command line in COFF CV debug section.
+    CmdArgs.push_back("-gno-codeview-command-line");
+    CmdArgs.push_back("-gno-codeview-cwd");
   }
 }
 
@@ -10526,7 +10566,10 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
       CurTC = nullptr;
       OA->doOnEachDependence([&](Action *A, const ToolChain *TC, BoundArch BA) {
         assert(CurTC == nullptr && "Expected one dependence!");
-        CurKind = A->getOffloadingDeviceKind();
+        // Unbundling actions keep the host offload kind (see
+        // Action::propagateDeviceOffloadInfo), so use the kind from the
+        // offload action.
+        CurKind = OA->getOffloadingDeviceKind();
         CurTC = TC;
       });
     }
@@ -10595,6 +10638,8 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(TCArgs.MakeArgString(UB));
   }
   addOffloadCompressArgs(TCArgs, CmdArgs);
+  if (TCArgs.hasArg(options::OPT_v))
+    CmdArgs.push_back("--verbose");
   // All the inputs are encoded as commands.
   C.addCommand(std::make_unique<Command>(
       JA, *this, ResponseFileSupport::None(),
@@ -10749,6 +10794,19 @@ void OffloadBundler::ConstructJobMultipleOutputs(
 
 // Begin OffloadWrapper
 
+// The SYCL wrapper object must use the same ABI as the user's host code, or
+// the link can fail (e.g. soft-float vs double-float on RISC-V). Return the
+// host ABI options to pass to the clang command that compiles the wrapper.
+static SmallVector<const Arg *, 4>
+getSYCLWrapperHostABIArgs(const ArgList &Args) {
+  SmallVector<const Arg *, 4> Res;
+  for (OptSpecifier Opt : {options::OPT_march_EQ, options::OPT_mcpu_EQ,
+                           options::OPT_mabi_EQ, options::OPT_mcmodel_EQ})
+    if (const Arg *A = Args.getLastArg(Opt))
+      Res.push_back(A);
+  return Res;
+}
+
 static void addRunTimeWrapperOpts(Compilation &C,
                                   Action::OffloadKind DeviceOffloadKind,
                                   const llvm::opt::ArgList &TCArgs,
@@ -10811,7 +10869,7 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
                                   const InputInfoList &Inputs,
                                   const llvm::opt::ArgList &TCArgs,
                                   const char *LinkingOutput) const {
-  // Construct offload-wrapper command.  Also calls llc to generate the
+  // Construct offload-wrapper command.  Also calls clang to generate the
   // object that is fed to the linker from the wrapper generated bc file
   assert(isa<OffloadWrapperJobAction>(JA) && "Expecting wrapping job!");
 
@@ -10931,9 +10989,8 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         if (!TC.getAuxTriple()->isOSWindows())
           ClangArgs.push_back("-fPIC");
       }
-      if (Arg *A = C.getArgs().getLastArg(options::OPT_mcmodel_EQ))
-        ClangArgs.push_back(
-            TCArgs.MakeArgString(Twine("-mcmodel=") + A->getValue()));
+      for (const Arg *A : getSYCLWrapperHostABIArgs(C.getArgs()))
+        ClangArgs.push_back(TCArgs.MakeArgString(A->getAsString(C.getArgs())));
 
       SmallString<128> ClangPath(C.getDriver().Dir);
       llvm::sys::path::append(ClangPath, "clang");
@@ -11148,6 +11205,11 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString("--image=" + llvm::join(Parts, ",")));
   }
 
+  // FIXME: --offload-compress is HIP only until the OpenMP runtime accepts it.
+  if (JA.isDeviceOffloading(Action::OFK_HIP) &&
+      Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false))
+    addOffloadCompressArgs(Args, CmdArgs, /*EmitCompressionFormat=*/true);
+
   C.addCommand(std::make_unique<Command>(
       JA, *this, ResponseFileSupport::AtFileUTF8(),
       Args.MakeArgString(getToolChain().GetProgramPath(getShortName())),
@@ -11333,8 +11395,7 @@ static void getSPIRVBackendOpts(const llvm::opt::ArgList &TCArgs,
                             ",+SPV_INTEL_tensor_float32_conversion"
                             ",+SPV_INTEL_variable_length_array"
                             ",+SPV_INTEL_memory_access_aliasing";
-  std::string KHRExtArg = ",+SPV_KHR_16bit_storage"
-                          ",+SPV_KHR_cooperative_matrix"
+  std::string KHRExtArg = ",+SPV_KHR_cooperative_matrix"
                           ",+SPV_KHR_expect_assume"
                           ",+SPV_KHR_float_controls"
                           ",+SPV_KHR_linkonce_odr"
@@ -12078,6 +12139,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       OPT_ftime_trace_EQ,
       OPT_ftime_trace_granularity_EQ,
       OPT_ftime_trace_verbose,
+      OPT_ftime_trace_compress_EQ,
       OPT_opt_record_file,
       OPT_opt_record_format,
       OPT_opt_record_passes,
@@ -12114,9 +12176,12 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       OPT_fno_sanitize_minimal_runtime,
       OPT_fsanitize_trap_EQ,
       OPT_fno_sanitize_trap_EQ,
+      OPT_fvectorize,
+      OPT_fno_vectorize,
       OPT_fslp_vectorize,
       OPT_fno_slp_vectorize,
-      OPT_hipstdpar};
+      OPT_hipstdpar,
+      OPT_fenable_spirv_size_optimization};
   const llvm::DenseSet<unsigned> LinkerOptions{OPT_mllvm, OPT_Zlinker_input};
   // Suppress verbose output for HIP non-RDC fat binaries because it confuses
   // CMake implicit linker argument parsing.
@@ -12127,7 +12192,15 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     return TC.getVFS().exists(
         TC.getCompilerRT(Args, Name, ToolChain::FT_Static));
   };
-  auto ShouldForwardForToolChain = [&](Arg *A, const ToolChain &TC) {
+  auto ToolChainHasSanitizerRT = [&](const ToolChain &TC, const ArgList &TCArgs,
+                                     Action::OffloadKind Kind) {
+    if (TC.getSanitizerArgs(TCArgs, /*BA=*/{}, Kind).needsCsanRt())
+      return ToolChainHasRT(TC, "csan");
+    return ToolChainHasRT(TC, "ubsan_minimal") ||
+           ToolChainHasRT(TC, "ubsan_standalone");
+  };
+  auto ShouldForwardForToolChain = [&](Arg *A, const ToolChain &TC,
+                                       bool HasSanitizerRT) {
     unsigned ID = A->getOption().getID();
     // Don't forward profiling arguments if the toolchain doesn't support it.
     // Without this check using it on the host would result in linker errors.
@@ -12137,20 +12210,19 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       return false;
     // Don't forward sanitizer arguments if the toolchain doesn't support it.
     // Without this check using it on the host would result in linker errors.
-    if (requiresUBSanRT(ID) && !ToolChainHasRT(TC, "ubsan_minimal") &&
-        !ToolChainHasRT(TC, "ubsan_standalone"))
+    if (requiresUBSanRT(ID) && !HasSanitizerRT)
       return false;
     // Don't forward -mllvm to toolchains that don't support LLVM.
     return TC.HasNativeLLVMSupport() || ID != OPT_mllvm;
   };
   auto ShouldForward = [&](const llvm::DenseSet<unsigned> &Set, Arg *A,
-                           const ToolChain &TC) {
+                           const ToolChain &TC, bool HasSanitizerRT) {
     if (A->getOption().matches(OPT_v) && SuppressHIPNoRDCVerbose)
       return false;
     return (Set.contains(A->getOption().getID()) ||
             (A->getOption().getGroup().isValid() &&
              Set.contains(A->getOption().getGroup().getID()))) &&
-           ShouldForwardForToolChain(A, TC);
+           ShouldForwardForToolChain(A, TC, HasSanitizerRT);
   };
 
   const Driver &D = getToolChain().getDriver();
@@ -12186,6 +12258,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       ArgStringList LinkerArgs;
       const DerivedArgList &ToolChainArgs =
           C.getArgsForToolChain(TC, /*BA=*/{}, Kind);
+      const bool HasSanitizerRT =
+          ToolChainHasSanitizerRT(*TC, ToolChainArgs, Kind);
       const bool IsSYCLSPIR =
           Kind == Action::OFK_SYCL && TC->getTriple().isSPIROrSPIRV();
       // SYCL SPIR compiler options belong to the input images, not this link
@@ -12196,10 +12270,11 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       for (Arg *A : ToolChainArgs) {
         if (A->getOption().matches(OPT_Zlinker_input))
           LinkerArgs.emplace_back(A->getValue());
-        else if (!IsSYCLSPIR && ShouldForward(CompilerOptions, A, *TC)) {
+        else if (!IsSYCLSPIR &&
+                 ShouldForward(CompilerOptions, A, *TC, HasSanitizerRT)) {
           A->claim();
           BaseCompilerArgs.append(A);
-        } else if (ShouldForward(LinkerOptions, A, *TC)) {
+        } else if (ShouldForward(LinkerOptions, A, *TC, HasSanitizerRT)) {
           A->claim();
           A->render(Args, LinkerArgs);
         }
@@ -12225,9 +12300,14 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       }
 
       // If the user explicitly requested it via `--offload-arch` we should
-      // extract it from any static libraries if present.
-      for (StringRef Arg : ToolChainArgs.getAllArgValues(OPT_offload_arch_EQ))
-        CmdArgs.emplace_back(Args.MakeArgString("--should-extract=" + Arg));
+      // extract it from any static libraries if present. Device images are
+      // labeled with the canonical target ID, so request that.
+      for (StringRef Arg : ToolChainArgs.getAllArgValues(OPT_offload_arch_EQ)) {
+        std::optional<std::string> TargetID =
+            getCanonicalTargetID(TC->getTriple(), Arg);
+        CmdArgs.emplace_back(Args.MakeArgString(
+            "--should-extract=" + (TargetID ? StringRef(*TargetID) : Arg)));
+      }
 
       // If this is OpenMP the device linker will need `-lompdevice`.
       if (Kind == Action::OFK_OpenMP && !Args.hasArg(OPT_no_offloadlib) &&
@@ -12331,6 +12411,16 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     if (Arg *A = Args.getLastArg(options::OPT_ocloc_path_EQ))
       CmdArgs.push_back(
           Args.MakeArgString(Twine("--ocloc-path=") + A->getValue()));
+
+    // Pass the host ABI options for the wrapper compile.
+    // TODO: This is a stop-gap. Upstream compileModule() in
+    // clang-linker-wrapper also builds the wrapper with no CPU, features or
+    // code model. Once upstream compileModule() is fixed to use the host
+    // options, compile the SYCL wrapper with it and delete this code and the
+    // --sycl-host-compiler-arg option. See #14139.
+    for (const Arg *A : getSYCLWrapperHostABIArgs(Args))
+      CmdArgs.push_back(Args.MakeArgString("--sycl-host-compiler-arg=" +
+                                           A->getAsString(Args)));
 
     // When linking SYCLBIN files, the output is a SYCLBIN file created by
     // --syclbin rather than a device image wrapped for the host link.

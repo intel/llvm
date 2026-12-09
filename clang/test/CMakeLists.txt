@@ -112,6 +112,7 @@ list(APPEND CLANG_TEST_DEPS
   clang-ssaf-src-edit-merge
   clang-sycl-linker
   diagtool
+  dpllvm
   hmaptool
   )
 
@@ -119,7 +120,11 @@ if(CLANG_ENABLE_CIR)
   list(APPEND CLANG_TEST_DEPS
     cir-opt
     cir-translate
+    llvm-strings
     )
+  if(NOT CLANG_BUILT_STANDALONE)
+    list(APPEND CLANG_TEST_DEPS llvm-strings)
+  endif()
   add_subdirectory(CIR/lib)
 endif()
 
@@ -193,6 +198,15 @@ if( NOT CLANG_BUILT_STANDALONE )
     split-file
     yaml2obj
     )
+
+  # These tools are configured after Clang, so check their build options
+  # rather than testing whether the targets already exist.
+  foreach(tool file-table-tform llvm-foreach llvm-spirv spirv-to-ir-wrapper sycl-post-link)
+    canonicalize_tool_name(${tool} tool_name)
+    if(LLVM_TOOL_${tool_name}_BUILD)
+      list(APPEND CLANG_TEST_DEPS ${tool})
+    endif()
+  endforeach()
 
   if(TARGET lld)
     list(APPEND CLANG_TEST_DEPS lld)

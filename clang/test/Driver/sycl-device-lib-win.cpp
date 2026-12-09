@@ -19,6 +19,7 @@
 // SYCL_DEVICE_LIB_LINK_DEFAULT-SAME: "{{.*}}lib\\libsycl-cmath.bc"
 // SYCL_DEVICE_LIB_LINK_DEFAULT-SAME: "{{.*}}lib\\libsycl-imf.bc"
 // SYCL_DEVICE_LIB_LINK_DEFAULT-SAME: "{{.*}}lib\\spirv64-unknown-unknown\\libc.bc"
+// SYCL_DEVICE_LIB_LINK_DEFAULT-SAME: "{{.*}}lib\\spirv64-unknown-unknown\\libm.bc"
 // SYCL_DEVICE_LIB_LINK_DEFAULT-SAME: "{{.*}}libclang_rt.builtins.bc"
 
 /// ###########################################################################
@@ -30,6 +31,7 @@
 // RUN:   | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_LINK_LIBC
 // SYCL_DEVICE_LIB_LINK_LIBC: llvm-link{{.*}} "--only-needed"
 // SYCL_DEVICE_LIB_LINK_LIBC-SAME: "{{.*}}lib\\spirv64-unknown-unknown\\libc.bc"
+// SYCL_DEVICE_LIB_LINK_LIBC-SAME: "{{.*}}lib\\spirv64-unknown-unknown\\libm.bc"
 
 /// ###########################################################################
 
@@ -53,6 +55,7 @@
 // SYCL_LLVM_LINK_DEVICE_LIB-SAME: "{{.*}}libsycl-cmath.bc"
 // SYCL_LLVM_LINK_DEVICE_LIB-SAME: "{{.*}}libsycl-imf.bc"
 // SYCL_LLVM_LINK_DEVICE_LIB-SAME: "{{.*}}lib\\spirv64-unknown-unknown\\libc.bc"
+// SYCL_LLVM_LINK_DEVICE_LIB-SAME: "{{.*}}lib\\spirv64-unknown-unknown\\libm.bc"
 // SYCL_LLVM_LINK_DEVICE_LIB-SAME: "{{.*}}libclang_rt.builtins.bc"
 
 /// ###########################################################################

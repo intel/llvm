@@ -89,6 +89,15 @@ void __SYCL_EXPORT submit_kernel_obj_direct_without_event_impl(
     const kernel &Kernel, const ext::oneapi::experimental::raw_kernel_arg *Args,
     size_t NumArgs, const detail::code_location &CodeLoc, bool IsTopCodeLoc);
 
+// Launches the free function kernel described by `DeviceKernelInfo` with an
+// explicit argument list, bypassing the handler and the command group object.
+void __SYCL_EXPORT submit_free_function_direct_without_event_impl(
+    const queue &Queue, const detail::nd_range_view &RangeView,
+    detail::DeviceKernelInfo *DeviceKernelInfo,
+    const detail::KernelArgView *Args, size_t NumArgs,
+    const detail::KernelPropertyHolderStructTy &Props,
+    const detail::code_location &CodeLoc, bool IsTopCodeLoc);
+
 event __SYCL_EXPORT submit_kernel_direct_with_event_impl(
     const queue &Queue, const detail::nd_range_view &RangeView,
     detail::HostKernelRefBase &HostKernel,
