@@ -3590,6 +3590,79 @@ bool LLVMToSPIRVBase::transBuiltinSet() {
   return true;
 }
 
+// Decodes an IGCA target like "igca_20ca" into the (Architecture,
+// Specifiers) operands of a NonSemantic.IGCA TargetArchitecture
+// instruction. Returns false if Value is not an IGCA target.
+//
+// The spelling is a superset of upstream's device table
+// (IntelGPUTargetParser.def), which only ever has one of "c"/"r" and
+// doesn't check the number or specifier combination against real
+// devices. Neither is anything the NonSemantic.IGCA spec itself
+// defines; that spec only describes the resulting operands.
+static bool decodeIGCALevel(StringRef Value, uint32_t &Architecture,
+                            uint32_t &Specifiers) {
+  if (!Value.consume_front("igca_"))
+    return false;
+  StringRef Digits =
+      Value.take_while([](char C) { return C >= '0' && C <= '9'; });
+  if (Digits.empty() || Digits.getAsInteger(10, Architecture))
+    return false;
+  Value = Value.drop_front(Digits.size());
+
+  // "c"/"r" may appear in either order but not repeated; "a" only
+  // follows them. Bare "a" is undefined by the spec and not a real
+  // spelling either way.
+  Specifiers = 0;
+  auto ConsumeSpecifier = [&](StringRef Char, NonSemanticIGCA::Specifiers Bit) {
+    if ((Specifiers & Bit) || !Value.consume_front(Char))
+      return false;
+    Specifiers |= Bit;
+    return true;
+  };
+  // At most one "c" and one "r", so two passes suffice regardless of order.
+  for (int I = 0; I != 2; ++I)
+    if (!ConsumeSpecifier("c", NonSemanticIGCA::Compute) &&
+        !ConsumeSpecifier("r", NonSemanticIGCA::Render))
+      break;
+  if (Specifiers != 0 && Value.consume_front("a"))
+    Specifiers |= NonSemanticIGCA::Exact;
+  return Value.empty();
+}
+
+bool LLVMToSPIRVBase::transIGCATargetArchitecture() {
+  StringRef Target = BM->getIGCATarget();
+  if (Target.empty())
+    return true;
+  uint32_t Architecture = 0, Specifiers = 0;
+  if (!BM->getErrorLog().checkError(
+          decodeIGCALevel(Target, Architecture, Specifiers),
+          SPIRVEC_InvalidIGCATarget, Target.str()))
+    return false;
+
+  SPIRVId EISId;
+  if (!BM->importBuiltinSet(
+          SPIRVBuiltinSetNameMap::map(SPIRVEIS_NonSemantic_IGCA), &EISId))
+    return false;
+  if (!BM->isAllowedToUseVersion(VersionNumber::SPIRV_1_6))
+    BM->addExtension(SPIRV::ExtensionID::SPV_KHR_non_semantic_info);
+  else
+    BM->setMinSPIRVVersion(VersionNumber::SPIRV_1_6);
+
+  auto *I32Ty = BM->addIntegerType(32);
+  std::vector<SPIRVWord> Ops;
+  constexpr uint32_t IGCAMajorVersion = 1;
+  constexpr uint32_t IGCAMinorVersion = 0;
+  Ops.push_back(BM->addConstant(I32Ty, IGCAMajorVersion)->getId());
+  Ops.push_back(BM->addConstant(I32Ty, IGCAMinorVersion)->getId());
+  Ops.push_back(BM->addConstant(I32Ty, Architecture)->getId());
+  if (Specifiers != 0)
+    Ops.push_back(BM->addConstant(I32Ty, Specifiers)->getId());
+
+  BM->addIGCATargetArchitecture(transType(Type::getVoidTy(M->getContext())),
+                                Ops);
+  return true;
+}
+
 /// Translate sampler* spcv.cast(i32 arg) or
 /// sampler* __translate_sampler_initializer(i32 arg)
 /// Three cases are possible:
@@ -6853,6 +6926,8 @@ bool LLVMToSPIRVBase::translate() {
   if (!transExtension())
     return false;
   if (!transBuiltinSet())
+    return false;
+  if (!transIGCATargetArchitecture())
     return false;
   if (!transAddressingMode())
     return false;

@@ -1,0 +1,30 @@
+; REQUIRES: spirv-as
+; RUN: spirv-as --target-env spv1.0 -o %t.spv %s
+; RUN: spirv-val %t.spv
+; RUN: llvm-spirv -r -o - %t.spv | llvm-dis | FileCheck %s
+
+; A TargetArchitecture instruction inside a function body is undefined by
+; the spec, not a validation error -- the reader must not abort on it.
+; llvm-spirv's own writer never emits one here, so this has to be
+; hand-assembled rather than produced from an .ll RUN line.
+
+               OpCapability Addresses
+               OpCapability Kernel
+               OpExtension "SPV_KHR_non_semantic_info"
+         %igca = OpExtInstImport "NonSemantic.IGCA"
+               OpMemoryModel Physical64 OpenCL
+               OpEntryPoint Kernel %foo "foo"
+       %void = OpTypeVoid
+          %fnty = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+       %major = OpConstant %uint 1
+       %minor = OpConstant %uint 0
+       %arch = OpConstant %uint 60
+        %foo = OpFunction %void None %fnty
+          %entry = OpLabel
+          %unused = OpExtInst %void %igca 1 %major %minor %arch
+               OpReturn
+               OpFunctionEnd
+
+; CHECK: define spir_kernel void @foo()
+; CHECK-NEXT: ret void
