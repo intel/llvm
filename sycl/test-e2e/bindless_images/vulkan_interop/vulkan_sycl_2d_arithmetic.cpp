@@ -7,6 +7,9 @@
 // UNSUPPORTED: linux
 // UNSUPPORTED-TRACKER: GSD-12357
 
+// UNSUPPORTED: windows && gpu-intel-dg2
+// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/23696
+
 // clang-format off
 
 /*
@@ -48,6 +51,10 @@
 // RUN: %{run} %t.out --type int8 --channels 1 32x33
 // RUN: %{run} %t.out --type int8 --channels 2 32x33
 // RUN: %{run} %t.out --type int8 --channels 4 32x33
+// CUDA doesn't support unorm8
+// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 1 32x33
+// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 2 32x33
+// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 4 32x33
 // RUN: %{run} %t.out --type float --channels 1 --sampled 32x33
 // RUN: %{run} %t.out --type float --channels 2 --sampled 32x33
 // RUN: %{run} %t.out --type float --channels 4 --sampled 32x33
@@ -72,6 +79,10 @@
 // RUN: %{run} %t.out --type int8 --channels 1 --sampled 32x33
 // RUN: %{run} %t.out --type int8 --channels 2 --sampled 32x33
 // RUN: %{run} %t.out --type int8 --channels 4 --sampled 32x33
+// CUDA doesn't support unorm8
+// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 1 --sampled 32x33
+// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 2 --sampled 32x33
+// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 4 --sampled 32x33
 
 // RUN: %{run} %t.out --type float --channels 1 32x33 --semaphores
 // RUN: %{run} %t.out --type half --channels 2 32x33 --semaphores

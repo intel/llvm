@@ -14,11 +14,6 @@
 /// the second is printed, and the program does not reach normal completion.
 ///
 //===----------------------------------------------------------------------===//
-// FIXME flaky fail on HIP
-
-// UNSUPPORTED: hip
-// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/7634
-
 // XFAIL: (opencl && gpu)
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364
 

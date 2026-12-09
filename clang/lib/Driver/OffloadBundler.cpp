@@ -45,7 +45,6 @@
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MD5.h"
-#include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
@@ -58,7 +57,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -137,19 +135,23 @@ OffloadTargetInfo::OffloadTargetInfo(const StringRef Target,
 
   // SYCL bundle entry IDs use a 3-component triple followed by the target ID,
   // e.g. sycl-spir64_gen-unknown-unknown-pvc, so the last component is the
-  // target ID rather than the environment.
+  // target ID rather than the environment. For spir64_gen, the bundler does not
+  // validate the device, which may not be known as an OffloadArch (e.g. ptl_u),
+  // so do not require it to be known by OffloadArch.
+  bool IsSPIRGen =
+      T.isSPIR() && T.getSubArch() == llvm::Triple::SPIRSubArch_gen;
   if (this->OffloadKind == "sycl" && Components.size() == 5 &&
       T.getEnvironment() == llvm::Triple::UnknownEnvironment &&
-      !clang::StringToOffloadArch(Components.back().split(':').first)
-           .isUnknown()) {
+      (IsSPIRGen ||
+       !clang::StringToOffloadArch(Components.back().split(':').first)
+            .isUnknown())) {
     this->TargetID = Components.back();
     this->Triple =
         llvm::Triple(T.getArchName(), T.getVendorName(), T.getOSName());
     return;
   }
 
-  this->Triple = llvm::Triple(T.getArchName(), T.getVendorName(), T.getOSName(),
-                              T.getEnvironmentName());
+  this->Triple = std::move(T);
 }
 
 bool OffloadTargetInfo::hasHostKind() const {
@@ -1523,33 +1525,20 @@ CreateFileHandler(MemoryBuffer &FirstInput,
                   const OffloadBundlerConfig &BundlerConfig) {
   std::string FilesType = BundlerConfig.FilesType;
 
-  if (FilesType == "i")
-    return std::make_unique<TextFileHandler>(/*Comment=*/"//");
-  if (FilesType == "ii")
-    return std::make_unique<TextFileHandler>(/*Comment=*/"//");
-  if (FilesType == "cui")
-    return std::make_unique<TextFileHandler>(/*Comment=*/"//");
-  if (FilesType == "hipi")
+  if (FilesType == "i" || FilesType == "ii" || FilesType == "cui" ||
+      FilesType == "hipi")
     return std::make_unique<TextFileHandler>(/*Comment=*/"//");
   // TODO: `.d` should be eventually removed once `-M` and its variants are
   // handled properly in offload compilation.
-  if (FilesType == "d")
+  if (FilesType == "d" || FilesType == "s")
     return std::make_unique<TextFileHandler>(/*Comment=*/"#");
   if (FilesType == "ll")
     return std::make_unique<TextFileHandler>(/*Comment=*/";");
-  if (FilesType == "bc")
+  if (FilesType == "bc" || FilesType == "gch" || FilesType == "ast")
     return std::make_unique<BinaryFileHandler>(BundlerConfig);
-  if (FilesType == "s")
-    return std::make_unique<TextFileHandler>(/*Comment=*/"#");
-  if (FilesType == "o")
+  if (FilesType == "o" || FilesType == "a")
     return CreateObjectFileHandler(FirstInput, BundlerConfig);
-  if (FilesType == "a")
-    return CreateObjectFileHandler(FirstInput, BundlerConfig);
-  if (FilesType == "gch")
-    return std::make_unique<BinaryFileHandler>(BundlerConfig);
   if (FilesType == "pch")
-    return std::make_unique<BinaryFileHandler>(BundlerConfig);
-  if (FilesType == "ast")
     return std::make_unique<BinaryFileHandler>(BundlerConfig);
   if (FilesTypeIsArchive(FilesType))
     return std::make_unique<ArchiveFileHandler>(BundlerConfig);
@@ -1702,11 +1691,8 @@ Error OffloadBundler::ListBundleIDsInFile(
   return Error::success();
 }
 
-/// @brief Checks if a code object \p CodeObjectInfo is compatible with a given
-/// target \p TargetInfo.
-/// @link https://clang.llvm.org/docs/ClangOffloadBundler.html#bundle-entry-id
-bool isCodeObjectCompatible(const OffloadTargetInfo &CodeObjectInfo,
-                            const OffloadTargetInfo &TargetInfo) {
+bool clang::isCodeObjectCompatible(const OffloadTargetInfo &CodeObjectInfo,
+                                   const OffloadTargetInfo &TargetInfo) {
 
   // Compatible in case of exact match.
   if (CodeObjectInfo == TargetInfo) {
@@ -1984,15 +1970,17 @@ Error OffloadBundler::UnbundleFiles() {
     // of the same triple (see isCodeObjectCompatible). Only use such a match
     // when the blob has no entry with an exactly matching target ID, so that
     // the result does not depend on the order of the entries.
+    // The IDs may point into storage owned by the handler (for an archive,
+    // the keys of its bundle map), so keep the handler alive while they are
+    // used.
+    Expected<std::unique_ptr<FileHandler>> IDHandlerOrErr =
+        CreateFileHandler(Input, BundlerConfig);
+    if (!IDHandlerOrErr)
+      return IDHandlerOrErr.takeError();
+    std::unique_ptr<FileHandler> IDHandler = std::move(*IDHandlerOrErr);
     std::set<StringRef> BundleIDs;
-    {
-      Expected<std::unique_ptr<FileHandler>> IDHandlerOrErr =
-          CreateFileHandler(Input, BundlerConfig);
-      if (!IDHandlerOrErr)
-        return IDHandlerOrErr.takeError();
-      if (Error Err = (*IDHandlerOrErr)->getBundleIDs(Input, BundleIDs))
-        return Err;
-    }
+    if (Error Err = IDHandler->getBundleIDs(Input, BundleIDs))
+      return Err;
     // Returns false only if exactly one of the SYCL bundle entry (CodeObject)
     // and the requested -targets ID (Target) has a target ID, e.g. entry
     // sycl-spir64_gen-unknown-unknown and target
@@ -2035,35 +2023,44 @@ Error OffloadBundler::UnbundleFiles() {
       // entry (CodeObject) matches exactly, e.g. entry
       // sycl-spir64_gen-unknown-unknown-pvc for target
       // sycl-spir64_gen-unknown-unknown-pvc.
-      auto Output = llvm::find_if(Worklist, [&](const auto &W) {
+      SmallVector<StringRef, 4> MatchedTargets;
+      auto Exact = llvm::find_if(Worklist, [&](const auto &W) {
         OffloadTargetInfo Target(W.first(), BundlerConfig);
         return TargetIDPresenceMatches(CodeObject, Target) &&
                isCodeObjectCompatible(CodeObject, Target);
       });
-      // Otherwise, an ID-less SYCL entry (e.g. sycl-spir64_gen-unknown-unknown)
-      // may be used for a target with a target ID, or the reverse, but only if
-      // the blob has no exact entry for that target.
-      if (Output == Worklist.end())
-        Output = llvm::find_if(Worklist, [&](const auto &W) {
-          OffloadTargetInfo Target(W.first(), BundlerConfig);
-          return !TargetIDPresenceMatches(CodeObject, Target) &&
-                 isCodeObjectCompatible(CodeObject, Target) &&
-                 !HasExactEntry(Target);
-        });
+      if (Exact != Worklist.end())
+        MatchedTargets.push_back(Exact->first());
+      // Then, an ID-less SYCL entry (e.g. sycl-spir64_gen-unknown-unknown) is
+      // used for every target with a target ID, or the reverse, for which the
+      // blob has no exact entry.
+      for (const auto &W : Worklist) {
+        OffloadTargetInfo Target(W.first(), BundlerConfig);
+        if (!TargetIDPresenceMatches(CodeObject, Target) &&
+            isCodeObjectCompatible(CodeObject, Target) &&
+            !HasExactEntry(Target))
+          MatchedTargets.push_back(W.first());
+      }
 
-      if (Output == Worklist.end())
+      if (MatchedTargets.empty())
         continue;
 
-      // Check if the output file can be opened and copy the bundle to it.
-      std::error_code EC;
-      raw_fd_ostream OutputFile((*Output).second, EC, sys::fs::OF_None);
-      if (EC)
-        return createFileError((*Output).second, EC);
-      if (Error Err = FH->ReadBundle(OutputFile, Input))
+      SmallVector<char, 0> Bundle;
+      raw_svector_ostream BundleOS(Bundle);
+      if (Error Err = FH->ReadBundle(BundleOS, Input))
         return Err;
       if (Error Err = FH->ReadBundleEnd(Input))
         return Err;
-      Worklist.erase(Output);
+      for (StringRef TargetID : MatchedTargets) {
+        StringRef OutputFileName = Worklist.lookup(TargetID);
+        // Check if the output file can be opened and copy the bundle to it.
+        std::error_code EC;
+        raw_fd_ostream OutputFile(OutputFileName, EC, sys::fs::OF_None);
+        if (EC)
+          return createFileError(OutputFileName, EC);
+        OutputFile << BundleOS.str();
+        Worklist.erase(TargetID);
+      }
 
       // Record if we found the host bundle.
       auto OffloadInfo = OffloadTargetInfo(CurTriple, BundlerConfig);

@@ -129,9 +129,9 @@ EventImplPtr Scheduler::addCG(
       break;
     }
     default:
-      NewCmd = MGraphBuilder.addCG(std::move(CommandGroup), &Queue,
-                                   AuxiliaryCmds, EventNeeded, CommandBuffer,
-                                   std::move(Dependencies));
+      NewCmd =
+          MGraphBuilder.addCG(std::move(CommandGroup), &Queue, AuxiliaryCmds,
+                              EventNeeded, CommandBuffer, Dependencies);
     }
     NewEvent = NewCmd->getEvent();
     NewEvent->setSubmissionTime();
@@ -293,6 +293,14 @@ bool Scheduler::waitForEvent(event_impl &Event, bool *Success) {
          Generation;
 }
 
+bool Scheduler::isEventHeldInRuntime(event_impl &Event) {
+  // Commands are cleaned up only under the write lock, so the read lock keeps
+  // the command alive while it is inspected.
+  ReadLockT Lock = acquireReadLock();
+  Command *Cmd = Event.getCommand();
+  return Cmd && !Cmd->isSuccessfullyEnqueuedSync();
+}
+
 bool Scheduler::removeMemoryObject(detail::SYCLMemObjI *MemObj,
                                    bool StrictLock) {
   MemObjRecord *Record = MGraphBuilder.getMemObjRecord(MemObj);
@@ -397,7 +405,7 @@ void Scheduler::releaseHostAccessor(Requirement *Req) {
       BlockedCmd->MEnqueueStatus = EnqueueResultT::SyclEnqueueReady;
     }
     // Commands whose blocking waiters deferred on BlockedCmd.
-    enqueueUnblockedCommands(BlockedCmd->MBlockedUsers, Lock, ToCleanUp);
+    retryEnqueueBlockedUsers(BlockedCmd->MBlockedUsers, Lock, ToCleanUp);
 
     enqueueLeavesOfReqUnlocked(Req, Lock, ToCleanUp);
   }
@@ -423,7 +431,7 @@ void Scheduler::enqueueLeavesOfReqUnlocked(const Requirement *const Req,
   EnqueueLeaves(Record->MWriteLeaves);
 }
 
-void Scheduler::enqueueUnblockedCommands(events_range ToEnqueue,
+void Scheduler::retryEnqueueBlockedUsers(events_range ToEnqueue,
                                          ReadLockT &GraphReadLock,
                                          std::vector<Command *> &ToCleanUp) {
   for (event_impl &Event : ToEnqueue) {
@@ -431,8 +439,10 @@ void Scheduler::enqueueUnblockedCommands(events_range ToEnqueue,
     if (!Cmd)
       continue;
     EnqueueResultT Res;
-    bool Enqueued =
-        GraphProcessor::enqueueCommand(Cmd, GraphReadLock, Res, ToCleanUp, Cmd);
+    // BLOCKING re-registers Cmd on any command that still blocks it, so that
+    // its waiter is not lost.
+    bool Enqueued = GraphProcessor::enqueueCommand(Cmd, GraphReadLock, Res,
+                                                   ToCleanUp, Cmd, BLOCKING);
     if (!Enqueued && EnqueueResultT::SyclEnqueueFailed == Res.MResult)
       throw exception(make_error_code(errc::runtime),
                       "Enqueue process failed.");
@@ -538,7 +548,7 @@ void Scheduler::NotifyHostTaskCompletion(Command *Cmd) {
       // update self-event status
       CmdEvent->setComplete();
     }
-    Scheduler::enqueueUnblockedCommands(Cmd->MBlockedUsers, Lock, ToCleanUp);
+    Scheduler::retryEnqueueBlockedUsers(Cmd->MBlockedUsers, Lock, ToCleanUp);
   }
   QueueImpl->revisitUnenqueuedCommandsState(CmdEvent);
 
@@ -724,16 +734,16 @@ ur_kernel_handle_t Scheduler::completeSpecConstMaterialization(
     [[maybe_unused]] const RTDeviceBinaryImage *BinImage,
     [[maybe_unused]] std::string_view KernelName,
     [[maybe_unused]] std::vector<unsigned char> &SpecConstBlob) {
-#if SYCL_EXT_JIT_ENABLE && !_WIN32
+#if SYCL_EXT_JIT_ENABLE
   return detail::jit_compiler::get_instance().materializeSpecConstants(
       Queue, BinImage, KernelName, SpecConstBlob);
-#else  // SYCL_EXT_JIT_ENABLE && !_WIN32
+#else  // SYCL_EXT_JIT_ENABLE
   if (detail::SYCLConfig<detail::SYCL_RT_WARNING_LEVEL>::get() > 0) {
     std::cerr << "WARNING: Materialization of spec constants not supported by "
                  "this build\n";
   }
   return nullptr;
-#endif // SYCL_EXT_JIT_ENABLE && !_WIN32
+#endif // SYCL_EXT_JIT_ENABLE
 }
 
 EventImplPtr Scheduler::addCommandGraphUpdate(
@@ -781,26 +791,48 @@ EventImplPtr Scheduler::addCommandGraphUpdate(
   return NewCmdEvent;
 }
 
+// Whether the command \p Event was created for can be left to the backend.
+static bool isOwnCommandSafeForSchedulerBypass(event_impl &Event,
+                                               context_impl &Context) {
+  // Events that don't have an initialized context are throwaway events that
+  // don't represent actual dependencies. Calling getContextImpl() would set
+  // their context, which we wish to avoid as it is expensive.
+  // NOP events also don't represent actual dependencies.
+  if (Event.isDefaultConstructed() || Event.isNOP())
+    return true;
+
+  if (Event.isHost())
+    return Event.isCompleted();
+
+  // Cross-context dependencies can't be passed to the backend directly.
+  if (&Event.getContextImpl() != &Context)
+    return false;
+
+  // A nullptr here means that the commmand does not produce a UR event or it
+  // hasn't been enqueued yet.
+  return Event.getHandle() != nullptr;
+}
+
+static bool isEventSafeForSchedulerBypass(event_impl &Event,
+                                          context_impl &Context) {
+  if (!isOwnCommandSafeForSchedulerBypass(Event, Context))
+    return false;
+
+  // The event may stand for more work than its own command (the event of an
+  // executable graph execution has the events of the graph's other final
+  // partitions attached). Whatever the event itself is - a backend event, a
+  // completed host task, a NOP - the attached events have to be safe on their
+  // own.
+  for (const EventImplPtr &Attached : Event.getPostCompleteEvents())
+    if (!isEventSafeForSchedulerBypass(*Attached, Context))
+      return false;
+  return true;
+}
+
 bool Scheduler::areEventsSafeForSchedulerBypass(events_range DepEvents,
                                                 context_impl &Context) {
   return all_of(DepEvents, [&Context](sycl::detail::event_impl &Event) {
-    // Events that don't have an initialized context are throwaway events that
-    // don't represent actual dependencies. Calling getContextImpl() would set
-    // their context, which we wish to avoid as it is expensive.
-    // NOP events also don't represent actual dependencies.
-    if (Event.isDefaultConstructed() || Event.isNOP())
-      return true;
-
-    if (Event.isHost())
-      return Event.isCompleted();
-
-    // Cross-context dependencies can't be passed to the backend directly.
-    if (&Event.getContextImpl() != &Context)
-      return false;
-
-    // A nullptr here means that the commmand does not produce a UR event or it
-    // hasn't been enqueued yet.
-    return Event.getHandle() != nullptr;
+    return isEventSafeForSchedulerBypass(Event, Context);
   });
 }
 

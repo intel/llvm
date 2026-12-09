@@ -167,6 +167,13 @@ public:
     return MEnqueueStatus == EnqueueResultT::SyclEnqueueSuccess;
   }
 
+  /// Like isSuccessfullyEnqueued, but if an enqueue of the command is in
+  /// progress on another thread, waits for it to finish.
+  bool isSuccessfullyEnqueuedSync() {
+    std::lock_guard<std::mutex> Lock(MEnqueueMtx);
+    return isSuccessfullyEnqueued();
+  }
+
   // Shows that command could not be enqueued, now it may be true for empty task
   // only
   bool isEnqueueBlocked() const {
@@ -388,10 +395,12 @@ public:
   /// removal).
   bool MMarkedForCleanup = false;
 
-  /// Contains list of commands that depends on the host command explicitly (by
-  /// depends_on). Not involved in the cleanup process since it is one-way link
-  /// and does not hold resources.
-  /// Using EventImplPtr since enqueueUnblockedCommands and event.wait may
+  /// Events of root commands whose enqueue was deferred because this command
+  /// is blocking: a host task that is not complete yet, or a command blocked
+  /// by a live host accessor. They are re-enqueued by retryEnqueueBlockedUsers
+  /// when this command stops blocking. Not involved in the cleanup process
+  /// since it is one-way link and does not hold resources.
+  /// Using EventImplPtr since retryEnqueueBlockedUsers and event.wait may
   /// intersect with command enqueue.
   std::vector<EventImplPtr> MBlockedUsers;
   std::mutex MBlockedUsersMutex;
@@ -690,7 +699,14 @@ private:
 // Method used to emit data in cases when we do not create node in graph.
 // Very close to ExecCGCommand::emitInstrumentationData content.
 #ifdef XPTI_ENABLE_INSTRUMENTATION
-std::pair<xpti_td *, uint64_t> emitKernelInstrumentationData(
+struct XPTIEventDeleter {
+  void operator()(xpti_td *Event) const;
+};
+using XPTIEventPtr = std::unique_ptr<xpti_td, XPTIEventDeleter>;
+
+// The caller owns the event through the final enqueue notification. Separate
+// events keep per-submission metadata independent across concurrent enqueues.
+std::pair<XPTIEventPtr, uint64_t> emitKernelInstrumentationData(
     xpti::stream_id_t StreamID, const kernel_impl *SyclKernel,
     const detail::code_location &CodeLoc, bool IsTopCodeLoc,
     DeviceKernelInfo &DeviceKernelInfo, queue_impl *Queue,

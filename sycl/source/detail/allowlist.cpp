@@ -140,8 +140,8 @@ AllowListParsedT parseAllowList(const std::string &AllowListRaw) {
 
         // post-processing checks for some values
 
-        auto ValidateEnumValues = [&](std::string CheckingKeyName,
-                                      auto SourceOfSupportedValues) {
+        auto ValidateEnumValues = [&](std::string_view CheckingKeyName,
+                                      const auto &SourceOfSupportedValues) {
           if (Key == CheckingKeyName) {
             bool ValueIsValid = false;
             for (const auto &Item : SourceOfSupportedValues)

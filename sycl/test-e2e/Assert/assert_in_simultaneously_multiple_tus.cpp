@@ -13,10 +13,6 @@
 /// is printed and that the program does not reach normal completion.
 ///
 //===----------------------------------------------------------------------===//
-// FIXME flaky on HIP
-// UNSUPPORTED: hip
-// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/22300
-
 // XFAIL: (opencl && gpu)
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364
 

@@ -8,6 +8,8 @@
 //===----------------------------------------------------------------------===//
 #pragma once
 
+#include <mutex>
+
 #include "device.hpp"
 #include "interfaces.hpp"
 #include "unified-runtime/ur_api.h"
@@ -97,6 +99,11 @@ struct ur_platform_handle_t_ : ur::level_zero::ur_object_t, public ur_platform {
 
   // Check the device cache and load it if necessary.
   ur_result_t populateDeviceCacheIfNeeded();
+
+  // Root-device information was added in Level Zero 1.7. Older drivers and
+  // loaders can still enumerate devices without this optional query.
+  ur_result_t getRootDevice(ze_device_handle_t Device,
+                            ze_device_handle_t *RootDevice) const;
 
   size_t getNumDevices();
 
@@ -290,7 +297,17 @@ struct ur_platform_handle_t_ : ur::level_zero::ur_object_t, public ur_platform {
         return ZeResult;
       }
     }
+
+    // Whether the driver accepts ze_event_ext_flags_desc_t, which is used to
+    // record graph-external events. Set once by
+    // ur_platform_handle_t_::isGraphExternalEventsSupported().
+    bool ExternalEventsSupported = false;
+    std::once_flag ExternalEventsProbed;
   } ZeGraphExt;
+
+  // Returns whether graph-external events can be recorded, probing the driver
+  // with Device on the first call.
+  bool isGraphExternalEventsSupported(ur_device_handle_t Device);
 
   struct ZeHostTaskExtension {
     bool Supported = false;
@@ -319,6 +336,16 @@ struct ur_platform_handle_t_ : ur::level_zero::ur_object_t, public ur_platform {
     ze_result_t (*zeDeviceGetPriorityLevels)(ze_device_handle_t, int32_t *,
                                              int32_t *) = nullptr;
   } ZeQueuePriorityExt;
+
+  // Intel driver extension for exporting existing device allocations, see
+  // ze_intel_ext.hpp. The function is obtained directly from the driver, so
+  // the context handle passed to it must be translated with
+  // zelLoaderTranslateHandle.
+  struct ZeMemGetHandleForAddressRangeExtension {
+    bool Supported = false;
+    ur_ze_pfnIntelMemGetHandleForAddressRange_t
+        zeIntelMemGetHandleForAddressRange = nullptr;
+  } ZeMemGetHandleForAddressRangeExt;
 };
 
 } // namespace ur::level_zero

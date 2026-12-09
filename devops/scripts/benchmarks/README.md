@@ -10,6 +10,7 @@ Scripts for running benchmarks on SYCL and Unified Runtime.
 - [SYCL-Bench](https://github.com/unisa-hpc/sycl-bench)
 - [Gromacs](https://gitlab.com/gromacs/gromacs.git)/[Grappa](https://github.com/graeter-group/grappa)
 - [BenchDNN](https://github.com/uxlfoundation/oneDNN/tree/main/tests/benchdnn)
+- [SYCL Performance Tests](../../../sycl/test-e2e/PerformanceTests)
 
 ## Requirements
 
@@ -38,6 +39,25 @@ again if their tags match tags specified by benchmarks source code.
 
 >NOTE: By default `level_zero` adapter is used.
 
+## SYCL Performance Tests
+
+The `SYCL Performance Tests` suite (`benches/sycl_perf.py`) runs the E2E tests
+in [`sycl/test-e2e/PerformanceTests`](../../../sycl/test-e2e/PerformanceTests)
+with lit, using the `clang++` from `--sycl`, and reports every `PERF_RESULT`
+line they print. It needs `sycl/test-e2e` and `llvm/utils/lit` from the
+checkout containing the scripts, and `cmake`.
+
+Each test file is one benchmark, `sycl_perf <test path>` (e.g.
+`sycl_perf RunTime/aspect_queries`), with one result per `PERF_RESULT` line,
+labeled `<benchmark name> <result name>`. Tests that lit skips on the current
+device (`REQUIRES`, `UNSUPPORTED`, `XFAIL`) report nothing. The tests repeat
+their measurements themselves, so each one is run once regardless of
+`--iterations`.
+
+```bash
+$ ./main.py ~/benchmarks_workdir/ --sycl ~/llvm/build/ --preset SYCLPerf
+```
+
 ## Testing
 
 There is a test which can execute benchmarking code and do some checks
@@ -47,6 +67,7 @@ of internal data structures. In order to use it one should
 - have `COMPUTE_BENCHMARKS_BUILD_PATH` env variable pointing to build directory of compute-benchmarks
 - set `LLVM_BENCHMARKS_UNIT_TESTING=1`
 - set `GPU_TYPE` variable to the type of GPU to be tested (i.e. `PVC` or `BMG`)
+- optionally set `OFFLOAD_PREFIX` to the liboffload install prefix (see `--offload-prefix`) to run the OFFLOAD (`ol`) tests; they are skipped otherwise. The build in `COMPUTE_BENCHMARKS_BUILD_PATH` must have been made with `--offload-prefix`, so that it contains the `*_ol` binaries.
 
 Then tests can be executed by
 ```
@@ -97,14 +118,15 @@ In addition to the above parameters, there are also additional options that help
 `--preset <option>` - limits the types of benchmarks that are run.
 
 The available benchmarks options are:
-* `Full` (BenchDNN, Compute, SYCL, Velocity and UMF benchmarks)
-* `SYCL` (Compute, SYCL, Velocity)
+* `Full` (BenchDNN, Compute, SYCL, SYCL Performance Tests, Velocity and UMF benchmarks)
+* `SYCL` (Compute, SYCL, SYCL Performance Tests, Velocity)
 * `Minimal` (Compute)
 * `Core` (Compute: SubmitKernel)
 * `Normal` (BenchDNN, Compute, Velocity)
 * `OneDNN` (BenchDNN)
 * `Gromacs` (Gromacs)
 * `LLama` (llama)
+* `SYCLPerf` (SYCL Performance Tests)
 
 `--filter <regex>` - allows to set the regex pattern to filter benchmarks by name.
 
@@ -118,7 +140,7 @@ For example `--filter "graph_api_*"`
 
 When a build using local source or offload options finishes successfully, a JSON build-complete marker (`benchmark_build_complete.json`) is written into the project's build directory. It records the source contents and relevant build configuration. On subsequent runs the build is skipped when both still match, so editing source files or changing build options triggers a rebuild automatically. If `--compute-benchmarks-source-dir` points at a directory that is **not** a git repository, the benchmarks are always rebuilt.
 
-`--offload-prefix <dir>` - LLVM install prefix providing liboffload. The directory containing `libLLVMOffload.so` under `<dir>/lib` is passed as `LIBOFFLOAD_LIBRARY_DIR`, and `<dir>/include` is passed as `LIBOFFLOAD_INCLUDE_DIR`. When set, the OFFLOAD (liboffload) `SubmitKernel` benchmark is built (via `-DBUILD_OL=ON`) and enabled.
+`--offload-prefix <dir>` - LLVM install prefix providing liboffload. The directory containing `libLLVMOffload.so` under `<dir>/lib` is passed as `LIBOFFLOAD_LIBRARY_DIR`, and `<dir>/include` is passed as `LIBOFFLOAD_INCLUDE_DIR`. When set, the OFFLOAD (liboffload) implementations of the Compute Benchmarks are built (via `-DBUILD_OL=ON`) and enabled.
 
 The OL benchmark selects the first device reported by `olIterateDevices`. Control device visibility with `ZE_AFFINITY_MASK`, as for the UR benchmarks.
 

@@ -999,6 +999,9 @@ public:
   SPIRVValue *getCondition() const { return getValue(ConditionId); }
   SPIRVLabel *getTrueLabel() const { return get<SPIRVLabel>(TrueLabelId); }
   SPIRVLabel *getFalseLabel() const { return get<SPIRVLabel>(FalseLabelId); }
+  const std::vector<SPIRVWord> &getBranchWeights() const {
+    return BranchWeights;
+  }
 
 protected:
   void setWordCount(SPIRVWord TheWordCount) override {
@@ -1082,10 +1085,12 @@ public:
     assert(WordCount == Pairs.size() + FixedWordCount);
     assert(OpCode == OC);
     assert(Pairs.size() % 2 == 0);
+#ifndef NDEBUG
     foreachPair([this](SPIRVValue *IncomingV, SPIRVBasicBlock *IncomingBB) {
       assert(IncomingV->isForward() || IncomingV->getType() == Type);
       assert(IncomingBB->isBasicBlock() || IncomingBB->isForward());
     });
+#endif
     SPIRVInstruction::validate();
   }
 
@@ -1360,9 +1365,11 @@ public:
     assert(WordCount == Pairs.size() + FixedWordCount);
     assert(OpCode == OC);
     assert(Pairs.size() % getPairSize() == 0);
+#ifndef NDEBUG
     foreachPair([=](LiteralTy Literals, SPIRVBasicBlock *BB) {
       assert(BB->isBasicBlock() || BB->isForward());
     });
+#endif
     SPIRVInstruction::validate();
   }
 
@@ -2169,6 +2176,28 @@ protected:
     NonSemanticAuxDataOpKind ExtOpNonSemanticAuxData;
   };
   std::vector<SPIRVExtInst *> ContinuedInstructions;
+};
+
+// Same encoding as OpExtInst, but operands may forward-reference <id>s. Used
+// for NonSemantic.AuxData InstructionMetadata records.
+class SPIRVExtInstWithForwardRefsKHR : public SPIRVExtInst {
+public:
+  const static Op OC = OpExtInstWithForwardRefsKHR;
+  SPIRVExtInstWithForwardRefsKHR(SPIRVModule *BM, SPIRVId ResId,
+                                 SPIRVType *TheType,
+                                 SPIRVExtInstSetKind SetKind, SPIRVWord SetId,
+                                 SPIRVWord InstId,
+                                 const std::vector<SPIRVWord> &Args)
+      : SPIRVExtInst(BM, ResId, TheType, SetKind, SetId, InstId, Args) {
+    OpCode = OC;
+  }
+  SPIRVExtInstWithForwardRefsKHR() { OpCode = OC; }
+
+  std::optional<ExtensionID> getRequiredExtension() const override {
+    if (auto Ext = SPIRVExtInst::getRequiredExtension())
+      Module->addExtension(*Ext);
+    return ExtensionID::SPV_KHR_relaxed_extended_instruction;
+  }
 };
 
 class SPIRVCompositeConstruct : public SPIRVInstruction {
@@ -4854,6 +4883,20 @@ _SPIRV_OP_FTOF(ClampConvertFToF, true, 4, false)
 _SPIRV_OP_FTOF(StochasticRoundFToF, true, 5, true)
 _SPIRV_OP_FTOF(ClampStochasticRoundFToF, true, 5, true)
 #undef _SPIRV_OP_FTOF
+
+class SPIRVSubgroupBitcastShuffleINTELInst : public SPIRVInstTemplateBase {
+public:
+  std::optional<ExtensionID> getRequiredExtension() const override {
+    return ExtensionID::SPV_INTEL_subgroup_bitcast_shuffle;
+  }
+  SPIRVCapVec getRequiredCapability() const override {
+    return getVec(CapabilitySubgroupBitcastShuffleINTEL);
+  }
+};
+
+typedef SPIRVInstTemplate<SPIRVSubgroupBitcastShuffleINTELInst,
+                          OpSubgroupBitcastShuffleINTEL, true, 4>
+    SPIRVSubgroupBitcastShuffleINTEL;
 
 class SPIRVFPConversionFtoSINTELInstBase : public SPIRVInstTemplateBase {
 public:

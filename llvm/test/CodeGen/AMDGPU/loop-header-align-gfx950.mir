@@ -14,7 +14,6 @@
 
 ---
 name:            loop_with_8byte_first_inst
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: loop_with_8byte_first_inst
   ; CHECK: bb.0:
@@ -23,7 +22,7 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   renamable $sgpr0_sgpr1 = S_MOV_B64 0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.1 (align 32):
+  ; CHECK-NEXT: bb.1 (align 32, max-bytes-for-alignment 4):
   ; CHECK-NEXT:   successors: %bb.2(0x04000000), %bb.1(0x7c000000)
   ; CHECK-NEXT:   liveins: $sgpr0_sgpr1, $vgpr0_vgpr1
   ; CHECK-NEXT: {{  $}}
@@ -63,7 +62,6 @@ body:             |
 
 ---
 name:            loop_with_4byte_first_inst
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: loop_with_4byte_first_inst
   ; CHECK: bb.0:
@@ -112,7 +110,6 @@ body:             |
 
 ---
 name:            rotated_loop_with_4byte_landing_pad
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: rotated_loop_with_4byte_landing_pad
   ; CHECK: bb.0:
@@ -223,7 +220,6 @@ body:             |
 
 ---
 name:            rotated_loop_with_8byte_landing_pad
-tracksRegLiveness: true
 body:             |
   ; CHECK-LABEL: name: rotated_loop_with_8byte_landing_pad
   ; CHECK: bb.0:
@@ -236,7 +232,7 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   S_BRANCH %bb.2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.6 (align 32):
+  ; CHECK-NEXT: bb.6 (align 32, max-bytes-for-alignment 4):
   ; CHECK-NEXT:   successors: %bb.7(0x04000000), %bb.2(0x7c000000)
   ; CHECK-NEXT:   liveins: $vgpr0_vgpr1
   ; CHECK-NEXT: {{  $}}
