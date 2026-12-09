@@ -941,7 +941,7 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
         return true;
       if (InputFilename.starts_with("libclang_rt.builtins"))
         return true;
-      if (InputFilename == "libc.bc")
+      if ((InputFilename == "libc.bc") || (InputFilename == "libm.bc"))
         return isInStdlibPath(getToolChain(), FileName);
       StringRef LibSyclPrefix("libsycl-");
       if (!InputFilename.starts_with(LibSyclPrefix) ||
@@ -2130,24 +2130,6 @@ SYCLToolChain::getDeviceLibs(
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << DeviceLib.Path;
   }
 
-  bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
-                                          options::OPT_no_offloadlib, true);
-  // Link device libc for spirv64 target.
-  if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
-      !NoOffloadLib) {
-    bool LinkDeviceLibc = false;
-    if (std::optional<std::string> StdlibPath = getStdlibPath()) {
-      SmallString<128> FullLibcName(*StdlibPath);
-      llvm::sys::path::append(FullLibcName, "libc.bc");
-      if (getDriver().getVFS().exists(FullLibcName)) {
-        LinkDeviceLibc = true;
-        BCLibs.emplace_back(BitCodeLibraryInfo(FullLibcName, true));
-      }
-    }
-    if (!LinkDeviceLibc)
-      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libc.bc";
-  }
-
   // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc) for spirv64.
   // The builtins are target infrastructure rather than SYCL runtime, so they
   // are only suppressed by --no-offloadlib.
@@ -2174,6 +2156,25 @@ SYCLToolChain::getDeviceLibs(
       // The builtins only exist if compiler-rt was built for spirv64, so a
       // missing library is not an error, as with the OpenMP NVPTX and AMDGPU
       // builtins.
+    }
+  }
+
+  bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
+                                          options::OPT_no_offloadlib, true);
+  // Link device libc and libm for spirv64 target.
+  if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
+      !NoOffloadLib) {
+    std::optional<std::string> StdlibPath = getStdlibPath();
+    for (StringRef LibName : {"libc.bc", "libm.bc"}) {
+      if (StdlibPath) {
+        SmallString<128> FullLibName(*StdlibPath);
+        llvm::sys::path::append(FullLibName, LibName);
+        if (getDriver().getVFS().exists(FullLibName)) {
+          BCLibs.emplace_back(BitCodeLibraryInfo(FullLibName, true));
+          continue;
+        }
+      }
+      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << LibName;
     }
   }
 

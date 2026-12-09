@@ -2621,6 +2621,9 @@ typedef enum ur_device_info_t {
   /// of this device. Returns 0 if the device does not support address range
   /// handles.
   UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP = 0x20C0,
+  /// [::ur_bool_t] returns true if USM pooling is disabled for the
+  /// device, e.g. because the driver already handles pooling itself.
+  UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP = 0x20D0,
   /// [::ur_bool_t] Returns true if the device supports the USM P2P
   /// experimental feature.
   UR_DEVICE_INFO_USM_P2P_SUPPORT_EXP = 0x4000,
@@ -14369,8 +14372,7 @@ typedef struct ur_exp_event_desc_t {
   /// ::UR_EXP_EVENT_FLAG_ENABLE_PROFILING is set, the event captures
   /// UR_PROFILING_INFO_COMMAND_START and UR_PROFILING_INFO_COMMAND_END
   /// timestamps when signalled. If it is not set, profiling info queries on
-  /// this event return ::UR_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE
-  /// unless the queue used to signal the event has profiling enabled.
+  /// this event return ::UR_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE.
   ur_exp_event_flags_t flags;
 
 } ur_exp_event_desc_t;
