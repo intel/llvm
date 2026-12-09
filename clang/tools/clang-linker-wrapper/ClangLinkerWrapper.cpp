@@ -1294,12 +1294,6 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
         IsEmbeddedIR ? StringRef(EmbeddedIRTarget) : StringRef(RegularTarget);
     Images.emplace_back(std::move(*MBOrDesc), SI.Properties, SI.Symbols,
                         ImageTarget, SI.CompileOptions, SI.LinkOptions);
-    // Mark the device images compiled for an IGCA target, so that the SYCL RT
-    // can distinguish them from regular images.
-    if (Args.getLastArgValue(OPT_arch_EQ).starts_with("igca_"))
-      Images.back().PropertyRegistry.add(
-          llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA, "isIgcaModule",
-          static_cast<uint32_t>(1));
   }
 
   if (Error E = compressImages(Images, Args))
@@ -2339,6 +2333,15 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     return SplitModulesOrErr.takeError();
 
   std::vector<module_split::SplitModule> &SplitModules = *SplitModulesOrErr;
+  // Mark the device images compiled for an IGCA target, so that the SYCL RT
+  // can distinguish them from regular images. Doing it here covers every
+  // consumer of the split modules: the wrapped images, --emit-fatbin-only and
+  // --syclbin.
+  if (clang::StringToOffloadArch(LinkerArgs.getLastArgValue(OPT_arch_EQ))
+          .isIntelIGCA())
+    for (module_split::SplitModule &M : SplitModules)
+      M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
+                       "isIgcaModule", static_cast<uint32_t>(1));
   if ((Triple.isNVPTX() || Triple.isAMDGCN()) &&
       LinkerArgs.hasArg(OPT_sycl_embed_ir)) {
     // When compiling for Nvidia/AMD devices and the user requested the
