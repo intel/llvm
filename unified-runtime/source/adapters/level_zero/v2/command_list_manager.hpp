@@ -270,7 +270,7 @@ private:
       ur_event_handle_t phEvent, wait_list_view &waitListView,
       ur_command_t callerCommand);
 
-  ur_result_t releasePendingKernelsOnLimit();
+  ur_result_t releaseSubmittedKernelsOnLimit();
   void recordSubmittedKernel(ur_kernel_handle_t hKernel);
 
   ze_event_handle_t getSignalEvent(ur_event_handle_t hUserEvent,

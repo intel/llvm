@@ -200,7 +200,7 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
 }
 
 TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimitPreservesArguments) {
-  constexpr size_t maxPendingKernels = 10000;
+  constexpr size_t maxSubmittedKernels = 10000;
   const size_t numCommandLists =
       std::get<1>(GetParam()) & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE ? 4
                                                                             : 1;
@@ -243,7 +243,7 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimitPreservesArguments) {
       sizeof(secondValue), secondBuffer.ptr(), nullptr));
   secondArgs.AddPodArg(secondValue);
 
-  std::vector<uur::raii::Kernel> kernels(maxPendingKernels);
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
   for (auto &submittedKernel : kernels) {
     ASSERT_SUCCESS(
         urKernelCreate(program, kernel_name.c_str(), submittedKernel.ptr()));
@@ -295,7 +295,7 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimitPreservesArguments) {
 }
 
 TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
-  constexpr size_t maxPendingKernels = 10000;
+  constexpr size_t maxSubmittedKernels = 10000;
   ur_bool_t supported = false;
   ASSERT_SUCCESS(urDeviceGetInfo(
       device, UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP,
@@ -306,8 +306,8 @@ TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
   const size_t numCommandLists =
       (getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE) ? 4 : 1;
   size_t global_size = 1;
-  std::vector<uur::raii::Kernel> pending(maxPendingKernels);
-  for (auto &submittedKernel : pending) {
+  std::vector<uur::raii::Kernel> submitted(maxSubmittedKernels);
+  for (auto &submittedKernel : submitted) {
     ASSERT_SUCCESS(
         urKernelCreate(program, kernel_name.c_str(), submittedKernel.ptr()));
     for (size_t i = 0; i < numCommandLists; ++i) {
@@ -317,7 +317,7 @@ TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
     }
   }
 
-  std::vector<uur::raii::Kernel> kernels(maxPendingKernels + 1);
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels + 1);
   for (auto &capturedKernel : kernels) {
     ASSERT_SUCCESS(
         urKernelCreate(program, kernel_name.c_str(), capturedKernel.ptr()));
@@ -332,7 +332,7 @@ TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
     }
   }
   uint32_t references = 0;
-  ASSERT_SUCCESS(urKernelGetInfo(pending.front(),
+  ASSERT_SUCCESS(urKernelGetInfo(submitted.front(),
                                  UR_KERNEL_INFO_REFERENCE_COUNT,
                                  sizeof(references), &references, nullptr));
   EXPECT_EQ(references, numCommandLists + 1);
@@ -345,7 +345,7 @@ TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
         queue, kernel, 1, nullptr, &global_size, nullptr, GetNumArgs(),
         GetArgs(), nullptr, 0, nullptr, nullptr));
   }
-  ASSERT_SUCCESS(urKernelGetInfo(pending.front(),
+  ASSERT_SUCCESS(urKernelGetInfo(submitted.front(),
                                  UR_KERNEL_INFO_REFERENCE_COUNT,
                                  sizeof(references), &references, nullptr));
   EXPECT_EQ(references, 1u);

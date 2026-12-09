@@ -233,9 +233,9 @@ ur_command_list_manager::getSignalEvent(ur_event_handle_t hUserEvent,
 
 // The command-list lock must be held, but no kernel mutex may be held while
 // waiting for work that another queue may need to unblock.
-ur_result_t ur_command_list_manager::releasePendingKernelsOnLimit() {
-  constexpr size_t maxPendingKernels = 10000;
-  if (isImmediate && submittedKernels.size() >= maxPendingKernels) {
+ur_result_t ur_command_list_manager::releaseSubmittedKernelsOnLimit() {
+  constexpr size_t maxSubmittedKernels = 10000;
+  if (isImmediate && submittedKernels.size() >= maxSubmittedKernels) {
     bool captureActive = false;
     auto result = queryGraphCaptureActive(&captureActive);
     if (result != UR_RESULT_SUCCESS &&
@@ -326,7 +326,7 @@ ur_result_t ur_command_list_manager::appendKernelLaunchUnlocked(
     return checkResult;
   }
 
-  UR_CALL(releasePendingKernelsOnLimit());
+  UR_CALL(releaseSubmittedKernelsOnLimit());
 
   ze_kernel_handle_t hZeKernel = hKernel->getZeHandle(hDevice.get());
 
@@ -1167,7 +1167,7 @@ ur_result_t ur_command_list_manager::appendKernelLaunchWithArgsExpOld(
   UR_CALL(kernelLaunchChecks(hKernel, workDim));
   bool cooperative = false;
   UR_CALL(kernelLaunchPropertyChecks(launchPropList, cooperative));
-  UR_CALL(releasePendingKernelsOnLimit());
+  UR_CALL(releaseSubmittedKernelsOnLimit());
   ze_kernel_handle_t hZeKernel = hKernel->getZeHandle(hDevice.get());
 
   {
@@ -1265,7 +1265,7 @@ ur_result_t ur_command_list_manager::appendKernelLaunchWithArgsExpNew(
         _launchPropList->pNext);
   }
 
-  UR_CALL(releasePendingKernelsOnLimit());
+  UR_CALL(releaseSubmittedKernelsOnLimit());
 
   ze_kernel_handle_t hZeKernel = hKernel->getZeHandle(hDevice.get());
 
