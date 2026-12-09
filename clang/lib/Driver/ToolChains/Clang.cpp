@@ -12358,18 +12358,16 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
              SYCLTC.getSPIRVLinkOptions(SYCLTC.getTriple(), ToolChainArgs))
           CmdArgs.push_back(
               renderSYCLBackendOption(Args, *TC, /*IsLink=*/true, Arg));
-        // With --offload-arch, ocloc links only the IGCA targets that have
-        // GPUs to compile ahead of time, so key their link options by IGCA
-        // target. IGCA targets without GPUs stay JIT on the same triple.
+        // ocloc also links IGCA targets with Intel GPUs on this triple, and
+        // their objects may be linked without --offload-arch. Pass the ocloc
+        // link options for the whole triple; the linker wrapper takes
+        // --ocloc-options= only for IGCA targets with Intel GPUs.
         if (!SYCLTC.getTriple().isSPIRAOT())
-          for (BoundArch BA : C.getDriver().getOffloadArchs(
-                   C, C.getArgs(), Action::OFK_SYCL, *TC))
-            if (!C.getIGCADevices(TC, BA.ArchName).empty())
-              for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
-                       SYCLTC.getTriple(), ToolChainArgs, /*IsIGCAAOT=*/true))
-                CmdArgs.push_back(renderSYCLBackendOption(
-                    Args, *TC, /*IsLink=*/true, Arg, BA.ArchName,
-                    /*IsIGCAAOT=*/true));
+          for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
+                   SYCLTC.getTriple(), ToolChainArgs, /*IsIGCAAOT=*/true))
+            CmdArgs.push_back(renderSYCLBackendOption(
+                Args, *TC, /*IsLink=*/true, Arg, /*Device=*/{},
+                /*IsIGCAAOT=*/true));
       } else {
         // For non-SPIR-V SYCL targets or other offload kinds (CUDA, OpenMP,
         // HIP), directly convert the BaseCompilerArgs to CompilerArgs without
