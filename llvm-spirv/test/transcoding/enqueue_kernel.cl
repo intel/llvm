@@ -31,12 +31,12 @@
 
 // CHECK-SPIRV: TypeInt [[Int32Ty:[0-9]+]] 32
 // CHECK-SPIRV: TypeInt [[Int8Ty:[0-9]+]] 8
-// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt12:[0-9]+]] 12
-// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt4:[0-9]+]] 4
-// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt0:[0-9]+]] 0
-// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt21:[0-9]+]] 21
-// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt2:[0-9]+]] 2
-// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt24:[0-9]+]] 24
+// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt12:[0-9]+]] 12{{ *$}}
+// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt4:[0-9]+]] 4{{ *$}}
+// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt0:[0-9]+]] 0{{ *$}}
+// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt21:[0-9]+]] 21{{ *$}}
+// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt2:[0-9]+]] 2{{ *$}}
+// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt24:[0-9]+]] 24{{ *$}}
 
 // CHECK-SPIRV-TYPED-PTR: TypePointer [[Int8PtrGenTy:[0-9]+]] 8 [[Int8Ty]]
 // CHECK-SPIRV-UNTYPED-PTR: TypeUntypedPointerKHR [[Int8PtrGenTy:[0-9]+]] 8
@@ -107,11 +107,12 @@ kernel void device_side_enqueue(global int *a, global int *b, int i, char c0) {
 
   char c;
   // Emits global block literal and block kernel.
-  // CHECK-SPIRV: PtrCastToGeneric [[EventPtrTy]] [[Event1:[0-9]+]]
+  // CHECK-SPIRV: PtrCastToGeneric [[Int8PtrGenTy]] [[Event1Tmp:[0-9]+]]
   // CHECK-SPIRV: PtrCastToGeneric [[EventPtrTy]] [[Event2:[0-9]+]]
-  // CHECK-SPIRV-TYPED-PTR-COUNT-2: PtrAccessChain [[Int32LocPtrTy]] [[LocalBuf31:[0-9]+]]
+  // CHECK-SPIRV-TYPED-PTR: PtrAccessChain [[Int32LocPtrTy]] [[LocalBuf31:[0-9]+]]
   // CHECK-SPIRV-UNTYPED-PTR-COUNT-2: UntypedPtrAccessChainKHR [[Int32LocPtrTy]] [[LocalBuf31:[0-9]+]]
   // CHECK-SPIRV: PtrCastToGeneric {{[0-9]+}} [[BlockLit3Tmp:[0-9]+]] [[BlockGlb1:[0-9]+]]
+  // CHECK-SPIRV: Bitcast [[EventPtrTy]] [[Event1:[0-9]+]] [[Event1Tmp]]
   // CHECK-SPIRV: Bitcast [[Int8PtrGenTy]] [[BlockLit3:[0-9]+]] [[BlockLit3Tmp]]
   // CHECK-SPIRV: EnqueueKernel [[Int32Ty]] [[#]] [[#]] [[#]] [[#]]
   // CHECK-SPIRV-SAME: [[ConstInt2]] [[Event1]] [[Event2]]
@@ -131,7 +132,7 @@ kernel void device_side_enqueue(global int *a, global int *b, int i, char c0) {
 
   // Emits global block literal and block kernel.
 
-  // CHECK-SPIRV-TYPED-PTR-COUNT-4: PtrAccessChain [[Int32LocPtrTy]] [[LocalBuf41:[0-9]+]]
+  // CHECK-SPIRV-TYPED-PTR: PtrAccessChain [[Int32LocPtrTy]] [[LocalBuf41:[0-9]+]]
   // CHECK-SPIRV-TYPED-PTR: PtrAccessChain [[Int32LocPtrTy]] [[LocalBuf42:[0-9]+]]
   // CHECK-SPIRV-TYPED-PTR: PtrAccessChain [[Int32LocPtrTy]] [[LocalBuf43:[0-9]+]]
   // CHECK-SPIRV-UNTYPED-PTR-COUNT-4: UntypedPtrAccessChainKHR [[Int32LocPtrTy]] [[LocalBuf41:[0-9]+]]

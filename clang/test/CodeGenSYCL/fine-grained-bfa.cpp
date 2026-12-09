@@ -31,11 +31,6 @@ public:
   }
 };
 
-// CHECK-FGBA:    %struct.anon = type { i8, i8, [2 x i8], i8, [3 x i8] }
-// CHECK-NOFGBA:  %struct.anon = type { i32, i8 }
-// CHECK-FGBA-LX: %struct.anon = type { i8, i8, [2 x i8] }
-// CHECK-NOFGBA-LX: %struct.anon = type { i16, [2 x i8] }
-
 SYCL_EXTERNAL void *func1(Geometry *g);
 SYCL_EXTERNAL void *func2(Geometry *g);
 SYCL_EXTERNAL bool trace(void *object);

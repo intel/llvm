@@ -26,6 +26,7 @@ size_t __ovld __cnfn get_global_id(unsigned int dimindx);
 // CHECK-LLVM-LABEL: define spir_kernel void @test_int
 // CHECK-SPIRV: {{[0-9]+}} AsmINTEL {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} "intcommand $0 $1" "=r,r"
 // CHECK-LLVM: [[VALUE:%[0-9]+]] = call i32 asm sideeffect "intcommand $0 $1", "=r,r"(i32 %{{[0-9]+}})
+// CHECK-LLVM-NEXT: bitcast ptr addrspace(1) %{{.*}} to ptr addrspace(1)
 // CHECK-LLVM-NEXT: store i32 [[VALUE]], ptr addrspace(1)
 
 kernel void test_int(global int *in, global int *out) {
@@ -36,6 +37,7 @@ kernel void test_int(global int *in, global int *out) {
 // CHECK-LLVM-LABEL: define spir_kernel void @test_float
 // CHECK-SPIRV: {{[0-9]+}} AsmINTEL {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} "floatcommand $0 $1" "=r,r"
 // CHECK-LLVM: [[VALUE:%[0-9]+]] = call float asm sideeffect "floatcommand $0 $1", "=r,r"(float %{{[0-9]+}})
+// CHECK-LLVM-NEXT: bitcast ptr addrspace(1) %{{.*}} to ptr addrspace(1)
 // CHECK-LLVM-NEXT: store float [[VALUE]], ptr addrspace(1)
 
 kernel void test_float(global float *in, global float *out) {
@@ -46,6 +48,7 @@ kernel void test_float(global float *in, global float *out) {
 // CHECK-LLVM-LABEL: define spir_kernel void @test_mixed_integral
 // CHECK-SPIRV: {{[0-9]+}} AsmINTEL {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} "mixed_integral_command $0 $3 $1 $2" "=r,r,r,r"
 // CHECK-LLVM: [[VALUE:%[0-9]+]] = call i64 asm sideeffect "mixed_integral_command $0 $3 $1 $2", "=r,r,r,r"(i16 %{{[0-9]+}}, i32 %{{[0-9]+}}, i8 %{{[0-9]+}})
+// CHECK-LLVM-NEXT: bitcast ptr addrspace(1) %{{.*}} to ptr addrspace(1)
 // CHECK-LLVM-NEXT: store i64 [[VALUE]], ptr addrspace(1)
 
 kernel void test_mixed_integral(global uchar *A, global ushort *B, global uint *C, global ulong *D) {
@@ -57,6 +60,7 @@ kernel void test_mixed_integral(global uchar *A, global ushort *B, global uint *
 // CHECK-LLVM-LABEL: define spir_kernel void @test_mixed_floating
 // CHECK-SPIRV: {{[0-9]+}} AsmINTEL {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} {{[0-9]+}} "mixed_floating_command $0 $1 $2" "=r,r,r"
 // CHECK-LLVM: [[VALUE:%[0-9]+]] = call half asm sideeffect "mixed_floating_command $0 $1 $2", "=r,r,r"(double %{{[0-9]+}}, float %{{[0-9]+}})
+// CHECK-LLVM-NEXT: bitcast ptr addrspace(1) %{{.*}} to ptr addrspace(1)
 // CHECK-LLVM-NEXT: store half [[VALUE]], ptr addrspace(1)
 
 kernel void test_mixed_floating(global float *A, global half *B, global double *C) {
