@@ -647,7 +647,13 @@ public:
 
     auto commandListId =
         getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
+    auto lockedCommandListManagers = commandListManagers.lock();
+    ur_result_t result = lockedCommandListManagers[commandListId]
+                             .releaseSubmittedKernelsOnLimit();
+    if (result != UR_RESULT_SUCCESS) {
+      return result;
+    }
+    return lockedCommandListManagers[commandListId]
         .appendKernelLaunchWithArgsExp(
             hKernel, workDim, pGlobalWorkOffset, pGlobalWorkSize,
             pLocalWorkSize, numArgs, pArgs, launchPropList, waitListView,

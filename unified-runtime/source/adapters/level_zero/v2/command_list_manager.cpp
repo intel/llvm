@@ -114,8 +114,8 @@ void wait_list_view::addEvent(ur_event_handle_t phEvent) {
 
 ur_command_list_manager::ur_command_list_manager(
     ur_context_handle_t hContext, ur_device_handle_t hDevice,
-    v2::raii::command_list_unique_handle &&commandList, bool isImmediate)
-    : hContext(hContext), hDevice(hDevice), isImmediate(isImmediate),
+    v2::raii::command_list_unique_handle &&commandList)
+    : hContext(hContext), hDevice(hDevice),
       zeCommandList(std::move(commandList)) {}
 
 v2::raii::command_list_unique_handle &&
@@ -232,10 +232,11 @@ ur_command_list_manager::getSignalEvent(ur_event_handle_t hUserEvent,
 }
 
 // The command-list lock must be held, but no kernel mutex may be held while
-// waiting for work that another queue may need to unblock.
+// waiting for work that another queue may need to unblock. Callers are the
+// immediate queue launch paths; other command-list users do not invoke this.
 ur_result_t ur_command_list_manager::releaseSubmittedKernelsOnLimit() {
   constexpr size_t maxSubmittedKernels = 10000;
-  if (isImmediate && submittedKernels.size() >= maxSubmittedKernels) {
+  if (submittedKernels.size() >= maxSubmittedKernels) {
     bool captureActive = false;
     auto result = queryGraphCaptureActive(&captureActive);
     if (result != UR_RESULT_SUCCESS &&
@@ -325,8 +326,6 @@ ur_result_t ur_command_list_manager::appendKernelLaunchUnlocked(
   if (checkResult != UR_RESULT_SUCCESS) {
     return checkResult;
   }
-
-  UR_CALL(releaseSubmittedKernelsOnLimit());
 
   ze_kernel_handle_t hZeKernel = hKernel->getZeHandle(hDevice.get());
 
@@ -1167,7 +1166,6 @@ ur_result_t ur_command_list_manager::appendKernelLaunchWithArgsExpOld(
   UR_CALL(kernelLaunchChecks(hKernel, workDim));
   bool cooperative = false;
   UR_CALL(kernelLaunchPropertyChecks(launchPropList, cooperative));
-  UR_CALL(releaseSubmittedKernelsOnLimit());
   ze_kernel_handle_t hZeKernel = hKernel->getZeHandle(hDevice.get());
 
   {
@@ -1264,8 +1262,6 @@ ur_result_t ur_command_list_manager::appendKernelLaunchWithArgsExpNew(
     _launchPropList = static_cast<ur_kernel_launch_ext_properties_t *>(
         _launchPropList->pNext);
   }
-
-  UR_CALL(releaseSubmittedKernelsOnLimit());
 
   ze_kernel_handle_t hZeKernel = hKernel->getZeHandle(hDevice.get());
 
