@@ -12167,10 +12167,11 @@ static bool requiresUBSanRT(unsigned ID) {
 static const char *renderSYCLBackendOption(const ArgList &Args,
                                            const ToolChain &TC, bool IsLink,
                                            StringRef Value,
-                                           StringRef Device = {}) {
-  StringRef Prefix =
-      llvm::offloading::getSYCLBackendOptionPrefix(TC.getTriple(), IsLink);
-  StringRef WrapperOption = IsLink || TC.getTriple().isSPIRAOT()
+                                           StringRef Device = {},
+                                           bool IsIGCAAOT = false) {
+  StringRef Prefix = llvm::offloading::getSYCLBackendOptionPrefix(
+      TC.getTriple(), IsLink, IsIGCAAOT);
+  StringRef WrapperOption = IsLink || IsIGCAAOT || TC.getTriple().isSPIRAOT()
                                 ? "--device-linker=sycl:"
                                 : "--device-compiler=sycl:";
   SmallString<64> Key(TC.getTripleString());
@@ -12357,6 +12358,18 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
              SYCLTC.getSPIRVLinkOptions(SYCLTC.getTriple(), ToolChainArgs))
           CmdArgs.push_back(
               renderSYCLBackendOption(Args, *TC, /*IsLink=*/true, Arg));
+        // With --offload-arch, ocloc links only the IGCA targets that have
+        // GPUs to compile ahead of time, so key their link options by IGCA
+        // target. IGCA targets without GPUs stay JIT on the same triple.
+        if (!SYCLTC.getTriple().isSPIRAOT())
+          for (BoundArch BA : C.getDriver().getOffloadArchs(
+                   C, C.getArgs(), Action::OFK_SYCL, *TC))
+            if (!C.getIGCADevices(TC, BA.ArchName).empty())
+              for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
+                       SYCLTC.getTriple(), ToolChainArgs, /*IsIGCAAOT=*/true))
+                CmdArgs.push_back(renderSYCLBackendOption(
+                    Args, *TC, /*IsLink=*/true, Arg, BA.ArchName,
+                    /*IsIGCAAOT=*/true));
       } else {
         // For non-SPIR-V SYCL targets or other offload kinds (CUDA, OpenMP,
         // HIP), directly convert the BaseCompilerArgs to CompilerArgs without
