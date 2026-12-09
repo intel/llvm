@@ -4335,7 +4335,6 @@ CountAttributedType::CountAttributedType(
     bool OrNull, ArrayRef<TypeCoupledDeclRefInfo> CoupledDecls)
     : BoundsAttributedType(CountAttributed, Wrapped, Canon),
       CountExpr(CountExpr) {
-  CountAttributedTypeBits.NumCoupledDecls = CoupledDecls.size();
   CountAttributedTypeBits.CountInBytes = CountInBytes;
   CountAttributedTypeBits.OrNull = OrNull;
   // `CoupledDecls` is already allocated by the caller (Create), so it
@@ -4376,7 +4375,6 @@ void CountAttributedType::complete(
   assert(E && "completing with a null count expression");
   CountExpr = E;
   Decls = allocateCoupledDecls(Ctx, CoupledDecls);
-  CountAttributedTypeBits.NumCoupledDecls = Decls.size();
 }
 
 StringRef CountAttributedType::getAttributeName(bool WithMacroPrefix) const {
