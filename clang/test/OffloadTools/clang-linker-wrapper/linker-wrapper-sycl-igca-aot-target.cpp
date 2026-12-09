@@ -23,7 +23,7 @@
 /// that the driver passes for the whole spirv64 triple.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
-// RUN:   --device-linker=sycl:spirv64-unknown-unknown/igca_30r=--ocloc-options=-from-ocloc \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-from-ocloc \
 // RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
 // RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
 // RUN:   --device-linker=sycl:spirv64-unknown-unknown=--opencl-aot-options=-wrong-tool \
@@ -44,6 +44,20 @@
 // SPEC-CONSTS-NOT: -generate-device-image-default-spec-consts
 // SPEC-CONSTS: ocloc
 
+/// A "generic" static library records the options for JIT. Linked with an IGCA
+/// target with Intel GPUs, the options of the IGCA target apply.
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=generic --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-generic.o
+// RUN: rm -f %t-generic.a
+// RUN: llvm-ar rcs %t-generic.a %t-generic.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o %t-generic.a --dry-run \
+// RUN:   2>&1 | FileCheck %s --check-prefix=GENERIC-LIB
+// GENERIC-LIB-NOT: error:
+// GENERIC-LIB: llvm-link
+// GENERIC-LIB: ocloc{{.*}} -device mtl-u
+
 /// Without an Intel GPU, the IGCA target is kept as SPIR-V for spir64.
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
 // RUN:   --offload-arch=igca_30r --no-offloadlib \
@@ -53,6 +67,16 @@
 // RUN:   -o %t-jit.fatbin %t-jit.o
 // RUN: llvm-strings %t-jit.fatbin | FileCheck %s --check-prefix=JIT
 // JIT-NOT: spir64_gen
+
+/// --ocloc-options= for the whole spirv64 triple do not reach a JIT image.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-library-compilation \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
+// RUN:   2>&1 | FileCheck %s --check-prefix=JIT-OPTS
+// JIT-OPTS-NOT: library-compilation
+// JIT-OPTS: link-opts: -from-jit-link
+// JIT-OPTS-NOT: library-compilation
 
 template <typename KernelName, typename KernelType>
 __attribute__((sycl_kernel)) void kernel(const KernelType &F) {
