@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/SYCLLowerIR/SYCLJointMatrixTransform.h"
+#include "llvm/SYCLLowerIR/SYCLUtils.h"
 
 #include "llvm/IR/IRBuilder.h"
 
@@ -50,10 +51,12 @@ Value *stripPointerCastsAndOffsets(Value *V, bool StopOnGEP = false) {
 
   Visited.insert(V);
   do {
-    if (auto *GEP = dyn_cast<GEPOperator>(V)) {
-      if (StopOnGEP && isa<GetElementPtrInst>(GEP))
+    if (auto *Base = sycl::utils::getAddressBasePointer(V)) {
+      // Stop on address-computing instructions (GEPs, and other similar);
+      // always look through constant-expression GEPs.
+      if (StopOnGEP && isa<Instruction>(V))
         return V;
-      V = GEP->getPointerOperand();
+      V = Base;
     } else if (auto *BC = dyn_cast<BitCastOperator>(V)) {
       Value *NewV = BC->getOperand(0);
       if (!NewV->getType()->isPointerTy())
@@ -107,12 +110,11 @@ bool transformAccessChain(Function *F) {
     // instruction, but a zero GEP. This zero GEP is no-op, but can confuse a
     // SPIR-V consumer, so lets remove it here.
     auto *Unique = CI->getUniqueUndroppableUser();
-    if (auto *GEP = dyn_cast_or_null<GetElementPtrInst>(Unique)) {
-      if (GEP->hasAllZeroIndices()) {
-        GEP->replaceAllUsesWith(CI);
-        GEP->dropAllReferences();
-        GEP->eraseFromParent();
-      }
+    if (Unique && sycl::utils::isZeroOffsetAddress(Unique)) {
+      auto *Inst = cast<Instruction>(Unique);
+      Inst->replaceAllUsesWith(CI);
+      Inst->dropAllReferences();
+      Inst->eraseFromParent();
     }
 
     // It can happen that the optimizer can remove duplicated or dead uses
@@ -161,21 +163,20 @@ bool transformAccessChain(Function *F) {
     // insert GEP to get pointer to target exention type and use it instead of
     // pointer to sycl::joint_matrix class object when it is passed to
     // __spirv_AccessChain
-    // First we check if the argument came from a GEP instruction
-    GetElementPtrInst *GEP = dyn_cast<GetElementPtrInst>(
+    Type *ResultElementTy = sycl::utils::getAddressResultElementType(
         stripPointerCastsAndOffsets(CI->getArgOperand(0), /*StopOnGEP=*/true));
-    if (!GEP)
+    if (!ResultElementTy)
       continue;
 
-    // Check if GEP return type is a pointer to sycl::joint_matrix class object
-    StructType *WrapperMatrixTy =
-        dyn_cast<StructType>(GEP->getResultElementType());
+    // Check if the result element type is the sycl::joint_matrix class type.
+    StructType *WrapperMatrixTy = dyn_cast<StructType>(ResultElementTy);
     if (!extractMatrixType(WrapperMatrixTy))
       continue;
 
     // Insert GEP right before the __spirv_AccessChain call
     {
       IRBuilder Builder(CI);
+      Builder.disableGEPCanonicalization();
       Value *NewGEP =
           Builder.CreateInBoundsGEP(WrapperMatrixTy, CI->getArgOperand(0),
                                     {Builder.getInt64(0), Builder.getInt32(0)});

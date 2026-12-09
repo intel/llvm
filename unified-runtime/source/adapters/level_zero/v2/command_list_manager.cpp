@@ -151,10 +151,10 @@ ur_result_t ur_command_list_manager::appendGenericFillUnlocked(
     const void *src = pPattern;
 
     for (uint32_t step = 0; step < numOfCopySteps; ++step) {
-      void *dst = reinterpret_cast<void *>(reinterpret_cast<uint8_t *>(pDst) +
-                                           step * patternSize);
+      void *pStepDst = reinterpret_cast<void *>(
+          reinterpret_cast<uint8_t *>(pDst) + step * patternSize);
       ZE2UR_CALL(zeCommandListAppendMemoryCopy,
-                 (zeCommandList.get(), dst, src, patternSize,
+                 (zeCommandList.get(), pStepDst, src, patternSize,
                   step == numOfCopySteps - 1 ? zeSignalEvent : nullptr,
                   waitListView.num, waitListView.handles));
       waitListView.clear();
@@ -955,10 +955,21 @@ ur_result_t ur_command_list_manager::appendUSMFreeExp(
   }
 
   size_t size = 0;
-  umfRet = umfPoolMallocUsableSize(hPool, pMem, &size);
-  if (umfRet != UMF_RESULT_SUCCESS) {
-    UR_LOG(ERR, "enqueueUSMFreeExp: failed to retrieve usable malloc size");
-    return UR_RESULT_ERROR_UNKNOWN;
+  if (usmPool->isProxy) {
+    // Proxy pools (used when USM pooling is disabled) do not track allocation
+    // sizes, so query the size from the driver instead. Otherwise the
+    // allocation would be inserted into the async pool with size 0 and never
+    // be reused. zeMemGetAddressRange returns the size of the whole
+    // allocation, which is correct here because a USM free must be given the
+    // base pointer of an allocation.
+    ZE2UR_CALL(zeMemGetAddressRange,
+               (hContext->getZeHandle(), pMem, nullptr, &size));
+  } else {
+    umfRet = umfPoolMallocUsableSize(hPool, pMem, &size);
+    if (umfRet != UMF_RESULT_SUCCESS) {
+      UR_LOG(ERR, "enqueueUSMFreeExp: failed to retrieve usable malloc size");
+      return UR_RESULT_ERROR_UNKNOWN;
+    }
   }
 
   if (numWaitEvents > 0) {
@@ -1086,11 +1097,31 @@ ze_command_list_handle_t ur_command_list_manager::getZeCommandList() {
 
 ur_result_t
 ur_command_list_manager::appendEventsWait(wait_list_view &waitListView,
-                                          ur_event_handle_t phEvent) {
+                                          ur_event_handle_t phEvent,
+                                          bool graphExternal) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendEventsWait");
 
   auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_EVENTS_WAIT);
   auto [pWaitEvents, numWaitEvents, _] = waitListView;
+
+  if (graphExternal) {
+    // Applies to the events of these two appends only.
+    ZeStruct<ze_event_ext_flags_desc_t> graphExternalDesc;
+    graphExternalDesc.flags = ZE_EVENT_EXT_FLAG_APPEND_GRAPH_EXTERNAL;
+
+    if (numWaitEvents > 0) {
+      ZE2UR_CALL(zeCommandListAppendWaitOnEventsWithParameters,
+                 (zeCommandList.get(), &graphExternalDesc, numWaitEvents,
+                  pWaitEvents));
+    }
+
+    if (zeSignalEvent) {
+      ZE2UR_CALL(zeCommandListAppendSignalEventWithParameters,
+                 (zeCommandList.get(), &graphExternalDesc, zeSignalEvent));
+    }
+
+    return UR_RESULT_SUCCESS;
+  }
 
   if (numWaitEvents > 0) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,
@@ -1106,12 +1137,12 @@ ur_command_list_manager::appendEventsWait(wait_list_view &waitListView,
 }
 
 ur_result_t ur_command_list_manager::appendEventsWaitWithBarrier(
-    wait_list_view &waitList, ur_event_handle_t phEvent) {
+    wait_list_view &waitListView, ur_event_handle_t phEvent) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendEventsWaitWithBarrier");
 
   auto zeSignalEvent =
       getSignalEvent(phEvent, UR_COMMAND_EVENTS_WAIT_WITH_BARRIER);
-  auto [pWaitEvents, numWaitEvents, _] = waitList;
+  auto [pWaitEvents, numWaitEvents, _] = waitListView;
 
   ZE2UR_CALL(zeCommandListAppendBarrier,
              (zeCommandList.get(), zeSignalEvent, numWaitEvents, pWaitEvents));
@@ -1137,21 +1168,21 @@ ur_result_t ur_command_list_manager::appendKernelLaunchWithArgsExpOld(
     wait_list_view &waitListView, ur_event_handle_t phEvent) {
   {
     std::scoped_lock<ur_shared_mutex> guard(hKernel->Mutex);
-    ur_device_handle_t hDevice = this->hDevice.get();
+    ur_device_handle_t hRawDevice = this->hDevice.get();
     for (uint32_t argIndex = 0; argIndex < numArgs; argIndex++) {
       switch (pArgs[argIndex].type) {
       case UR_EXP_KERNEL_ARG_TYPE_LOCAL:
-        UR_CALL(hKernel->setArgValue(hDevice, pArgs[argIndex].index,
+        UR_CALL(hKernel->setArgValue(hRawDevice, pArgs[argIndex].index,
                                      pArgs[argIndex].size, nullptr, nullptr));
         break;
       case UR_EXP_KERNEL_ARG_TYPE_VALUE:
-        UR_CALL(hKernel->setArgValue(hDevice, pArgs[argIndex].index,
+        UR_CALL(hKernel->setArgValue(hRawDevice, pArgs[argIndex].index,
                                      pArgs[argIndex].size, nullptr,
                                      pArgs[argIndex].value.value));
         break;
       case UR_EXP_KERNEL_ARG_TYPE_POINTER:
-        UR_CALL(hKernel->setArgPointer(hDevice, pArgs[argIndex].index, nullptr,
-                                       pArgs[argIndex].value.pointer));
+        UR_CALL(hKernel->setArgPointer(hRawDevice, pArgs[argIndex].index,
+                                       nullptr, pArgs[argIndex].value.pointer));
         break;
       case UR_EXP_KERNEL_ARG_TYPE_MEM_OBJ:
         // TODO: import helper for converting ur flags to internal equivalent
@@ -1162,7 +1193,7 @@ ur_result_t ur_command_list_manager::appendKernelLaunchWithArgsExpOld(
         break;
       case UR_EXP_KERNEL_ARG_TYPE_SAMPLER: {
         UR_CALL(hKernel->setArgValue(
-            hDevice, argIndex, sizeof(void *), nullptr,
+            hRawDevice, argIndex, sizeof(void *), nullptr,
             &ur::level_zero::common_cast(pArgs[argIndex].value.sampler)
                  ->ZeSampler));
         break;
@@ -1382,8 +1413,17 @@ ur_command_list_manager::endGraphCapture(ur_exp_graph_handle_t *phGraph) {
   }
 
   ze_graph_handle_t zeGraph = nullptr;
-  ZE2UR_CALL(hContext.get()->getPlatform()->ZeGraphExt.endGraphCapture,
-             (getZeCommandList(), nullptr, &zeGraph));
+  ze_result_t ZeResult =
+      ZE_CALL_NOCHECK(hContext.get()->getPlatform()->ZeGraphExt.endGraphCapture,
+                      (getZeCommandList(), nullptr, &zeGraph));
+  // With unjoined forks the driver still ends the capture and hands back the
+  // (invalid) recorded graph. Wrap it so the caller can destroy it instead of
+  // leaking the native handle.
+  const bool endedWithUnjoinedForks =
+      ZeResult == ZE_RESULT_ERROR_GRAPH_UNJOINED_FORKS && zeGraph != nullptr;
+  if (ZeResult != ZE_RESULT_SUCCESS && !endedWithUnjoinedForks) {
+    return ze2urResult(ZeResult);
+  }
 
   {
     std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
@@ -1396,7 +1436,7 @@ ur_command_list_manager::endGraphCapture(ur_exp_graph_handle_t *phGraph) {
     *phGraph = hUrGraph;
   }
 
-  return UR_RESULT_SUCCESS;
+  return ze2urResult(ZeResult);
 }
 
 ur_result_t

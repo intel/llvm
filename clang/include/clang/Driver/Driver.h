@@ -66,7 +66,7 @@ enum ModuleHeaderMode {
   HeaderMode_System
 };
 
-/// Options for specifying CUID used by CUDA/HIP for uniquely identifying
+/// Options for specifying CUID used by CUDA/HIP/SYCL for uniquely identifying
 /// compilation units.
 class CUIDOptions {
 public:
@@ -340,7 +340,7 @@ public:
   // TODO: Much of what getFinalPhase returns are not actually true compiler
   //       modes. Fold this functionality into Types::getCompilationPhases and
   //       handleArguments.
-  phases::ID getFinalPhase(const llvm::opt::DerivedArgList &DAL,
+  phases::ID getFinalPhase(const llvm::opt::ArgList &Args,
                            llvm::opt::Arg **FinalPhaseArg = nullptr) const;
   llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>>
   executeProgram(llvm::ArrayRef<llvm::StringRef> Args) const;
@@ -365,7 +365,8 @@ private:
   /// TranslateInputArgs - Create a new derived argument list from the input
   /// arguments, after applying the standard argument translations.
   llvm::opt::DerivedArgList *
-  TranslateInputArgs(const llvm::opt::InputArgList &Args) const;
+  TranslateInputArgs(const llvm::opt::InputArgList &Args,
+                     const llvm::Triple &Triple) const;
 
   // handleArguments - All code related to claiming and printing diagnostics
   // related to arguments to the driver are done here.
@@ -422,6 +423,8 @@ public:
 
   const char *getPrependArg() const { return PrependArg; }
   void setPrependArg(const char *Value) { PrependArg = Value; }
+
+  void setDriverName(std::string Value) { Name = std::move(Value); }
 
   void setTargetAndMode(const ParsedClangName &TM) { ClangNameParts = TM; }
 

@@ -156,7 +156,7 @@ class GBench(Benchmark):
                 env_vars,
                 add_sycl=False,
                 ld_library=[self.umf_lib],
-                run_trace=run_trace,
+                flamegraph_enabled=flamegraph_enabled,
                 force_trace=force_trace,
             )
 

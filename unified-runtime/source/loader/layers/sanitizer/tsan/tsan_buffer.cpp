@@ -51,30 +51,37 @@ ur_result_t EnqueueMemCopyRectHelper(
   ur_device_handle_t Device = GetDevice(Queue);
   std::shared_ptr<DeviceInfo> DeviceInfo =
       getTsanInterceptor()->getDeviceInfo(Device);
+
+  auto CtxInfo = getTsanInterceptor()->getContextInfo(GetContext(Queue));
   std::vector<ur_event_handle_t> Events;
+  ur_result_t Result = UR_RESULT_SUCCESS;
 
   // For now, USM doesn't support 3D memory copy operation, so we can only
   // loop call 2D memory copy function to implement it.
   for (size_t i = 0; i < Region.depth; i++) {
     ur_event_handle_t NewEvent{};
-    UR_CALL(getContext()->urDdiTable.Enqueue.pfnUSMMemcpy2D(
+    Result = getContext()->urDdiTable.Enqueue.pfnUSMMemcpy2D(
         Queue, false, DstOrigin + (i * DstSlicePitch), DstRowPitch,
         SrcOrigin + (i * SrcSlicePitch), SrcRowPitch, Region.width,
-        Region.height, NumEventsInWaitList, EventWaitList, &NewEvent));
+        Region.height, NumEventsInWaitList, EventWaitList, &NewEvent);
+    if (Result != UR_RESULT_SUCCESS) {
+      CtxInfo->DeferredEvents.add(Events);
+      return Result;
+    }
     Events.push_back(NewEvent);
   }
 
   if (Blocking) {
-    UR_CALL(getContext()->urDdiTable.Event.pfnWait(Events.size(), &Events[0]));
+    Result = getContext()->urDdiTable.Event.pfnWait(Events.size(), &Events[0]);
   }
 
-  UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(Queue, Events.size(),
-                                                         &Events[0], Event));
-  getTsanInterceptor()
-      ->getContextInfo(GetContext(Queue))
-      ->DeferredEvents.add(Events);
+  if (Result == UR_RESULT_SUCCESS) {
+    Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+        Queue, Events.size(), &Events[0], Event);
+  }
+  CtxInfo->DeferredEvents.add(Events);
 
-  return UR_RESULT_SUCCESS;
+  return Result;
 }
 
 ur_result_t MemBuffer::getHandle(ur_device_handle_t Device, char *&Handle) {

@@ -89,6 +89,15 @@ void __SYCL_EXPORT submit_kernel_obj_direct_without_event_impl(
     const kernel &Kernel, const ext::oneapi::experimental::raw_kernel_arg *Args,
     size_t NumArgs, const detail::code_location &CodeLoc, bool IsTopCodeLoc);
 
+// Launches the free function kernel described by `DeviceKernelInfo` with an
+// explicit argument list, bypassing the handler and the command group object.
+void __SYCL_EXPORT submit_free_function_direct_without_event_impl(
+    const queue &Queue, const detail::nd_range_view &RangeView,
+    detail::DeviceKernelInfo *DeviceKernelInfo,
+    const detail::KernelArgView *Args, size_t NumArgs,
+    const detail::KernelPropertyHolderStructTy &Props,
+    const detail::code_location &CodeLoc, bool IsTopCodeLoc);
+
 event __SYCL_EXPORT submit_kernel_direct_with_event_impl(
     const queue &Queue, const detail::nd_range_view &RangeView,
     detail::HostKernelRefBase &HostKernel,
@@ -211,16 +220,19 @@ event submit_with_event_impl(const queue &Q, PropertiesT Props,
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
 namespace khr::property {
 namespace key {
-struct enable_profiling : detail::runtime_property_key {};
-struct in_order : detail::runtime_property_key {};
+struct enable_profiling : detail::runtime_property_key<enable_profiling> {};
+struct in_order : detail::runtime_property_key<in_order> {};
 } // namespace key
 
-struct enable_profiling : detail::runtime_property<key::enable_profiling> {
-  constexpr enable_profiling(bool v = true) : value{v} {}
+struct enable_profiling
+    : detail::runtime_property<enable_profiling, key::enable_profiling> {
+  constexpr enable_profiling() : value{true} {}
+  constexpr explicit enable_profiling(bool v) : value{v} {}
   bool value;
 };
-struct in_order : detail::runtime_property<key::in_order> {
-  constexpr in_order(bool v = true) : value{v} {}
+struct in_order : detail::runtime_property<in_order, key::in_order> {
+  constexpr in_order() : value{true} {}
+  constexpr explicit in_order(bool v) : value{v} {}
   bool value;
 };
 } // namespace khr::property
@@ -249,7 +261,7 @@ class __SYCL_STANDALONE_DEBUG __SYCL_EXPORT queue
   // the constructors' default template arguments.
   template <typename PropertyOrList>
   static constexpr bool KhrPropsForQueue =
-      khr::property::detail::is_property_or_list_for_v<PropertyOrList, queue>;
+      khr::is_property_or_list_for_v<PropertyOrList, queue>;
 
   template <typename PropertyOrList>
   static property_list khrToPropertyList(const PropertyOrList &Props) {
