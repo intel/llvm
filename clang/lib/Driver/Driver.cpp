@@ -8426,10 +8426,9 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
   // TODO: Do this for other offload kinds too. Their SPIR-V device link
   // (spirv-link or llvm-lto) doesn't run ocloc for the "code" list yet; only
   // the SYCL device link (clang-sycl-linker) does.
-  // A SPIR AOT target passes the Intel GPU to ocloc with -device, and a SYCL
-  // spelling of an Intel GPU, e.g. pvc, has no IGCA target, so both keep the
-  // name as given.
-  if (Kind == Action::OFK_SYCL && !TC.getTriple().isSPIRAOT()) {
+  // A SYCL spelling of an Intel GPU, e.g. pvc from -fsycl-targets=intel_gpu_pvc
+  // or --offload-arch=pvc, has no IGCA target, so it keeps the name as given.
+  if (Kind == Action::OFK_SYCL) {
     llvm::DenseSet<StringRef> Targets;
     for (StringRef Arch : Archs) {
       // The device job for an Intel GPU is named after its IGCA target; other
