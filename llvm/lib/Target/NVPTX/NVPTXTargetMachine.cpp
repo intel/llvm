@@ -26,7 +26,6 @@
 #include "llvm/Pass.h"
 #include "llvm/SYCLLowerIR/GlobalOffset.h"
 #include "llvm/SYCLLowerIR/LocalAccessorToSharedMemory.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
@@ -41,12 +40,6 @@
 #include <string>
 
 using namespace llvm;
-
-static cl::opt<bool>
-    UseIPSCCPO0("use-ipsccp-nvptx-O0",
-                cl::desc("Use IPSCCP pass at O0 as a temp solution for "
-                         "nvvm-reflect dead-code errors."),
-                cl::init(true), cl::Hidden);
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeNVPTXTarget() {
   // Register the target.

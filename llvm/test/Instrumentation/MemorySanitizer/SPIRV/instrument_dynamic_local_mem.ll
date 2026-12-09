@@ -8,7 +8,7 @@ define spir_kernel void @MyKernel(ptr addrspace(3) noundef align 4 %_arg_acc) sa
 ; CHECK-LABEL: @MyKernel
 entry:
   ; CHECK: %local_args = alloca i64, align 8
-  ; CHECK-NEXT: %0 = getelementptr i64, ptr %local_args, i32 0
+  ; CHECK-NEXT: %0 = getelementptr i8, ptr %local_args, i64 0
   ; CHECK-NEXT: %1 = ptrtoint ptr addrspace(3) %_arg_acc to i64
   ; CHECK-NEXT: store i64 %1, ptr %0, align 8
   ; CHECK-NEXT: %2 = ptrtoint ptr %local_args to i64
