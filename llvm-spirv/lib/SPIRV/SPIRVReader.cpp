@@ -2953,6 +2953,9 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
       // Non-semantic instruction sets unknown to the translator are
       // silently skipped.
       return mapValue(BV, nullptr);
+    case SPIRVEIS_NonSemantic_IGCA:
+      // The spec leaves one inside a function undefined; skip, don't abort.
+      return mapValue(BV, nullptr);
     default:
       llvm_unreachable("Unknown extended instruction set!");
     }

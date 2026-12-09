@@ -364,6 +364,8 @@ public:
                                    const std::vector<SPIRVWord> &) = 0;
   virtual SPIRVEntry *addAuxData(SPIRVWord, SPIRVType *,
                                  const std::vector<SPIRVWord> &) = 0;
+  virtual SPIRVEntry *
+  addIGCATargetArchitecture(SPIRVType *, const std::vector<SPIRVWord> &) = 0;
   virtual SPIRVEntry *addModuleProcessed(const std::string &) = 0;
   virtual void addCapability(SPIRVCapabilityKind) = 0;
   template <typename T> void addCapabilities(const T &Caps) {
@@ -628,6 +630,10 @@ public:
 
   bool preserveAuxData() const noexcept {
     return TranslationOpts.preserveAuxData();
+  }
+
+  llvm::StringRef getIGCATarget() const noexcept {
+    return TranslationOpts.getIGCATarget();
   }
 
   BuiltinFormat getBuiltinFormat() const noexcept {
