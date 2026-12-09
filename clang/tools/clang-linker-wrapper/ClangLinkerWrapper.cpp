@@ -665,22 +665,19 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
   return *TempFileOrErr;
 }
 
-/// \returns true if SYCL specialization constants should be native for SYCL
+/// \returns true if SYCL specialization constants should be native for
 /// device code compiled for \p Triple and \p Arch, false if they should be
 /// emulated.
 ///
-/// In --offload-arch mode, specialization constants are always native, even if
-/// the device code is AOT compiled, as all IGCA targets support them.
-/// Therefore, whenever the application sets non-default values, the SYCL RT
-/// passes them to the BE. If the virtual architecture module was dropped with
-/// --no-offload-embed-virtual-arch, the BE raises an error.
-///
-/// Outside --offload-arch mode, AOT targets keep emulating specialization
-/// constants.
+/// Device code compiled for an IGCA target always uses
+/// native specialization constants, even when it is AOT compiled, because all
+/// IGCA targets support them. Other AOT targets emulate them.
 static bool useNativeSpecConsts(const llvm::Triple &Triple, StringRef Arch) {
   if (Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isNativeCPU())
     return false;
-  if (Arch.starts_with("igca_"))
+  if (clang::StringToOffloadArch(Arch).isIntelIGCA())
+    // TODO: Switch to isIntelGPUVirtualArch() once it is pulled down from
+    // llvm-project.
     return true;
   return !Triple.isSPIRAOT();
 }

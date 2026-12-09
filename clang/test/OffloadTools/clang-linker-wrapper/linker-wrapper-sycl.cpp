@@ -515,7 +515,7 @@
 
 // In --offload-arch mode, SYCL device code for Intel GPUs is compiled for an
 // IGCA target, and specialization constants are native even when AOT
-// compiling, so the image with default values isn't generated either.
+// compiled, so the image with default values is not generated.
 // TODO: Build the image with --offload-arch=xe-pvc and also check for
 // "ocloc -device xe-pvc" once spir64_gen device code is compiled per IGCA
 // target. Until then, --offload-arch=xe-pvc gives arch=xe-pvc rather than
@@ -532,13 +532,10 @@
 // RUN:   | FileCheck --check-prefix SPEC_CONSTS_IGCA %s
 // SPEC_CONSTS_IGCA: sycl-post-link{{.*}} -spec-const=native
 // SPEC_CONSTS_IGCA-NOT: -generate-device-image-default-spec-consts
-
-// Outside --offload-arch mode (e.g. -fsycl-targets=intel_gpu_pvc), AOT
-// targets keep emulating specialization constants.
-// RUN: clang-linker-wrapper --dry-run --host-triple=x86_64-unknown-linux-gnu \
-// RUN:   --linker-path=/usr/bin/ld %t_aot_gpu.o -o /dev/null 2>&1 \
-// RUN:   | FileCheck --check-prefix SPEC_CONSTS_LEGACY_AOT %s
-// SPEC_CONSTS_LEGACY_AOT: sycl-post-link{{.*}} -spec-const=emulation
+// RUN: clang-linker-wrapper %t.igca.o -sycl-add-default-spec-consts-image -no-use-sycl-post-link-tool \
+// RUN:   -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null --dry-run 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHK-SPEC-CONST-MODE-IGCA %s
+// CHK-SPEC-CONST-MODE-IGCA: sycl-post-link-library:{{.*}} SpecializationConstantMode: native, GenerateModuleWithDefaultSpecConstValues: false
 
 // Check that bitcode libraries for NVPTX and AMD are linked for the matching target.
 // RUN: %clang -cc1 %s -triple nvptx64-nvidia-cuda -emit-llvm-bc -o %t.nvptx.devicelib.bc
