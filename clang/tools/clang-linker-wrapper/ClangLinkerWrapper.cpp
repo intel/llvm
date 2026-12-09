@@ -749,11 +749,17 @@ static bool haveNativeBF16(ArrayRef<std::string> Devices) {
 }
 
 /// Returns the sycl-post-link target of an IGCA target compiled ahead of time
-/// for the single Intel GPU \p Code, e.g. "intel_gpu_mtl_u" for "xe-mtl-u".
+/// for the single Intel GPU \p Code, e.g. "intel_gpu_mtl_u" for "xe-mtl-u", or
+/// "intel_gpu_pvc" for the IP version "xe_12.60.7".
 /// Returns an empty string if \p Code does not name exactly one Intel GPU.
 static std::string getIGCAAOTDeviceTarget(StringRef Code) {
   if (Code.empty() || Code.contains(','))
     return "";
+  // The SYCL runtime matches only the device name, so spell Code as that.
+  llvm::IntelGPU::GPUKind Kind = llvm::IntelGPU::parseArch(Code);
+  if (Kind == llvm::IntelGPU::GK_NONE)
+    return "";
+  Code = llvm::IntelGPU::getArchName(Kind);
   Code.consume_front("xe-");
   std::string Device = Code.str();
   llvm::replace(Device, '-', '_');

@@ -43,6 +43,13 @@
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
 // RUN:   %t/mtl-u.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=FILTER-MTL-U
 // FILTER-MTL-U: sycl-post-link"{{.*}} -o intel_gpu_mtl_u,{{.*}}.table
+// The IP version spelling of an Intel GPU is filtered for the GPU it names.
+// RUN: llvm-offload-binary -o %t/ip.pack \
+// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe_12.60.7
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/ip.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=FILTER-IP
+// FILTER-IP: sycl-post-link"{{.*}} -o intel_gpu_pvc,{{.*}}.table
 // RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
 // RUN:   %t/mtl.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=NO-FILTER
