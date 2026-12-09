@@ -14,7 +14,7 @@ target triple = "spir64-unknown-unknown"
 
 @global   = addrspace(1) constant i32 1 ; OpenCL global memory
 @constant = addrspace(2) constant i32 2 ; OpenCL constant memory
-@local    = internal addrspace(3) constant i32 poison ; OpenCL local memory
+@local    = addrspace(3) constant i32 0 ; OpenCL local memory
 
 define i32 @getGlobal1() {
   %g = load i32, ptr addrspace(1) @global
@@ -47,4 +47,4 @@ define i32 @getGlobal3() {
 
 ; CHECK-LLVM: @{{.*}} = addrspace(1) constant i32 1
 ; CHECK-LLVM: @{{.*}} = addrspace(2) constant i32 2
-; CHECK-LLVM: @{{.*}} = internal addrspace(3) constant i32 poison
+; CHECK-LLVM: @{{.*}} = addrspace(3) constant i32 poison

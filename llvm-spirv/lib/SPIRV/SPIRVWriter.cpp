@@ -2202,13 +2202,21 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
     // Variables with common linkage are represented as uninitialized with
     // 'Export' linkage, just as tentative definitions look in C.
     // Undef/poison initializers are dropped unless the variable is constant
-    // with an aggregate type
-    auto HasInit = [](const GlobalVariable *GV) {
+    // with an aggregate type. Workgroup variables never keep an initializer.
+    auto HasInit = [this](GlobalVariable *GV) {
       if (!GV->hasInitializer() || GV->hasCommonLinkage())
         return false;
-      if (isa<UndefValue>(GV->getInitializer()))
-        return GV->isConstant() &&
-               GV->getInitializer()->getType()->isAggregateType();
+      const Constant *Init = GV->getInitializer();
+      // The OpenCL environment forbids an Initializer on Workgroup variables.
+      if (GV->getAddressSpace() == SPIRAS_Local) {
+        getErrorLog().checkError(
+            Init->isNullValue() || isa<UndefValue>(Init),
+            SPIRVEC_InvalidLlvmModule, GV,
+            "Workgroup variable cannot have a non-null initializer");
+        return false;
+      }
+      if (isa<UndefValue>(Init))
+        return GV->isConstant() && Init->getType()->isAggregateType();
       return true;
     };
     llvm::Constant *Init = HasInit(GV) ? GV->getInitializer() : nullptr;

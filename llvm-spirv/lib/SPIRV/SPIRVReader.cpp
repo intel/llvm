@@ -1930,17 +1930,20 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
                                     GlobalVariable::NotThreadLocal,
                                     BM->mapAddrSpace(AddrSpace));
     auto *Res = mapValue(BV, LVar);
+    // A variable without initializer that is not imported is a definition.
+    bool IsDecl = BVar->getLinkageType() == LinkageTypeImport;
     if (Init)
       Initializer = dyn_cast<Constant>(transValue(Init, F, BB, false));
     else if (LinkageTy == GlobalValue::CommonLinkage)
       // In LLVM, variables with common linkage type must be initialized to 0.
       Initializer = Constant::getNullValue(Ty);
-    else if (BS == SPIRVStorageClassKind::StorageClassWorkgroup &&
-             LinkageTy != GlobalValue::ExternalLinkage)
+    else if (BS == SPIRVStorageClassKind::StorageClassWorkgroup && !IsDecl)
       Initializer = dyn_cast<Constant>(PoisonValue::get(Ty));
-    else if ((LinkageTy != GlobalValue::ExternalLinkage) &&
+    else if (!IsDecl &&
              (BS == SPIRVStorageClassKind::StorageClassCrossWorkgroup))
       Initializer = Constant::getNullValue(Ty);
+    else if (IsConst && !IsDecl && BS == StorageClassUniformConstant)
+      Initializer = PoisonValue::get(Ty);
 
     LVar->setUnnamedAddr((IsConst && Ty->isArrayTy() &&
                           Ty->getArrayElementType()->isIntegerTy(8))
@@ -6112,8 +6115,9 @@ SPIRVToLLVM::transLinkageType(const SPIRVValue *V) {
   case LinkageTypeExport:
     if (V->getOpCode() == OpVariable ||
         V->getOpCode() == OpUntypedVariableKHR) {
-      if (static_cast<const SPIRVVariableBase *>(V)->getInitializer() == 0)
-        // Tentative definition
+      const auto *Var = static_cast<const SPIRVVariableBase *>(V);
+      // Tentative definition. LLVM forbids common linkage on a constant.
+      if (Var->getInitializer() == 0 && !Var->isConstant())
         return GlobalValue::CommonLinkage;
     }
     return GlobalValue::ExternalLinkage;
