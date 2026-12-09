@@ -133,22 +133,6 @@ struct MsanShadowMemoryCPU final : public MsanShadowMemory {
   }
 };
 
-// clang-format off
-/// Shadow Memory of host/shared USM on GPUs (DG2-type GPUs for now)
-///
-/// Shadow Memory Mapping (H = MSAN_HOST_WINDOW_SIZE = 2TB)
-///   HostShadow + ((Ptr - Anchor + H / 2) & (H - 1)), origin at HostOrigin + ...
-///
-///  here,
-///    - The anchor is a small host USM allocated right after the reservations of the shadow memory.
-///      ASLR moves it together with host/shared USM: the kernel goes on allocating memory from the
-///      anchor, mostly downwards, besides filling the holes above it
-///    - Each reservation is a whole multiple of H, so that memory beyond a reservation in host VA
-///      folds as if the reservation weren't there
-///    - Host/shared USM within H / 2 of the anchor, not counting the reservations in between, maps
-///      one to one: memory above the anchor to the upper half of the window, memory below it to the
-///      lower half. Other memory is rejected, see CheckHostRange()
-// clang-format on
 struct MsanShadowMemoryGPU : public MsanShadowMemory {
   MsanShadowMemoryGPU(ur_context_handle_t Context, ur_device_handle_t Device)
       : MsanShadowMemory(Context, Device) {}
@@ -193,11 +177,13 @@ protected:
   ur_result_t Reserve(size_t Size, const void *StartAddress, uptr &Begin,
                       bool MayFail = false);
 
-  // Sets up the windows of host/shared USM, after all the reservations
+  // Sets up the windows of host/shared USM at Shadow and Origin, which fold
+  // host/shared USM relative to an anchor allocated here
   ur_result_t SetupHostWindows(uptr Shadow, uptr Origin);
 
   // Returns why host/shared USM [Ptr, Ptr + Size) can't be covered by the
-  // windows of host/shared USM, or nullptr
+  // windows of host/shared USM, i.e. isn't within MSAN_HOST_WINDOW_SIZE / 2 of
+  // the anchor, not counting the reservations in between, or nullptr
   const char *CheckHostRange(uptr Ptr, uptr Size) const;
 
 private:
@@ -271,22 +257,23 @@ struct MsanShadowMemoryPVC final : public MsanShadowMemoryGPU {
 ///
 /// Shadow Memory Mapping (D = MSAN_DG2_DEVICE_WINDOW_SIZE = 16TB, H = MSAN_HOST_WINDOW_SIZE = 2TB)
 ///   Device      USM : DeviceShadow + (Ptr & (D - 1)), origin at DeviceOrigin + ...
-///   Host/Shared USM : the windows of host/shared USM, see MsanShadowMemoryGPU
+///   Host/Shared USM : HostShadow + ((Ptr - Anchor + H / 2) & (H - 1)), origin at HostOrigin + ...
+///
+/// Reserved in host VA in this order, and then the anchor, a small host USM, is allocated
+///   1. the windows of device USM, 2D in one piece if that fits, or D and D
+///   2. the windows of host/shared USM, 2H in one piece, [ShadowBegin, ShadowEnd)
 ///
 ///  here,
-///    - The windows are reserved in host VA, as the device heap of a 48-bit GPU is only about 1TB
-///      per device on 5-level paging hosts. They are reserved separately, as 64TB in one piece
-///      doesn't fit in the host VA of a PIE executable with an unlimited stack:
-///        1. the windows of device USM, 2D in one piece if that fits, or D and D
-///        2. the windows of host/shared USM, 2H in one piece, [ShadowBegin, ShadowEnd)
-///    - 2D in one piece doesn't fit below the mmap base of an unlimited stack, which keeps the
-///      windows of device USM out of the VA where host/shared USM is allocated
-///    - The host and the device share the mapping, see MsanDG2MemToShadow() in msan_libdevice.hpp
-///    - Device USM is folded by its low 44 bits, as the device heap doesn't move: it spans about
-///      1TB on 5-level paging hosts and about 42TB at the top of the 48-bit VA on 4-level paging
-///      hosts, with allocations at both of its ends
-///    - Only one device is supported: on 4-level paging hosts the device heaps of several devices
-///      can fold onto the same shadow memory
+///    - Not in a GPU heap, as all the GPU heaps are only 1TB per device on 5-level paging hosts
+///    - Not in one piece, as the host VA of a PIE executable with an unlimited stack doesn't always
+///      have a hole of 36TB. 2D is tried first, as it can't take the VA below the mmap base of an
+///      unlimited stack (at most about 21TB), where host/shared USM is allocated
+///    - The anchor is allocated last, so that host/shared USM is allocated near it wherever ASLR
+///      puts them. Host/shared USM within H / 2 of it, not counting the reservations in between,
+///      maps one to one, see CheckHostRange(). So every reservation must be a whole multiple of H
+///    - Device USM is folded by its low 44 bits, which relies on the GPU heaps of NEO: with one
+///      device, it shares shadow memory only beyond about 10TB on 4-level paging hosts, and never
+///      on 5-level paging hosts, where all the GPU heaps are within 1TB per device.
 // clang-format on
 struct MsanShadowMemoryDG2 final : public MsanShadowMemoryGPU {
   MsanShadowMemoryDG2(ur_context_handle_t Context, ur_device_handle_t Device)
