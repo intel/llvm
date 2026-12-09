@@ -4,7 +4,9 @@
 // RUN: %{build} -o %t.out
 // RUN: env ZE_DEBUG=-6 SYCL_UR_TRACE=2 SYCL_CACHE_IN_MEM=0 %{run} %t.out \
 // RUN: | FileCheck %s
-// RUN: env ZE_DEBUG=-6 SYCL_UR_TRACE=2 %{run} %t.out \
+// The cached programs and kernels are released at the very end of the program,
+// by which point the UR trace output has moved from stdout to stderr.
+// RUN: env ZE_DEBUG=-6 SYCL_UR_TRACE=2 %{run} %t.out 2>&1 \
 // RUN: | FileCheck %s --check-prefixes=CHECK-CACHE%if !windows %{,CHECK-RELEASE%}
 
 #include <sycl/detail/core.hpp>
@@ -112,13 +114,15 @@ int main() {
 // of these UR objects. So, we currently shutdown without releasing them and
 // windows should handle the memory cleanup.
 
-// (Program cache releases during early shutdown)
+// (Program cache releases at the end of the program, before the default
+// context is released in late shutdown)
 // CHECK-RELEASE: <--- urQueueRelease
-// CHECK-RELEASE: <--- urProgramRelease
-// CHECK-RELEASE: <--- urProgramRelease
-// CHECK-RELEASE: <--- urProgramRelease
-// CHECK-RELEASE: <--- urKernelRelease
-// CHECK-RELEASE: <--- urKernelRelease
 // CHECK-RELEASE: <--- urKernelRelease
 // CHECK-RELEASE: <--- urProgramRelease
 // CHECK-RELEASE: <--- urKernelRelease
+// CHECK-RELEASE: <--- urProgramRelease
+// CHECK-RELEASE: <--- urKernelRelease
+// CHECK-RELEASE: <--- urProgramRelease
+// CHECK-RELEASE: <--- urKernelRelease
+// CHECK-RELEASE: <--- urProgramRelease
+// CHECK-RELEASE: <--- urContextRelease

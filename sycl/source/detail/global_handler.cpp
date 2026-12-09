@@ -444,25 +444,10 @@ void shutdown_early(bool CanJoinThreads = true) {
     GlobalHandler::RTGlobalObjHandler->MHostTaskThreadPool.Inst.reset(nullptr);
   }
 
-  // Reset in-memory cache before releasing default contexts.
-  {
-    // Keeping the default context for platforms in the global cache to avoid
-    // shared_ptr based circular dependency between platform and context classes
-    std::lock_guard<std::mutex> Lock{
-        GlobalHandler::RTGlobalObjHandler
-            ->getPlatformToDefaultContextCacheMutex()};
-
-    auto &PlatformToDefaultContextCache =
-        GlobalHandler::RTGlobalObjHandler->getPlatformToDefaultContextCache();
-
-    for (auto &Pair : PlatformToDefaultContextCache) {
-      Pair.second->getKernelProgramCache().reset();
-    }
-  }
-
-  // This releases OUR reference to the default context, but
-  // other may yet have refs
-  GlobalHandler::RTGlobalObjHandler->releaseDefaultContexts();
+  // Note: the default contexts and their in-memory kernel/program caches are
+  // deliberately NOT released here. User objects with static storage duration
+  // may still be destroyed after this point and are allowed to use SYCL from
+  // their destructors. That release happens in shutdown_late().
 }
 
 #ifdef _WIN32
@@ -485,6 +470,26 @@ void shutdown_late() {
   if (GlobalHandler::winEarlyExitCheck())
     return;
 #endif
+
+  // Reset in-memory cache before releasing default contexts.
+  {
+    // Keeping the default context for platforms in the global cache to avoid
+    // shared_ptr based circular dependency between platform and context classes
+    std::lock_guard<std::mutex> Lock{
+        GlobalHandler::RTGlobalObjHandler
+            ->getPlatformToDefaultContextCacheMutex()};
+
+    auto &PlatformToDefaultContextCache =
+        GlobalHandler::RTGlobalObjHandler->getPlatformToDefaultContextCache();
+
+    for (auto &Pair : PlatformToDefaultContextCache) {
+      Pair.second->getKernelProgramCache().reset();
+    }
+  }
+
+  // This releases OUR reference to the default context, but
+  // other may yet have refs
+  GlobalHandler::RTGlobalObjHandler->releaseDefaultContexts();
 
   // First, release resources, that may access adapters.
   bool WaitForSchedulerAccess = true;
