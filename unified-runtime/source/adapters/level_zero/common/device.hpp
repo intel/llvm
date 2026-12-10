@@ -42,7 +42,7 @@
 // sycl/test-e2e/lit.cfg.py (level_zero_usm_pooling_disabled feature), which
 // cannot call into UR and must parse sycl-ls output instead; keep that copy in
 // sync with ur_device_handle_t_::isUsmPoolingDisabled().
-#define UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD 41439u
+#define UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD 30000u
 
 namespace usm {
 struct pool_descriptor;
