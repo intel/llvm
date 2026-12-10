@@ -8,25 +8,16 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
-// TODO: The driver does not define the IGCA macros yet
-// (llvm/llvm-project#227877), so each RUN line defines them by hand for its
-// target. Drop the -D flags for the __OFFLOAD_ARCH_IGCA*__ macros once the
-// driver defines them.
-
 // RUN: %{igca} --offload-arch=xe-tgl -DIGCA_TARGET='"igca_10r"' \
-// RUN:   -D__OFFLOAD_ARCH_IGCA__=10 -D__OFFLOAD_ARCH_IGCA_RENDER__ \
 // RUN:   %s -o %ttgl.out
 // RUN: %{run} %ttgl.out
 // RUN: %{igca} --offload-arch=xe-dg2 -DIGCA_TARGET='"igca_15ra"' \
-// RUN:   -D__OFFLOAD_ARCH_IGCA__=15 -D__OFFLOAD_ARCH_IGCA_RENDER__ \
-// RUN:   -D__OFFLOAD_ARCH_IGCA_RENDER_EXACT__ %s -o %tdg2.out
+// RUN:   %s -o %tdg2.out
 // RUN: %{run} %tdg2.out
 // RUN: %{igca} --offload-arch=xe-pvc -DIGCA_TARGET='"igca_20ca"' \
-// RUN:   -D__OFFLOAD_ARCH_IGCA__=20 -D__OFFLOAD_ARCH_IGCA_COMPUTE__ \
-// RUN:   -D__OFFLOAD_ARCH_IGCA_COMPUTE_EXACT__ %s -o %tpvc.out
+// RUN:   %s -o %tpvc.out
 // RUN: %{run} %tpvc.out
 // RUN: %{igca} --offload-arch=xe-bmg-g21 -DIGCA_TARGET='"igca_40r"' \
-// RUN:   -D__OFFLOAD_ARCH_IGCA__=40 -D__OFFLOAD_ARCH_IGCA_RENDER__ \
 // RUN:   %s -o %tbmg.out
 // RUN: %{run} %tbmg.out
 
