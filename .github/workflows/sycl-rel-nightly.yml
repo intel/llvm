@@ -88,7 +88,7 @@ jobs:
     with:
       name: ${{ matrix.name }}
       runner: ${{ matrix.runner }}
-      image: ghcr.io/intel/llvm/ubuntu2404_intel_drivers:latest-9b65cb732c7ead19408867357fd7224809396706
+      image: ghcr.io/intel/llvm/ubuntu2404_intel_drivers:latest-d87afb86a0c6ba414e4f6c994df93249504831ce
       image_options: ${{ matrix.image_options || '-u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path --privileged --cap-add SYS_ADMIN' }}
       target_devices: ${{ matrix.target_devices }}
       tests_selector: e2e
@@ -145,11 +145,15 @@ jobs:
       name: Build SYCL-CTS
       runner: '["Linux", "build"]'
       testing_mode: 'build-only'
-      image: ghcr.io/intel/llvm/ubuntu2404_intel_drivers:latest-9b65cb732c7ead19408867357fd7224809396706
+      image: ghcr.io/intel/llvm/ubuntu2404_intel_drivers:latest-d87afb86a0c6ba414e4f6c994df93249504831ce
       image_options: -u 1001 --device=/dev/dri --privileged --cap-add SYS_ADMIN
       tests_selector: cts
       repo_ref: ${{ github.sha }}
-      tests_ref: c3eaacac0613fdc1d1dcb58ce416f2425c1b8457
+      # Author: Alexey Bader <alexey.bader@intel.com>
+      # Date:   Wed Sep 2 07:40:44 2026 -0700
+      # Merge pull request #1234 from KornevNikita/dont-use-legacy-functions
+      # Don't use legacy group functions
+      tests_ref: 5ea625931cdbe608bab67046356722270449c883
       toolchain_artifact: ${{ needs.ubuntu2204_build.outputs.toolchain_artifact }}
       toolchain_artifact_filename: ${{ needs.ubuntu2204_build.outputs.toolchain_artifact_filename }}
       toolchain_decompress_command: ${{ needs.ubuntu2204_build.outputs.toolchain_decompress_command }}
@@ -179,7 +183,7 @@ jobs:
       name: ${{ matrix.name }}
       runner: ${{ matrix.runner }}
       testing_mode: 'run-only'
-      image: ghcr.io/intel/llvm/ubuntu2404_intel_drivers:latest-9b65cb732c7ead19408867357fd7224809396706
+      image: ghcr.io/intel/llvm/ubuntu2404_intel_drivers:latest-d87afb86a0c6ba414e4f6c994df93249504831ce
       image_options: ${{ matrix.image_options }}
       target_devices: ${{ matrix.target_devices }}
       tests_selector: cts
@@ -199,7 +203,11 @@ jobs:
       testing_mode: 'build-only'
       tests_selector: cts
       repo_ref: ${{ github.sha }}
-      tests_ref: c3eaacac0613fdc1d1dcb58ce416f2425c1b8457
+      # Author: Alexey Bader <alexey.bader@intel.com>
+      # Date:   Wed Sep 2 07:40:44 2026 -0700
+      # Merge pull request #1234 from KornevNikita/dont-use-legacy-functions
+      # Don't use legacy group functions
+      tests_ref: 5ea625931cdbe608bab67046356722270449c883
       toolchain_artifact_filename: ${{ needs.build-win.outputs.toolchain_artifact_filename }}
       binaries_artifact: sycl_cts_bin_win
 
