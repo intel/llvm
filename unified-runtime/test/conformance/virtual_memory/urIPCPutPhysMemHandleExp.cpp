@@ -46,13 +46,11 @@ static bool countOpenFds(size_t &Count) {
   return true;
 }
 
-using urIPCPhysMemExportLifetimeTest = urIPCPhysMemTest;
-UUR_INSTANTIATE_DEVICE_TEST_SUITE(urIPCPhysMemExportLifetimeTest);
-
-TEST_P(urIPCPhysMemExportLifetimeTest, NoFdLeakAfterRelease) {
-  // Exporting a physical memory object must not leave any file descriptor
-  // open once its IPC handles have been put and the object itself released.
-  auto ExportAndRelease = [&]() {
+// Exporting a physical memory object must not leave any file descriptor open
+// once the object has been released, whether or not its IPC handles were put
+// first: urIPCPutPhysMemHandleExp is optional.
+struct urIPCPhysMemExportLifetimeTest : urIPCPhysMemTest {
+  void ExportAndRelease(bool PutHandles) {
     ur_physical_mem_properties_t properties{
         UR_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES, nullptr,
         UR_PHYSICAL_MEM_FLAG_ENABLE_IPC};
@@ -64,22 +62,35 @@ TEST_P(urIPCPhysMemExportLifetimeTest, NoFdLeakAfterRelease) {
       size_t handle_size = 0;
       ASSERT_SUCCESS(urIPCGetPhysMemHandleExp(context, exported_physical_mem,
                                               &handle_data, &handle_size));
-      ASSERT_SUCCESS(urIPCPutPhysMemHandleExp(context, handle_data));
+      if (PutHandles) {
+        ASSERT_SUCCESS(urIPCPutPhysMemHandleExp(context, handle_data));
+      }
     }
     ASSERT_SUCCESS(urPhysicalMemRelease(exported_physical_mem));
-  };
+  }
 
-  // Run once first so anything opened lazily is not counted as a leak.
-  UUR_RETURN_ON_FATAL_FAILURE(ExportAndRelease());
-  size_t fds_before = 0;
-  if (!countOpenFds(fds_before)) {
-    GTEST_SKIP() << "Cannot list open file descriptors in /proc/self/fd.";
+  void CheckNoFdLeak(bool PutHandles) {
+    // Run once first so anything opened lazily is not counted as a leak.
+    UUR_RETURN_ON_FATAL_FAILURE(ExportAndRelease(PutHandles));
+    size_t fds_before = 0;
+    if (!countOpenFds(fds_before)) {
+      GTEST_SKIP() << "Cannot list open file descriptors in /proc/self/fd.";
+    }
+    for (int i = 0; i < 16; ++i) {
+      UUR_RETURN_ON_FATAL_FAILURE(ExportAndRelease(PutHandles));
+    }
+    size_t fds_after = 0;
+    ASSERT_TRUE(countOpenFds(fds_after));
+    ASSERT_EQ(fds_after, fds_before);
   }
-  for (int i = 0; i < 16; ++i) {
-    UUR_RETURN_ON_FATAL_FAILURE(ExportAndRelease());
-  }
-  size_t fds_after = 0;
-  ASSERT_TRUE(countOpenFds(fds_after));
-  ASSERT_EQ(fds_after, fds_before);
+};
+UUR_INSTANTIATE_DEVICE_TEST_SUITE(urIPCPhysMemExportLifetimeTest);
+
+TEST_P(urIPCPhysMemExportLifetimeTest, NoFdLeakAfterRelease) {
+  CheckNoFdLeak(/*PutHandles=*/true);
+}
+
+TEST_P(urIPCPhysMemExportLifetimeTest, NoFdLeakAfterReleaseWithoutPut) {
+  CheckNoFdLeak(/*PutHandles=*/false);
 }
 #endif // defined(__linux__)
