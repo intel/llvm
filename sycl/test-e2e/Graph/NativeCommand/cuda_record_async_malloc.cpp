@@ -1,9 +1,10 @@
-// RUN: %{build} -o %t.out %cuda_options
-// RUN: %{run} %t.out
-// REQUIRES: target-nvidia, cuda_dev_kit
+// REQUIRES: target-nvidia, cuda_dev_kit || !build-mode
 
-// UNSUPPORTED: cuda
+// UNSUPPORTED: windows
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/21343
+
+// RUN: %{build} %cuda_options -o %t.out
+// RUN: %{run} %t.out
 
 #include <cuda.h>
 #include <sycl/backend.hpp>

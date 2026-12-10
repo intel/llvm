@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 3 * * *'
+  # Temporarily run the CUDA subset of nightly on PRs.
+  pull_request:
+    branches:
+    - sycl
 
 permissions: read-all
 
@@ -57,7 +61,7 @@ jobs:
     with:
       build_cache_root: "/__w/"
       build_configure_extra_args: '--cuda -DSYCL_BUILD_INFO="Nightly ${{ needs.get_date.outputs.date }}"'
-      build_image: ghcr.io/intel/llvm/ubuntu2204_build_cuda12:latest
+      build_image: ghcr.io/bratpiorka/ubuntu2204_build_cuda12@sha256:7a4bda36cd78cebb6e9b5e5283489b455fb93f78e0959ec1442c0de022f416c4
 
       toolchain_artifact: sycl_linux_default_cuda12
       # We upload the build for people to download/use, override its name and
@@ -66,7 +70,7 @@ jobs:
 
   # To validate compatibility with gcc 7.5.0
   sle15sp4_build:
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     uses: ./.github/workflows/sycl-linux-build.yml
     secrets: inherit
     with:
@@ -84,7 +88,7 @@ jobs:
 
   # Build used for performance testing only: not intended for testing
   linux_shared_build:
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     uses: ./.github/workflows/sycl-linux-build.yml
     secrets: inherit
     with:
@@ -97,7 +101,7 @@ jobs:
       toolchain_artifact_filename: sycl_linux_shared.tar.zst
 
   linux_dylib_build:
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     uses: ./.github/workflows/sycl-linux-build.yml
     secrets: inherit
     with:
@@ -110,7 +114,7 @@ jobs:
       toolchain_artifact_filename: sycl_linux_dylib.tar.zst
 
   ubuntu2404_oneapi_build:
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     uses: ./.github/workflows/sycl-linux-build.yml
     secrets: inherit
     with:
@@ -125,7 +129,7 @@ jobs:
       toolchain_artifact_filename: sycl_linux_oneapi.tar.zst
 
   ubuntu2404_libcxx_build:
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     uses: ./.github/workflows/sycl-linux-build.yml
     secrets: inherit
     with:
@@ -140,7 +144,7 @@ jobs:
 
   ubuntu2204_test_nvidia_gen12:
     needs: [ubuntu2204_build]
-    name: E2E NVIDIA and GEN12 OCL with ${{ matrix.enable_new_offload_model == 'True' && 'New Offload Model' || 'Old Offload Model' }}
+    name: E2E ${{ matrix.arch }} with ${{ matrix.enable_new_offload_model == 'True' && 'New Offload Model' || 'Old Offload Model' }}
     permissions:
       contents: write
       packages: read
@@ -149,21 +153,14 @@ jobs:
       fail-fast: false
       matrix:
         enable_new_offload_model: ['False', 'True']
-        arch: ['cuda', 'gen12']
-        include:
-          - arch: 'cuda'
-            image_options: -u 1001 --gpus all --cap-add SYS_ADMIN
-            target_devices: 'cuda:gpu'
-
-          - arch: 'gen12'
-            target_devices: 'opencl:gpu'
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["cuda"]' || '["cuda", "gen12"]') }}
 
     uses: ./.github/workflows/sycl-linux-run-tests.yml
     with:
-      name: ${{ matrix.arch }} (${{ matrix.target_devices }}) with ${{ matrix.enable_new_offload_model == 'True' && 'New Offload Model' || 'Old Offload Model' }}
+      name: ${{ matrix.arch }} with ${{ matrix.enable_new_offload_model == 'True' && 'New Offload Model' || 'Old Offload Model' }}
       runner: '["Linux", "${{ matrix.arch }}"]'
-      image_options: ${{ matrix.image_options || '-u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path --privileged --cap-add SYS_ADMIN' }}
-      target_devices: ${{ matrix.target_devices }}
+      image_options: ${{ matrix.arch == 'cuda' && '-u 1001 --gpus all --cap-add SYS_ADMIN' || '-u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path --privileged --cap-add SYS_ADMIN' }}
+      target_devices: ${{ matrix.arch == 'cuda' && 'cuda:gpu' || 'opencl:gpu' }}
       tests_selector: e2e
       extra_lit_opts: "--param 'cxx_flags=-D_GLIBCXX_USE_CXX11_ABI=0' --param enable_new_offload_model=${{ matrix.enable_new_offload_model }}"
       repo_ref: ${{ github.sha }}
@@ -177,7 +174,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    if: ${{ !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -203,7 +200,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    if: ${{ !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -235,26 +232,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Preview mode on NVIDIA/CUDA
-            runner: '["Linux", "cuda"]'
-            image_options: -u 1001 --gpus all --cap-add SYS_ADMIN
-            target_devices: cuda:gpu
-
-          - name: Preview mode on Intel L0 Battlemage GPU
-            runner: '["Linux", "bmg"]'
-            target_devices: level_zero:gpu
-
-          - name: Preview mode on SPR/PVC
-            runner: '["Linux", "pvc"]'
-            target_devices: level_zero:gpu
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["cuda"]' || '["cuda", "bmg", "pvc"]') }}
 
     uses: ./.github/workflows/sycl-linux-run-tests.yml
     with:
-      name: ${{ matrix.name }}
-      runner: ${{ matrix.runner }}
-      image_options: ${{ matrix.image_options || '-u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path --privileged --cap-add SYS_ADMIN' }}
-      target_devices: ${{ matrix.target_devices }}
+      name: Preview mode on ${{ matrix.arch }}
+      runner: '["Linux", "${{ matrix.arch }}"]'
+      image_options: ${{ matrix.arch == 'cuda' && '-u 1001 --gpus all --cap-add SYS_ADMIN' || '-u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path --privileged --cap-add SYS_ADMIN' }}
+      target_devices: ${{ matrix.arch == 'cuda' && 'cuda:gpu' || 'level_zero:gpu' }}
       tests_selector: e2e
       extra_lit_opts: "--param 'cxx_flags=-D_GLIBCXX_USE_CXX11_ABI=0' --param test-preview-mode=True"
       repo_ref: ${{ github.sha }}
@@ -264,7 +249,7 @@ jobs:
 
   lts_driver_read_tests:
     name: Read LTS driver test list
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     runs-on: [Linux, aux-tasks]
     outputs:
       LIT_FILTER: ${{ steps.read_filter.outputs.LIT_FILTER }}
@@ -289,7 +274,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    if: ${{ !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -332,7 +317,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    if: ${{ !cancelled() && needs.ubuntu2404_oneapi_build.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.ubuntu2404_oneapi_build.outputs.build_conclusion == 'success' }}
     uses: ./.github/workflows/sycl-linux-run-tests.yml
     with:
       name: Intel PVC L0 oneAPI
@@ -369,30 +354,13 @@ jobs:
       fail-fast: false
       matrix:
         enable_new_offload_model: ['False', 'True']
-        gpu_type: ['gen12', 'arc', 'bmg', 'cuda']
-        include:
-          - gpu_type: 'gen12'
-            name: Intel Gen12 GPU
-            runner: '["Windows", "gen12"]'
-
-          - gpu_type: 'arc'
-            name: Intel Arc GPU
-            runner: '["Windows", "arc"]'
-
-          - gpu_type: 'bmg'
-            name: Intel Battlemage GPU
-            runner: '["Windows", "bmg"]'
-
-          - gpu_type: 'cuda'
-            name: NVIDIA A100 GPU
-            runner: '["Windows", "cuda"]'
-            target_devices: cuda:gpu
+        gpu_type: ${{ fromJSON(github.event_name == 'pull_request' && '["cuda"]' || '["gen12", "arc", "bmg", "cuda"]') }}
 
     uses: ./.github/workflows/sycl-windows-run-tests.yml
     with:
-      name: ${{ matrix.name }}
-      runner: ${{ matrix.runner }}
-      target_devices: ${{ matrix.target_devices || 'level_zero:gpu' }}
+      name: ${{ matrix.gpu_type == 'cuda' && 'NVIDIA A100 GPU' || matrix.gpu_type }}
+      runner: '["Windows", "${{ matrix.gpu_type }}"]'
+      target_devices: ${{ matrix.gpu_type == 'cuda' && 'cuda:gpu' || 'level_zero:gpu' }}
       toolchain_artifact_filename: ${{ needs.build-win.outputs.toolchain_artifact_filename }}
       extra_lit_opts: --param enable_new_offload_model=${{ matrix.enable_new_offload_model }}
 
@@ -440,7 +408,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    if: ${{ !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -464,7 +432,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    if: ${{ !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.ubuntu2204_build.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -487,7 +455,7 @@ jobs:
   build-sycl-cts-win:
     needs: build-win
     name: Build SYCL-CTS for Windows with ${{ matrix.enable_new_offload_model == 'True' && 'New Offload Model' || 'Old Offload Model' }}
-    if: ${{ !cancelled() && needs.build-win.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.build-win.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -505,7 +473,7 @@ jobs:
 
   run-sycl-cts-win:
     needs: [build-win, build-sycl-cts-win]
-    if: ${{ !cancelled() && needs.build-win.outputs.build_conclusion == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() && needs.build-win.outputs.build_conclusion == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -526,7 +494,7 @@ jobs:
     name: Build and Test Blender on Windows
     needs: build-win
     if: |
-      !cancelled()
+      github.event_name != 'pull_request' && !cancelled()
       && needs.build-win.outputs.build_conclusion == 'success'
     uses: ./.github/workflows/sycl-blender-build-and-test.yml
     with:
@@ -540,7 +508,7 @@ jobs:
     name: Build and Test Blender on Linux
     needs: ubuntu2204_build
     if: |
-      !cancelled()
+      github.event_name != 'pull_request' && !cancelled()
       && needs.ubuntu2204_build.outputs.build_conclusion == 'success'
     uses: ./.github/workflows/sycl-blender-build-and-test.yml
     with:
@@ -554,7 +522,7 @@ jobs:
     name: Build and Test PyTorch on Linux
     needs: ubuntu2204_build
     if: |
-      !cancelled()
+      github.event_name != 'pull_request' && !cancelled()
       && needs.ubuntu2204_build.outputs.build_conclusion == 'success'
     uses: ./.github/workflows/sycl-pytorch-build-and-test.yml
     with:
@@ -609,7 +577,7 @@ jobs:
         target_commitish: ${{ github.sha }}
 
   docker_build_push:
-    if: github.repository == 'intel/llvm'
+    if: github.event_name != 'pull_request' && github.repository == 'intel/llvm'
     runs-on: [Linux, build]
     permissions:
       packages: write

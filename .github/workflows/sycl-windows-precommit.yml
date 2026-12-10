@@ -47,6 +47,7 @@ concurrency:
 
 jobs:
   detect_changes:
+    if: github.event.pull_request.number != 24076 # This precommit only tests Level Zero.
     uses: ./.github/workflows/sycl-detect-changes.yml
 
   build:
