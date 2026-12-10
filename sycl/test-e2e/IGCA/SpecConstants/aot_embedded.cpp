@@ -7,6 +7,12 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
+// TODO: The device images are combined with ocloc concat into a native module,
+// and the driver (NEO) does not apply the specialization constant values to
+// native modules yet, even when it recompiles from the embedded IR, so the
+// kernel sees the defaults. Have NEO apply them (see
+// Link/spec_constants_native.cpp).
+
 // RUN: %{igca} --offload-arch=igca_10,xe-tgl,xe-dg2,xe-pvc,xe-bmg-g21 %s -o %t.out
 // RUN: %{run} %t.out
 

@@ -7,6 +7,11 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
+// TODO: Several IGCA targets are combined with ocloc concat into a native
+// module, and the driver (NEO) does not apply the specialization constant
+// values to native modules yet, so the kernel sees the defaults. Have NEO apply
+// them (see Link/spec_constants_native.cpp).
+
 // RUN: %{igca} --offload-arch=igca_10,igca_20ca,igca_40r %s -o %t.out
 // RUN: %{run} %t.out
 

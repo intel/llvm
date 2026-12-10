@@ -8,6 +8,10 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
+// TODO: The driver (NEO) does not apply the specialization constant values to
+// native modules yet (see Link/spec_constants_native.cpp). Once it does,
+// setting other values must work here too instead of throwing.
+
 // RUN: %{igca} --offload-arch=xe-tgl --no-offload-embed-virtual-arch %s -o %ttgl.out
 // RUN: %if arch-intel_gpu_tgllp %{ %{run} %ttgl.out %}
 // RUN: %{igca} --offload-arch=xe-dg2 --no-offload-embed-virtual-arch %s -o %tdg2.out
