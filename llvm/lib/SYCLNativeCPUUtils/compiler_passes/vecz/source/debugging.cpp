@@ -75,7 +75,6 @@ void emitVeczRemarkMissed(const Function *F, StringRef Msg, StringRef Note) {
 
 void emitVeczRemark(const Function *F, const Value *V, StringRef Msg) {
   const Instruction *I = V ? dyn_cast<Instruction>(V) : nullptr;
-  const DebugLoc D = I ? DebugLoc(I->getDebugLoc()) : DebugLoc();
 
   auto RemarkMsg = createRemarkMessage(V, Msg);
   OptimizationRemarkEmitter ORE(F);

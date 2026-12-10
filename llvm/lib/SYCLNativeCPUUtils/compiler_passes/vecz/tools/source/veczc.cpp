@@ -131,10 +131,10 @@ static llvm::TargetMachine *initLLVMTarget(llvm::StringRef triple_string,
   llvm::InitializeAllDisassemblers();
 
   llvm::TargetOptions opts;
-  opts.DisableIntegratedAS = false;
+  opts.MCOptions.DisableIntegratedAS = false;
   std::string e;
   const llvm::Target *target =
-      llvm::TargetRegistry::lookupTarget(triple.getTriple(), e);
+      llvm::TargetRegistry::lookupTarget(triple, e);
   if (!target) {
     (void)::fprintf(stderr, "can't get target %s:%s\n",
                     triple.getTriple().c_str(), e.c_str());
@@ -180,7 +180,7 @@ static vecz::VeczPassOptions getDefaultPassOptions() {
 
   const auto factor = SIMDWidth ? SIMDWidth : 4;
   auto VF = llvm::ElementCount::get(VeczSimdWidth ? VeczSimdWidth : factor,
-                                    VeczScalable == llvm::cl::BOU_TRUE);
+                                    VeczScalable == llvm::cl::boolOrDefault::BOU_TRUE);
 
   vecz::VeczPassOptions passOpts;
   passOpts.choices = Choices;
