@@ -230,15 +230,13 @@ template <> inline void SPIRVMap<SPIRVCapabilityKind, SPIRVCapVec>::init() {
   ADD_VEC_INIT(CapabilityInt4CooperativeMatrixINTEL,
                {CapabilityInt4TypeINTEL, CapabilityCooperativeMatrixKHR});
   ADD_VEC_INIT(CapabilityBFloat16ArithmeticEXT, {CapabilityBFloat16TypeKHR});
-  ADD_VEC_INIT(internal::CapabilityAtomicInt16CompareExchangeINTEL,
-               {CapabilityInt16});
-  ADD_VEC_INIT(internal::CapabilityInt16AtomicsINTEL,
-               {internal::CapabilityAtomicInt16CompareExchangeINTEL});
-  ADD_VEC_INIT(internal::CapabilityAtomicBFloat16LoadStoreINTEL,
+  ADD_VEC_INIT(CapabilityAtomicInt16CompareExchangeINTEL, {CapabilityInt16});
+  ADD_VEC_INIT(CapabilityInt16AtomicsINTEL,
+               {CapabilityAtomicInt16CompareExchangeINTEL});
+  ADD_VEC_INIT(CapabilityAtomicBFloat16LoadStoreINTEL,
                {CapabilityBFloat16TypeKHR});
-  ADD_VEC_INIT(internal::CapabilityAtomicBFloat16AddINTEL,
-               {CapabilityBFloat16TypeKHR});
-  ADD_VEC_INIT(internal::CapabilityAtomicBFloat16MinMaxINTEL,
+  ADD_VEC_INIT(CapabilityAtomicBFloat16AddINTEL, {CapabilityBFloat16TypeKHR});
+  ADD_VEC_INIT(CapabilityAtomicBFloat16MinMaxINTEL,
                {CapabilityBFloat16TypeKHR});
 }
 
