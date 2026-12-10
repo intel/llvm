@@ -1568,7 +1568,10 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     for (Action::OffloadKind Kind : Kinds) {
       llvm::Triple TT =
           Kind == Action::OFK_SYCL ? getSYCLDeviceTriple(Target.str()) : Target;
+      // On SPIR-V, only an IGCA target with Intel GPUs supports it, which is
+      // known per device compile, so the SYCL device compile checks it.
       if (C.getInputArgs().hasArg(options::OPT_fsycl_fp64_conv_emu) &&
+          !TT.isSPIRV() &&
           !(TT.isSPIRAOT() &&
             TT.getSubArch() == llvm::Triple::SPIRSubArch_gen)) {
         Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);

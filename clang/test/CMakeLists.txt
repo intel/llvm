@@ -192,6 +192,7 @@ if( NOT CLANG_BUILT_STANDALONE )
     llvm-readelf
     llvm-readobj
     llvm-readtapi
+    llvm-strings
     llvm-strip
     llvm-symbolizer
     llvm-windres

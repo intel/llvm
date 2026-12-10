@@ -695,17 +695,13 @@ fatbinary(ArrayRef<std::tuple<StringRef, StringRef, StringRef>> InputFiles,
 
 namespace sycl {
 
-/// Returns true if \p LinkerArgs is for an IGCA target, e.g. igca_30r.
-static bool isIGCATarget(const ArgList &LinkerArgs) {
-  return llvm::IntelGPU::parseIGCATarget(
-             LinkerArgs.getLastArgValue(OPT_arch_EQ))
-      .isValid();
-}
-
-/// Returns true if \p LinkerArgs is for an IGCA target with Intel GPUs in
-/// `--code`, which ocloc compiles ahead of time.
+/// Returns true if \p LinkerArgs is for an IGCA target, e.g. igca_30r, with
+/// Intel GPUs in `--code`, which ocloc compiles ahead of time.
 static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
-  return isIGCATarget(LinkerArgs) && LinkerArgs.hasArg(OPT_code_EQ);
+  return LinkerArgs.hasArg(OPT_code_EQ) &&
+         llvm::IntelGPU::parseIGCATarget(
+             LinkerArgs.getLastArgValue(OPT_arch_EQ))
+             .isValid();
 }
 
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
@@ -1265,11 +1261,12 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
   // TODO: Pass the names as given once ocloc accepts "xe-" and "xe_". Until
   // then drop the prefix, e.g. "xe-mtl-u" -> "mtl-u", "xe_12.70.4" ->
   // "12.70.4".
-  SmallVector<std::string> Devices;
-  for (StringRef Device : Args.getAllArgValues(OPT_code_EQ)) {
+  std::vector<std::string> CodeValues = Args.getAllArgValues(OPT_code_EQ);
+  SmallVector<StringRef> Devices;
+  for (StringRef Device : CodeValues) {
     if (!Device.consume_front("xe-"))
       Device.consume_front("xe_");
-    Devices.push_back(Device.str());
+    Devices.push_back(Device);
   }
   std::string DeviceList =
       Devices.empty() ? Arch.str() : llvm::join(Devices, ",");
@@ -2376,10 +2373,7 @@ invokeBackendForSYCLDevice(StringRef InputFile, const ArgList &Args,
     if (!SPVFile)
       return SPVFile.takeError();
     // TODO(NOM6): Add AOT support for other targets
-    bool NeedAOTCompile =
-        (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
-         Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64 ||
-         sycl::isIGCATargetAOT(Args));
+    bool NeedAOTCompile = sycl::isSPIRAOTImage(Args, Triple);
     Expected<StringRef> AOTFile =
         (NeedAOTCompile)
             ? sycl::runAOTCompile(*SPVFile, Args, SYCLBackendOptions,
@@ -3286,10 +3280,9 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
   auto IsGeneric = [](const OffloadFile &F) {
     return F.getBinary()->getArch() == "generic";
   };
-  bool SkipGeneric = !llvm::all_of(OffloadFiles, IsGeneric);
-  size_t RefIdx = SkipGeneric ? llvm::find_if_not(OffloadFiles, IsGeneric) -
-                                    OffloadFiles.begin()
-                              : 0;
+  auto *Ref = llvm::find_if_not(OffloadFiles, IsGeneric);
+  bool SkipGeneric = Ref != OffloadFiles.end();
+  size_t RefIdx = SkipGeneric ? Ref - OffloadFiles.begin() : 0;
   const OffloadBinary *OB = OffloadFiles[RefIdx].getBinary();
   StringRef RefCompileOpts = OB->getString("compile-opts");
   StringRef RefLinkOpts = OB->getString("link-opts");
@@ -3306,9 +3299,9 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
           "compile and link options passed to the backend of the "
           "target device compiler must be identical for device images "
           "of the same target. Mismatched options:\n"
-          "Input[{5}]: compile_options: {0}, link_options: {1}\n"
-          "Input[{2}]: compile_options: {3}, link_options: {4}\n",
-          RefCompileOpts, RefLinkOpts, I, CompileOptions, LinkOptions, RefIdx));
+          "Input[{0}]: compile_options: {1}, link_options: {2}\n"
+          "Input[{3}]: compile_options: {4}, link_options: {5}\n",
+          RefIdx, RefCompileOpts, RefLinkOpts, I, CompileOptions, LinkOptions));
   }
 
   return std::make_pair(std::string(RefCompileOpts), std::string(RefLinkOpts));

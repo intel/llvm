@@ -2,7 +2,8 @@
 /// Intel GPUs in its code list is a native Intel GPU binary, so it is
 /// registered with the runtime target of spir64_gen rather than spir64.
 
-// REQUIRES: x86-registered-target
+// REQUIRES: x86-registered-target, spirv-to-ir-wrapper, sycl-post-link
+// REQUIRES: llvm-spirv
 // UNSUPPORTED: system-windows
 
 // RUN: mkdir -p %t-ocloc
