@@ -1170,6 +1170,13 @@ unsigned InferAddressSpacesImpl::joinAddressSpaces(unsigned AS1,
   if (AS2 == UninitializedAddressSpace)
     return AS1;
 
+  // When compiling for SPIR, we don't have a proper TargetMachine and hence a
+  // proper TTI for the join. If we're in this boat (check for us overriding the
+  // default getFlatAddressSpace), then fallback to the override we use rather
+  // than relying on the incorrect flat address space for the join.
+  if (TTI->getFlatAddressSpace() != FlatAddrSpace)
+    return FlatAddrSpace;
+
   return TTI->getAddressSpaceJoin(AS1, AS2);
 }
 
