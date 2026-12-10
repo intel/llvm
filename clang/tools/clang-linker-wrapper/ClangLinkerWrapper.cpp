@@ -51,6 +51,7 @@
 #include "llvm/Remarks/HotnessThresholdParser.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
+#include "llvm/SYCLPostLink/PerTargetProperties.h"
 #include "llvm/SYCLPostLink/SYCLPostLink.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileOutputBuffer.h"
@@ -2876,11 +2877,35 @@ splitIGCATargetBySlices(const IGCATarget &Target, const IGCASlices &Slices) {
   return Modules;
 }
 
+/// Returns true if \p A and \p B hold the same property sets with the same
+/// properties, regardless of their order.
+static bool haveSameProperties(const util::PropertySetRegistry &A,
+                               const util::PropertySetRegistry &B) {
+  const util::PropertySetRegistry::MapTy &SetsA = A.getPropSets();
+  const util::PropertySetRegistry::MapTy &SetsB = B.getPropSets();
+  if (SetsA.size() != SetsB.size())
+    return false;
+  for (const auto &[SetName, SetA] : SetsA) {
+    auto SetBIt = SetsB.find(SetName);
+    if (SetBIt == SetsB.end() || SetA.size() != SetBIt->second.size())
+      return false;
+    for (const auto &[Key, Value] : SetA) {
+      auto ValueBIt = SetBIt->second.find(Key);
+      if (ValueBIt == SetBIt->second.end() || ValueBIt->second != Value)
+        return false;
+    }
+  }
+  return true;
+}
+
 /// Combines the device images of the IGCA targets in \p Targets into
 /// uber-modules. The images which define the same set of kernels, one from
 /// each IGCA target of their vertical slice in \p Slices, are concatenated via
-/// `ocloc concat`. The archs of the IGCA targets of every uber-module, joined
-/// with commas in the order of \p Targets, are added to \p UberModuleArchs.
+/// `ocloc concat`. Their properties are folded with
+/// sycl_post_link::foldPerTargetProperties, so that the properties which differ
+/// between the IGCA targets are kept per target. The archs of the IGCA targets
+/// of every uber-module, joined with commas in the order of \p Targets, are
+/// added to \p UberModuleArchs.
 ///
 /// \returns The list of uber-modules.
 static Expected<std::vector<module_split::SplitModule>>
@@ -2950,9 +2975,36 @@ createIGCAUberModules(MutableArrayRef<IGCATarget> Targets,
       continue;
 
     // Level Zero selects the sub-module for the device, so the uber-module is
-    // not restricted to the Intel GPU of the first one.
-    UberModule.Properties.remove(
-        util::PropertySetRegistry::SYCL_DEVICE_REQUIREMENTS, "compile_target");
+    // not restricted to the Intel GPU of any of them.
+    SmallVector<util::PropertySetRegistry *> GroupProps = {
+        &UberModule.Properties};
+    for (const auto &[TargetIndex, SM] : drop_begin(Group))
+      GroupProps.push_back(&SM->Properties);
+    for (util::PropertySetRegistry *Props : GroupProps)
+      Props->remove(util::PropertySetRegistry::SYCL_DEVICE_REQUIREMENTS,
+                    "compile_target");
+
+    // The per-target property sets are named after the arch, so the IGCA
+    // targets with the same arch but different Intel GPUs must agree on their
+    // properties.
+    // TODO: Name the per-target sets so that such IGCA targets can differ,
+    // e.g. when kernels are left out for one of their Intel GPUs.
+    SmallVector<sycl_post_link::PerTargetPropertySets> PropsPerTarget;
+    for (auto [TargetIndex, Props] :
+         llvm::zip_equal(GroupTargets, GroupProps)) {
+      StringRef Arch = Targets[TargetIndex].Arch;
+      auto *It = llvm::find_if(PropsPerTarget, [&](const auto &P) {
+        return P.Target == Arch;
+      });
+      if (It == PropsPerTarget.end())
+        PropsPerTarget.push_back({Arch, Props});
+      else if (!haveSameProperties(*It->Props, *Props))
+        return createStringError(
+            "device images of IGCA targets with the arch '" + Arch +
+            "' have different properties");
+    }
+    UberModule.Properties =
+        sycl_post_link::foldPerTargetProperties(PropsPerTarget);
 
     Expected<std::string> OclocPath = findOcloc(Args);
     if (!OclocPath)
