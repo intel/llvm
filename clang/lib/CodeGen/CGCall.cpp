@@ -6600,6 +6600,19 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
                   .Case("__spirv_ocl_acos", llvm::Intrinsic::fpbuiltin_acos)
                   .Case("__spirv_ocl_asin", llvm::Intrinsic::fpbuiltin_asin)
                   .Case("__spirv_ocl_sqrt", llvm::Intrinsic::fpbuiltin_sqrt)
+                  .Case("__spirv_ocl_atan", llvm::Intrinsic::fpbuiltin_atan)
+                  .Case("__spirv_ocl_atanh", llvm::Intrinsic::fpbuiltin_atanh)
+                  .Case("__spirv_ocl_acosh", llvm::Intrinsic::fpbuiltin_acosh)
+                  .Case("__spirv_ocl_asinh", llvm::Intrinsic::fpbuiltin_asinh)
+                  .Case("__spirv_ocl_cosh", llvm::Intrinsic::fpbuiltin_cosh)
+                  .Case("__spirv_ocl_erf", llvm::Intrinsic::fpbuiltin_erf)
+                  .Case("__spirv_ocl_erfc", llvm::Intrinsic::fpbuiltin_erfc)
+                  .Case("__spirv_ocl_exp2", llvm::Intrinsic::fpbuiltin_exp2)
+                  .Case("__spirv_ocl_expm1", llvm::Intrinsic::fpbuiltin_expm1)
+                  .Case("__spirv_ocl_log1p", llvm::Intrinsic::fpbuiltin_log1p)
+                  .Case("__spirv_ocl_log2", llvm::Intrinsic::fpbuiltin_log2)
+                  .Case("__spirv_ocl_sinh", llvm::Intrinsic::fpbuiltin_sinh)
+                  .Case("__spirv_ocl_tanh", llvm::Intrinsic::fpbuiltin_tanh)
                   .Default(llvm::Intrinsic::not_intrinsic);
           if (IntrinsicID != llvm::Intrinsic::not_intrinsic) {
             const StringRef AccuracyName =
