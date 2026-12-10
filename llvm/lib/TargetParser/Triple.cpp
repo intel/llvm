@@ -1008,6 +1008,9 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
     default:
       return T.isOSDarwin() ? Triple::MachO : Triple::ELF;
     }
+  case Triple::riscv32:
+  case Triple::riscv64:
+    return T.isOSDarwin() ? Triple::MachO : Triple::ELF;
   case Triple::aarch64_be:
   case Triple::amdgpu:
   case Triple::amdil64:
@@ -1039,8 +1042,6 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
   case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
-  case Triple::riscv32:
-  case Triple::riscv64:
   case Triple::riscv32be:
   case Triple::riscv64be:
   case Triple::shave:

@@ -2669,7 +2669,9 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       ShouldVisitLambdaBody = false;
     }
 
-    void Diag(const Expr *E, const FunctionDecl *Fn, bool IsCall) {
+    enum Reason { AddressOf, NonConstantCall };
+
+    void Diag(const Expr *E, const FunctionDecl *Fn, Reason R) {
       SourceLocation Loc = E->getBeginLoc();
       SourceRange Range = E->getSourceRange();
       if (CurrentConstructor && CurrentInit) {
@@ -2681,17 +2683,17 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       FieldDecl* InitializedField = CurrentInit ? CurrentInit->getAnyMember() : nullptr;
 
       SemaRef.Diag(Loc, diag::note_immediate_function_reason)
-          << ImmediateFn << Fn << Fn->isConsteval() << IsCall
+          << ImmediateFn << Fn << Fn->isConsteval() << R
           << isa<CXXConstructorDecl>(Fn) << ImmediateFnIsConstructor
           << (InitializedField != nullptr)
-          << (CurrentInit && !CurrentInit->isWritten())
-          << InitializedField << Range;
+          << (CurrentInit && !CurrentInit->isWritten()) << InitializedField
+          << Range;
     }
     bool TraverseCallExpr(CallExpr *E) override {
       if (const auto *DR =
               dyn_cast<DeclRefExpr>(E->getCallee()->IgnoreImplicit());
           DR && DR->isImmediateEscalating()) {
-        Diag(E, E->getDirectCallee(), /*IsCall=*/true);
+        Diag(E, E->getDirectCallee(), NonConstantCall);
         return false;
       }
 
@@ -2705,7 +2707,7 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
     bool VisitDeclRefExpr(DeclRefExpr *E) override {
       if (const auto *ReferencedFn = dyn_cast<FunctionDecl>(E->getDecl());
           ReferencedFn && E->isImmediateEscalating()) {
-        Diag(E, ReferencedFn, /*IsCall=*/false);
+        Diag(E, ReferencedFn, AddressOf);
         return false;
       }
 
@@ -2715,7 +2717,7 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
     bool VisitCXXConstructExpr(CXXConstructExpr *E) override {
       CXXConstructorDecl *D = E->getConstructor();
       if (E->isImmediateEscalating()) {
-        Diag(E, D, /*IsCall=*/true);
+        Diag(E, D, NonConstantCall);
         return false;
       }
       return true;
