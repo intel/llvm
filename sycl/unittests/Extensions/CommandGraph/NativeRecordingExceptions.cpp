@@ -13,8 +13,12 @@
 
 #include "NativeRecordingMock.hpp"
 
+#include <sycl/ext/oneapi/experimental/reusable_events.hpp>
+
 using NativeRecordingMock::expectFailure;
+using NativeRecordingMock::External;
 using NativeRecordingMock::state;
+using NativeRecordingMock::traceCount;
 using ::testing::HasSubstr;
 
 // Test that native recording throws when UR does not support it
@@ -196,5 +200,64 @@ TEST_F(NativeRecordingTest, GetGraphNotRecordingError) {
                                       std::nullopt, sycl::errc::invalid);
   EXPECT_THAT(Message, HasSubstr("can only be called on recording queues"));
 
+  Graph.end_recording(Queue);
+}
+
+namespace {
+// Signaling and waiting on Event as graph_external both throw before any
+// barrier reaches UR.
+void expectExternalSignalAndWaitThrow(sycl::queue &Queue, sycl::event &Event,
+                                      sycl::errc ExpectedCode,
+                                      std::string_view MessageSubstr) {
+  std::string Message = expectFailure(
+      [&]() { experimental::enqueue_signal_event(Queue, Event, External); },
+      std::nullopt, ExpectedCode);
+  EXPECT_THAT(Message, HasSubstr(MessageSubstr));
+  Message = expectFailure(
+      [&]() { experimental::enqueue_wait_event(Queue, Event, External); },
+      std::nullopt, ExpectedCode);
+  EXPECT_THAT(Message, HasSubstr(MessageSubstr));
+  EXPECT_EQ(traceCount("urEnqueueEventsWaitWithBarrierExt"), 0u);
+}
+} // namespace
+
+TEST_F(NativeRecordingTest, ExternalEventsNotNativeRecordingError) {
+  auto Event = experimental::make_event(Queue.get_context());
+
+  expectExternalSignalAndWaitThrow(Queue, Event, sycl::errc::invalid,
+                                   "only supported with native recording");
+}
+
+TEST_F(NativeRecordingTest, ExternalEventsNonNativeGraphError) {
+  auto Event = experimental::make_event(Queue.get_context());
+  ModifiableGraph Graph{Queue.get_context(), Dev};
+
+  Graph.begin_recording(Queue);
+  expectExternalSignalAndWaitThrow(Queue, Event,
+                                   sycl::errc::feature_not_supported,
+                                   "recording a non-native graph");
+  Graph.end_recording(Queue);
+}
+
+TEST_F(NativeRecordingTest, ExternalEventsUnsupportedError) {
+  state().SupportsGraphExternalEvents = false;
+  auto Graph = makeGraph();
+  auto Event = experimental::make_event(Queue.get_context());
+
+  Graph.begin_recording(Queue);
+  expectExternalSignalAndWaitThrow(Queue, Event,
+                                   sycl::errc::feature_not_supported,
+                                   "graph_external events are not supported");
+  Graph.end_recording(Queue);
+}
+
+// Placeholder until wait and signal are implemented.
+TEST_F(NativeRecordingTest, ExternalEventsNotYetImplementedError) {
+  auto Graph = makeGraph();
+  auto Event = experimental::make_event(Queue.get_context());
+
+  Graph.begin_recording(Queue);
+  expectExternalSignalAndWaitThrow(
+      Queue, Event, sycl::errc::feature_not_supported, "not yet implemented");
   Graph.end_recording(Queue);
 }

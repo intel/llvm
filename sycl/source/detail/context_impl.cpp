@@ -607,6 +607,12 @@ bool context_impl::supportsReusableEvents() {
                            MReusableEventsSupport, MReusableEventsSupportMutex);
 }
 
+bool context_impl::supportsGraphExternalEvents() {
+  return allDevicesSupport(UR_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP,
+                           MGraphExternalEventsSupport,
+                           MGraphExternalEventsSupportMutex);
+}
+
 bool context_impl::supportsEventProfiling() {
   return allDevicesSupport(UR_DEVICE_INFO_PER_EVENT_PROFILING_SUPPORT_EXP,
                            MEventProfilingSupport, MEventProfilingSupportMutex);
