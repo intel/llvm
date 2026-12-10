@@ -17,8 +17,13 @@
 #include <detail/program_manager/program_manager.hpp>
 #include <detail/syclbin.hpp>
 
+#include <algorithm>
 #include <optional>
 #include <sstream>
+#include <string_view>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace sycl {
 inline namespace _V1 {
@@ -948,6 +953,70 @@ SYCLBINBinaries::convertAbstractModuleProperties(SYCLBIN::AbstractModule &AM) {
   return BinPropertySets;
 }
 
+// A SYCLBIN built for several targets holds an abstract module per target, so
+// more than one of the images compatible with a device may define the same
+// kernels and exported symbols, e.g. the intel_gpu_bmg and intel_gpu_bmg_g21
+// images on a BMG-G21 device. Keeps a single image for each of them: one of
+// the preferred kind first, then one built for the exact architecture of the
+// device over one built for a family of architectures.
+static void
+removeRedundantImages(std::vector<const RTDeviceBinaryImage *> &Images,
+                      const device_impl &Dev, bool PreferNative) {
+  if (Images.size() < 2)
+    return;
+
+  const std::string_view ArchName = getArchName(Dev);
+  auto GetRank = [&](const RTDeviceBinaryImage *Img) {
+    const bool IsNative = Img->getFormat() == SYCL_DEVICE_BINARY_TYPE_NATIVE;
+    const RTDeviceBinaryImage::PropertyRange &Reqs =
+        Img->getDeviceRequirements();
+    auto TargetIt =
+        std::find_if(Reqs.begin(), Reqs.end(), [](const auto &Prop) {
+          return Prop->Name == std::string_view("compile_target");
+        });
+    const bool IsExactArch =
+        TargetIt != Reqs.end() &&
+        DeviceBinaryProperty(*TargetIt).asStringView() == ArchName;
+    return 2 * (IsNative == PreferNative) + IsExactArch;
+  };
+
+  std::vector<std::pair<int, size_t>> Order;
+  Order.reserve(Images.size());
+  for (size_t I = 0; I < Images.size(); ++I)
+    Order.emplace_back(GetRank(Images[I]), I);
+  std::stable_sort(
+      Order.begin(), Order.end(),
+      [](const auto &LHS, const auto &RHS) { return LHS.first > RHS.first; });
+
+  std::unordered_set<std::string_view> SeenKernels;
+  std::unordered_set<std::string_view> SeenExports;
+  std::vector<bool> Redundant(Images.size(), false);
+  for (const auto &[Rank, I] : Order) {
+    auto IsSeenIn = [](const std::unordered_set<std::string_view> &Seen) {
+      return [&Seen](const auto &Prop) { return Seen.count(Prop->Name) != 0; };
+    };
+    const RTDeviceBinaryImage::PropertyRange &Kernels =
+        Images[I]->getKernelNames();
+    const RTDeviceBinaryImage::PropertyRange &Exports =
+        Images[I]->getExportedSymbols();
+    if (std::any_of(Kernels.begin(), Kernels.end(), IsSeenIn(SeenKernels)) ||
+        std::any_of(Exports.begin(), Exports.end(), IsSeenIn(SeenExports))) {
+      Redundant[I] = true;
+      continue;
+    }
+    for (const sycl_device_binary_property &Prop : Kernels)
+      SeenKernels.insert(Prop->Name);
+    for (const sycl_device_binary_property &Prop : Exports)
+      SeenExports.insert(Prop->Name);
+  }
+
+  size_t NumKept = 0;
+  for (size_t I = 0; I < Images.size(); ++I)
+    if (!Redundant[I])
+      Images[NumKept++] = Images[I];
+  Images.resize(NumKept);
+}
+
 std::vector<const RTDeviceBinaryImage *>
 SYCLBINBinaries::getBestCompatibleImages(device_impl &Dev, bundle_state State) {
   auto IsDevCompatible = [&](const RTDeviceBinaryImage &Img) {
@@ -995,6 +1064,8 @@ SYCLBINBinaries::getBestCompatibleImages(device_impl &Dev, bundle_state State) {
         Images.push_back(Native);
     }
   }
+  removeRedundantImages(Images, Dev,
+                        /*PreferNative=*/State == bundle_state::executable);
   return Images;
 }
 
@@ -1026,6 +1097,7 @@ SYCLBINBinaries::getNativeBinaryImages(device_impl &Dev) {
     if (CompatImagePtr != AMDesc.NativeBinaries + AMDesc.NumNativeBinaries)
       Images.push_back(CompatImagePtr);
   }
+  removeRedundantImages(Images, Dev, /*PreferNative=*/true);
   return Images;
 }
 
