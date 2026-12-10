@@ -1174,7 +1174,9 @@ unsigned InferAddressSpacesImpl::joinAddressSpaces(unsigned AS1,
   // proper TTI for the join. If we're in this boat (check for us overriding the
   // default getFlatAddressSpace), then fallback to the override we use rather
   // than relying on the incorrect flat address space for the join.
-  if (TTI->getFlatAddressSpace() != FlatAddrSpace)
+  unsigned TTIFlatAddrSpace = TTI->getFlatAddressSpace();
+  if (TTIFlatAddrSpace == UninitializedAddressSpace &&
+      TTIFlatAddrSpace != FlatAddrSpace)
     return FlatAddrSpace;
 
   return TTI->getAddressSpaceJoin(AS1, AS2);
