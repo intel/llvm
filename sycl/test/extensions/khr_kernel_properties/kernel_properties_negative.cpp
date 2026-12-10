@@ -2,7 +2,7 @@
 // RUN: %clangxx -fsycl -fsyntax-only -ferror-limit=0 -Xclang -verify -Xclang -verify-ignore-unexpected=note -D__SYCL_FORCE_PARALLEL_FOR_RANGE_ROUNDING__ %s
 //
 // Checks the diagnostics issued by the SYCL headers for kernel properties
-// embedded via sycl_khr_kernel_properties(sycl::khr::property::tag::kernel),
+// embedded via sycl_get(sycl::khr::property::tag::kernel),
 // including function objects that also have a
 // get(sycl::ext::oneapi::experimental::properties_tag) member, and the mandates
 // of the properties.
@@ -15,35 +15,29 @@ using namespace sycl::khr;
 
 struct NonConstGetter {
   void operator()() const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) {
-    return kp::work_group_size<1>;
-  }
+  auto sycl_get(kp::tag::kernel) { return kp::work_group_size<1>; }
 };
 
 struct NotAKernelProperty {
   void operator()() const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::in_order{};
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::in_order{}; }
 };
 
 struct NotAProperty {
   void operator()() const {}
-  int sycl_khr_kernel_properties(kp::tag::kernel) const { return 0; }
+  int sycl_get(kp::tag::kernel) const { return 0; }
 };
 
 struct MixedList {
   void operator()() const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+  auto sycl_get(kp::tag::kernel) const {
     return properties{kp::work_group_size<1>, kp::in_order{}};
   }
 };
 
 struct BothGetters {
   void operator()(sycl::nd_item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::sub_group_size<16>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::sub_group_size<16>; }
   auto get(sycl::ext::oneapi::experimental::properties_tag) const {
     return sycl::ext::oneapi::experimental::properties{
         sycl::ext::oneapi::experimental::sub_group_size<32>};
@@ -55,21 +49,17 @@ struct BothGetters {
 // distinguishes the queue and handler invocations.
 template <int> struct RangeNonConstGetter {
   void operator()(sycl::item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) {
-    return kp::work_group_size<8>;
-  }
+  auto sycl_get(kp::tag::kernel) { return kp::work_group_size<8>; }
 };
 
 template <int> struct RangeNotAProperty {
   void operator()(sycl::item<1>) const {}
-  int sycl_khr_kernel_properties(kp::tag::kernel) const { return 0; }
+  int sycl_get(kp::tag::kernel) const { return 0; }
 };
 
 template <int> struct RangeBothGetters {
   void operator()(sycl::item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<8>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<8>; }
   auto get(sycl::ext::oneapi::experimental::properties_tag) const {
     return sycl::ext::oneapi::experimental::properties{
         sycl::ext::oneapi::experimental::work_group_size<16>};
@@ -80,23 +70,19 @@ template <int> struct RangeBothGetters {
 struct ReductionNonConstGetter {
   template <typename Reducer>
   void operator()(sycl::nd_item<1>, Reducer &) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) {
-    return kp::work_group_size<64>;
-  }
+  auto sycl_get(kp::tag::kernel) { return kp::work_group_size<64>; }
 };
 
 struct ReductionNotAProperty {
   template <typename Reducer>
   void operator()(sycl::nd_item<1>, Reducer &) const {}
-  int sycl_khr_kernel_properties(kp::tag::kernel) const { return 0; }
+  int sycl_get(kp::tag::kernel) const { return 0; }
 };
 
 struct ReductionBothGetters {
   template <typename Reducer>
   void operator()(sycl::nd_item<1>, Reducer &) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<64>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<64>; }
   auto get(sycl::ext::oneapi::experimental::properties_tag) const {
     return sycl::ext::oneapi::experimental::properties{
         sycl::ext::oneapi::experimental::work_group_size<64>};
@@ -105,16 +91,12 @@ struct ReductionBothGetters {
 
 struct PropertyConflict {
   void operator()(sycl::nd_item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::sub_group_size<16>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::sub_group_size<16>; }
 };
 
 struct BothGettersSame {
   void operator()(sycl::nd_item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::sub_group_size<16>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::sub_group_size<16>; }
   auto get(sycl::ext::oneapi::experimental::properties_tag) const {
     return sycl::ext::oneapi::experimental::properties{
         sycl::ext::oneapi::experimental::sub_group_size<16>};
@@ -122,14 +104,14 @@ struct BothGettersSame {
 };
 
 void test(sycl::queue &q, int *sum) {
-  // expected-error-re@*:* 5 {{static assertion failed due to requirement {{.*}}A kernel function object must not embed kernel properties via both get(sycl::ext::oneapi::experimental::properties_tag) and sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).}}
+  // expected-error-re@*:* 5 {{static assertion failed due to requirement {{.*}}A kernel function object must not embed kernel properties via both get(sycl::ext::oneapi::experimental::properties_tag) and sycl_get(sycl::khr::property::tag::kernel).}}
   q.parallel_for(sycl::nd_range<1>{1024, 64}, BothGetters{});
   q.parallel_for(sycl::range<1>{1000}, RangeBothGetters<0>{});
   q.parallel_for(sycl::nd_range<1>{1024, 64}, BothGettersSame{});
-  // expected-error-re@*:* 4 {{static assertion failed due to requirement {{.*}}sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) member in kernel function object must be declared as a const member function.}}
+  // expected-error-re@*:* 4 {{static assertion failed due to requirement {{.*}}sycl_get(sycl::khr::property::tag::kernel) member in kernel function object must be declared as a const member function.}}
   q.single_task(NonConstGetter{});
   q.parallel_for(sycl::range<1>{1000}, RangeNonConstGetter<0>{});
-  // expected-error-re@*:* 6 {{static assertion failed due to requirement {{.*}}The return type of sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must be a property or a property list{{.*}}}}
+  // expected-error-re@*:* 6 {{static assertion failed due to requirement {{.*}}The return type of sycl_get(sycl::khr::property::tag::kernel) must be a property or a property list{{.*}}}}
   q.single_task(NotAKernelProperty{});
   q.single_task(NotAProperty{});
   q.single_task(MixedList{});
@@ -148,7 +130,7 @@ void test(sycl::queue &q, int *sum) {
                      sycl::reduction(sum, sycl::plus<>()),
                      ReductionNotAProperty{});
     // The embedded properties must not also be specified as oneapi properties.
-    // expected-error-re@*:* {{static assertion failed due to requirement {{.*}}A kernel property embedded via sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must not also be specified as a sycl_ext_oneapi_kernel_properties property.}}
+    // expected-error-re@*:* {{static assertion failed due to requirement {{.*}}A kernel property embedded via sycl_get(sycl::khr::property::tag::kernel) must not also be specified as a sycl_ext_oneapi_kernel_properties property.}}
     // expected-warning-re@+1 2 {{'parallel_for{{.*}}' is deprecated}}
     cgh.parallel_for(sycl::nd_range<1>{1024, 64},
                      sycl::ext::oneapi::experimental::properties{

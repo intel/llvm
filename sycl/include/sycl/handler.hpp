@@ -1622,7 +1622,7 @@ public:
 #endif
     // TODO: The properties embedded into the kernel function object, via
     // either get(sycl::ext::oneapi::experimental::properties_tag) or
-    // sycl_khr_kernel_properties(sycl::khr::property::tag::kernel), are
+    // sycl_get(sycl::khr::property::tag::kernel), are
     // dropped here: the reduction implementation wraps the kernel function
     // object in its own lambdas, which cannot embed properties, so the
     // properties are not visible on the kernels that are actually launched.
@@ -1650,7 +1650,7 @@ public:
 #endif
     // TODO: The properties embedded into the kernel function object, via
     // either get(sycl::ext::oneapi::experimental::properties_tag) or
-    // sycl_khr_kernel_properties(sycl::khr::property::tag::kernel), are
+    // sycl_get(sycl::khr::property::tag::kernel), are
     // dropped here: the reduction implementation wraps the kernel function
     // object in its own lambdas, which cannot embed properties, so the
     // properties are not visible on the kernels that are actually launched.
@@ -1678,7 +1678,7 @@ public:
 #endif
     // TODO: The properties embedded into the kernel function object, via
     // either get(sycl::ext::oneapi::experimental::properties_tag) or
-    // sycl_khr_kernel_properties(sycl::khr::property::tag::kernel), are
+    // sycl_get(sycl::khr::property::tag::kernel), are
     // dropped here: the reduction implementation wraps the kernel function
     // object in its own lambdas, which cannot embed properties, so the
     // properties are not visible on the kernels that are actually launched.
@@ -1733,7 +1733,7 @@ public:
 #endif
     // TODO: The properties embedded into the kernel function object, via
     // either get(sycl::ext::oneapi::experimental::properties_tag) or
-    // sycl_khr_kernel_properties(sycl::khr::property::tag::kernel), are
+    // sycl_get(sycl::khr::property::tag::kernel), are
     // dropped here: the reduction implementation wraps the kernel function
     // object in its own lambdas, which cannot embed properties, so the
     // properties are not visible on the kernels that are actually launched.

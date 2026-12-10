@@ -44,10 +44,10 @@ template <typename Prop>
 struct KernelPropertyMetaInfo<Prop, std::enable_if_t<khr::is_property_v<Prop>>>
     : khr::property::detail::kernel_property_ir_attribute<Prop> {};
 
-// Library-side diagnostics of the sycl_khr_kernel_properties getter of the
+// Library-side diagnostics of the sycl_get getter of the
 // (decayed) kernel function object type `KernelType`. A kernel function object
 // must not embed properties via both get(properties_tag) and
-// sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).
+// sycl_get(sycl::khr::property::tag::kernel).
 template <typename KernelType> constexpr void diagnoseKhrKernelProperties() {
   khr::property::detail::diagnose_embedded_kernel_properties<KernelType>();
   static_assert(
@@ -56,7 +56,7 @@ template <typename KernelType> constexpr void diagnoseKhrKernelProperties() {
         khr::property::detail::has_kernel_properties_get<KernelType>::value),
       "A kernel function object must not embed kernel properties via both "
       "get(sycl::ext::oneapi::experimental::properties_tag) and "
-      "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel).");
+      "sycl_get(sycl::khr::property::tag::kernel).");
 }
 
 constexpr bool isSameIRAttributeName(const char *LHS, const char *RHS) {
@@ -105,7 +105,7 @@ struct KhrPropertiesAsTuple<khr::properties<Props...>> {
 };
 #endif
 
-// The properties embedded via the sycl_khr_kernel_properties getter of the
+// The properties embedded via the sycl_get getter of the
 // kernel function object type `KernelType`, as a `std::tuple`.
 template <typename KernelType> struct GetKhrKernelProperties {
 #ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
@@ -151,7 +151,7 @@ struct OneapiEquivalentKernelProperties<khr::properties<Props...>> {
 // The properties embedded into the kernel function object, the last of `Rest`,
 // of a kernel with reductions. Reductions only accept
 // sycl_ext_oneapi_kernel_properties property lists, so the properties embedded
-// via the sycl_khr_kernel_properties getter are lowered to their
+// via the sycl_get getter are lowered to their
 // sycl_ext_oneapi_kernel_properties equivalents.
 template <typename... RestT>
 auto getReductionKernelProperties(const RestT &...Rest) {
@@ -359,7 +359,7 @@ struct KernelWrapper<
             (!isConflictingKhrKernelProperty<KhrProps, MergedProps...>() &&
              ...),
         "A kernel property embedded via "
-        "sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) must "
+        "sycl_get(sycl::khr::property::tag::kernel) must "
         "not also be specified as a sycl_ext_oneapi_kernel_properties "
         "property.");
 #endif

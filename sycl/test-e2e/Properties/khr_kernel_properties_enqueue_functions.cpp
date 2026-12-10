@@ -28,9 +28,7 @@ struct WGKernel {
     if (It.get_global_linear_id() == 0)
       *Out = It.get_local_range(0);
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<WGSize>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<WGSize>; }
 };
 
 struct WGReductionKernel {
@@ -41,17 +39,13 @@ struct WGReductionKernel {
       *Out = It.get_local_range(0);
     Sum += 1;
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<WGSize>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<WGSize>; }
 };
 
 struct SingleTaskKernel {
   std::size_t *Out;
   void operator()() const { *Out = 1; }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<1>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<1>; }
 };
 
 template <typename F> bool throws(errc Code, F &&Func) {

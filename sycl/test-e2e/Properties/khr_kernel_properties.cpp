@@ -27,9 +27,7 @@ template <std::size_t WGSize> struct WGKernel {
     if (It.get_global_linear_id() == 0)
       *Out = It.get_local_range(0);
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<WGSize>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<WGSize>; }
 };
 
 template <std::size_t WGSize> struct WGReductionKernel {
@@ -40,9 +38,7 @@ template <std::size_t WGSize> struct WGReductionKernel {
       *Out = It.get_local_range(0);
     Sum += 1;
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<WGSize>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<WGSize>; }
 };
 
 template <std::uint32_t SGSize> struct SGKernel {
@@ -51,16 +47,12 @@ template <std::uint32_t SGSize> struct SGKernel {
     if (It.get_global_linear_id() == 0)
       *Out = It.get_sub_group().get_max_local_range()[0];
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::sub_group_size<SGSize>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::sub_group_size<SGSize>; }
 };
 
 struct WGHintKernel {
   void operator()(nd_item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size_hint<16>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size_hint<16>; }
 };
 
 template <typename F> bool throws(errc Code, F &&Func) {

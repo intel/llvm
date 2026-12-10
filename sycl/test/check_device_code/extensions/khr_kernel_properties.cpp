@@ -1,7 +1,7 @@
 // RUN: %clangxx -fsycl-device-only -S -Xclang -emit-llvm %s -o - | FileCheck %s
 //
 // Checks that the kernel properties embedded via
-// sycl_khr_kernel_properties(sycl::khr::property::tag::kernel) are lowered to
+// sycl_get(sycl::khr::property::tag::kernel) are lowered to
 // IR attributes, for each kind of kernel invocation.
 
 #define __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
@@ -12,7 +12,7 @@ using namespace sycl::khr;
 
 struct NDRangeKernel {
   void operator()(sycl::nd_item<2>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+  auto sycl_get(kp::tag::kernel) const {
     return properties{kp::work_group_size<8, 4>, kp::work_group_size_hint<2, 2>,
                       kp::sub_group_size<16>};
   }
@@ -20,16 +20,12 @@ struct NDRangeKernel {
 
 struct SingleTaskKernel {
   void operator()() const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<1>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<1>; }
 };
 
 struct RangeKernel {
   void operator()(sycl::item<1>) const {}
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size<1, 2, 3>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size<1, 2, 3>; }
 };
 
 // Reductions wrap the function object in their own kernels.
@@ -38,7 +34,7 @@ struct NDRangeReductionKernel {
   void operator()(sycl::nd_item<1>, Reducer &Sum) const {
     Sum += 1;
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
+  auto sycl_get(kp::tag::kernel) const {
     return properties{kp::work_group_size<64>, kp::sub_group_size<16>};
   }
 };
@@ -48,9 +44,7 @@ struct RangeReductionKernel {
   void operator()(sycl::item<1>, Reducer &Sum) const {
     Sum += 1;
   }
-  auto sycl_khr_kernel_properties(kp::tag::kernel) const {
-    return kp::work_group_size_hint<8>;
-  }
+  auto sycl_get(kp::tag::kernel) const { return kp::work_group_size_hint<8>; }
 };
 
 void test(sycl::queue &q, int *sum) {
