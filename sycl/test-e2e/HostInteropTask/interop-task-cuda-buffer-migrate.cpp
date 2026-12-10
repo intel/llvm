@@ -1,6 +1,6 @@
-// REQUIRES: target-nvidia, cuda_dev_kit
+// REQUIRES: target-nvidia, cuda_dev_kit || !build-mode
 //
-// RUN: %{build} -o %t.out %cuda_options
+// RUN: %{build} %cuda_options -o %t.out
 // RUN: %{run} %t.out
 //
 // Test for buffer use in a context with multiple devices (all found
