@@ -37,6 +37,7 @@ _dsign(double x);
 
 #if defined(__NVPTX__) || defined(__AMDGCN__)
 #include "__sycl_cmath_wrapper_impl.hpp"
+#include "__sycl_complex_impl.hpp"
 #else
 
 #include <sycl/detail/defines_elementary.hpp>
