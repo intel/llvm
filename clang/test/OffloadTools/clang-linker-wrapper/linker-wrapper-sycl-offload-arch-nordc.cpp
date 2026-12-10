@@ -36,6 +36,8 @@
 // WRAP-NEXT: "/usr/bin/ld" {{.*}}[[OBJ]]
 
 // With --emit-fatbin-only the uber-modules are stored in the output container.
+// The arch of an uber-module lists its IGCA targets in sorted order, whatever
+// the order of the input images.
 // RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
 // RUN:   --ocloc-path=%t --linker-path=/usr/bin/ld \
 // RUN:   %t/multi.pack -o %t/multi.fatbin 2>&1 | FileCheck %s --check-prefix=FATBIN
@@ -45,7 +47,9 @@
 // RUN: llvm-objdump --offloading %t/multi.fatbin | FileCheck %s --check-prefix=CONTAINER
 // CONTAINER: OFFLOADING IMAGE [0]:
 // CONTAINER: kind elf
-// CONTAINER: producer sycl
+// CONTAINER-NEXT: arch igca_20ca,igca_30r
+// CONTAINER-NEXT: triple spir64-unknown-unknown
+// CONTAINER-NEXT: producer sycl
 // CONTAINER-NOT: OFFLOADING IMAGE
 
 // A single IGCA target does not require ocloc.
@@ -76,7 +80,8 @@
 // RUN:   --sycl-post-link-options=-allow-device-image-dependencies \
 // RUN:   --linker-path=/usr/bin/ld %t/unresolved.pack -o %t/deps.fatbin
 // RUN: llvm-objdump --offloading %t/deps.fatbin | FileCheck %s --check-prefix=DEPS
-// DEPS: producer sycl
+// DEPS: arch igca_20ca
+// DEPS-NEXT: triple spir64-unknown-unknown
 // RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
 // RUN:   --sycl-allow-device-image-dependencies --linker-path=/usr/bin/ld \
 // RUN:   %t/unresolved.pack -o %t/deps.fatbin 2>&1 \
@@ -95,7 +100,7 @@
 // SPLIT-COUNT-2: ocloc-stub: concat {{.*}}.out {{.*}}.out -out {{.*}}.bin
 // SPLIT-NOT: ocloc-stub
 // RUN: llvm-objdump --offloading %t/split.fatbin | FileCheck %s --check-prefix=SPLIT-CONTAINER
-// SPLIT-CONTAINER-COUNT-2: producer sycl
+// SPLIT-CONTAINER-COUNT-2: arch igca_20ca,igca_30r
 // SPLIT-CONTAINER-NOT: OFFLOADING IMAGE
 
 // When the IGCA targets do not define the same kernels, the device images are
@@ -113,7 +118,10 @@
 // SLICES-NOT: ocloc-stub
 // RUN: llvm-objdump --offloading %t/slices.fatbin \
 // RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
-// SLICES-CONTAINER-COUNT-2: producer sycl
+// SLICES-CONTAINER: OFFLOADING IMAGE [0]:
+// SLICES-CONTAINER: arch igca_30r
+// SLICES-CONTAINER: OFFLOADING IMAGE [1]:
+// SLICES-CONTAINER: arch igca_20ca,igca_30r
 // SLICES-CONTAINER-NOT: OFFLOADING IMAGE
 
 // The fallback and native bfloat16 device libraries are separate images which
@@ -172,7 +180,8 @@
 // MIXED-NOT: ocloc-stub
 // RUN: llvm-objdump --offloading %t/mixed.fatbin \
 // RUN:   | FileCheck %s --check-prefix=MIXED-CONTAINER
-// MIXED-CONTAINER-COUNT-3: producer sycl
+// MIXED-CONTAINER-COUNT-2: arch igca_30r
+// MIXED-CONTAINER: arch igca_20ca,igca_30r
 // MIXED-CONTAINER-NOT: OFFLOADING IMAGE
 // RUN: llvm-strings %t/mixed.fatbin | FileCheck %s --check-prefix=MIXED-STRINGS \
 // RUN:   --implicit-check-not=compile_target
@@ -209,7 +218,7 @@
 // RUN:   %t/bf16-mixed.pack -o %t/bf16-mixed.fatbin
 // RUN: llvm-objdump --offloading %t/bf16-mixed.fatbin \
 // RUN:   | FileCheck %s --check-prefix=BF16-MIXED-CONTAINER
-// BF16-MIXED-CONTAINER: producer sycl
+// BF16-MIXED-CONTAINER: arch igca_20ca,igca_30r
 // BF16-MIXED-CONTAINER-NOT: OFFLOADING IMAGE
 
 //--- resolved.ll

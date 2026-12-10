@@ -2879,12 +2879,14 @@ splitIGCATargetBySlices(const IGCATarget &Target, const IGCASlices &Slices) {
 /// Combines the device images of the IGCA targets in \p Targets into
 /// uber-modules. The images which define the same set of kernels, one from
 /// each IGCA target of their vertical slice in \p Slices, are concatenated via
-/// `ocloc concat`.
+/// `ocloc concat`. The archs of the IGCA targets of every uber-module, joined
+/// with commas in the order of \p Targets, are added to \p UberModuleArchs.
 ///
 /// \returns The list of uber-modules.
 static Expected<std::vector<module_split::SplitModule>>
 createIGCAUberModules(MutableArrayRef<IGCATarget> Targets,
-                      const IGCASlices &Slices, const ArgList &Args) {
+                      const IGCASlices &Slices, const ArgList &Args,
+                      std::vector<std::string> &UberModuleArchs) {
   // Group the images of all targets by the set of kernels they define.
   StringMap<size_t> GroupIndex;
   SmallVector<SmallVector<std::pair<size_t, module_split::SplitModule *>>>
@@ -2933,6 +2935,14 @@ createIGCAUberModules(MutableArrayRef<IGCATarget> Targets,
     if (ArrayRef(GroupTargets) != ExpectedTargets)
       return createStringError(
           "device images of IGCA targets do not define the same kernels");
+
+    // IGCA targets with the same arch but different Intel GPUs give the arch
+    // once.
+    SmallVector<StringRef> Archs;
+    for (size_t TargetIndex : GroupTargets)
+      if (Archs.empty() || Archs.back() != Targets[TargetIndex].Arch)
+        Archs.push_back(Targets[TargetIndex].Arch);
+    UberModuleArchs.push_back(llvm::join(Archs, ","));
 
     module_split::SplitModule &UberModule =
         UberModules.emplace_back(std::move(*Group.front().second));
@@ -4108,7 +4118,10 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     // Targets are collected in parallel, sort them for a deterministic output.
     llvm::sort(IGCATargets,
                [](const sycl::IGCATarget &A, const sycl::IGCATarget &B) {
-                 return std::tie(A.Arch, A.Code) < std::tie(B.Arch, B.Code);
+                 return std::make_tuple(StringRef(A.Arch), StringRef(A.Code),
+                                        A.Triple.str()) <
+                        std::make_tuple(StringRef(B.Arch), StringRef(B.Code),
+                                        B.Triple.str());
                });
     const sycl::IGCASlices Slices = sycl::computeIGCASlices(IGCATargets);
 
@@ -4145,8 +4158,10 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     if (Err)
       return std::move(Err);
 
+    std::vector<std::string> UberModuleArchs;
     Expected<std::vector<module_split::SplitModule>> UberModulesOrErr =
-        sycl::createIGCAUberModules(IGCATargets, Slices, Args);
+        sycl::createIGCAUberModules(IGCATargets, Slices, Args,
+                                    UberModuleArchs);
     if (!UberModulesOrErr)
       return UberModulesOrErr.takeError();
 
@@ -4167,14 +4182,18 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       if (!SYCLImagesOrErr)
         return SYCLImagesOrErr.takeError();
 
-      // The uber-modules are final, so they carry only the SYCL runtime
-      // metadata and no compilation target.
+      // Every uber-module records the IGCA targets whose device images it
+      // holds.
       auto &SYCLImages = Images[OFK_SYCL];
-      for (offloading::SYCLImage &SYCLImage : *SYCLImagesOrErr) {
+      for (auto [SYCLImage, Archs] :
+           llvm::zip_equal(*SYCLImagesOrErr, UberModuleArchs)) {
         OffloadingImage TheImage{};
         TheImage.TheImageKind =
             Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
         TheImage.TheOffloadKind = OFK_SYCL;
+        TheImage.StringData["triple"] =
+            Args.MakeArgString(IGCATargets.front().Triple.str());
+        TheImage.StringData["arch"] = Args.MakeArgString(Archs);
         offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
                                         SYCLImageStringSaver);
         TheImage.Image = std::move(SYCLImage.Image);

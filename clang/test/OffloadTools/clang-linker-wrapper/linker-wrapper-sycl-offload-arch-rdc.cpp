@@ -107,12 +107,16 @@
 // SLICES-NOT: ocloc-stub
 // RUN: llvm-objdump --offloading %t/slices.fatbin \
 // RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
-// SLICES-CONTAINER-COUNT-2: producer sycl
+// SLICES-CONTAINER: OFFLOADING IMAGE [0]:
+// SLICES-CONTAINER: arch igca_30r
+// SLICES-CONTAINER: OFFLOADING IMAGE [1]:
+// SLICES-CONTAINER: arch igca_20ca,igca_30r
 // SLICES-CONTAINER-NOT: OFFLOADING IMAGE
 // RUN: llvm-strings %t/slices.fatbin | FileCheck %s --check-prefix=SLICES-CODE
-// SLICES-CODE-COUNT-2: {{^}}kernel{{$}}
+// SLICES-CODE: {{^}}NonSemantic.IGCA{{$}}
 // SLICES-CODE-NOT: {{^}}kernel{{$}}
 // SLICES-CODE: {{^}}other_kernel{{$}}
+// SLICES-CODE-COUNT-2: {{^}}kernel{{$}}
 // SLICES-CODE-NOT: {{^}}kernel{{$}}
 
 // IGCA targets which split a slice into different device images are
