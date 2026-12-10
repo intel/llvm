@@ -121,6 +121,14 @@ public:
   /// exists.
   void materializeIPCEvent();
 
+  /// Lazily creates the backend UR event first used as an external event.
+  /// Materialized external events avoid the UR event pool to prevent
+  /// lingering side effects.
+  ///
+  /// \param Queue provides the device the UR event is created on
+  /// \return the backend UR handle of the event
+  ur_event_handle_t materializeGraphExternalEvent(queue_impl &Queue);
+
   /// Returns an event UR handle and applies additional logic
   /// related to reusable events.
   ///
@@ -431,8 +439,10 @@ public:
     // handle was materialized by get(), or an event imported via
     // ipc::event::open) also own a UR handle without a queue/command, but they
     // are not interop events and must remain usable with enqueue_signal_event.
+    // The same holds for an event whose handle is first used as a graph
+    // external event.
     return MEvent && MQueue.expired() && !MIsEnqueued && !MCommand &&
-           !MIPCEnabled && !MOpenedFromIpc;
+           !MIPCEnabled && !MOpenedFromIpc && !MGraphExternalMaterialized;
   }
 
   // Initializes the host profiling info for the event.
@@ -492,6 +502,9 @@ protected:
   void *MIPCHandleData = nullptr;
   size_t MIPCHandleDataSize = 0;
 
+  /// True when a reusable event's first usage is an external event.
+  bool MGraphExternalMaterialized = false;
+
 public:
   bool isIPCEnabled() const noexcept { return MIPCEnabled; }
   bool isOpenedFromIpc() const noexcept { return MOpenedFromIpc; }
@@ -547,8 +560,8 @@ protected:
   // when needed.
   void initContextIfNeeded();
 
-  // Creates a backend UR event on \p Device with this event's profiling/IPC
-  // flags. The context must already be bound.
+  // Creates a backend UR event on \p Device with this event's profiling, IPC
+  // and unpooled flags. The context must already be bound.
   ur_event_handle_t createDeviceUrEvent(device_impl &Device);
   // Event class represents 3 different kinds of operations:
   // | type  | has UR event | MContext | MIsHostTask | MIsDefaultConstructed |
@@ -558,6 +571,8 @@ protected:
   // Default constructed event is created with empty ctor in host code, MContext
   // is lazily initialized with default device context on first context query.
   // MEvent is lazily created in first ur handle query.
+  // ipc::event::get and graph_external recording create MEvent early, while
+  // the event is still the default type; the first signal then reuses it.
   bool MIsDefaultConstructed = false;
   bool MIsHostEvent = false;
 };

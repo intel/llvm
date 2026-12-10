@@ -716,6 +716,12 @@ sycl::detail::EnqueueHostTaskData *graph_impl::addNativeHostTaskCallback(
   return MNativeHostTaskCallbacks.back().get();
 }
 
+void graph_impl::addGraphExternalEvents(
+    sycl::span<const sycl::detail::EventImplPtr> WaitEvents) {
+  graph_impl::WriteLock Lock(MMutex);
+  MGraphExternalWaitEvents.insert(WaitEvents.begin(), WaitEvents.end());
+}
+
 void graph_impl::clearQueues(bool NeedsLock) {
   graph_impl::RecQueuesStorage SwappedQueues;
   {
