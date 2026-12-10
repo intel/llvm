@@ -501,9 +501,8 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
                                         const FunctionDecl *fd,
                                         SourceLocation bodyBeginLoc) {
   // Naked functions don't have prologues.
-  if (fd && fd->hasAttr<NakedAttr>()) {
-    cgm.errorNYI(bodyBeginLoc, "naked function decl");
-  }
+  if (fd && fd->hasAttr<NakedAttr>())
+    return;
 
   // If this is an implicit-return-zero function, initialize the return value.
   if (fd && fd->hasImplicitReturnZero()) {
@@ -626,7 +625,7 @@ void CIRGenFunction::startFunction(GlobalDecl gd, QualType returnType,
 
   // When the current function is not void, create an address to store the
   // result value.
-  if (!returnType->isVoidType()) {
+  if (!returnType->isVoidType() && !(fd && fd->hasAttr<NakedAttr>())) {
     // Determine the function body end location.  A function without a body
     // uses its declaration's location, and a null fd uses loc.
     SourceLocation bodyEndLoc = loc;
@@ -749,6 +748,18 @@ void CIRGenFunction::finishFunction(SourceLocation endLoc) {
   assert(deferredConditionalCleanupStack.empty() &&
          "deferred conditional cleanups were not consumed by a "
          "FullExprCleanupScope");
+
+  // Naked functions supply their own epilogue in assembly.
+  if (curCodeDecl && curCodeDecl->hasAttr<NakedAttr>()) {
+    mlir::Location loc = getLoc(endLoc);
+    cir::UnreachableOp::create(builder, loc, /*implicit=*/true);
+    if (ehSpecTryOp) {
+      // The enclosing block also needs a terminator after the try.
+      mlir::OpBuilder::InsertionGuard guard(builder);
+      builder.setInsertionPointAfter(ehSpecTryOp);
+      cir::UnreachableOp::create(builder, loc, /*implicit=*/true);
+    }
+  }
 
   emitEndEHSpec(curCodeDecl);
 }
