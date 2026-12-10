@@ -12,7 +12,6 @@
 #include "ToolChains/AVR.h"
 #include "ToolChains/Arch/RISCV.h"
 #include "ToolChains/BareMetal.h"
-#include "ToolChains/CSKYToolChain.h"
 #include "ToolChains/Clang.h"
 #include "ToolChains/CrossWindows.h"
 #include "ToolChains/Cuda.h"
@@ -54,6 +53,7 @@
 #include "ToolChains/XCore.h"
 #include "ToolChains/ZOS.h"
 #include "clang/Basic/DiagnosticDriver.h"
+#include "clang/Basic/SYCL.h"
 #include "clang/Basic/TargetID.h"
 #include "clang/Basic/Version.h"
 #include "clang/Config/config.h"
@@ -97,9 +97,9 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FileUtilities.h"
 #include "llvm/Support/FormatVariadic.h"
-#include "llvm/Support/LineIterator.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
@@ -426,6 +426,8 @@ phases::ID Driver::getFinalPhase(const ArgList &Args,
     // -{fsyntax-only,-analyze,emit-ast} only run up to the compiler.
   } else if ((PhaseArg = Args.getLastArg(options::OPT_fsyntax_only)) ||
              (PhaseArg = Args.getLastArg(options::OPT_print_supported_cpus)) ||
+             (PhaseArg =
+                  Args.getLastArg(options::OPT_print_supported_tune_cpus)) ||
              (PhaseArg =
                   Args.getLastArg(options::OPT_print_enabled_extensions)) ||
              (PhaseArg = Args.getLastArg(options::OPT_module_file_info)) ||
@@ -1322,12 +1324,14 @@ static void diagnoseSYCLOptions(Compilation &C, bool IsSYCL) {
 
     for (const Arg *A :
          C.getInputArgs().filtered(options::OPT_offload_targets_EQ)) {
-      // Report the spelling the user wrote, e.g. -fsycl-targets=.
-      StringRef Spelling =
-          A->getAlias() ? A->getAlias()->getSpelling() : A->getSpelling();
+      // Skip -fopenmp-targets=. It is an alias of --offload-targets=, but it
+      // names OpenMP targets, not SYCL targets.
+      const Arg *UserArg = A->getAlias() ? A->getAlias() : A;
+      if (UserArg->getOption().getID() == options::OPT_fopenmp_targets_EQ)
+        continue;
       for (StringRef Target : A->getValues())
         if (IsSPIRGenTarget(Target))
-          DiagnoseSPIRGenTarget(Spelling, Target);
+          DiagnoseSPIRGenTarget(UserArg->getSpelling(), Target);
     }
     for (const Arg *A : C.getInputArgs().filtered(
              options::OPT_Xsycl_backend_EQ, options::OPT_Xsycl_frontend_EQ,
@@ -2028,8 +2032,7 @@ static void addSYCLBINLinkImpliedArgs(const Driver &D, InputArgList &UArgs) {
     appendOneArg(UArgs, Opt);
 }
 
-Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList,
-                                      bool CC1MainIsReusable) {
+Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
   llvm::PrettyStackTraceString CrashInfo("Compilation construction");
 
   // FIXME: Handle environment options which affect driver behavior, somewhere
@@ -2373,7 +2376,7 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList,
 
   // The compilation takes ownership of Args.
   Compilation *C = new Compilation(*this, TC, UArgs.release(), TranslatedArgs,
-                                   ContainsError, CC1MainIsReusable);
+                                   ContainsError);
 
   if (!HandleImmediateArgs(*C))
     return C;
@@ -2520,7 +2523,7 @@ bool Driver::getCrashDiagnosticFile(StringRef ReproCrashFilename,
   for (fs::directory_iterator File(CrashDiagDir, EC), FileEnd;
        File != FileEnd && !EC; File.increment(EC)) {
     StringRef FileName = path::filename(File->path());
-    if (!FileName.starts_with(Name))
+    if (!FileName.starts_with(path::filename(DriverExecutable)))
       continue;
     if (fs::status(File->path(), FileStatus))
       continue;
@@ -2919,7 +2922,8 @@ void Driver::generateCompilationDiagnostics(
       Diag(clang::diag::note_drv_command_failed_diag_msg)
           << ReproCrashFilename.str();
     } else { // Suggest a directory for the user to look for .crash files.
-      llvm::sys::path::append(CrashDiagDir, Name);
+      llvm::sys::path::append(CrashDiagDir,
+                              llvm::sys::path::filename(DriverExecutable));
       CrashDiagDir += "_<YYYY-MM-DD-HHMMSS>_<hostname>.crash";
       Diag(clang::diag::note_drv_command_failed_diag_msg)
           << "Crash backtrace is located in";
@@ -3309,6 +3313,7 @@ bool Driver::HandleImmediateArgs(Compilation &C) {
   if (C.getArgs().hasArg(options::OPT_v) ||
       C.getArgs().hasArg(options::OPT__HASH_HASH_HASH) ||
       C.getArgs().hasArg(options::OPT_print_supported_cpus) ||
+      C.getArgs().hasArg(options::OPT_print_supported_tune_cpus) ||
       C.getArgs().hasArg(options::OPT_print_supported_extensions) ||
       C.getArgs().hasArg(options::OPT_print_enabled_extensions)) {
     PrintVersion(C, llvm::errs());
@@ -3441,6 +3446,8 @@ bool Driver::HandleImmediateArgs(Compilation &C) {
                           Action::OFK_Host);
     RegisterEffectiveTriple TripleRAII(TC, Triple);
     switch (RLT) {
+    case ToolChain::RLT_None:
+      break;
     case ToolChain::RLT_CompilerRT:
       llvm::outs() << TC.getCompilerRT(C.getArgs(), "builtins") << "\n";
       break;
@@ -6252,8 +6259,12 @@ class OffloadingActionBuilder final {
 
       bool LinkDeviceLibc = false;
       bool LinkDeviceBuiltin = false;
-      bool NoOffloadLib = !Args.hasFlag(options::OPT_offloadlib,
-                                        options::OPT_no_offloadlib, true);
+      // Use the device toolchain args so options passed via -Xarch_device
+      // (e.g. -Xarch_device --no-offloadlib) are honored.
+      const llvm::opt::DerivedArgList &TCArgs =
+          C.getArgsForToolChain(TC, BA, Action::OFK_SYCL);
+      bool NoOffloadLib = !TCArgs.hasFlag(options::OPT_offloadlib,
+                                          options::OPT_no_offloadlib, true);
       if (TC->getTriple().isSPIROrSPIRV() && !NoOffloadLib) {
         if (std::optional<std::string> StdlibPath = TC->getStdlibPath()) {
           LinkDeviceLibc = true;
@@ -6277,10 +6288,12 @@ class OffloadingActionBuilder final {
       // specific libs and doing a separate directory search.  Each toolchain
       // has their own getDeviceLibs that we can potentially use.
       DeviceLibraries =
-          SYCLTC.getDeviceLibNames(C.getDriver(), Args, TC->getTriple());
+          SYCLTC.getDeviceLibNames(C.getDriver(), TCArgs, TC->getTriple());
       if (LinkDeviceLibc) {
         ToolChain::BitCodeLibraryInfo DeviceLibcInfo("libc.bc");
         DeviceLibraries.emplace_back(DeviceLibcInfo);
+        ToolChain::BitCodeLibraryInfo DeviceLibmInfo("libm.bc");
+        DeviceLibraries.emplace_back(DeviceLibmInfo);
       }
       // There is some work in upstream to enable compiler-rt builtins for
       // SYCL: https://github.com/llvm/llvm-project/pull/218528, we will
@@ -6344,9 +6357,7 @@ class OffloadingActionBuilder final {
       }
 
       // For NVPTX we also need to link with the CUDA libdevice
-      if (TC->getTriple().isNVPTX() &&
-          Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
-                       true)) {
+      if (TC->getTriple().isNVPTX() && !NoOffloadLib) {
         const toolchains::CudaToolChain *CudaTC =
             static_cast<const toolchains::CudaToolChain *>(TC);
         std::string LibDeviceFile =
@@ -7974,6 +7985,7 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
   }
 
   for (auto Opt : {options::OPT_print_supported_cpus,
+                   options::OPT_print_supported_tune_cpus,
                    options::OPT_print_supported_extensions,
                    options::OPT_print_enabled_extensions}) {
     // If --print-supported-cpus, -mcpu=? or -mtune=? is specified, build a
@@ -8384,6 +8396,31 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
 
   Args.ClaimAllArgs(options::OPT_offload_arch_EQ);
   Args.ClaimAllArgs(options::OPT_no_offload_arch_EQ);
+
+  // For SYCL, compile once per IGCA target, e.g. once for igca_30r for both
+  // xe-mtl-u and xe-mtl-h, and record its Intel GPUs for ahead-of-time
+  // compilation.
+  // TODO: Do this for other offload kinds too. Their SPIR-V device link
+  // (spirv-link or llvm-lto) doesn't run ocloc for the "code" list yet; only
+  // the SYCL device link (clang-sycl-linker) does.
+  // A SPIR AOT target passes the Intel GPU to ocloc with -device, and a SYCL
+  // spelling of an Intel GPU, e.g. pvc, has no IGCA target, so both keep the
+  // name as given.
+  if (Kind == Action::OFK_SYCL && !TC.getTriple().isSPIRAOT()) {
+    llvm::DenseSet<StringRef> Targets;
+    for (StringRef Arch : Archs) {
+      // The device job for an Intel GPU is named after its IGCA target; other
+      // values are kept as given.
+      OffloadArch ID = StringToOffloadArch(Arch);
+      bool IsIGCADevice = ID.isIntelGPU() && !ID.isIntelArchKind();
+      StringRef Target =
+          IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
+      Targets.insert(Target);
+      if (IsIGCADevice)
+        C.addIGCADevice(&TC, Target, Arch);
+    }
+    Archs = std::move(Targets);
+  }
 
   SmallVector<StringRef> Sorted(Archs.begin(), Archs.end());
   llvm::sort(Sorted);
@@ -9244,10 +9281,9 @@ void Driver::BuildJobs(Compilation &C) const {
                        /*TargetDeviceOffloadKind*/ Action::OFK_None);
   }
 
-  // Unless the callback explicitly supports repeated invocation, use a
-  // separate process when there is more than one job. Process execution
-  // statistics always require a separate process.
-  if ((C.getJobs().size() > 1 && !C.isCC1MainReusable()) || CCPrintProcessStats)
+  // If we have more than one job, then disable integrated-cc1 for now. Do this
+  // also when we need to report process execution statistics.
+  if (C.getJobs().size() > 1 || CCPrintProcessStats)
     for (auto &J : C.getJobs())
       J.InProcess = false;
 
@@ -11440,7 +11476,7 @@ const ToolChain &Driver::getToolChain(const ArgList &Args,
         TC = std::make_unique<toolchains::SPIRVToolChain>(*this, Target, Args);
         break;
       case llvm::Triple::csky:
-        TC = std::make_unique<toolchains::CSKYToolChain>(*this, Target, Args);
+        TC = std::make_unique<toolchains::BareMetal>(*this, Target, Args);
         break;
       case llvm::Triple::amdgpu:
       case llvm::Triple::r600:
@@ -11703,10 +11739,8 @@ llvm::Error driver::expandResponseFiles(SmallVectorImpl<const char *> &Args,
   if (MarkEOLs && Args.size() > 1 && StringRef(Args[1]).starts_with("-cc1"))
     MarkEOLs = false;
 
-  llvm::cl::ExpansionContext ECtx(Alloc, Tokenizer);
+  llvm::cl::ExpansionContext ECtx(Alloc, Tokenizer, FS);
   ECtx.setMarkEOLs(MarkEOLs);
-  if (FS)
-    ECtx.setVFS(FS);
 
   if (llvm::Error Err = ECtx.expandResponseFiles(Args))
     return Err;

@@ -69,6 +69,11 @@ Changelog
 |           | adjusting event synchronization modes on      |
 |           | reusable events.                              |
 +-----------+-----------------------------------------------+
+| 1.2       | Profiling info is only available for events   |
+|           | created with                                  |
+|           | ``${X}_EXP_EVENT_FLAG_ENABLE_PROFILING``,     |
+|           | regardless of the signaling queue.            |
++-----------+-----------------------------------------------+
 
 
 Support

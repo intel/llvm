@@ -55,6 +55,16 @@ ur_result_t setupContext(ur_context_handle_t Context, uint32_t numDevices,
   return UR_RESULT_SUCCESS;
 }
 
+// Must run on every exit, including errors, or already created events leak.
+ur_result_t deferEvents(ur_queue_handle_t hQueue,
+                        const std::vector<ur_event_handle_t> &Events,
+                        ur_result_t Result) {
+  getMsanInterceptor()
+      ->getContextInfo(GetContext(hQueue))
+      ->DeferredEvents.add(Events);
+  return Result;
+}
+
 ur_result_t urEnqueueUSMFill2DFallback(ur_queue_handle_t hQueue, void *pMem,
                                        size_t pitch, size_t patternSize,
                                        const void *pPattern, size_t width,
@@ -77,21 +87,19 @@ ur_result_t urEnqueueUSMFill2DFallback(ur_queue_handle_t hQueue, void *pMem,
   for (size_t HeightIndex = 0; HeightIndex < height; HeightIndex++) {
     ur_event_handle_t Event = nullptr;
 
-    UR_CALL(pfnUSMFill(hQueue, (void *)((char *)pMem + pitch * HeightIndex),
-                       patternSize, pPattern, width, WaitEvents.size(),
-                       WaitEvents.data(), &Event));
+    Result = pfnUSMFill(hQueue, (void *)((char *)pMem + pitch * HeightIndex),
+                        patternSize, pPattern, width, WaitEvents.size(),
+                        WaitEvents.data(), &Event);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, WaitEvents, Result);
+    }
 
     WaitEvents.push_back(Event);
   }
 
-  UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-      hQueue, WaitEvents.size(), WaitEvents.data(), phEvent));
-
-  getMsanInterceptor()
-      ->getContextInfo(GetContext(hQueue))
-      ->DeferredEvents.add(WaitEvents);
-
-  return UR_RESULT_SUCCESS;
+  Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+      hQueue, WaitEvents.size(), WaitEvents.data(), phEvent);
+  return deferEvents(hQueue, WaitEvents, Result);
 }
 
 } // namespace
@@ -835,15 +843,17 @@ ur_result_t urEnqueueMemBufferWrite(
         getMsanInterceptor()->getDeviceInfo(Device);
     uptr ShadowAddr = DeviceInfo->Shadow->MemToShadow((uptr)pDst + offset);
     Event = nullptr;
-    UR_CALL(EnqueueUSMSetZero(hQueue, (void *)ShadowAddr, size,
-                              numEventsInWaitList, phEventWaitList, &Event));
+    ur_result_t Result =
+        EnqueueUSMSetZero(hQueue, (void *)ShadowAddr, size, numEventsInWaitList,
+                          phEventWaitList, &Event);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, Events, Result);
+    }
     Events.push_back(Event);
 
-    UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-        hQueue, Events.size(), Events.data(), phEvent));
-    getMsanInterceptor()
-        ->getContextInfo(GetContext(hQueue))
-        ->DeferredEvents.add(Events);
+    Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+        hQueue, Events.size(), Events.data(), phEvent);
+    return deferEvents(hQueue, Events, Result);
   } else {
     UR_CALL(pfnMemBufferWrite(hQueue, hBuffer, blockingWrite, offset, size,
                               pSrc, numEventsInWaitList, phEventWaitList,
@@ -1033,16 +1043,17 @@ ur_result_t urEnqueueMemBufferCopy(
     uptr SrcShadowAddr =
         DeviceInfo->Shadow->MemToShadow((uptr)SrcHandle + srcOffset);
     Event = nullptr;
-    UR_CALL(getContext()->urDdiTable.Enqueue.pfnUSMMemcpy(
+    ur_result_t Result = getContext()->urDdiTable.Enqueue.pfnUSMMemcpy(
         hQueue, false, (void *)DstShadowAddr, (void *)SrcShadowAddr, size,
-        numEventsInWaitList, phEventWaitList, &Event));
+        numEventsInWaitList, phEventWaitList, &Event);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, Events, Result);
+    }
     Events.push_back(Event);
 
-    UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-        hQueue, Events.size(), Events.data(), phEvent));
-    getMsanInterceptor()
-        ->getContextInfo(GetContext(hQueue))
-        ->DeferredEvents.add(Events);
+    Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+        hQueue, Events.size(), Events.data(), phEvent);
+    return deferEvents(hQueue, Events, Result);
   } else {
     UR_CALL(pfnMemBufferCopy(hQueue, hBufferSrc, hBufferDst, srcOffset,
                              dstOffset, size, numEventsInWaitList,
@@ -1163,15 +1174,17 @@ ur_result_t urEnqueueMemBufferFill(
         getMsanInterceptor()->getDeviceInfo(Device);
     uptr ShadowAddr = DeviceInfo->Shadow->MemToShadow((uptr)Handle + offset);
     Event = nullptr;
-    UR_CALL(EnqueueUSMSetZero(hQueue, (void *)ShadowAddr, size,
-                              numEventsInWaitList, phEventWaitList, &Event));
+    ur_result_t Result =
+        EnqueueUSMSetZero(hQueue, (void *)ShadowAddr, size, numEventsInWaitList,
+                          phEventWaitList, &Event);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, Events, Result);
+    }
     Events.push_back(Event);
 
-    UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-        hQueue, Events.size(), Events.data(), phEvent));
-    getMsanInterceptor()
-        ->getContextInfo(GetContext(hQueue))
-        ->DeferredEvents.add(Events);
+    Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+        hQueue, Events.size(), Events.data(), phEvent);
+    return deferEvents(hQueue, Events, Result);
   } else {
     UR_CALL(pfnMemBufferFill(hQueue, hBuffer, pPattern, patternSize, offset,
                              size, numEventsInWaitList, phEventWaitList,
@@ -1403,20 +1416,19 @@ ur_result_t urEnqueueUSMFill(
     uptr MemShadow = DeviceInfo->Shadow->MemToShadow((uptr)pMem);
 
     ur_event_handle_t ShadowEvent = nullptr;
-    UR_CALL(EnqueueUSMSetZero(hQueue, (void *)MemShadow, size, 0, nullptr,
-                              &ShadowEvent));
+    ur_result_t Result = EnqueueUSMSetZero(hQueue, (void *)MemShadow, size, 0,
+                                           nullptr, &ShadowEvent);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, Events, Result);
+    }
     Events.push_back(ShadowEvent);
   }
 
   // NOTE: No need to set origin, since its shadow is clean
 
-  UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-      hQueue, Events.size(), Events.data(), phEvent));
-  getMsanInterceptor()
-      ->getContextInfo(GetContext(hQueue))
-      ->DeferredEvents.add(Events);
-
-  return UR_RESULT_SUCCESS;
+  ur_result_t Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+      hQueue, Events.size(), Events.data(), phEvent);
+  return deferEvents(hQueue, Events, Result);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1467,8 +1479,12 @@ ur_result_t urEnqueueUSMMemcpy(
       const auto DstShadow = DstDI->Shadow->MemToShadow((uptr)pDst);
 
       ur_event_handle_t ShadowEvent = nullptr;
-      UR_CALL(pfnUSMMemcpy(hQueue, blocking, (void *)DstShadow,
-                           (void *)SrcShadow, size, 0, nullptr, &ShadowEvent));
+      ur_result_t Result =
+          pfnUSMMemcpy(hQueue, blocking, (void *)DstShadow, (void *)SrcShadow,
+                       size, 0, nullptr, &ShadowEvent);
+      if (Result != UR_RESULT_SUCCESS) {
+        return deferEvents(hQueue, Events, Result);
+      }
       Events.push_back(ShadowEvent);
     }
     if (getContext()->Options.MsanCheckHostAndSharedUSM ||
@@ -1480,9 +1496,12 @@ ur_result_t urEnqueueUSMMemcpy(
       const auto DstOrigin = DstDI->Shadow->MemToOrigin((uptr)pDst);
 
       ur_event_handle_t ShadowEvent = nullptr;
-      UR_CALL(pfnUSMMemcpy(
+      ur_result_t Result = pfnUSMMemcpy(
           hQueue, blocking, (void *)DstOrigin, (void *)SrcOriginBegin,
-          SrcOriginEnd - SrcOriginBegin, 0, nullptr, &ShadowEvent));
+          SrcOriginEnd - SrcOriginBegin, 0, nullptr, &ShadowEvent);
+      if (Result != UR_RESULT_SUCCESS) {
+        return deferEvents(hQueue, Events, Result);
+      }
       Events.push_back(ShadowEvent);
     }
   } else if (IsDstUSM) {
@@ -1494,19 +1513,18 @@ ur_result_t urEnqueueUSMMemcpy(
     {
       const auto DstShadow = DstDI->Shadow->MemToShadow((uptr)pDst);
       ur_event_handle_t ShadowEvent = nullptr;
-      UR_CALL(EnqueueUSMSetZero(hQueue, (void *)DstShadow, size, 0, nullptr,
-                                &ShadowEvent));
+      ur_result_t Result = EnqueueUSMSetZero(hQueue, (void *)DstShadow, size, 0,
+                                             nullptr, &ShadowEvent);
+      if (Result != UR_RESULT_SUCCESS) {
+        return deferEvents(hQueue, Events, Result);
+      }
       Events.push_back(ShadowEvent);
     }
   }
 
-  UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-      hQueue, Events.size(), Events.data(), phEvent));
-  getMsanInterceptor()
-      ->getContextInfo(GetContext(hQueue))
-      ->DeferredEvents.add(Events);
-
-  return UR_RESULT_SUCCESS;
+  ur_result_t Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+      hQueue, Events.size(), Events.data(), phEvent);
+  return deferEvents(hQueue, Events, Result);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1556,20 +1574,20 @@ ur_result_t urEnqueueUSMFill2D(
 
     const char Pattern = 0;
     ur_event_handle_t ShadowEvent = nullptr;
-    UR_CALL(pfnUSMFill2D(hQueue, (void *)MemShadow, pitch, 1, &Pattern, width,
-                         height, 0, nullptr, &ShadowEvent));
+    ur_result_t Result =
+        pfnUSMFill2D(hQueue, (void *)MemShadow, pitch, 1, &Pattern, width,
+                     height, 0, nullptr, &ShadowEvent);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, Events, Result);
+    }
     Events.push_back(ShadowEvent);
   }
 
   // NOTE: No need to set origin, since its shadow is clean
 
-  UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-      hQueue, Events.size(), Events.data(), phEvent));
-  getMsanInterceptor()
-      ->getContextInfo(GetContext(hQueue))
-      ->DeferredEvents.add(Events);
-
-  return UR_RESULT_SUCCESS;
+  ur_result_t Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+      hQueue, Events.size(), Events.data(), phEvent);
+  return deferEvents(hQueue, Events, Result);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1628,9 +1646,12 @@ ur_result_t urEnqueueUSMMemcpy2D(
       const auto DstShadow = DstDI->Shadow->MemToShadow((uptr)pDst);
 
       ur_event_handle_t ShadowEvent = nullptr;
-      UR_CALL(pfnUSMMemcpy2D(hQueue, blocking, (void *)DstShadow, dstPitch,
-                             (void *)SrcShadow, srcPitch, width, height, 0,
-                             nullptr, &ShadowEvent));
+      ur_result_t Result = pfnUSMMemcpy2D(
+          hQueue, blocking, (void *)DstShadow, dstPitch, (void *)SrcShadow,
+          srcPitch, width, height, 0, nullptr, &ShadowEvent);
+      if (Result != UR_RESULT_SUCCESS) {
+        return deferEvents(hQueue, Events, Result);
+      }
       Events.push_back(ShadowEvent);
     }
 
@@ -1648,9 +1669,13 @@ ur_result_t urEnqueueUSMMemcpy2D(
             SrcDI->Shadow->MemToOrigin((uptr)pSrc + srcPitch * HeightIndex +
                                        width - 1) +
             MSAN_ORIGIN_GRANULARITY;
-        pfnUSMMemcpy(hQueue, false, (void *)DstOrigin, (void *)SrcOrigin,
-                     SrcOriginEnd - SrcOrigin, numEventsInWaitList,
-                     phEventWaitList, &ShadowEvent);
+        ur_result_t Result =
+            pfnUSMMemcpy(hQueue, false, (void *)DstOrigin, (void *)SrcOrigin,
+                         SrcOriginEnd - SrcOrigin, numEventsInWaitList,
+                         phEventWaitList, &ShadowEvent);
+        if (Result != UR_RESULT_SUCCESS) {
+          return deferEvents(hQueue, Events, Result);
+        }
         Events.push_back(ShadowEvent);
       }
     }
@@ -1663,19 +1688,18 @@ ur_result_t urEnqueueUSMMemcpy2D(
     const auto DstShadow = DstDI->Shadow->MemToShadow((uptr)pDst);
     const char Pattern = 0;
     ur_event_handle_t ShadowEvent = nullptr;
-    UR_CALL(urEnqueueUSMFill2DFallback(hQueue, (void *)DstShadow, dstPitch, 1,
-                                       &Pattern, width, height, 0, nullptr,
-                                       &ShadowEvent));
+    ur_result_t Result = urEnqueueUSMFill2DFallback(
+        hQueue, (void *)DstShadow, dstPitch, 1, &Pattern, width, height, 0,
+        nullptr, &ShadowEvent);
+    if (Result != UR_RESULT_SUCCESS) {
+      return deferEvents(hQueue, Events, Result);
+    }
     Events.push_back(ShadowEvent);
   }
 
-  UR_CALL(getContext()->urDdiTable.Enqueue.pfnEventsWait(
-      hQueue, Events.size(), Events.data(), phEvent));
-  getMsanInterceptor()
-      ->getContextInfo(GetContext(hQueue))
-      ->DeferredEvents.add(Events);
-
-  return UR_RESULT_SUCCESS;
+  ur_result_t Result = getContext()->urDdiTable.Enqueue.pfnEventsWait(
+      hQueue, Events.size(), Events.data(), phEvent);
+  return deferEvents(hQueue, Events, Result);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
