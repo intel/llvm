@@ -178,6 +178,25 @@ public:
   /// Returns a process-unique ID associated with this graph object.
   size_t get_id() const noexcept;
 
+  /// Queries a characteristic of this graph.
+  ///
+  /// @tparam Param One of the descriptors in the `info::graph` namespace which
+  /// is valid in the modifiable state.
+  /// @return The value of the queried characteristic.
+  template <typename Param>
+  typename Param::return_type get_info() const noexcept {
+    static_assert(detail::is_graph_info_desc<Param>::value,
+                  "Param must be one of the info descriptors in the "
+                  "sycl::ext::oneapi::experimental::info::graph namespace.");
+
+    static_assert(
+        detail::graph_info_desc<Param, graph_state::modifiable>::valid,
+        "This info descriptor is not valid for a graph in "
+        "the modifiable state.");
+
+    return get_info_impl<Param>();
+  }
+
   /// Common Reference Semantics
   friend bool operator==(const modifiable_command_graph &LHS,
                          const modifiable_command_graph &RHS) {
@@ -220,6 +239,11 @@ protected:
   void print_graph(sycl::detail::string_view path, bool verbose = false) const;
 
   void setDestructionCallbackImpl(std::function<void()> Callback);
+
+  /// Per-descriptor implementation of get_info(). Specialized in the runtime
+  /// library for each descriptor valid in the modifiable state.
+  template <typename Param>
+  typename Param::return_type get_info_impl() const noexcept;
 
   std::shared_ptr<detail::graph_impl> impl;
 
