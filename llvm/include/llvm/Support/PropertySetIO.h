@@ -91,6 +91,10 @@ public:
 
   PropertyValue &operator=(const PropertyValue &P);
 
+  /// Two values are equal if they have the same type and the same bytes.
+  bool operator==(const PropertyValue &P) const;
+  bool operator!=(const PropertyValue &P) const { return !(*this == P); }
+
   // get property value as unsigned 32-bit integer
   uint32_t asUint32() const {
     if (Ty != UINT32)
