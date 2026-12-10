@@ -33,7 +33,7 @@ beginning of Q1 2027.
 
 ### **[Latest]** `7.2.0` release
 
-This release was made from the
+This release is made from the
 [`sycl-rel-7_2`](https://github.com/intel/llvm/tree/sycl-rel-7_2) branch and we
 have the following tags published:
 - [`v7.2.0`](https://github.com/intel/llvm/releases/tag/v7.2.0)
@@ -89,7 +89,7 @@ will be backported to them and no new tags will be made.
 
 #### `6.1.0` release
 
-This release was made from
+This release is made from
 the [`sycl-rel-6_1_0`](https://github.com/intel/llvm/tree/sycl-rel-6_1_0)
 branch and we have the following tags published:
 - [`v6.1.0`](https://github.com/intel/llvm/releases/tag/v6.1.0)
