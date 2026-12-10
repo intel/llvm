@@ -8,6 +8,8 @@
 // With the new offloading model the object already contains the wrapped device
 // images, so a plain host link is enough. The old model extracts them from the
 // object's offload bundle at a -fsycl link. On Windows, -fsycl also selects the
-// dynamic C runtime that the object was compiled for.
-// RUN: %clangxx %if new-offload-model && linux %{ -Wno-unused-command-line-argument %t.o -o %t.out %sycl_options %} %else %{ -fsycl %t.o -o %t.out %}
+// dynamic C runtime that the object was compiled for. This step only links, so
+// compile options such as /EHsc on Windows go unused, and
+// -Wno-unused-command-line-argument keeps -Werror from failing on them.
+// RUN: %clangxx -Wno-unused-command-line-argument %if new-offload-model && linux %{ %t.o -o %t.out %sycl_options %} %else %{ -fsycl %t.o -o %t.out %}
 // RUN: %{run} %t.out
