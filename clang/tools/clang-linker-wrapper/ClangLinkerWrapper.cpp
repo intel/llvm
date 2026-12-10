@@ -643,6 +643,42 @@ static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
              .isValid();
 }
 
+/// Returns the target that the SYCL runtime matches a device image against:
+/// spir64_gen for an IGCA target with Intel GPUs, spir64 for spirv64, and the
+/// arch of \p Triple otherwise.
+static StringRef getSYCLRuntimeTarget(const ArgList &LinkerArgs,
+                                      const llvm::Triple &Triple) {
+  if (isIGCATargetAOT(LinkerArgs))
+    return "spir64_gen";
+  StringRef Arch = Triple.getArchName();
+  return Arch == "spirv64" ? "spir64" : Arch;
+}
+
+/// Returns true if every Intel GPU in \p Devices converts bfloat16 natively.
+/// Keep in sync with GPUArchsWithNBF16 in clang/lib/Driver/ToolChains/SYCL.cpp.
+static bool haveNativeBF16(ArrayRef<std::string> Devices) {
+  return llvm::all_of(Devices, [](StringRef Device) {
+    switch (llvm::IntelGPU::parseArch(Device)) {
+    case llvm::IntelGPU::GK_XE_PVC:
+    case llvm::IntelGPU::GK_XE_ACM_G10:
+    case llvm::IntelGPU::GK_XE_ACM_G11:
+    case llvm::IntelGPU::GK_XE_ACM_G12:
+    case llvm::IntelGPU::GK_XE_BMG_G21:
+    case llvm::IntelGPU::GK_XE_LNL_M:
+    case llvm::IntelGPU::GK_XE_PTL_H:
+    case llvm::IntelGPU::GK_XE_PTL_U:
+    case llvm::IntelGPU::GK_XE_WCL:
+    case llvm::IntelGPU::GK_XE_CRI:
+    case llvm::IntelGPU::GK_XE_NVL_S:
+    case llvm::IntelGPU::GK_XE_NVL_U:
+    case llvm::IntelGPU::GK_XE_NVL_P:
+      return true;
+    default:
+      return false;
+    }
+  });
+}
+
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
 /// CPU or GPU: for a SPIR AOT \p Triple, or for an IGCA target with Intel GPUs.
 static bool isSPIRAOTImage(const ArgList &LinkerArgs,
@@ -1313,13 +1349,7 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
   // TODO: Fix SYCL runtime to accept other triples
   std::string EmbeddedIRTarget("llvm_");
   EmbeddedIRTarget.append(Target.getArchName());
-  StringRef RegularTarget(Target.getArchName());
-  if (RegularTarget == "spirv64")
-    RegularTarget = "spir64";
-  // An IGCA target with Intel GPUs is a native GPU binary, so give it the
-  // spir64_gen runtime target, which matches only Intel GPUs.
-  if (!IsEmbeddedIR && isIGCATargetAOT(Args))
-    RegularTarget = "spir64_gen";
+  StringRef RegularTarget = getSYCLRuntimeTarget(Args, Target);
 
   for (const module_split::SplitModule &SI : SplitModules) {
     if (!OffloadImageDumpDir.empty() && !DryRun) {
@@ -1860,7 +1890,8 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
 ///
 /// SPIR/SPIRV device libraries are linked at compile time using
 /// -mlink-builtin-bitcode. This function now primarily handles device library
-/// linking for non-SPIR targets (NVPTX, AMD) at link time.
+/// linking for non-SPIR targets (NVPTX, AMD) at link time, and the bfloat16
+/// library for an IGCA target with Intel GPUs, whose GPUs are known only here.
 ///
 /// The legacy -sycl-device-libraries option (fat objects) has been removed.
 /// Use --bitcode-library=<triple>=<path> for device libraries instead.
@@ -1903,6 +1934,19 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
                                    " does not exist.");
 
     DeviceLibFiles.emplace_back(LibraryPath.str());
+  }
+
+  // ocloc compiles an IGCA target with Intel GPUs, so link the bfloat16
+  // library now, native only if every GPU supports it. For SPIR-V images the
+  // SYCL runtime picks one instead.
+  if (isIGCATargetAOT(Args)) {
+    SmallString<128> BF16Lib(
+        Args.getLastArgValue(OPT_sycl_device_library_location_EQ));
+    sys::path::append(BF16Lib, haveNativeBF16(Args.getAllArgValues(OPT_code_EQ))
+                                   ? "libsycl-native-bfloat16.bc"
+                                   : "libsycl-fallback-bfloat16.bc");
+    if (sys::fs::exists(BF16Lib))
+      DeviceLibFiles.emplace_back(BF16Lib.str());
   }
 
   // No device library files provided, second device linking step not required.
@@ -3386,9 +3430,13 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       std::vector<module_split::SplitModule> &Modules = *ModulesOrErr;
       if (OutputSYCLBIN) {
         SYCLBIN::SYCLBINModuleDesc MD;
-        MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
-        MD.TargetTriple =
-            llvm::Triple{LinkerArgs.getLastArgValue(OPT_triple_EQ)};
+        // SYCLBIN stores a module with an arch as native code, so SPIR-V,
+        // e.g. for an IGCA target alone or "generic", gets no arch.
+        if (!TargetTriple.isSPIROrSPIRV() || IsAOT)
+          MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
+        MD.TargetTriple = TargetTriple;
+        MD.TargetTriple.setArchName(
+            sycl::getSYCLRuntimeTarget(LinkerArgs, TargetTriple));
         MD.SplitModules = std::move(Modules);
         std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
         SYCLBINModules.emplace_back(std::move(MD));
