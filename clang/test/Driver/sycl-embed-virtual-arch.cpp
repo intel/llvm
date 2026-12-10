@@ -1,4 +1,5 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
+/// On sycl-web, --offload-arch with -fsycl requires --offload-new-driver.
 
 /// FIXME: sycl-web does not default -fsycl to the new offloading driver, and
 /// without an explicit SYCL target it maps --offload-arch=xe-mtl-u to
