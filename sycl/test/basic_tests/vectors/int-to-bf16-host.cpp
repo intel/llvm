@@ -1,8 +1,8 @@
 // RUN: %clangxx %fsycl-host-only -fsyntax-only -Xclang -verify %s -I %sycl_include
 // expected-no-diagnostics
 
-// This is a regression test for conversion between integer types and bfloat16 on the host.
-// This used to fail to compile in the past.
+// This is a regression test for conversion between integer types and bfloat16
+// on the host. This used to fail to compile in the past.
 
 #include <sycl/sycl.hpp>
 
