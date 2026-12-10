@@ -30,6 +30,26 @@
 // MTL: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
 // MTL-NOT: -exclude_ir
 
+// With a single Intel GPU, sycl-post-link drops the kernels which the GPU does
+// not support, as for spir64_gen. With several Intel GPUs no kernels are
+// dropped.
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/pvc.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=FILTER-PVC
+// FILTER-PVC: sycl-post-link"{{.*}} -o intel_gpu_pvc,{{.*}}.table
+// RUN: llvm-offload-binary -o %t/mtl-u.pack \
+// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/mtl-u.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=FILTER-MTL-U
+// FILTER-MTL-U: sycl-post-link"{{.*}} -o intel_gpu_mtl_u,{{.*}}.table
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/mtl.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=NO-FILTER
+// NO-FILTER: sycl-post-link"
+// NO-FILTER-NOT: intel_gpu_
+// NO-FILTER-SAME: {{$}}
+
 // --no-offload-embed-virtual-arch drops the SPIR-V from the native binary.
 // RUN: llvm-offload-binary -o %t/no-embed.pack \
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,embed-virtual-arch=0

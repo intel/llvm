@@ -971,7 +971,17 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen && !Arch.empty() &&
       !IsDevicePassedWithSyclTargetBackend && Arch != "*")
     OutputPathWithArch = "intel_gpu_" + Arch.str() + "," + OutputPathWithArch;
-  else if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+  else if (isIGCATargetAOT(Args) &&
+           Args.getAllArgValues(OPT_code_EQ).size() == 1) {
+    // Likewise for an IGCA target compiled ahead of time for a single Intel
+    // GPU, e.g. "xe-mtl-u" is passed as "intel_gpu_mtl_u", so that the kernels
+    // which the GPU does not support are dropped.
+    StringRef Code = Args.getLastArgValue(OPT_code_EQ);
+    Code.consume_front("xe-");
+    std::string Device = Code.str();
+    llvm::replace(Device, '-', '_');
+    OutputPathWithArch = "intel_gpu_" + Device + "," + OutputPathWithArch;
+  } else if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
     OutputPathWithArch = "spir64_x86_64," + OutputPathWithArch;
 
   SmallVector<StringRef, 8> CmdArgs;
