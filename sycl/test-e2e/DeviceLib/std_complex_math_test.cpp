@@ -12,7 +12,8 @@
 /// infinity, and exponential-overflow cases. On non-Windows platforms, also
 /// exercises additional transcendental functions and multiplication/division
 /// across finite, infinite, and NaN inputs.
-/// Windows requires FP64 support because MSVC uses double internally.
+/// On Windows, MSVC's std::complex<float> implementation may use double
+/// internally; devices lacking FP64 support may see failures or differences.
 ///
 //===----------------------------------------------------------------------===//
 // TODO: Remove 'UNSUPPORTED' below once

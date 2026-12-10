@@ -8,8 +8,9 @@
 ///
 /// \file
 /// Tests separate compilation and linking of SYCL host and device code using
-/// single- and double-precision complex math workloads. Verifies that the
-/// resulting executables run correctly.
+/// single-precision complex math. Verifies that the resulting executable runs
+/// correctly. The FP64 variant is tested separately in
+/// `separate_compile_fp64_test.cpp`.
 ///
 //===----------------------------------------------------------------------===//
 // TODO: Remove 'UNSUPPORTED' below once
@@ -37,17 +38,3 @@
 // >> linking...
 // RUN: %clangxx %t_host.o %t_device.o -Wno-unused-command-line-argument -o %t.out %sycl_options %{mathflags}
 // RUN: %{run} %t.out
-
-// REQUIRES: aspect-fp64
-// >> device build and integration header generation...
-// RUN: %{build} -fsycl-link  %S/std_complex_math_fp64_test.cpp -o %t_fp64_device.o %{mathflags}
-// RUN: %clangxx %{sycl_target_opts} -fsycl-device-only             \
-// RUN: -Xclang -fsycl-int-header=std_complex_math_fp64_test_ihdr.h \
-// RUN: %S/std_complex_math_fp64_test.cpp -Wno-sycl-strict %{mathflags}
-// >> host compilation...
-// RUN: %clangxx %cxx_std_optionc++17 -Wno-error=unused-command-line-argument %sycl_include -Wno-error=ignored-attributes \
-// RUN: %include_option std_complex_math_fp64_test_ihdr.h -c %S/std_complex_math_fp64_test.cpp       \
-// RUN: -o %t_fp64_host.o %sycl_options -Wno-sycl-strict %{mathflags}
-// >> linking...
-// RUN: %clangxx %t_fp64_host.o %t_fp64_device.o -Wno-unused-command-line-argument -o %t_fp64.out %sycl_options %{mathflags}
-// RUN: %{run} %t_fp64.out

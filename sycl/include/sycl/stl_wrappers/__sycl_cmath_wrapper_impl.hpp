@@ -486,8 +486,10 @@ union _Dconst4 {           // pun float types as integer array
   double _Double;
 };
 
-#define INIT2(w0) {0, w0}
-#define INIT4(w0) {0, 0, 0, w0}
+static constexpr _Dconst2 make_dconst2(unsigned short w0) { return {{0, w0}}; }
+static constexpr _Dconst4 make_dconst4(unsigned short w0) {
+  return {{0, 0, 0, w0}};
+}
 
 __SYCL_DEVICE_C double _Cosh(double x, double y) { return cosh(x) * y; }
 __SYCL_DEVICE_C float _FCosh(float x, float y) { return coshf(x) * y; }
@@ -509,7 +511,7 @@ __SYCL_DEVICE_C
 short _Exp(
     double *px, double y,
     short eoff) { // compute y * e^(*px) * 2^eoff, (*px) finite, |y| not huge
-  _Dconst4 _Inf = {INIT4(_DMAX << _DOFF)};
+  _Dconst4 _Inf = make_dconst4(_DMAX << _DOFF);
   // c1 + c2 = ln(2)
   static const double c1 = 22713.0 / 32768.0;
   static const double c2 = 1.4286068203094172321214581765680755e-6;
@@ -532,7 +534,7 @@ short _Exp(
     // reconstruct y * e^(g) * 2^(round(x/ln2) + eoff) = y * e^x * 2^eoff,
     // avoiding premature overflow or underflow
     *px = ldexp(exp(g) * y, static_cast<int>(xexp) + eoff);
-    ret = fpclassify(*px);
+    ret = static_cast<short>(fpclassify(*px));
   }
   return ret;
 }
@@ -540,7 +542,7 @@ __SYCL_DEVICE_C
 short _FExp(
     float *px, float y,
     short eoff) { // compute y * e^(*px) * 2^eoff, (*px) finite, |y| not huge
-  _Dconst2 _FInf = {INIT2(_FMAX << _FOFF)};
+  _Dconst2 _FInf = make_dconst2(_FMAX << _FOFF);
   // c1 + c2 = ln(2)
   constexpr float c1 = (22713.0F / 32768.0F);
   constexpr float c2 = 1.4286068203094172321214581765680755e-6F;
@@ -563,7 +565,7 @@ short _FExp(
     // reconstruct y * e^(g) * 2^(round(x/ln2) + eoff) = y * e^x * 2^eoff,
     // avoiding premature overflow or underflow
     *px = ldexpf(expf(g) * y, static_cast<int>(xexp) + eoff);
-    ret = fpclassify(*px);
+    ret = static_cast<short>(fpclassify(*px));
   }
   return ret;
 }
