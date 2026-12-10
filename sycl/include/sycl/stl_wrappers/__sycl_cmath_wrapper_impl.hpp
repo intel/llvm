@@ -478,8 +478,16 @@ _GLIBCXX_END_NAMESPACE_VERSION
 #if defined(_WIN32)
 __SYCL_DEVICE_C double _Cosh(double x, double y) { return cosh(x) * y; }
 __SYCL_DEVICE_C float _FCosh(float x, float y) { return coshf(x) * y; }
-__SYCL_DEVICE_C short _Dtest(double *p) { return fpclassify(*p); }
-__SYCL_DEVICE_C short _FDtest(float *p) { return fpclassify(*p); }
+__SYCL_DEVICE_C short _Dtest(double *p) {
+  return __builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL,
+                              FP_ZERO, *p);
+}
+__SYCL_DEVICE_C short _dtest(double *p) { return _Dtest(p); }
+__SYCL_DEVICE_C short _FDtest(float *p) {
+  return __builtin_fpclassify(FP_NAN, FP_INFINITE, FP_NORMAL, FP_SUBNORMAL,
+                              FP_ZERO, *p);
+}
+__SYCL_DEVICE_C short _fdtest(float *p) { return _FDtest(p); }
 __SYCL_DEVICE_C double _Sinh(double x, double y) { return sinh(x) * y; }
 __SYCL_DEVICE_C float _FSinh(float x, float y) { return sinhf(x) * y; }
 __SYCL_DEVICE_C short _Exp(double *px, double y, short eoff) {
