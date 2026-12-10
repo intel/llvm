@@ -79,6 +79,51 @@
 // JIT-OPTS: link-opts: -from-jit-link
 // JIT-OPTS-NOT: library-compilation
 
+/// ocloc needs the bfloat16 conversions linked in: the native library if every
+/// Intel GPU supports them, otherwise the fallback. For SPIR-V, the SYCL
+/// runtime picks one, so --device-lib-dir is passed instead.
+// RUN: rm -rf %t-libs && mkdir -p %t-libs
+// RUN: touch %t-libs/libsycl-native-bfloat16.bc %t-libs/libsycl-fallback-bfloat16.bc
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe-pvc --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-pvc.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-NATIVE
+// BF16-NATIVE: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
+// BF16-NATIVE: ocloc{{.*}} -device pvc
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-FALLBACK
+// BF16-FALLBACK: llvm-link" --only-needed {{.*}}libsycl-fallback-bfloat16.bc
+// BF16-FALLBACK: ocloc{{.*}} -device mtl-u
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-JIT
+// BF16-JIT-NOT: bfloat16.bc
+// BF16-JIT: sycl-post-link" --device-lib-dir=
+
+/// In a SYCLBIN, an IGCA target with Intel GPUs is a native image with the
+/// target spir64_gen-unknown-unknown (encoded as QDAAAAAAAAwcwlmc2QzXnVmbtUnbr52b35WL152au92duB).
+/// Without Intel GPUs it is SPIR-V, so it is an IR module with the target
+/// spir64-unknown-unknown (encoded as wCAAAAAAAAwcwlmc2QTL152au92du1Sdutmbvdnb).
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --ocloc-path=%t-ocloc --syclbin=executable --linker-path=/usr/bin/ld \
+// RUN:   -o %t-aot.syclbin %t-aot.o
+// RUN: llvm-strings %t-aot.syclbin | FileCheck %s --check-prefix=SYCLBIN-AOT
+// SYCLBIN-AOT: [SYCLBIN/native device code image metadata]
+// SYCLBIN-AOT: target=2|QDAAAAAAAAwcwlmc2QzXnVmbtUnbr52b35WL152au92duB
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --syclbin=executable --linker-path=/usr/bin/ld \
+// RUN:   -o %t-jit.syclbin %t-jit.o
+// RUN: llvm-strings %t-jit.syclbin | FileCheck %s --check-prefix=SYCLBIN-JIT
+// SYCLBIN-JIT-NOT: native device code image
+// SYCLBIN-JIT: [SYCLBIN/ir module metadata]
+// SYCLBIN-JIT: target=2|wCAAAAAAAAwcwlmc2QTL152au92du1Sdutmbvdnb
+
 template <typename KernelName, typename KernelType>
 __attribute__((sycl_kernel)) void kernel(const KernelType &F) {
   F();
