@@ -22,8 +22,7 @@ RUN zypper --non-interactive refresh && \
 
 # SLES 15 SP4 repos only have cmake 3.20, too old for LLVM, so use PyPI.
 RUN python3.11 -m ensurepip && \
-    python3.11 -m pip install --no-cache-dir cmake==4.5.1 && \
-    cmake --version
+    python3.11 -m pip install --no-cache-dir cmake==4.5.1
 
 COPY scripts/build_zstd.sh /build_zstd.sh
 RUN /build_zstd.sh
