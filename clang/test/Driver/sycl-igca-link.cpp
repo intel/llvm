@@ -37,6 +37,31 @@
 
 /// An object compiled for xe-mtl-u only has a different list of devices, so its
 /// SYCL device code is linked and compiled ahead of time separately.
+/// FIXME: These checks fail with the uber-module link flow of
+/// clang-linker-wrapper, which links the IGCA targets together and slices them
+/// (see createIGCAUberModules), for three reasons:
+/// 1. The flow first links the device code of every IGCA target group
+///    (spirv-to-ir-wrapper and llvm-link for each group), and only then runs
+///    sycl-post-link, llvm-spirv and ocloc for each group, because slicing needs
+///    the linked device code of all groups. The checks expect the steps of one
+///    group to come before those of the next.
+/// 2. The groups are sorted by (arch, code list, triple), so the group for
+///    xe-mtl-h,xe-mtl-u comes before the one for xe-mtl-u.
+/// 3. With --dry-run, sycl-post-link does not run, so no device image seems to
+///    have kernels. Device images without kernels are grouped by their order
+///    (this is needed for the bfloat16 device library images), so the two
+///    ocloc outputs are combined with "ocloc concat" into one uber-module,
+///    and there is one offload-wrapper step instead of two.
+/// Without --dry-run, the flow gives what this test intends when the objects
+/// have different kernels: two device images, compiled with -device mtl-u and
+/// -device mtl-h,mtl-u, and no ocloc concat. When the objects have the same
+/// kernels, e.g. because they are compiled from the same source as here, the
+/// device images are combined into one uber-module, and Level Zero picks the
+/// one for the device. A source without kernels, like this one, gives no
+/// device images at all. To test this case, compile objects with different
+/// kernels, link them without --dry-run with a fake ocloc that copies its input
+/// (see linker-wrapper-sycl-igca-per-target-props.cpp), and check the ocloc
+/// commands with -wrapper-verbose, without -NEXT across the groups.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-u.o %t-uh-a.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=DIFFERENT-DEVICES
