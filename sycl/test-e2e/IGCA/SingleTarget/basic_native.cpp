@@ -6,6 +6,11 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
+// TODO: The driver does not define the IGCA macros yet
+// (llvm/llvm-project#227877). They cannot be defined by hand here, since the
+// IGCA target of the GPU is only known when the test runs, so this test relies
+// on the driver defining them.
+
 // RUN: %{run-aux} %{igca} --offload-arch=native %s -o %t.out
 // RUN: %{run} %t.out
 

@@ -13,6 +13,11 @@
 // XFAIL: *
 // XFAIL-TRACKER: specialization constants are not applied to native modules
 
+// TODO: Have the driver (NEO) apply the specialization constant values of
+// ze_module_desc_t::pConstants to native modules, both to the ones built from
+// several SPIR-V modules with ocloc concat and to the ones compiled ahead of
+// time, and remove the XFAIL.
+
 // RUN: %{igca} --offload-arch=xe-pvc %s -o %t-aot.out
 // RUN: %{run} %t-aot.out
 // RUN: %{igca} --offload-arch=xe-pvc,xe-mtl-u %s -o %t-multi.out
