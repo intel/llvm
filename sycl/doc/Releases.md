@@ -60,7 +60,7 @@ have the following tags published:
 
 ### `6.3.0` release
 
-This release was made from the
+This release is made from the
 [`sycl-rel-6_3`](https://github.com/intel/llvm/tree/sycl-rel-6_3) branch and we
 have the following tags published:
 - [`v6.3.0`](https://github.com/intel/llvm/releases/tag/v6.3.0)
