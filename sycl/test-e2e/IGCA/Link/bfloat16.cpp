@@ -1,6 +1,9 @@
 // The bfloat16 device library is linked in as device images without kernels.
 // They must be linked for every IGCA target, including several Intel GPUs at
-// once, without being mistaken for images that define the same kernels.
+// once, without being mistaken for images that define the same kernels. When
+// several IGCA targets are combined into one uber-module, the library is linked
+// in statically for each of them, since Level Zero cannot link one uber-module
+// against another.
 
 // REQUIRES: level_zero, ocloc, arch-intel_gpu_pvc, llvm-spirv-igca-target
 
@@ -10,6 +13,8 @@
 // RUN: %{run} %t-pvc.out
 // RUN: %{igca} --offload-arch=xe-pvc,xe-mtl-u %s -o %t-multi.out
 // RUN: %{run} %t-multi.out
+// RUN: %if ocloc-concat-spirv %{ %{igca} --offload-arch=igca_20ca,igca_30r %s -o %t-multi-spirv.out %}
+// RUN: %if ocloc-concat-spirv %{ %{run} %t-multi-spirv.out %}
 
 #include "Inputs/link_common.hpp"
 
