@@ -160,12 +160,18 @@ public:
       ArrayRef<StringRef> AOTDevices = {}) const;
 
   /// Interpret only linker options. Do not process compiler options or
-  /// generate compiler defaults during link orchestration. If \p IsIGCAAOT,
+  /// generate compiler defaults during link orchestration. If \p UseOcloc,
   /// return the spir64_gen options, which ocloc also takes for an IGCA target
   /// with Intel GPUs.
   llvm::opt::ArgStringList getSPIRVLinkOptions(const llvm::Triple &Triple,
                                                const llvm::opt::ArgList &Args,
-                                               bool IsIGCAAOT = false) const;
+                                               bool UseOcloc = false) const;
+
+  /// Returns the -Xs and -Xsycl-target-backend values, keeping
+  /// -Xsycl-target-backend=<triple> values only for \p Triple.
+  llvm::opt::ArgStringList
+  getBackendArgsForTriple(const llvm::opt::ArgList &Args,
+                          const llvm::Triple &Triple) const;
 
   /// Append compilation options and any applicable linker options for the old
   /// offload driver, which does not split their ownership. Used by AOT backend

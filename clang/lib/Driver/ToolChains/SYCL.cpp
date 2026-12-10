@@ -1789,6 +1789,18 @@ void SYCLToolChain::TranslateTargetOpt(const llvm::Triple &Triple,
   }
 }
 
+ArgStringList
+SYCLToolChain::getBackendArgsForTriple(const llvm::opt::ArgList &Args,
+                                       const llvm::Triple &Triple) const {
+  ArgStringList TargArgs;
+  Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
+  Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
+  for (const Arg *A : Args.filtered(options::OPT_Xsycl_backend_EQ))
+    if (getDriver().getSYCLDeviceTriple(A->getValue()) == Triple)
+      TargArgs.push_back(A->getValue(1));
+  return TargArgs;
+}
+
 llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     const llvm::Triple &Triple, const llvm::opt::ArgList &Args,
     const JobAction &JA, const ToolChain &HostTC, StringRef Device,
@@ -1807,10 +1819,10 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   // ocloc compiles an IGCA target with Intel GPUs ahead of time, so it takes
   // the spir64_gen options.
   bool IsIGCAAOT = !AOTDevices.empty();
+  bool IsAOT = IsIGCAAOT || Triple.getSubArch() != llvm::Triple::NoSubArch;
   bool IsGen =
-      Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen || IsIGCAAOT;
-  bool IsJIT = !IsIGCAAOT && Triple.isSPIROrSPIRV() &&
-               Triple.getSubArch() == llvm::Triple::NoSubArch;
+      IsIGCAAOT || Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
+  bool IsJIT = !IsAOT && Triple.isSPIROrSPIRV();
   if (IsGen && Args.hasArg(options::OPT_fsycl_fp64_conv_emu))
     BeArgs.push_back("-ze-fp64-gen-conv-emu");
   if (Arg *A = Args.getLastArg(options::OPT_g_Group, options::OPT__SLASH_Z7))
@@ -1818,7 +1830,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       BeArgs.push_back("-g");
   // Only pass -cl-opt-disable for non-JIT, as the runtime
   // handles O0 for the JIT case.
-  if (Triple.getSubArch() != llvm::Triple::NoSubArch || IsIGCAAOT)
+  if (IsAOT)
     if (Arg *A = Args.getLastArg(options::OPT_O_Group))
       if (A->getOption().matches(options::OPT_O0))
         BeArgs.push_back("-cl-opt-disable");
@@ -1858,19 +1870,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // If -ftarget-register-alloc-mode is not specified, the default is
     // pvc:default on Windows and and pvc:auto otherwise when -device pvc is
     // provided by the user.
-    ArgStringList TargArgs;
-    Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
-    Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
-    // For -Xsycl-target-backend=<triple> the triple value is used to push
-    // specific options to the matching device compilation using that triple.
-    // Scrutinize this to make sure we are only checking the values needed
-    // for the current device compilation.
-    for (auto *A : Args) {
-      if (!A->getOption().matches(options::OPT_Xsycl_backend_EQ))
-        continue;
-      if (getDriver().getSYCLDeviceTriple(A->getValue()) == Triple)
-        TargArgs.push_back(A->getValue(1));
-    }
+    ArgStringList TargArgs = getBackendArgsForTriple(Args, Triple);
     // Check for any -device settings.
     std::string DevArg;
     // AOTDevices may be spelled e.g. "xe-pvc" or "xe_12.60.7".
@@ -1893,11 +1893,17 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
                                             ":" + BackendOptName));
     }
   }
+  // ocloc gets the GPUs of an IGCA target from --offload-arch, so a -device
+  // from the user would conflict.
+  if (IsIGCAAOT && !getDeviceArg(getBackendArgsForTriple(Args, Triple)).empty())
+    getDriver().Diag(diag::err_drv_unsupported_opt_for_target)
+        << "-device" << Device;
   if (IsGen) {
     // For GEN (spir64_gen) we have implied -device settings given usage
     // of intel_gpu_ as a target.  Handle those here, and also check that no
     // other -device was passed, as that is a conflict.
     StringRef DepInfo = JA.getOffloadingArch().ArchName;
+    // An IGCA target is not an intel_gpu_* name; its GPUs are AOTDevices.
     if (!IsIGCAAOT && !DepInfo.empty()) {
       ArgStringList TargArgs;
       Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
@@ -1953,7 +1959,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   }
   if (BeArgs.empty())
     return CmdArgs;
-  if (!IsIGCAAOT && Triple.getSubArch() == llvm::Triple::NoSubArch) {
+  if (!IsAOT) {
     for (StringRef A : BeArgs)
       CmdArgs.push_back(Args.MakeArgString(A));
     return CmdArgs;
@@ -1981,9 +1987,9 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
 llvm::opt::ArgStringList
 SYCLToolChain::getSPIRVLinkOptions(const llvm::Triple &Triple,
                                    const llvm::opt::ArgList &Args,
-                                   bool IsIGCAAOT) const {
+                                   bool UseOcloc) const {
   llvm::opt::ArgStringList CmdArgs;
-  if (!IsIGCAAOT && Triple.getSubArch() != llvm::Triple::SPIRSubArch_gen)
+  if (!UseOcloc && Triple.getSubArch() != llvm::Triple::SPIRSubArch_gen)
     return CmdArgs;
 
   // Exporting symbols is a linker option. SYCLBIN input/object

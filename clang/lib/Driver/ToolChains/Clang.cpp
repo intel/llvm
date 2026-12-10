@@ -6196,9 +6196,14 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
 
     if (Arg *A = Args.getLastArg(options::OPT_fsycl_fp64_conv_emu)) {
-      if (Triple.isSPIRAOT() &&
-          Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen)
+      // ocloc compiles an IGCA target with Intel GPUs, so it takes the option
+      // as for spir64_gen.
+      if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
+          !C.getIGCADevices(&getToolChain(), JA.getOffloadingArch().ArchName)
+               .empty())
         A->render(Args, CmdArgs);
+      else if (Triple.isSPIRV())
+        D.Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
     }
 
     // Add the Unique ID prefix
@@ -12168,10 +12173,10 @@ static const char *renderSYCLBackendOption(const ArgList &Args,
                                            const ToolChain &TC, bool IsLink,
                                            StringRef Value,
                                            StringRef Device = {},
-                                           bool IsIGCAAOT = false) {
+                                           bool UseOcloc = false) {
   StringRef Prefix = llvm::offloading::getSYCLBackendOptionPrefix(
-      TC.getTriple(), IsLink, IsIGCAAOT);
-  StringRef WrapperOption = IsLink || IsIGCAAOT || TC.getTriple().isSPIRAOT()
+      TC.getTriple(), IsLink, UseOcloc);
+  StringRef WrapperOption = IsLink || TC.getTriple().isSPIRAOT()
                                 ? "--device-linker=sycl:"
                                 : "--device-compiler=sycl:";
   SmallString<64> Key(TC.getTripleString());
@@ -12359,10 +12364,10 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // whole triple. The linker wrapper ignores them for JIT images.
         bool IsSPIRV = SYCLTC.getTriple().isSPIRV();
         for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
-                 SYCLTC.getTriple(), ToolChainArgs, /*IsIGCAAOT=*/IsSPIRV))
+                 SYCLTC.getTriple(), ToolChainArgs, /*UseOcloc=*/IsSPIRV))
           CmdArgs.push_back(renderSYCLBackendOption(Args, *TC, /*IsLink=*/true,
                                                     Arg, /*Device=*/{},
-                                                    /*IsIGCAAOT=*/IsSPIRV));
+                                                    /*UseOcloc=*/IsSPIRV));
       } else {
         // For non-SPIR-V SYCL targets or other offload kinds (CUDA, OpenMP,
         // HIP), directly convert the BaseCompilerArgs to CompilerArgs without
