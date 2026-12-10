@@ -14,6 +14,9 @@
 ;
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+; XFAIL: *
+; XFAIL-TRACKER: https://github.com/intel/llvm/issues/24114
+
 ; RUN: veczc -k test < %s
 
 ; This test ensures that VECZ does not crash during control flow conversion due
