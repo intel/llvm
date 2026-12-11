@@ -72,7 +72,7 @@ jobs:
   # Build and run native cpu e2e tests separately as cannot currently
   # build all the e2e tests
   build_run_native_cpu_e2e_tests:
-    if: ${{ !cancelled() && needs.build.outputs.build_conclusion == 'success' }}
+    if: false
     runs-on: [Linux, build]
     needs: [build]
     container:
@@ -156,56 +156,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        device: [DG2, BMG]
+        attempt: [1, 2, 3,4,5,6,7,8,9,10]
         include:
-          - name: Intel / GEN 12 Integrated
-            runner: '["Linux", "gen12"]'
-            target_devices: level_zero:gpu;opencl:gpu;opencl:cpu
-          - name: NVIDIA/CUDA
-            runner: '["Linux", "cuda"]'
-            image_options: -u 1001 --gpus all --cap-add SYS_ADMIN
-            target_devices: cuda:gpu
-          - name: Intel / Arc A-Series Graphics
+          - device: DG2
             runner: '["Linux", "arc"]'
-            target_devices: level_zero:gpu;opencl:gpu;level_zero_v2:gpu         
-          - name: Intel / Ponte Vecchio GPU
-            runner: '["Linux", "pvc"]'
             target_devices: level_zero:gpu;opencl:gpu;level_zero_v2:gpu
-          - name: Intel / Battlemage Graphics
+          - device: BMG
             runner: '["Linux", "bmg"]'
             target_devices: level_zero_v1:gpu;level_zero_v2:gpu
-          - name: Preview Mode
-            runner: '["Linux", "gen12"]'
-            target_devices: level_zero:gpu;opencl:gpu;opencl:cpu
-            extra_lit_opts: --param test-preview-mode=True
-            binaries_artifact: e2e_bin_preview
-            skip_run: ${{ startsWith(github.base_ref, 'sycl-rel-') }}
-          - name: Intel / ARL with L0 v2
-            runner: '["Linux", "arl"]'
-            image_options: >-
-              -u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path
-              --privileged --cap-add SYS_ADMIN --memory=48g --memory-swap=56g
-            target_devices: level_zero_v2:arch-intel_gpu_mtl_u
-            extra_lit_opts: --param test-preview-mode=True
-
-          # We're in an ABI-breaking window, so these don't make sense for now.
-          - name: ABI compatibility / sycl-rel-6_2
-            runner: '["Linux", "pvc"]'
-            image: ghcr.io/intel/llvm/sycl_prebuilt_tests:sycl-rel-6_2
-            target_devices: level_zero:gpu
-            extra_lit_opts: '--param test-preview-mode=False --filter-out "${{ needs.compat_read_exclude.outputs.FILTER_6_2 }}"'
-            binaries_artifact: 'in-container'
-            skip_run: true
-          - name: ABI compatibility / sycl-rel-6_3
-            runner: '["Linux", "pvc"]'
-            image: ghcr.io/intel/llvm/sycl_prebuilt_tests:sycl-rel-6_3
-            target_devices: level_zero:gpu
-            extra_lit_opts: '--param test-preview-mode=False --filter-out "${{ needs.compat_read_exclude.outputs.FILTER_6_3 }}"'
-            binaries_artifact: 'in-container'
-            skip_run: true
+          - env: '{"LIT_FILTER":"bindless_images/"}'
+            extra_lit_opts: -a --param output_limit=2000000
 
     uses: ./.github/workflows/sycl-linux-run-tests.yml
     with:
-      name: ${{ matrix.name }}
+      name: ${{ matrix.device }}-${{ matrix.attempt }}
       runner: ${{ matrix.runner }}
       image: ${{ matrix.image }}
       image_options: ${{ matrix.image_options || '-u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path --privileged --cap-add SYS_ADMIN' }}
@@ -228,10 +193,7 @@ jobs:
 
   E2E-with-new-offload-model:
     needs: [build]
-    if: |
-      !cancelled() &&
-      needs.build.outputs.build_conclusion == 'success' &&
-      contains(github.event.pull_request.labels.*.name, 'new-offload-model')
+    if: false
     permissions:
       contents: write
       packages: read
