@@ -38,6 +38,7 @@ void runTest(const ThreadTestConfig &Config) {
         WorkDone.wait();
         assert(RecordQueue.ext_oneapi_get_state() == RECORDING);
         Graph.end_recording(RecordQueue);
+        // recording thread is done for this iteration
         return;
       }
 
