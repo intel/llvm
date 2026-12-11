@@ -161,6 +161,7 @@ config.substitutions.append(("%sycl_triple", triple))
 additional_flags = config.sycl_clang_extra_flags.split(" ")
 
 if config.cuda == "ON":
+    llvm_config.with_system_environment("CUDA_PATH")
     config.available_features.add("cuda")
 
 if config.hip == "ON":
