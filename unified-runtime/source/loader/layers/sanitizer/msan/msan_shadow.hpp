@@ -13,9 +13,12 @@
 #pragma once
 
 #include "msan_allocator.hpp"
+#include "msan_libdevice.hpp"
 #include "sanitizer_common/sanitizer_libdevice.hpp"
 
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace ur_sanitizer_layer {
 namespace msan {
@@ -63,6 +66,13 @@ struct MsanShadowMemory {
   uptr ShadowBegin = 0;
 
   uptr ShadowEnd = 0;
+
+  // See MsanRuntimeData::LocalWindowSize. Unused on CPU, where local memory
+  // is shadowed like global memory.
+  uint32_t LocalWindowSize = 0;
+
+  // See MsanRuntimeData::GlobalShadow. Unused on CPU and PVC.
+  MsanGlobalShadow GlobalShadow;
 };
 
 // clang-format off
@@ -156,7 +166,29 @@ struct MsanShadowMemoryGPU : public MsanShadowMemory {
 
   virtual uptr GetStartAddress() { return 0; }
 
+  // Checks that [Ptr, Ptr + Size) can be covered by the shadow memory layout
+  virtual ur_result_t CheckShadowRange(uptr, uptr) { return UR_RESULT_SUCCESS; }
+
+protected:
+  // Reserves the shadow memory, once for all the contexts. By default, it
+  // reserves [ShadowBegin, ShadowEnd) of GetShadowSize() at GetStartAddress()
+  virtual ur_result_t ReserveShadow();
+
+  ur_result_t Reserve(size_t Size, const void *StartAddress, uptr &Begin,
+                      bool MayFail = false);
+
+  // Sets up the windows of host/shared USM at Shadow and Origin, which fold
+  // host/shared USM relative to an anchor allocated here
+  ur_result_t SetupHostWindows(uptr Shadow, uptr Origin);
+
+  // Returns why host/shared USM [Ptr, Ptr + Size) can't be covered by the
+  // windows of host/shared USM, i.e. isn't within MSAN_HOST_WINDOW_SIZE / 2 of
+  // the anchor, not counting the reservations in between, or nullptr
+  const char *CheckHostRange(uptr Ptr, uptr Size) const;
+
 private:
+  ur_result_t FreeShadow();
+
   ur_result_t
   EnqueueVirtualMemMap(uptr VirtualBegin, uptr VirtualEnd,
                        std::vector<ur_event_handle_t> &EventWaitList,
@@ -171,6 +203,11 @@ private:
   uptr LocalShadowOffset = 0;
   uptr PrivateShadowOffset = 0;
   uptr PrivateBasePtr = 0;
+
+  // [Begin, End) of the reservations of the shadow memory
+  std::vector<std::pair<uptr, uptr>> Reservations;
+
+  uptr Anchor = 0;
 };
 
 // clang-format off
@@ -212,25 +249,45 @@ struct MsanShadowMemoryPVC final : public MsanShadowMemoryGPU {
 };
 
 // clang-format off
-/// Shadow Memory layout of GPU DG2 device
+/// Shadow Memory layout of GPU DG2-type devices (DG2, BMG)
 ///
 /// USM Allocation Range (48 bits)
 ///   Host/Shared USM : 0x0000_0000_0000_0000 ~ 0x0000_7fff_ffff_ffff
 ///   Device      USM : 0xffff_8000_0000_0000 ~ 0xffff_ffff_ffff_ffff
 ///
-/// Shadow Memory Mapping is similar to PVC
+/// Shadow Memory Mapping (D = MSAN_DG2_DEVICE_WINDOW_SIZE = 16TB, H = MSAN_HOST_WINDOW_SIZE = 2TB)
+///   Device      USM : DeviceShadow + (Ptr & (D - 1)), origin at DeviceOrigin + ...
+///   Host/Shared USM : HostShadow + ((Ptr - Anchor + H / 2) & (H - 1)), origin at HostOrigin + ...
 ///
+/// Reserved in host VA in this order, and then the anchor, a small host USM, is allocated
+///   1. the windows of device USM, 2D in one piece if that fits, or D and D
+///   2. the windows of host/shared USM, 2H in one piece, [ShadowBegin, ShadowEnd)
+///
+///  here,
+///    - Not in a GPU heap, as all the GPU heaps are only 1TB per device on 5-level paging hosts
+///    - Not in one piece, as the host VA of a PIE executable with an unlimited stack doesn't always
+///      have a hole of 36TB. 2D is tried first, as it can't take the VA below the mmap base of an
+///      unlimited stack (at most about 21TB), where host/shared USM is allocated
+///    - The anchor is allocated last, so that host/shared USM is allocated near it wherever ASLR
+///      puts them. Host/shared USM within H / 2 of it, not counting the reservations in between,
+///      maps one to one, see CheckHostRange(). So every reservation must be a whole multiple of H
+///    - Device USM is folded by its low 44 bits, which relies on the GPU heaps of NEO: with one
+///      device, it shares shadow memory only beyond about 10TB on 4-level paging hosts, and never
+///      on 5-level paging hosts, where all the GPU heaps are within 1TB per device.
 // clang-format on
 struct MsanShadowMemoryDG2 final : public MsanShadowMemoryGPU {
   MsanShadowMemoryDG2(ur_context_handle_t Context, ur_device_handle_t Device)
       : MsanShadowMemoryGPU(Context, Device) {}
 
-  static bool IsDeviceUSM(uptr Ptr) { return Ptr >> 48; }
-
   uptr MemToShadow(uptr Ptr) override;
   uptr MemToOrigin(uptr Ptr) override;
 
-  size_t GetShadowSize() override { return 0x4000'0000'0000ULL; }
+  size_t GetShadowSize() override { return 2 * MSAN_HOST_WINDOW_SIZE; }
+
+  ur_result_t CheckShadowRange(uptr Ptr, uptr Size) override;
+
+protected:
+  ur_result_t ReserveShadow() override;
 };
 
 std::shared_ptr<MsanShadowMemory>

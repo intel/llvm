@@ -89,6 +89,15 @@ void __SYCL_EXPORT submit_kernel_obj_direct_without_event_impl(
     const kernel &Kernel, const ext::oneapi::experimental::raw_kernel_arg *Args,
     size_t NumArgs, const detail::code_location &CodeLoc, bool IsTopCodeLoc);
 
+// Launches the free function kernel described by `DeviceKernelInfo` with an
+// explicit argument list, bypassing the handler and the command group object.
+void __SYCL_EXPORT submit_free_function_direct_without_event_impl(
+    const queue &Queue, const detail::nd_range_view &RangeView,
+    detail::DeviceKernelInfo *DeviceKernelInfo,
+    const detail::KernelArgView *Args, size_t NumArgs,
+    const detail::KernelPropertyHolderStructTy &Props,
+    const detail::code_location &CodeLoc, bool IsTopCodeLoc);
+
 event __SYCL_EXPORT submit_kernel_direct_with_event_impl(
     const queue &Queue, const detail::nd_range_view &RangeView,
     detail::HostKernelRefBase &HostKernel,
@@ -252,7 +261,7 @@ class __SYCL_STANDALONE_DEBUG __SYCL_EXPORT queue
   // the constructors' default template arguments.
   template <typename PropertyOrList>
   static constexpr bool KhrPropsForQueue =
-      khr::property::detail::is_property_or_list_for_v<PropertyOrList, queue>;
+      khr::is_property_or_list_for_v<PropertyOrList, queue>;
 
   template <typename PropertyOrList>
   static property_list khrToPropertyList(const PropertyOrList &Props) {
@@ -4213,6 +4222,12 @@ auto submit_kernel_direct_parallel_for(const queue &Queue, range<Dims> Range,
       (std::is_invocable_v<KernelType, RefLambdaArgType>),
       "SYCL kernel lambda/functor has an unexpected signature, it should be "
       "invocable with sycl::item");
+
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+  // The range rounding wrapper forwards only a valid KHR getter, and the
+  // unwrapped kernel is not instantiated if range rounding is forced.
+  detail::diagnoseKhrKernelProperties<KernelType>();
+#endif
 
   // Range rounding can be disabled by the user.
   // Range rounding is supported only for newer SYCL standards.

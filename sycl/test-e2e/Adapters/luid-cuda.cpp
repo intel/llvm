@@ -1,5 +1,6 @@
 // REQUIRES: aspect-ext_intel_device_info_luid
-// REQUIRES: gpu, target-nvidia, cuda_dev_kit, windows
+// REQUIRES: gpu, target-nvidia, cuda_dev_kit || !build-mode, windows
+
 // XFAIL: windows && run-mode && cuda
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
 

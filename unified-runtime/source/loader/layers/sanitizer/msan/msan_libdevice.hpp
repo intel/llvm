@@ -50,12 +50,29 @@ struct MsanLocalArgsInfo {
   uint64_t Size = 0;
 };
 
+// Global shadow memory mapping of GPUs, shared by the host and the device. See
+// MsanShadowMemoryGPU in msan_shadow.hpp for the layout.
+struct MsanGlobalShadow {
+  // Windows of host/shared USM, see MsanHostMemToShadow()
+  uintptr_t HostShadow = 0;
+  uintptr_t HostOrigin = 0;
+  uintptr_t HostBias = 0;
+
+  // Windows of device USM on DG2-type GPUs, see MsanDG2MemToShadow()
+  uintptr_t DeviceShadow = 0;
+  uintptr_t DeviceOrigin = 0;
+};
+
 struct MsanRuntimeData {
   uintptr_t GlobalShadowOffset = 0;
   uintptr_t GlobalShadowOffsetEnd = 0;
+  MsanGlobalShadow GlobalShadow;
 
   uintptr_t LocalShadowOffset = 0;
   uintptr_t LocalShadowOffsetEnd = 0;
+  // Size of the local memory window shadowed for each work-group: the device's
+  // local memory size rounded up to a power of two.
+  uint32_t LocalWindowSize = 0;
 
   uintptr_t *PrivateBase = nullptr;
   uintptr_t PrivateShadowOffset = 0;
@@ -76,6 +93,36 @@ struct MsanRuntimeData {
 // Based on the observation, only the last 24 bits of the address of the private
 // variable have changed
 constexpr std::size_t MSAN_PRIVATE_SIZE = 0xffffffULL + 1;
+
+// Host/shared USM is folded relative to an anchor, which maps to the middle of
+// its window: HostBias = MSAN_HOST_WINDOW_SIZE / 2 - Anchor
+constexpr uintptr_t MSAN_HOST_WINDOW_SIZE = 1ULL << 41;
+
+inline uintptr_t MsanHostMemToShadow(uintptr_t Base, uintptr_t Bias,
+                                     uintptr_t Addr) {
+  return Base + ((Addr + Bias) & (MSAN_HOST_WINDOW_SIZE - 1));
+}
+
+// Device USM on DG2-type GPUs is folded by its low bits
+constexpr uintptr_t MSAN_DG2_DEVICE_WINDOW_SIZE = 1ULL << 44;
+
+inline bool MsanDG2IsDeviceUSM(uintptr_t Addr) { return (Addr >> 48) != 0; }
+
+// Maps Addr into the window at DeviceBase if it is device USM, or into the
+// window at HostBase if it is host/shared USM
+inline uintptr_t MsanDG2MemToShadow(uintptr_t HostBase, uintptr_t DeviceBase,
+                                    uintptr_t HostBias, uintptr_t Addr) {
+  return MsanDG2IsDeviceUSM(Addr)
+             ? DeviceBase + (Addr & (MSAN_DG2_DEVICE_WINDOW_SIZE - 1))
+             : MsanHostMemToShadow(HostBase, HostBias, Addr);
+}
+
+inline uintptr_t MsanDG2MemToOrigin(uintptr_t HostBase, uintptr_t DeviceBase,
+                                    uintptr_t HostBias, uintptr_t Addr) {
+  const uintptr_t AlignedAddr =
+      Addr & ~(uintptr_t)(MSAN_ORIGIN_GRANULARITY - 1);
+  return MsanDG2MemToShadow(HostBase, DeviceBase, HostBias, AlignedAddr);
+}
 
 constexpr uint8_t kMemInitializedMagic = 0;
 constexpr uint8_t kMemUninitializedMagic = 0xff;

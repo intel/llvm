@@ -510,7 +510,8 @@ template <typename Ty> inline size_t get_msb_pos(const Ty &x) {
 // https://github.com/intel/llvm/blob/sycl/libdevice/imf_bf16.hpp#L302
 template <typename T>
 inline bfloat16
-getBFloat16FromUIntegralWithRoundingMode(T &u, SYCLRoundingMode roundingMode) {
+getBFloat16FromUIntegralWithRoundingMode(const T &u,
+                                         SYCLRoundingMode roundingMode) {
 
   size_t msb_pos = get_msb_pos(u);
   // return half representation for 1
@@ -564,7 +565,8 @@ getBFloat16FromUIntegralWithRoundingMode(T &u, SYCLRoundingMode roundingMode) {
 // https://github.com/intel/llvm/blob/sycl/libdevice/imf_bf16.hpp#L353
 template <typename T>
 inline bfloat16
-getBFloat16FromSIntegralWithRoundingMode(T &i, SYCLRoundingMode roundingMode) {
+getBFloat16FromSIntegralWithRoundingMode(const T &i,
+                                         SYCLRoundingMode roundingMode) {
   // Get unsigned type corresponding to T.
   typedef typename std::make_unsigned_t<T> UTy;
 

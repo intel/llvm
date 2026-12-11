@@ -1246,6 +1246,8 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
   }
   case UR_DEVICE_INFO_MEMORY_EXPORT_EXPORTABLE_DEVICE_MEM_EXP:
     return ReturnValue(false);
+  case UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP:
+    return ReturnValue(ur_exp_address_range_export_type_flags_t{0});
   case UR_DEVICE_INFO_LUID:
   case UR_DEVICE_INFO_NODE_MASK: {
     // LUID and Device node mask are only available on Windows.
@@ -1253,6 +1255,14 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
     // std::array<std::byte, 8> the node mask as uint32_t.
     // For details about this extension,
     // see sycl/doc/extensions/supported/sycl_ext_intel_device_info.md.
+
+    // CUDA documents the LUID as undefined for devices in TCC mode.
+    int IsTCC = 0;
+    UR_CHECK_ERROR(cuDeviceGetAttribute(&IsTCC, CU_DEVICE_ATTRIBUTE_TCC_DRIVER,
+                                        hDevice->get()));
+    if (IsTCC) {
+      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+    }
 
     std::array<char, 8> LUID{};
     uint32_t nodeMask = 0;
@@ -1285,6 +1295,7 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
   case UR_DEVICE_INFO_ENQUEUE_HOST_TASK_SUPPORT_EXP:
     return ReturnValue(static_cast<ur_bool_t>(false));
   case UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP:
+  case UR_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP:
     return ReturnValue(static_cast<ur_bool_t>(false));
   default:
     UR_LOG(ERR, "Unsupported ParamName in urDeviceGetInfo");

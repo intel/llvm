@@ -9,7 +9,7 @@
 #pragma once
 #include "device_complex.h"
 
-#if defined(__SPIR__) || defined(__SPIRV__)
+#ifdef __LIBDEVICE_TARGET_SUPPORT
 #define INFINITY __builtin_huge_valf()
 #define NAN __builtin_nanf("")
 static inline float __devicelib_crealf(float __complex__ z) {
@@ -328,4 +328,4 @@ static inline float __complex__ __devicelib_catanf(float __complex__ z) {
 }
 #undef INFINITY
 #undef NAN
-#endif // __SPIR__ || __SPIRV__
+#endif // __LIBDEVICE_TARGET_SUPPORT
