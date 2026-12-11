@@ -6295,13 +6295,6 @@ class OffloadingActionBuilder final {
         ToolChain::BitCodeLibraryInfo DeviceLibmInfo("libm.bc");
         DeviceLibraries.emplace_back(DeviceLibmInfo);
       }
-      // There is some work in upstream to enable compiler-rt builtins for
-      // SYCL: https://github.com/llvm/llvm-project/pull/218528, we will
-      // cherry-pick it to intel/llvm once it is merged. Before it happens,
-      // we need to enable compiler-rt builtins for SYCL in intel/llvm in
-      // advance, so enable it in old model for now.
-      // TODO: when upstream PR lands into intel/llvm, remove the special
-      // handling for compiler-rt builtins here.
       if (LinkDeviceBuiltin) {
         ToolChain::BitCodeLibraryInfo RTBuiltinInfo("libclang_rt.builtins.bc");
         DeviceLibraries.emplace_back(RTBuiltinInfo);
