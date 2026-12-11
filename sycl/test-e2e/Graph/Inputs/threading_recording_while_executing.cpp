@@ -21,6 +21,7 @@ void runTest(const ThreadTestConfig &Config) {
   std::vector<int> HostWork(Size);
 
   repeatRaceAttempts(Config, [&](const RaceAttempt &Attempt) {
+    std::fill(HostWork.begin(), HostWork.end(), -1);
     RecordQueue.copy(HostInit.data(), Recorded, Size).wait_and_throw();
 
     auto Graph = makeTestGraph(RecordQueue);
