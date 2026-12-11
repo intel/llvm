@@ -214,6 +214,9 @@ int reportMismatches(std::vector<T> &Results, size_t Count,
     bool IsContiguousTrailingRegion =
         (LastMismatch - FirstMismatch + 1 == Mismatches) &&
         (LastMismatch == Count - 1);
+    // Note: "all-mismatches-still-zero=yes" doesn't distinguish "never
+    // written" from "written, then overwritten back to zero by a racing
+    // memset" -- that needs a non-zero poison pattern, not implemented here.
     std::cout << TestName << " total mismatches: " << Mismatches << " / "
               << Count << " (first=" << FirstMismatch
               << ", last=" << LastMismatch << ", contiguous-trailing="
@@ -234,10 +237,14 @@ int reportMismatches(std::vector<T> &Results, size_t Count,
 }
 
 // Experiment C (#23392): bypass SYCL's event::wait() and instead host-sync
-// directly on the native Level Zero event/command list, to check whether
-// the bug is in the actual data transfer or in how its completion is
-// reported up through UR/SYCL. No-op fallback (plain SYCL wait) when the
-// env var isn't set or the runtime backend isn't Level Zero.
+// directly on the native Level Zero event, to check whether the bug is in
+// the actual data transfer or in how its completion is reported up through
+// UR/SYCL. This only probes the specific event's completion state, not the
+// whole immediate command list, and does not by itself prove *where* a
+// fix belongs even if it changes the outcome. No-op fallback (plain SYCL
+// wait) when the env var isn't set, the backend isn't Level Zero, or the
+// event has no native L0 handle (e.g. the default-constructed events
+// returned by synchronous host-side fill/memset on Host/DirectHost allocs).
 inline bool nativeWaitRequested() {
   static bool Enabled = [] {
     const char *Env = std::getenv("MEMOPS2D_NATIVE_WAIT");
@@ -249,21 +256,31 @@ inline bool nativeWaitRequested() {
 inline void diagnosticWait(queue &Q, event Ev) {
   if (nativeWaitRequested() &&
       Q.get_backend() == backend::ext_oneapi_level_zero) {
-    ze_event_handle_t NativeEvent =
-        get_native<backend::ext_oneapi_level_zero>(Ev);
-    zeEventHostSynchronize(NativeEvent, UINT64_MAX);
-  } else {
-    Ev.wait();
+    try {
+      ze_event_handle_t NativeEvent =
+          get_native<backend::ext_oneapi_level_zero>(Ev);
+      zeEventHostSynchronize(NativeEvent, UINT64_MAX);
+      return;
+    } catch (const sycl::exception &) {
+      // No native L0 handle for this event; fall through to Ev.wait().
+    }
   }
+  Ev.wait();
 }
 
 inline void diagnosticWaitAll(queue &Q, std::vector<event> Evs) {
   if (nativeWaitRequested() &&
       Q.get_backend() == backend::ext_oneapi_level_zero) {
     for (event &Ev : Evs) {
-      ze_event_handle_t NativeEvent =
-          get_native<backend::ext_oneapi_level_zero>(Ev);
-      zeEventHostSynchronize(NativeEvent, UINT64_MAX);
+      try {
+        ze_event_handle_t NativeEvent =
+            get_native<backend::ext_oneapi_level_zero>(Ev);
+        zeEventHostSynchronize(NativeEvent, UINT64_MAX);
+        continue;
+      } catch (const sycl::exception &) {
+        // No native L0 handle for this event; fall through to Ev.wait().
+      }
+      Ev.wait();
     }
   } else {
     event::wait(Evs);
