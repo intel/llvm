@@ -956,9 +956,11 @@ SYCLBINBinaries::convertAbstractModuleProperties(SYCLBIN::AbstractModule &AM) {
 // A SYCLBIN built for several targets holds an abstract module per target, so
 // more than one of the images compatible with a device may define the same
 // kernels and exported symbols, e.g. the intel_gpu_bmg and intel_gpu_bmg_g21
-// images on a BMG-G21 device. Keeps a single image for each of them: one of
-// the preferred kind first, then one built for the exact architecture of the
-// device over one built for a family of architectures.
+// images on a BMG-G21 device. Drops the images that define nothing more than
+// the ones kept, keeping one of the preferred kind first, then one built for
+// the exact architecture of the device over one built for a family of
+// architectures. An image that also defines something the kept ones do not is
+// kept, as dropping it would lose that kernel or symbol.
 static void
 removeRedundantImages(std::vector<const RTDeviceBinaryImage *> &Images,
                       const device_impl &Dev, bool PreferNative) {
@@ -991,16 +993,21 @@ removeRedundantImages(std::vector<const RTDeviceBinaryImage *> &Images,
   std::unordered_set<std::string_view> SeenKernels;
   std::unordered_set<std::string_view> SeenExports;
   std::vector<bool> Redundant(Images.size(), false);
+  auto AllSeen = [](const RTDeviceBinaryImage::PropertyRange &Props,
+                    const std::unordered_set<std::string_view> &Seen) {
+    return std::all_of(Props.begin(), Props.end(), [&](const auto &Prop) {
+      return Seen.count(Prop->Name) != 0;
+    });
+  };
   for (const auto &[Rank, I] : Order) {
-    auto IsSeenIn = [](const std::unordered_set<std::string_view> &Seen) {
-      return [&Seen](const auto &Prop) { return Seen.count(Prop->Name) != 0; };
-    };
     const RTDeviceBinaryImage::PropertyRange &Kernels =
         Images[I]->getKernelNames();
     const RTDeviceBinaryImage::PropertyRange &Exports =
         Images[I]->getExportedSymbols();
-    if (std::any_of(Kernels.begin(), Kernels.end(), IsSeenIn(SeenKernels)) ||
-        std::any_of(Exports.begin(), Exports.end(), IsSeenIn(SeenExports))) {
+    const bool DefinesAnything =
+        Kernels.begin() != Kernels.end() || Exports.begin() != Exports.end();
+    if (DefinesAnything && AllSeen(Kernels, SeenKernels) &&
+        AllSeen(Exports, SeenExports)) {
       Redundant[I] = true;
       continue;
     }

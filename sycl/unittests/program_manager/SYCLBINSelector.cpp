@@ -582,6 +582,38 @@ TEST(SYCLBINSelector, SingleImagePerKernelAcrossTargets) {
   }
 }
 
+// An image that shares a kernel with a preferred image but also provides one
+// of its own is not dropped, as its other kernel would be lost.
+TEST(SYCLBINSelector, PartiallyOverlappingImageIsKept) {
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &redefinedDeviceGetInfoBMGG21);
+  detail::device_impl &Dev = getMockDevice();
+
+  const std::string NativeMeta = makeNativeMetadata();
+  detail::SYCLBIN::SYCLBINDesc Desc;
+  Desc.GlobalMetadata = makeGlobalMetadata(bundle_state::executable);
+  {
+    auto &AMD = Desc.AbstractModules.emplace_back();
+    AMD.Metadata = makeAbstractModuleMetadata("intel_gpu_bmg",
+                                              {"Kernel", "OtherKernel"}, {});
+    AMD.NativeDeviceCodeImages.push_back({NativeMeta, "KBMG"});
+  }
+  {
+    auto &AMD = Desc.AbstractModules.emplace_back();
+    AMD.Metadata =
+        makeAbstractModuleMetadata("intel_gpu_bmg_g21", {"Kernel"}, {});
+    AMD.NativeDeviceCodeImages.push_back({NativeMeta, "KG21"});
+  }
+  std::vector<char> Bytes = detail::SYCLBIN::write(Desc);
+
+  detail::SYCLBINBinaries Binaries{Bytes.data(), Bytes.size()};
+  const std::vector<std::string_view> Expected{"KBMG", "KG21"};
+  EXPECT_EQ(getAllBytes(Binaries.getBestCompatibleImages(
+                Dev, bundle_state::executable)),
+            Expected);
+}
+
 // The same kernel provided as both a JIT and a native image by different
 // abstract modules is selected once, in the kind preferred for the state.
 TEST(SYCLBINSelector, SingleImagePerKernelAcrossKinds) {
