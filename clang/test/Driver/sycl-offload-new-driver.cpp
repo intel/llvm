@@ -377,8 +377,8 @@
 
 /// '--offload-arch' with '-fno-sycl' given last does not imply the new
 /// offloading driver.
-// RUN: %clangxx -### -fsycl -fno-sycl --offload-arch=gfx900 -nogpulib \
-// RUN:          -c %s 2>&1 \
+// RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl -fno-sycl \
+// RUN:          --offload-arch=gfx900 -nogpulib -c %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NO-SYCL %s
 // CHK-OFFLOAD-ARCH-NO-SYCL-NOT: "--offload-new-driver"
 // CHK-OFFLOAD-ARCH-NO-SYCL: "-cc1" "-triple" "x86_64{{.*}}"
