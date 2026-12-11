@@ -34,6 +34,7 @@ int UrEventRelease_counter = 0;
 int RedefinedUrEnqueueEventsWaitWithBarrierExt_wait_counter = 0;
 int RedefinedUrEnqueueEventsWaitWithBarrierExt_signal_counter = 0;
 bool LastCreateHadLowPowerSyncDesc = false;
+bool LastCreateHadProfilingFlag = false;
 
 ur_result_t redefinedUrEventCreateExp(void *pParams) {
   auto params = *static_cast<ur_event_create_exp_params_t *>(pParams);
@@ -41,6 +42,7 @@ ur_result_t redefinedUrEventCreateExp(void *pParams) {
   EXPECT_EQ(*params.phContext, DummyContextHandle);
 
   const ur_exp_event_desc_t *desc = *params.ppEventDesc;
+  LastCreateHadProfilingFlag = desc->flags & UR_EXP_EVENT_FLAG_ENABLE_PROFILING;
   for (const auto *base = static_cast<const ur_base_desc_t *>(desc->pNext);
        base; base = static_cast<const ur_base_desc_t *>(base->pNext)) {
     if (base->stype == UR_STRUCTURE_TYPE_EXP_EVENT_SYNC_MODE_DESC) {
@@ -212,6 +214,7 @@ protected:
     CheckUrEventReleaseHandle = true;
     ReusableEventsSupported = true;
     LastCreateHadLowPowerSyncDesc = false;
+    LastCreateHadProfilingFlag = false;
 
     mock::getCallbacks().set_replace_callback("urEventCreateExp",
                                               &redefinedUrEventCreateExp);
@@ -870,4 +873,18 @@ TEST_F(ReusableEventsTest, QueueWithProfilingProperty) {
         event.get_profiling_info<sycl::info::event_profiling::command_end>();
     (void)end_time;
   });
+}
+
+// The backend event created at the first signal inherits the queue's profiling.
+TEST_F(ReusableEventsTest, SignalOnProfilingQueueCreatesProfilingBackendEvent) {
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::enable_profiling{}};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+
+  EXPECT_TRUE(LastCreateHadProfilingFlag);
+  Queue.wait();
 }

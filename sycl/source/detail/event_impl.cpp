@@ -242,11 +242,14 @@ void event_impl::toDeviceEvent(queue_impl &Queue) {
 
   initContextIfNeeded();
 
+  // The backend event is created with profiling only if the queue's setting
+  // has already been inherited.
+  setQueue(Queue);
+
   // get() may have already materialized the handle for an IPC event; reuse it.
   if (getHandle() == nullptr)
     setHandle(createDeviceUrEvent(Queue.getDeviceImpl()));
 
-  setQueue(Queue);
   MIsDefaultConstructed = false;
 }
 
