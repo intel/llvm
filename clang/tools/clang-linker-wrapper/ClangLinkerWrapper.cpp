@@ -2340,6 +2340,17 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     return SplitModulesOrErr.takeError();
 
   std::vector<module_split::SplitModule> &SplitModules = *SplitModulesOrErr;
+  // Mark the device images compiled for an IGCA target, so that the SYCL RT
+  // can distinguish them from regular images. Doing it here covers every
+  // consumer of the split modules: the wrapped images, --emit-fatbin-only and
+  // --syclbin.
+  if (clang::StringToOffloadArch(LinkerArgs.getLastArgValue(OPT_arch_EQ))
+          .isIntelIGCA())
+    // TODO: Switch to isIntelGPUVirtualArch() once it is pulled down from
+    // llvm-project.
+    for (module_split::SplitModule &M : SplitModules)
+      M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
+                       "isIgcaModule", static_cast<uint32_t>(1));
   if ((Triple.isNVPTX() || Triple.isAMDGCN()) &&
       LinkerArgs.hasArg(OPT_sycl_embed_ir)) {
     // When compiling for Nvidia/AMD devices and the user requested the
