@@ -20,7 +20,10 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace sycl {
 inline namespace _V1 {
@@ -86,6 +89,21 @@ protected:
 
 std::ostream &operator<<(std::ostream &Out, const DeviceBinaryProperty &P);
 
+/// The two parts of the name of a property set that holds values for a single
+/// IGCA target, see "Per-IGCA-target property sets" in PropertySets.md.
+struct PerTargetSetName {
+  /// IGCA target, for example "igca_10".
+  std::string_view Target;
+  /// Name of the corresponding flat set, for example
+  /// "SYCL/device requirements".
+  std::string BaseName;
+};
+
+/// Splits a per-target set name of the form "<namespace>/<target>/<rest>",
+/// such as "SYCL/igca_10/device requirements". Returns std::nullopt for any
+/// other set name. The returned Target points into \p SetName.
+std::optional<PerTargetSetName> splitPerTargetSetName(std::string_view SetName);
+
 // SYCL RT wrapper over UR binary image.
 class RTDeviceBinaryImage {
 public:
@@ -137,6 +155,7 @@ public:
       init(Bin, PropSetName);
     };
     void init(sycl_device_binary Bin, const char *PropSetName);
+    void init(sycl_device_binary_property_set PS);
     sycl_device_binary_property Begin;
     sycl_device_binary_property End;
   };
@@ -253,6 +272,34 @@ public:
   }
   const PropertyRange &getMiscProperties() const { return Misc; }
 
+  /// Returns true if the image was built in --offload-arch mode and contains
+  /// one or more IGCA target sub-modules.
+  bool isIgcaModule() const { return IgcaMetadata.isAvailable(); }
+
+  /// A property set that holds values for a single IGCA target.
+  struct PerTargetPropertySet {
+    PerTargetSetName Name;
+    PropertyRange Props;
+  };
+
+  /// Returns all per-target property sets of the image, in image order. Empty
+  /// unless isIgcaModule() is true.
+  const std::vector<PerTargetPropertySet> &getPerTargetPropertySets() const {
+    return PerTargetPropertySets;
+  }
+
+  /// Returns the variant of the flat set \p SetName for IGCA target \p Target,
+  /// or an empty range if the image has none.
+  PropertyRange getPerTargetPropertySet(std::string_view SetName,
+                                        std::string_view Target) const;
+
+  /// Looks up \p PropName in the content of set \p SetName that is effective
+  /// for IGCA target \p Target: the per-target set if it has the property,
+  /// otherwise the flat set. Returns nullptr if neither has it.
+  sycl_device_binary_property getProperty(std::string_view SetName,
+                                          std::string_view PropName,
+                                          std::string_view Target) const;
+
   std::uintptr_t getImageID() const {
     assert(Bin && "Image ID is not available without a binary image.");
     return ImageId;
@@ -291,6 +338,8 @@ protected:
   RTDeviceBinaryImage::PropertyRange WorkGroupDynamicLocalMem;
   RTDeviceBinaryImage::PropertyRange RegisteredKernels;
   RTDeviceBinaryImage::PropertyRange Misc;
+  RTDeviceBinaryImage::PropertyRange IgcaMetadata;
+  std::vector<PerTargetPropertySet> PerTargetPropertySets;
 
   std::vector<ur_program_metadata_t> ProgramMetadataUR;
 
