@@ -14,8 +14,22 @@
 #include <sycl/usm/usm_allocator.hpp>
 
 #include <cassert>
+#include <type_traits>
 
 using namespace sycl;
+
+static_assert(std::is_nothrow_move_constructible_v<
+                  usm_allocator<int, usm::alloc::shared>>,
+              "usm_allocator must be nothrow move constructible");
+static_assert(
+    std::is_nothrow_move_constructible_v<usm_allocator<int, usm::alloc::host>>,
+    "usm_allocator must be nothrow move constructible");
+static_assert(
+    std::is_nothrow_move_assignable_v<usm_allocator<int, usm::alloc::shared>>,
+    "usm_allocator must be nothrow move assignable");
+static_assert(
+    std::is_nothrow_move_assignable_v<usm_allocator<int, usm::alloc::host>>,
+    "usm_allocator must be nothrow move assignable");
 
 int main() {
   queue q;
