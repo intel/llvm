@@ -165,7 +165,6 @@ jobs:
           - device: BMG
             runner: '["Linux", "bmg"]'
             target_devices: level_zero_v1:gpu;level_zero_v2:gpu
-          - env: '{"LIT_FILTER":"bindless_images/"}'
             extra_lit_opts: -a --param output_limit=2000000
 
     uses: ./.github/workflows/sycl-linux-run-tests.yml
