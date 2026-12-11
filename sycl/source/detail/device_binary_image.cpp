@@ -111,6 +111,43 @@ std::string_view DeviceBinaryProperty::asStringView() const {
   return {Str, Len};
 }
 
+std::optional<PerTargetSetName>
+splitPerTargetSetName(std::string_view SetName) {
+  constexpr std::string_view TargetPrefix = "igca_";
+  size_t FirstSlash = SetName.find('/');
+  if (FirstSlash == std::string_view::npos)
+    return std::nullopt;
+  size_t SecondSlash = SetName.find('/', FirstSlash + 1);
+  if (SecondSlash == std::string_view::npos)
+    return std::nullopt;
+  std::string_view Target =
+      SetName.substr(FirstSlash + 1, SecondSlash - FirstSlash - 1);
+  // The target check keeps set names that merely contain a second '/' from
+  // being taken for per-target sets.
+  if (Target.size() <= TargetPrefix.size() ||
+      Target.substr(0, TargetPrefix.size()) != TargetPrefix)
+    return std::nullopt;
+  std::string BaseName{SetName.substr(0, FirstSlash + 1)};
+  BaseName += SetName.substr(SecondSlash + 1);
+  return PerTargetSetName{Target, std::move(BaseName)};
+}
+
+static sycl_device_binary_property
+findProperty(const RTDeviceBinaryImage::PropertyRange &Range,
+             std::string_view PropName) {
+  auto It = std::find_if(
+      Range.begin(), Range.end(),
+      [=](sycl_device_binary_property Prop) { return PropName == Prop->Name; });
+  return It == Range.end() ? nullptr : *It;
+}
+
+void RTDeviceBinaryImage::PropertyRange::init(
+    sycl_device_binary_property_set PS) {
+  assert(!this->Begin && !this->End && "already initialized");
+  Begin = PS->PropertiesBegin;
+  End = Begin ? PS->PropertiesEnd : nullptr;
+}
+
 void RTDeviceBinaryImage::PropertyRange::init(sycl_device_binary Bin,
                                               const char *PropSetName) {
   assert(!this->Begin && !this->End && "already initialized");
@@ -230,6 +267,51 @@ RTDeviceBinaryImage::RTDeviceBinaryImage(sycl_device_binary Bin) {
   VirtualFunctions.init(Bin, __SYCL_PROPERTY_SET_SYCL_VIRTUAL_FUNCTIONS);
   RegisteredKernels.init(Bin, __SYCL_PROPERTY_SET_SYCL_REGISTERED_KERNELS);
   Misc.init(Bin, __SYCL_PROPERTY_SET_SYCL_MISC_PROP);
+  IgcaMetadata.init(Bin, __SYCL_PROPERTY_SET_SYCL_IGCA_METADATA);
+
+  // Only images built in --offload-arch mode can have per-target sets, so the
+  // set names of all other images are not inspected.
+  if (isIgcaModule()) {
+    for (sycl_device_binary_property_set PS = Bin->PropertySetsBegin;
+         PS != Bin->PropertySetsEnd; ++PS) {
+      std::optional<PerTargetSetName> Name = splitPerTargetSetName(PS->Name);
+      if (!Name)
+        continue;
+      PerTargetPropertySet Set{std::move(*Name), {}};
+      Set.Props.init(PS);
+      PerTargetPropertySets.push_back(std::move(Set));
+    }
+  }
+}
+
+RTDeviceBinaryImage::PropertyRange
+RTDeviceBinaryImage::getPerTargetPropertySet(std::string_view SetName,
+                                             std::string_view Target) const {
+  for (const PerTargetPropertySet &Set : PerTargetPropertySets)
+    if (Set.Name.Target == Target && Set.Name.BaseName == SetName)
+      return Set.Props;
+  return {};
+}
+
+sycl_device_binary_property
+RTDeviceBinaryImage::getProperty(std::string_view SetName,
+                                 std::string_view PropName,
+                                 std::string_view Target) const {
+  assert(Bin && "binary image data not set");
+  // A property is stored either in the per-target set or in the flat set,
+  // never in both, so the order of the two lookups does not matter.
+  if (sycl_device_binary_property Prop =
+          findProperty(getPerTargetPropertySet(SetName, Target), PropName))
+    return Prop;
+  for (sycl_device_binary_property_set PS = Bin->PropertySetsBegin;
+       PS != Bin->PropertySetsEnd; ++PS) {
+    if (SetName != PS->Name)
+      continue;
+    PropertyRange Flat;
+    Flat.init(PS);
+    return findProperty(Flat, PropName);
+  }
+  return nullptr;
 }
 
 std::atomic<uintptr_t> RTDeviceBinaryImage::ImageCounter = 1;

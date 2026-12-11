@@ -1,10 +1,8 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// FIXME: sycl-web does not default -fsycl to the new offloading driver, and
-/// without an explicit SYCL target it maps --offload-arch=xe-mtl-u to
-/// spir64_gen instead of an IGCA target. sycl-web also appends a
-/// compile-opts=... entry to every SYCL device image, so the image strings
-/// allow for it.
+/// FIXME: sycl-web does not default -fsycl to the new offloading driver.
+/// sycl-web also appends a compile-opts=... entry to every SYCL device image,
+/// so the image strings allow for it.
 
 /// By default, or with --offload-embed-virtual-arch, no embed-virtual-arch
 /// entry is recorded, since keeping the virtual architecture code is the SYCL

@@ -17,6 +17,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 namespace llvm {
@@ -56,5 +57,19 @@ SYCLDeviceRequirements
 computeDeviceRequirements(const Module &M,
                           const SetVector<Function *> &EntryPoints,
                           bool AllowSubGroupSizeDisagreement = false);
+
+/// Computes the device requirements of the entry point \p EntryPoint and of
+/// the functions it calls, i.e. those of a module which defines only
+/// \p EntryPoint. The functions must be materialized.
+SYCLDeviceRequirements computeDeviceRequirements(const Function &EntryPoint);
+
+/// Checks if the target \p Target, e.g. "intel_gpu_pvc", supports the device
+/// requirements \p Reqs according to the device config file
+/// (DeviceConfigFile.td). \p IsESIMD tells whether the requirements are those
+/// of ESIMD code. Targets missing from the device config file support all
+/// requirements.
+bool isTargetCompatibleWithRequirements(const std::string &Target,
+                                        const SYCLDeviceRequirements &Reqs,
+                                        bool IsESIMD);
 
 } // namespace llvm

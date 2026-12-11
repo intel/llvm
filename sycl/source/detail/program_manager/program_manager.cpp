@@ -951,7 +951,8 @@ Managed<ur_program_handle_t> ProgramManager::getBuiltURProgram(
         getOrCreateURProgram(MainImg, ImgWithDeps.getAll(), ContextImpl, Devs,
                              CompileOpts + LinkOpts, SpecConsts);
 
-    if (!DeviceCodeWasInCache && MainImg.supportsSpecConstants()) {
+    if (!DeviceCodeWasInCache &&
+        MainImg.supportsSpecConstants(ContextImpl.getBackend())) {
       enableITTAnnotationsIfNeeded(NativePrg, Adapter);
       if (DevImgWithDeps)
         setSpecializationConstants(*getSyclObjImpl(DevImgWithDeps->getMain()),
@@ -971,7 +972,7 @@ Managed<ur_program_handle_t> ProgramManager::getBuiltURProgram(
         Managed<ur_program_handle_t> NativePrg =
             createURProgram(*BinImg, ContextImpl, Devs);
 
-        if (BinImg->supportsSpecConstants()) {
+        if (BinImg->supportsSpecConstants(ContextImpl.getBackend())) {
           enableITTAnnotationsIfNeeded(NativePrg, Adapter);
           if (DevImgWithDeps)
             setSpecializationConstants(
@@ -1364,6 +1365,16 @@ const RTDeviceBinaryImage *getBinImageFromMultiMap(
 
   if (DeviceFilteredImgs.empty())
     return nullptr;
+
+  // The IGCA module may contain several sub-modules. SYCL RT passes such module
+  // to the backend as-is; the backend then selects the best sub-module itself.
+  auto IgcaImgIt =
+      std::find_if(DeviceFilteredImgs.begin(), DeviceFilteredImgs.end(),
+                   [](const RTDeviceBinaryImage *Img) {
+                     return !Img->getIgcaMetadata().empty();
+                   });
+  if (IgcaImgIt != DeviceFilteredImgs.end())
+    return *IgcaImgIt;
 
   const size_t NumImgs = DeviceFilteredImgs.size();
   // Pass extra information to the HIP adapter to aid in binary selection. We
@@ -2637,14 +2648,14 @@ ProgramManager::compile(const DevImgPlainWithDeps &ImgWithDeps,
   for (const device_image_plain &DeviceImage : ImgWithDeps.getAll()) {
     device_image_impl &InputImpl = *getSyclObjImpl(DeviceImage);
 
-    adapter_impl &Adapter =
-        getSyclObjImpl(InputImpl.get_context())->getAdapter();
+    context_impl &InputContextImpl = *getSyclObjImpl(InputImpl.get_context());
+    adapter_impl &Adapter = InputContextImpl.getAdapter();
 
     Managed<ur_program_handle_t> Prog =
-        createURProgram(*InputImpl.get_bin_image_ref(),
-                        *getSyclObjImpl(InputImpl.get_context()), Devs);
+        createURProgram(*InputImpl.get_bin_image_ref(), InputContextImpl, Devs);
 
-    if (InputImpl.get_bin_image_ref()->supportsSpecConstants())
+    if (InputImpl.get_bin_image_ref()->supportsSpecConstants(
+            InputContextImpl.getBackend()))
       setSpecializationConstants(InputImpl, Prog, Adapter);
 
     KernelNameSetT KernelNames = InputImpl.getKernelNames();
@@ -3614,8 +3625,10 @@ bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
       std::find_if(PropRange.begin(), PropRange.end(), [&](const auto &Prop) {
         return Prop->Name == std::string_view("compile_target");
       });
-  // Device image has no compile_target property, check target.
-  if (PropIt == PropRange.end()) {
+  // Device image has no compile_target property, check target. A module built
+  // in --offload-arch mode is checked the same way: no single compile_target
+  // describes its sub-modules, and picking one is the backend's job.
+  if (PropIt == PropRange.end() || !Img.getIgcaMetadata().empty()) {
     sycl::backend BE = DevImpl.getBackend();
     const char *Target = Img.getRawData().DeviceTargetSpec;
     // On Offload, the image format depends on the platform. As with the UR CTS,

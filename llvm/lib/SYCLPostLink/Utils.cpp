@@ -12,7 +12,6 @@
 #include "llvm/Bitcode/BitcodeWriterPass.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
 #include "llvm/Passes/PassBuilder.h"
-#include "llvm/SYCLLowerIR/DeviceConfigFile.hpp"
 #include "llvm/SYCLPostLink/ComputeModuleRuntimeInfo.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/PropertySetIO.h"
@@ -86,36 +85,8 @@ bool llvm::sycl_post_link::isTargetCompatibleWithModule(
   if (Target.empty())
     return true;
 
-  // TODO: If a target not found in the device config file is passed,
-  // to SYCLPostLink, then we should probably throw an error. However,
-  // since not all the information for all the targets is filled out
-  // right now, we return true, having the affect that unrecognized
-  // targets have no filtering applied to them.
-  if (!is_contained(DeviceConfigFile::TargetTable, Target))
-    return true;
-
-  const DeviceConfigFile::TargetInfo &TargetInfo =
-      DeviceConfigFile::TargetTable[Target];
-  const SYCLDeviceRequirements &ModuleReqs =
-      IrMD.getOrComputeDeviceRequirements();
-
-  // Check to see if all the requirements of the input module
-  // are compatbile with the target.
-  for (const auto &Aspect : ModuleReqs.Aspects) {
-    if (!is_contained(TargetInfo.aspects, Aspect.Name))
-      return false;
-  }
-
-  // Check if module sub group size is compatible with the target.
-  // For ESIMD, the reqd_sub_group_size will be 1; this is not
-  // a supported by any backend (e.g. no backend can support a kernel
-  // with sycl::reqd_sub_group_size(1)), but for ESIMD, this is
-  // a special case.
-  if (!IrMD.isESIMD() && ModuleReqs.SubGroupSize.has_value() &&
-      !is_contained(TargetInfo.subGroupSizes, *ModuleReqs.SubGroupSize))
-    return false;
-
-  return true;
+  return llvm::isTargetCompatibleWithRequirements(
+      Target, IrMD.getOrComputeDeviceRequirements(), IrMD.isESIMD());
 }
 
 Error llvm::sycl_post_link::saveModuleProperties(

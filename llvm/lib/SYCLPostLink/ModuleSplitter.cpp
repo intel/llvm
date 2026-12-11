@@ -115,32 +115,6 @@ bool isGenericBuiltin(StringRef FName) {
   return FName.starts_with("__builtin_");
 }
 
-bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints) {
-  // Skip declarations, if any: they should not be included into a vector of
-  // entry points groups or otherwise we will end up with incorrectly generated
-  // list of symbols.
-  if (F.isDeclaration())
-    return false;
-
-  // Kernels are always considered to be entry points
-  if (F.hasKernelCallingConv())
-    return true;
-
-  if (!EmitOnlyKernelsAsEntryPoints) {
-    // If not disabled, SYCL_EXTERNAL functions with sycl-module-id attribute
-    // are also considered as entry points (except __spirv_* and __sycl_*
-    // functions)
-    return llvm::sycl::utils::isSYCLExternalFunction(&F) &&
-           !isSpirvSyclBuiltin(F.getName()) && !isESIMDBuiltin(F.getName()) &&
-           !isGenericBuiltin(F.getName());
-  }
-
-  // Even if we are emitting only kernels as entry points, virtual functions
-  // should still be treated as entry points, because they are going to be
-  // outlined into separate device images and linked in later.
-  return F.hasFnAttribute("indirectly-callable");
-}
-
 // Represents "dependency" or "use" graph of global objects (functions and
 // global variables) in a module. It is used during device code split to
 // understand which global variables and functions (other than entry points)
@@ -307,7 +281,7 @@ checkForCallsToUndefinedFunctions(const Module &M,
   if (AllowDeviceImageDependencies || SuppressUndefinedFuncWarnings)
     return;
   for (const Function &F : M) {
-    if (!isIntrinsicOrBuiltin(F) && F.isDeclaration() && !F.use_empty())
+    if (isCallToUndefinedFunction(F))
       WithColor::warning()
           << "Undefined function " << F.getName() << " found in " << M.getName()
           << ". This may result in runtime errors. Use "
@@ -508,6 +482,32 @@ StringRef convertSplitModeToString(IRSplitMode Mode) {
   }
 
   llvm_unreachable("uncovered input value");
+}
+
+bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints) {
+  // Skip declarations, if any: they should not be included into a vector of
+  // entry points groups or otherwise we will end up with incorrectly generated
+  // list of symbols.
+  if (F.isDeclaration())
+    return false;
+
+  // Kernels are always considered to be entry points
+  if (F.hasKernelCallingConv())
+    return true;
+
+  if (!EmitOnlyKernelsAsEntryPoints) {
+    // If not disabled, SYCL_EXTERNAL functions with sycl-module-id attribute
+    // are also considered as entry points (except __spirv_* and __sycl_*
+    // functions)
+    return llvm::sycl::utils::isSYCLExternalFunction(&F) &&
+           !isSpirvSyclBuiltin(F.getName()) && !isESIMDBuiltin(F.getName()) &&
+           !isGenericBuiltin(F.getName());
+  }
+
+  // Even if we are emitting only kernels as entry points, virtual functions
+  // should still be treated as entry points, because they are going to be
+  // outlined into separate device images and linked in later.
+  return F.hasFnAttribute("indirectly-callable");
 }
 
 bool isESIMDFunction(const Function &F) {
@@ -1262,13 +1262,34 @@ Error splitSYCLModule(
   while (Splitter->hasMoreSplits()) {
     std::unique_ptr<ModuleDesc> MD2 = Splitter->nextSplit();
     if (Error E = PostSplitCallback(std::move(MD2)); E)
-      return createStringError(formatv(
-          "SYCL Module split failed for part index {0}. error: {1}", ID, E));
+      return createStringError(
+          formatv("SYCL Module split failed for part index {0}. error: {1}", ID,
+                  toString(std::move(E))));
 
     ++ID;
   }
 
   return Error::success();
+}
+
+bool isCallToUndefinedFunction(const Function &F) {
+  return !isIntrinsicOrBuiltin(F) && F.isDeclaration() && !F.use_empty();
+}
+
+Error diagnoseUndefinedSymbols(const Module &M) {
+  SmallVector<StringRef> Names;
+  for (const Function &F : M)
+    if (isCallToUndefinedFunction(F))
+      Names.push_back(F.getName());
+  // SPIR-V built-in variables are resolved by the device backend.
+  for (const GlobalVariable &GV : M.globals())
+    if (GV.isDeclaration() && !GV.use_empty() &&
+        !GV.getName().starts_with("__spirv_BuiltIn"))
+      Names.push_back(GV.getName());
+  if (Names.empty())
+    return Error::success();
+  return createStringError(formatv("undefined symbol(s) {0} found in {1}",
+                                   join(Names, ", "), M.getName()));
 }
 
 bool canBeImportedFunction(const Function &F,

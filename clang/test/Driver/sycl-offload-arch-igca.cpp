@@ -3,13 +3,25 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_20ca \
 // RUN:   -c %s 2>&1 | FileCheck %s
+/// The IGCA target is the target CPU of the device compilation, so that the
+/// IGCA macros are defined for device code:
+// CHECK: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"{{.*}} "-target-cpu" "igca_20ca"
 // CHECK: llvm-offload-binary{{.*}} "--image=file={{.*}}.bc,triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl{{.*}}"
+
+/// "generic" is not an IGCA target, so the device compilation gets no target CPU:
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-GENERIC %s
+// CHK-GENERIC-NOT: "-target-cpu" "generic"
+// CHK-GENERIC: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
+// CHK-GENERIC-NOT: "-target-cpu" "generic"
 
 /// Reject IGCA targets that no device can run:
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_42a \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-INVALID %s
 // CHK-INVALID: error: unsupported IGCA gpu architecture: igca_42a
+// CHK-INVALID-NEXT: note: valid IGCA targets are: igca_{{.*}}
 // CHK-INVALID-NOT: llvm-offload-binary
 
 /// IGCA targets should not accept feature suffixes, so a valid target followed
@@ -18,6 +30,7 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_20ca:foo \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-FEATURE %s
 // CHK-FEATURE: error: unsupported IGCA gpu architecture: igca_20ca:foo
+// CHK-FEATURE-NEXT: note: valid IGCA targets are: igca_{{.*}}
 // CHK-FEATURE-NOT: llvm-offload-binary
 
 /// A valid IGCA target is still rejected on NVPTX and AMDGPU device triples,

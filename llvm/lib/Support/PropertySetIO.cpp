@@ -14,6 +14,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/LineIterator.h"
 
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -194,6 +195,14 @@ PropertyValue &PropertyValue::operator=(const PropertyValue &P) {
     Val = P.Val;
   }
   return *this;
+}
+
+bool PropertyValue::operator==(const PropertyValue &P) const {
+  if (Ty != P.Ty)
+    return false;
+  if (!isValid())
+    return true; // Both are NONE, which carries no data.
+  return size() == P.size() && std::memcmp(data(), P.data(), size()) == 0;
 }
 
 constexpr char PropertySetRegistry::SYCL_SPECIALIZATION_CONSTANTS[];

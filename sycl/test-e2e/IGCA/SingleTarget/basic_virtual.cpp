@@ -9,15 +9,20 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
-// RUN: %{igca} --offload-arch=igca_10 -DIGCA_TARGET='"igca_10"' %s -o %t10.out
+// RUN: %{igca} --offload-arch=igca_10 -DIGCA_TARGET='"igca_10"' \
+// RUN:   %s -o %t10.out
 // RUN: %{run} %t10.out
-// RUN: %{igca} --offload-arch=igca_10r -DIGCA_TARGET='"igca_10r"' %s -o %t10r.out
+// RUN: %{igca} --offload-arch=igca_10r -DIGCA_TARGET='"igca_10r"' \
+// RUN:   %s -o %t10r.out
 // RUN: %{run} %t10r.out
-// RUN: %{igca} --offload-arch=igca_20c -DIGCA_TARGET='"igca_20c"' %s -o %t20c.out
+// RUN: %{igca} --offload-arch=igca_20c -DIGCA_TARGET='"igca_20c"' \
+// RUN:   %s -o %t20c.out
 // RUN: %{run} %t20c.out
-// RUN: %{igca} --offload-arch=igca_20ca -DIGCA_TARGET='"igca_20ca"' %s -o %t20ca.out
+// RUN: %{igca} --offload-arch=igca_20ca -DIGCA_TARGET='"igca_20ca"' \
+// RUN:   %s -o %t20ca.out
 // RUN: %{run} %t20ca.out
-// RUN: %{igca} --offload-arch=igca_40r -DIGCA_TARGET='"igca_40r"' %s -o %t40r.out
+// RUN: %{igca} --offload-arch=igca_40r -DIGCA_TARGET='"igca_40r"' \
+// RUN:   %s -o %t40r.out
 // RUN: %{run} %t40r.out
 
 #include "../Inputs/igca_common.hpp"
