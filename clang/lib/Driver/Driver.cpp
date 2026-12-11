@@ -1050,12 +1050,22 @@ static llvm::Triple getSYCLDefaultTriple(const llvm::Triple &HostTriple) {
                                                : llvm::Triple::spirv32);
 }
 
+/// Returns true if SYCL offloading is turned on by -fsycl (when given after
+/// -fno-sycl), -fsycl-device-only or -fsyclbin=.
+static bool isSYCLEnabled(const ArgList &Args) {
+  return Args.hasFlagNoClaim(options::OPT_fsycl, options::OPT_fno_sycl,
+                             false) ||
+         Args.hasArgNoClaim(options::OPT_fsycl_device_only,
+                            options::OPT_fsyclbin_EQ);
+}
+
 // Attempts to infer the correct offloading toolchain triple by looking at the
 // requested offloading kind and architectures.
 static TripleSet inferOffloadToolchains(Compilation &C,
                                         Action::OffloadKind Kind) {
-  // SYCL offloading to AOT Targets with '--offload-arch' requires the new
-  // offloading driver.
+  // For SYCL, --offload-arch needs the new offloading model.
+  // addSYCLImpliedArgs() adds --offload-new-driver when --offload-arch is
+  // given, so this error only fires with an explicit --no-offload-new-driver.
   if (Kind == Action::OFK_SYCL &&
       C.getInputArgs().hasArg(options::OPT_offload_arch_EQ) &&
       !C.getDriver().getUseNewOffloadingDriver()) {
@@ -1433,10 +1443,7 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
                     }) ||
        C.getInputArgs().hasArg(options::OPT_hip_link) ||
        C.getInputArgs().hasArg(options::OPT_hipstdpar));
-  bool IsSYCL = C.getInputArgs().hasFlag(options::OPT_fsycl,
-                                         options::OPT_fno_sycl, false) ||
-                C.getInputArgs().hasArgNoClaim(options::OPT_fsycl_device_only,
-                                               options::OPT_fsyclbin_EQ);
+  bool IsSYCL = isSYCLEnabled(C.getInputArgs());
   bool IsOpenMPOffloading =
       (C.getInputArgs().hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ,
                                 options::OPT_fno_openmp, false) &&
@@ -2003,19 +2010,25 @@ static bool checkForSYCLBINLink(const Driver &D, const DerivedArgList &Args,
   return true;
 }
 
-/// Linking SYCLBIN files with -fsycl-link is done by the SYCL offloading
-/// toolchain through the clang-linker-wrapper, so imply -fsycl and
-/// --offload-new-driver. These are checked on the input arguments when the
-/// offloading toolchains are set up, so they are added to \p UArgs rather than
-/// to the derived argument list. Explicit -fno-sycl or --no-offload-new-driver
-/// are left alone so they can be diagnosed.
-static void addSYCLBINLinkImpliedArgs(const Driver &D, InputArgList &UArgs) {
-  if (!UArgs.hasArgNoClaim(options::OPT_fsycl_link_EQ) ||
-      llvm::none_of(UArgs, isSYCLBINInput))
+/// Adds the options that SYCL needs but the user did not give:
+/// - A SYCLBIN link (-fsycl-link with .syclbin inputs) needs -fsycl and
+///   --offload-new-driver, because clang-linker-wrapper does that link.
+/// - --offload-arch with SYCL needs --offload-new-driver, because only the new
+///   offloading model supports --offload-arch for SYCL.
+/// The options are added to \p UArgs because the offloading toolchain setup
+/// reads them from there. An explicit -fno-sycl or --no-offload-new-driver is
+/// kept, so the user still gets the matching error.
+static void addSYCLImpliedArgs(const Driver &D, InputArgList &UArgs) {
+  bool IsSYCLBINLink = UArgs.hasArgNoClaim(options::OPT_fsycl_link_EQ) &&
+                       llvm::any_of(UArgs, isSYCLBINInput);
+  bool IsSYCLWithOffloadArch =
+      UArgs.hasArgNoClaim(options::OPT_offload_arch_EQ) && isSYCLEnabled(UArgs);
+  if (!IsSYCLBINLink && !IsSYCLWithOffloadArch)
     return;
 
-  SmallVector<const char *> ImpliedArgStrings;
-  if (!UArgs.hasArgNoClaim(options::OPT_fsycl, options::OPT_fno_sycl))
+  SmallVector<const char *, 2> ImpliedArgStrings;
+  if (IsSYCLBINLink &&
+      !UArgs.hasArgNoClaim(options::OPT_fsycl, options::OPT_fno_sycl))
     ImpliedArgStrings.push_back("-fsycl");
   if (!UArgs.hasArgNoClaim(options::OPT_offload_new_driver,
                            options::OPT_no_offload_new_driver))
@@ -2027,7 +2040,7 @@ static void addSYCLBINLinkImpliedArgs(const Driver &D, InputArgList &UArgs) {
   auto ImpliedArgList = std::make_unique<InputArgList>(D.ParseArgStrings(
       ImpliedArgStrings, /*UseDriverMode=*/false, ImpliedContainsError));
   assert(!ImpliedContainsError &&
-         "failed to parse the options implied by linking SYCLBIN files");
+         "failed to parse the options implied for SYCL");
   for (Arg *Opt : *ImpliedArgList)
     appendOneArg(UArgs, Opt);
 }
@@ -2316,8 +2329,8 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
     }
   }
 
-  // Imply the options needed to link SYCLBIN files with -fsycl-link.
-  addSYCLBINLinkImpliedArgs(*this, *UArgs);
+  // Add the options that SYCLBIN links and SYCL with --offload-arch need.
+  addSYCLImpliedArgs(*this, *UArgs);
 
   // Perform the default argument translations.
   DerivedArgList *TranslatedArgs = TranslateInputArgs(*UArgs, TC.getTriple());
@@ -3813,10 +3826,7 @@ void Driver::BuildInputs(const ToolChain &TC, DerivedArgList &Args,
   // actually use it, so we warn about unused -x arguments.
   types::ID InputType = types::TY_Nothing;
   Arg *InputTypeArg = nullptr;
-  bool IsSYCL =
-      Args.hasFlag(options::OPT_fsycl, options::OPT_fno_sycl, false) ||
-      Args.hasArgNoClaim(options::OPT_fsycl_device_only,
-                         options::OPT_fsyclbin_EQ);
+  bool IsSYCL = isSYCLEnabled(Args);
 
   // The last /TC or /TP option sets the input type to C or C++ globally.
   if (Arg *TCTP = Args.getLastArgNoClaim(options::OPT__SLASH_TC,
