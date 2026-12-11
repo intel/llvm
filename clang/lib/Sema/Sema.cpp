@@ -23,7 +23,6 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/PrettyDeclStackTrace.h"
 #include "clang/AST/StmtCXX.h"
-#include "clang/AST/TypeOrdering.h"
 #include "clang/Basic/DarwinSDKInfo.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Basic/PartialDiagnostic.h"
@@ -1373,6 +1372,7 @@ void Sema::ActOnEndOfTranslationUnit() {
 
   DiagnoseUnterminatedPragmaAlignPack();
   DiagnoseUnterminatedPragmaAttribute();
+  BPF().DiagnoseAnonymousPreserveAIEnums();
   OpenMP().DiagnoseUnterminatedOpenMPDeclareTarget();
   DiagnosePrecisionLossInComplexDivision();
   DiagnoseUnusedAPINotesSelectors();
@@ -1964,15 +1964,15 @@ bool Sema::hasUncompilableErrorOccurred() const {
 // Print notes showing how we can reach FD starting from an a priori
 // known-callable function.
 static void emitCallStackNotes(Sema &S, const FunctionDecl *FD) {
-  auto FnIt = S.CUDA().DeviceKnownEmittedFns.find(FD);
-  while (FnIt != S.CUDA().DeviceKnownEmittedFns.end()) {
+  auto FnIt = S.DeviceKnownEmittedFns.find(FD);
+  while (FnIt != S.DeviceKnownEmittedFns.end()) {
     // Respect error limit.
     if (S.Diags.hasFatalErrorOccurred())
       return;
     DiagnosticBuilder Builder(
         S.Diags.Report(FnIt->second.Loc, diag::note_called_by));
     Builder << FnIt->second.FD;
-    FnIt = S.CUDA().DeviceKnownEmittedFns.find(FnIt->second.FD);
+    FnIt = S.DeviceKnownEmittedFns.find(FnIt->second.FD);
   }
 }
 
@@ -2183,7 +2183,7 @@ public:
     if (Caller && S.LangOpts.SYCLIsDevice)
       S.SYCL().finalizeSYCLDelayedAnalysis(Caller, FD, Loc, RootReason);
     if (Caller)
-      S.CUDA().DeviceKnownEmittedFns[FD] = {Caller, Loc};
+      S.DeviceKnownEmittedFns[FD] = {Caller, Loc};
     // Always emit deferred diagnostics for the direct users. This does not
     // lead to explosion of diagnostics since each user is visited at most
     // twice.
@@ -2307,7 +2307,7 @@ void Sema::emitDeferredDiags() {
       // DeferredDiagnosticsEmitter::checkFunc), so when an organic device
       // caller exists the diagnostics are surfaced here with the usual
       // call-stack notes. See #197214.
-      if (CUDA().DeviceKnownEmittedFns.count(FD)) {
+      if (DeviceKnownEmittedFns.count(FD)) {
         bool HasWarningOrError = false;
         bool FirstDiag = true;
         for (DeviceDeferredDiagnostic &D : Pair.second) {
@@ -2331,7 +2331,7 @@ void Sema::emitDeferredDiags() {
         continue;
       }
 #else  // INTEL_CUSTOMIZATION
-      if (CUDA().DeviceKnownEmittedFns.count(FD))
+      if (DeviceKnownEmittedFns.count(FD))
         continue;
 #endif // INTEL_CUSTOMIZATION
       bool HasError =
@@ -2968,9 +2968,15 @@ bool Sema::shouldRetainCommentsInAST(SourceLocation Loc) {
   return areDocumentationDiagsEnabled(Loc);
 }
 
+/// The diagnostic groups that documentation comments are checked for.
+static constexpr diag::Group DocumentationDiagGroups[] = {
+    diag::Group::Documentation, diag::Group::DocumentationPedantic};
+
 bool Sema::computeDocumentationDiagsAt(SourceLocation Loc) const {
-  return !Diags.areAllIgnored("documentation", Loc) ||
-         !Diags.areAllIgnored("documentation-pedantic", Loc);
+  return llvm::any_of(DocumentationDiagGroups, [&](diag::Group G) {
+    return !Diags.areAllIgnored(DiagnosticIDs::getWarningOptionForGroup(G),
+                                Loc);
+  });
 }
 
 void Sema::clearDocumentationDiagsCache() {
@@ -2978,10 +2984,27 @@ void Sema::clearDocumentationDiagsCache() {
   DocDiagsExactComputed = 0;
 }
 
+bool Sema::areDocumentationDiagsSourceLocationDependent() {
+  if (DocDiagsInSuppressionMapping)
+    return *DocDiagsInSuppressionMapping;
+
+  // Documentation diagnostics are not location-dependent, except if a
+  // (location-dependent) warning suppression mapping has a section for them.
+  SmallVector<diag::kind, 64> DocDiags;
+  for (diag::Group G : DocumentationDiagGroups)
+    Diags.getDiagnosticIDs()->getDiagnosticsInGroup(
+        diag::Flavor::WarningOrError,
+        DiagnosticIDs::getWarningOptionForGroup(G), DocDiags);
+  DocDiagsInSuppressionMapping = llvm::any_of(DocDiags, [&](diag::kind D) {
+    return Diags.hasDiagSuppressionMappingFor(D);
+  });
+  return *DocDiagsInSuppressionMapping;
+}
+
 bool Sema::areDocumentationDiagsEnabled(SourceLocation Loc) {
-  // Under a suppression mapping the severity depends on the file path rather
-  // than the diagnostic state, so there is nothing stable to key a cache on.
-  if (Loc.isInvalid() || Diags.hasDiagSuppressionMapping())
+  // Under a suppression mapping the severity can depend on the file path rather
+  // than the diagnostic state. Then there is nothing stable to key a cache on.
+  if (Loc.isInvalid() || areDocumentationDiagsSourceLocationDependent())
     return computeDocumentationDiagsAt(Loc);
 
   const void *StateKey = Diags.getDiagStateKeyForLoc(Loc);

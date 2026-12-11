@@ -1,4 +1,5 @@
 // REQUIRES: aspect-ext_oneapi_external_memory_import
+// REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
 
 // Memory import by name is not implemented in the L0 driver yet.
@@ -95,7 +96,8 @@ int main(int argc, char **argv) {
   std::cout << "Elements: " << numElements << " | Iterations: " << iterations
             << "\n";
 
-  D3D12Context d3dCtx = createD3D12Context();
+  sycl::queue q;
+  D3D12Context d3dCtx = createD3D12Context(q.get_device());
 
   // Buffers via NAME — the axis under test.
   D3D12NamedBuffer inBuf = createNamedExportableBuffer(
@@ -127,7 +129,6 @@ int main(int argc, char **argv) {
   executeAndWait(d3dCtx);
 
   try {
-    sycl::queue q;
     auto device = q.get_device();
     auto context = q.get_context();
 
