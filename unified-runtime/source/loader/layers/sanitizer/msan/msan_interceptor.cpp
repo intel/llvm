@@ -88,8 +88,6 @@ ur_result_t MsanInterceptor::allocateMemory(ur_context_handle_t Context,
 
   *ResultPtr = Allocated;
 
-  ContextInfo->CleanShadowSize = std::max(ContextInfo->CleanShadowSize, Size);
-
   bool IsHostOrSharedUSM =
       Type == AllocType::HOST_USM || Type == AllocType::SHARED_USM;
   bool DontCheckHostOrSharedUSM =
@@ -125,18 +123,31 @@ ur_result_t MsanInterceptor::allocateMemory(ur_context_handle_t Context,
     for (ur_device_handle_t Device : Devices) {
       ManagedQueue Queue(Context, Device);
       std::shared_ptr<DeviceInfo> DI = getDeviceInfo(Device);
-      DI->Shadow->EnqueuePoisonShadowWithOrigin(Queue, (uptr)Allocated, Size,
-                                                DontCheckHostOrSharedUSM
-                                                    ? &kMemInitializedMagic
-                                                    : &kMemUninitializedMagic,
-                                                HeapOrigin.rawId());
+      UR_CALL(DI->Shadow->EnqueuePoisonShadowWithOrigin(
+          Queue, (uptr)Allocated, Size,
+          DontCheckHostOrSharedUSM ? &kMemInitializedMagic
+                                   : &kMemUninitializedMagic,
+          HeapOrigin.rawId()));
     }
+    return UR_RESULT_SUCCESS;
   };
-  if (Device) { // shared/device USM
-    EnqueuePoison({Device});
-  } else { // host USM
-    EnqueuePoison(ContextInfo->DeviceList);
+  // Device is null for host USM
+  ur_result_t URes =
+      Device ? EnqueuePoison({Device}) : EnqueuePoison(ContextInfo->DeviceList);
+  if (URes != UR_RESULT_SUCCESS) {
+    // The memory can't be sanitized (e.g. its shadow can't be mapped), so
+    // release it rather than hand it out unchecked
+    if (Type == AllocType::EXPORTABLE_MEM) {
+      getContext()->urDdiTable.MemoryExportExp.pfnFreeExportableMemoryExp(
+          Context, Device, Allocated);
+    } else {
+      getContext()->urDdiTable.USM.pfnFree(Context, Allocated);
+    }
+    *ResultPtr = nullptr;
+    return URes;
   }
+
+  ContextInfo->CleanShadowSize = std::max(ContextInfo->CleanShadowSize, Size);
 
   UR_LOG_L(getContext()->logger, INFO,
            "AllocInfo {} (Size={}, Type={}, Origin={})", (void *)Allocated,
@@ -148,6 +159,24 @@ ur_result_t MsanInterceptor::allocateMemory(ur_context_handle_t Context,
 ur_result_t MsanInterceptor::releaseMemory(ur_context_handle_t Context,
                                            void *Ptr) {
   return getContext()->urDdiTable.USM.pfnFree(Context, Ptr);
+}
+
+ur_result_t MsanInterceptor::registerMemory(ur_context_handle_t Context,
+                                            ur_device_handle_t Device,
+                                            uptr Addr, size_t Size) {
+  auto EnqueueUnpoison = [&](ur_device_handle_t Device) {
+    ManagedQueue Queue(Context, Device);
+    return getDeviceInfo(Device)->Shadow->EnqueuePoisonShadow(
+        Queue, Addr, Size, &kMemInitializedMagic);
+  };
+  if (Device) {
+    UR_CALL(EnqueueUnpoison(Device));
+  } else {
+    auto ContextInfo = getContextInfo(Context);
+    for (ur_device_handle_t CtxDevice : ContextInfo->DeviceList)
+      UR_CALL(EnqueueUnpoison(CtxDevice));
+  }
+  return UR_RESULT_SUCCESS;
 }
 
 ur_result_t MsanInterceptor::preLaunchKernel(ur_kernel_handle_t Kernel,
@@ -345,12 +374,11 @@ MsanInterceptor::registerDeviceGlobals(ur_program_handle_t Program) {
       for (size_t i = 0; i < NumOfDeviceGlobal; i++) {
         const auto &GVInfo = GVInfos[i];
 
-        // Only support device global USM
+        // Only device global USM is supported on PVC
         if (DeviceInfo->Type == DeviceType::CPU ||
+            DeviceInfo->Type == DeviceType::GPU_DG2 ||
             (DeviceInfo->Type == DeviceType::GPU_PVC &&
-             MsanShadowMemoryPVC::IsDeviceUSM(GVInfo.Addr)) ||
-            (DeviceInfo->Type == DeviceType::GPU_DG2 &&
-             MsanShadowMemoryDG2::IsDeviceUSM(GVInfo.Addr))) {
+             MsanShadowMemoryPVC::IsDeviceUSM(GVInfo.Addr))) {
           UR_CALL(DeviceInfo->Shadow->EnqueuePoisonShadow(
               Queue, GVInfo.Addr, GVInfo.Size, &kMemInitializedMagic));
           ContextInfo->CleanShadowSize =
@@ -529,6 +557,7 @@ ur_result_t MsanInterceptor::prepareLaunch(
   auto ContextInfo = getContextInfo(LaunchInfo.Context);
   LaunchInfo.Data.Host.GlobalShadowOffset = DeviceInfo->Shadow->ShadowBegin;
   LaunchInfo.Data.Host.GlobalShadowOffsetEnd = DeviceInfo->Shadow->ShadowEnd;
+  LaunchInfo.Data.Host.GlobalShadow = DeviceInfo->Shadow->GlobalShadow;
 
   LaunchInfo.Data.Host.DeviceTy = DeviceInfo->Type;
   LaunchInfo.Data.Host.Debug = getContext()->Options.Debug ? 1 : 0;
@@ -592,8 +621,11 @@ ur_result_t MsanInterceptor::prepareLaunch(
                "Skip checking local memory of kernel <{}> ",
                GetKernelName(Kernel));
     } else {
+      LaunchInfo.Data.Host.LocalWindowSize =
+          DeviceInfo->Shadow->LocalWindowSize;
       UR_LOG_L(getContext()->logger, DEBUG,
-               "ShadowMemory(Local, WorkGroup={}, {} - {})", NumWG,
+               "ShadowMemory(Local, WorkGroup={}, Window={}, {} - {})", NumWG,
+               LaunchInfo.Data.Host.LocalWindowSize,
                (void *)LaunchInfo.Data.Host.LocalShadowOffset,
                (void *)LaunchInfo.Data.Host.LocalShadowOffsetEnd);
     }

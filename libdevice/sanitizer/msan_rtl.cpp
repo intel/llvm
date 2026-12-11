@@ -25,10 +25,6 @@ constexpr uptr PVC_DEVICE_USM_MASK = 0xff00'0000'0000'0000ULL;
 constexpr uptr PVC_DEVICE_USM_BEGIN = 0xff00'0000'0000'0000ULL;
 constexpr uptr PVC_DEVICE_USM_END = 0xff00'ffff'ffff'ffffULL;
 
-constexpr uptr DG2_DEVICE_USM_MASK = 0xffff'0000'0000'0000ULL;
-constexpr uptr DG2_DEVICE_USM_BEGIN = 0xffff'8000'0000'0000ULL;
-constexpr uptr DG2_DEVICE_USM_END = 0xffff'ffff'ffff'ffffULL;
-
 const __SYCL_CONSTANT__ char __msan_print_shadow[] =
     "[kernel] __msan_get_shadow(addr=%p, as=%d) = %p: %02X\n";
 
@@ -138,22 +134,59 @@ void SaveReport(const uint32_t size, const char __SYCL_CONSTANT__ *file,
 // The CPU mapping is based on compiler-rt/msan
 inline uptr MemToShadow_CPU(uptr addr) { return addr ^ 0x500000000000ULL; }
 
+inline uptr MemToShadow_Local(uptr addr) {
+  const auto shadow_offset = GetMsanLaunchInfo->LocalShadowOffset;
+  const size_t wid = WorkGroupLinearId();
+  if (shadow_offset == 0 || wid >= MSAN_MAX_WG_LOCAL)
+    return GetMsanLaunchInfo->CleanShadow;
+
+  const uptr window_size = GetMsanLaunchInfo->LocalWindowSize;
+  return shadow_offset + (wid * window_size) + (addr & (window_size - 1));
+}
+
+inline uptr MemToShadow_Private(uptr addr) {
+  const auto shadow_offset = GetMsanLaunchInfo->PrivateShadowOffset;
+  const size_t sid = SubGroupLinearId();
+  if (shadow_offset == 0 || sid >= MSAN_MAX_SG_PRIVATE)
+    return GetMsanLaunchInfo->CleanShadow;
+
+  const uptr private_base = GetMsanLaunchInfo->PrivateBase[sid];
+
+  // FIXME: The recorded private_base may not be the most bottom one,
+  // ideally there should have a build-in to get this information
+  if (addr < private_base) {
+    return GetMsanLaunchInfo->CleanShadow;
+  }
+
+  uptr shadow_ptr =
+      shadow_offset + (sid * MSAN_PRIVATE_SIZE) + (addr - private_base);
+
+  const auto shadow_offset_end = GetMsanLaunchInfo->PrivateShadowOffsetEnd;
+  if (shadow_ptr > shadow_offset_end) {
+    __spirv_ocl_printf(__msan_print_private_shadow_out_of_bound, addr,
+                       shadow_ptr, sid, private_base);
+    return GetMsanLaunchInfo->CleanShadow;
+  }
+
+  return shadow_ptr;
+}
+
 inline uptr MemToShadow_DG2(uptr addr, uint32_t as) {
   if (as == ADDRESS_SPACE_GENERIC) {
     ConvertGenericPointer(addr, as);
   }
 
-  if (as != ADDRESS_SPACE_GLOBAL || !(addr & DG2_DEVICE_USM_MASK))
-    return (uptr)GetMsanLaunchInfo->CleanShadow;
-
-  // Device USM only
-  auto shadow_begin = GetMsanLaunchInfo->GlobalShadowOffset;
-  auto shadow_end = GetMsanLaunchInfo->GlobalShadowOffsetEnd;
-  if (addr < shadow_begin) {
-    return addr + (shadow_begin - DG2_DEVICE_USM_BEGIN);
-  } else {
-    return addr - (DG2_DEVICE_USM_END - shadow_end + 1);
+  if (as == ADDRESS_SPACE_GLOBAL) {
+    return MsanDG2MemToShadow(GetMsanLaunchInfo->GlobalShadow.HostShadow,
+                              GetMsanLaunchInfo->GlobalShadow.DeviceShadow,
+                              GetMsanLaunchInfo->GlobalShadow.HostBias, addr);
+  } else if (as == ADDRESS_SPACE_LOCAL) {
+    return MemToShadow_Local(addr);
+  } else if (as == ADDRESS_SPACE_PRIVATE) {
+    return MemToShadow_Private(addr);
   }
+
+  return GetMsanLaunchInfo->CleanShadow;
 }
 
 inline uptr MemToShadow_PVC(uptr addr, uint32_t as) {
@@ -171,37 +204,9 @@ inline uptr MemToShadow_PVC(uptr addr, uint32_t as) {
     return (addr & 0xfff'ffff'ffffULL) + ((addr & 0x8000'0000'0000ULL) >> 3) +
            shadow_base;
   } else if (as == ADDRESS_SPACE_LOCAL) {
-    const auto shadow_offset = GetMsanLaunchInfo->LocalShadowOffset;
-    const size_t wid = WorkGroupLinearId();
-    if (shadow_offset != 0 && wid < MSAN_MAX_WG_LOCAL) {
-      // The size of SLM is 128KB on PVC
-      constexpr unsigned SLM_SIZE = 128 * 1024;
-      return shadow_offset + (wid * SLM_SIZE) + (addr & (SLM_SIZE - 1));
-    }
+    return MemToShadow_Local(addr);
   } else if (as == ADDRESS_SPACE_PRIVATE) {
-    const auto shadow_offset = GetMsanLaunchInfo->PrivateShadowOffset;
-    const size_t sid = SubGroupLinearId();
-    if (shadow_offset != 0 && sid < MSAN_MAX_SG_PRIVATE) {
-      const uptr private_base = GetMsanLaunchInfo->PrivateBase[sid];
-
-      // FIXME: The recorded private_base may not be the most bottom one,
-      // ideally there should have a build-in to get this information
-      if (addr < private_base) {
-        return GetMsanLaunchInfo->CleanShadow;
-      }
-
-      uptr shadow_ptr =
-          shadow_offset + (sid * MSAN_PRIVATE_SIZE) + (addr - private_base);
-
-      const auto shadow_offset_end = GetMsanLaunchInfo->PrivateShadowOffsetEnd;
-      if (shadow_ptr > shadow_offset_end) {
-        __spirv_ocl_printf(__msan_print_private_shadow_out_of_bound, addr,
-                           shadow_ptr, sid, private_base);
-        return GetMsanLaunchInfo->CleanShadow;
-      };
-
-      return shadow_ptr;
-    }
+    return MemToShadow_Private(addr);
   }
 
   return GetMsanLaunchInfo->CleanShadow;
@@ -241,6 +246,17 @@ inline uptr MemToOrigin_CPU(uptr addr) {
 }
 
 inline uptr MemToOrigin_DG2(uptr addr, uint32_t as) {
+  if (as == ADDRESS_SPACE_GENERIC) {
+    ConvertGenericPointer(addr, as);
+  }
+
+  if (as == ADDRESS_SPACE_GLOBAL) {
+    return MsanDG2MemToOrigin(GetMsanLaunchInfo->GlobalShadow.HostOrigin,
+                              GetMsanLaunchInfo->GlobalShadow.DeviceOrigin,
+                              GetMsanLaunchInfo->GlobalShadow.HostBias, addr);
+  }
+
+  // Return clean shadow (0s) by default
   return GetMsanLaunchInfo->CleanShadow;
 }
 

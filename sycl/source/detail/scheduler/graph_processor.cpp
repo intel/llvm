@@ -23,9 +23,16 @@ void Scheduler::GraphProcessor::waitForEvent(event_impl &Event,
                                              bool LockTheLock, bool *Success) {
   Command *Cmd = Event.getCommand();
   // Command can be nullptr if user creates sycl::event explicitly or the
-  // event has been waited on by another thread
-  if (!Cmd)
+  // event has been waited on by another thread. The events attached to it can
+  // still be running though, and nobody else waits for them on behalf of this
+  // caller.
+  if (!Cmd) {
+    GraphReadLock.unlock();
+    Event.waitForPostCompleteEvents();
+    if (LockTheLock)
+      GraphReadLock.lock();
     return;
+  }
 
   EnqueueResultT Res;
   bool Enqueued =

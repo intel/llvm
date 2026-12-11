@@ -154,7 +154,12 @@ class SyclBenchmark(Benchmark):
         env_vars.update(self.extra_env_vars())
 
         # no output to stdout, all in outputfile
-        self.run_bench(command, env_vars, run_trace=run_trace, force_trace=force_trace)
+        self.run_bench(
+            command,
+            env_vars,
+            flamegraph_enabled=flamegraph_enabled,
+            force_trace=force_trace,
+        )
 
         with open(self.outputfile, "r") as f:
             reader = csv.reader(f)

@@ -30,4 +30,10 @@ StackTrace GetCurrentBacktrace();
 
 char **GetBacktraceSymbols(const std::vector<BacktraceFrame> &BacktraceFrames);
 
+// Finds the module that contains Addr, the path to it and the offset of Addr in
+// it, like Symbolizer::FindModuleNameAndOffsetForAddress() of compiler-rt.
+// Returns false if the module can't be found.
+bool GetModuleNameAndOffset(uptr Addr, std::string &ModuleName,
+                            uptr &ModuleOffset);
+
 } // namespace ur_sanitizer_layer

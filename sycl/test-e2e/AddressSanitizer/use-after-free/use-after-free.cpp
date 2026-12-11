@@ -1,6 +1,11 @@
 // REQUIRES: linux, cpu || (gpu && level_zero)
 // RUN: %{build} %device_asan_flags -O0 -g -o %t
 // RUN: env UR_LAYER_ASAN_OPTIONS="quarantine_size_mb:5;detect_kernel_arguments:0" %{run} not --crash %t 2>&1 | FileCheck %s
+// The stacks of a PIE executable are symbolized relative to its load bias
+// RUN: %{build} %device_asan_flags -O0 -g -fPIE -pie -o %t.pie
+// RUN: env UR_LAYER_ASAN_OPTIONS="quarantine_size_mb:5;detect_kernel_arguments:0" %{run} not --crash %t.pie 2>&1 | FileCheck %s
+// The stacks are symbolized even if argv[0] isn't a path to the executable
+// RUN: env UR_LAYER_ASAN_OPTIONS="quarantine_size_mb:5;detect_kernel_arguments:0" %{run} not --crash python3 -c "import os, sys; os.execv(sys.argv[1], ['use-after-free'])" %t 2>&1 | FileCheck %s
 #include <sycl/usm.hpp>
 
 constexpr size_t N = 1024;

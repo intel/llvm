@@ -1,0 +1,144 @@
+= SPIR-V NonSemantic Intel Graphics Compute Architecture (IGCA) Instructions
+
+Version 0.91
+
+== Contact
+
+To report problems with this extended instruction set, please open a new issue at:
+
+https://github.com/KhronosGroup/SPIRV-Headers
+
+== Contributors
+
+- Ben Ashbaugh, Intel
+- Greg Lueck, Intel
+- TODO: Add contributors
+
+== Notice
+
+Copyright (c) 2026 Intel Corporation. All rights reserved.
+
+== Status
+
+- Working Draft
+
+This is a preview extension specification, intended to provide early access to
+a feature for review and community feedback. When the feature matures, this
+specification may be released as a formal extension.
+
+Because the interfaces defined by this specification are not final and are
+subject to change they are not intended to be used by shipping software
+products.
+
+== Version
+
+[width="40%",cols="25,25"]
+|========================================
+| Last Modified Date | 2026-11-30
+| Revision           | 0.91
+|========================================
+
+== Dependencies
+
+This instruction set requires SPIR-V 1.0 or later.
+
+For SPIR-V versions earlier than SPIR-V 1.6, this instruction set also requires the SPV_KHR_non_semantic_info extension.
+
+== Introduction
+
+This document specifies the `NonSemantic.IGCA` extended instruction set.
+It provides a mechanism to describe the Intel Graphics Compute Architecture (IGCA) virtual architecture that a SPIR-V module is compiled for.
+The mechanism is non-semantic, but may be used by Intel SPIR-V consumers or related tools to perform additional validation.
+
+Import this extended instruction set into a SPIR-V module by using an *OpExtInstImport*
+`NonSemantic.IGCA` instruction.
+
+== Binary Form
+
+The return type for all instructions must be *OpTypeVoid*.
+
+None of the instructions support forward references in their operands.
+
+== Instructions
+
+[cols="1,4*5",width="100%"]
+|=====
+5+a|[[TargetArchitecture]]*TargetArchitecture*
+
+Declares the Intel Graphics Compute Architecture target for the module.
+
+_Return Type_ must be *OpTypeVoid*.
+
+_Major Version_ and _Minor Version_ describes the Intel Graphics Compute Architecture version for the module.
+They must each be an _<id>_ of an *OpConstant* constant instruction with a 32-bit scalar integer-type.
+The _Major Version_ is incremented for changes that are not compatible, such as feature removals.
+The _Minor Version_ is incremented for changes that retain compatibility, such as feature additions.
+
+_Architecture_ describes the Intel Graphics Compute Architecture target architecture and must be an _<id>_ of an *OpConstant* constant instruction with a 32-bit scalar integer-type.
+
+_Specifiers_ optionally describes additional target architecture specifiers using bits in a bitfield.
+If present, it must be an _<id>_ of an *OpConstant* constant instruction with a 32-bit scalar integer-type.
+If _Specifiers_ is absent, then the default value is *0x0*, meaning that there are no additional specifiers for the target architecture.
+
+Possible _Specifiers_ are:
+
+* *0x1*: requires the _exact_ target architecture
+* *0x2*: requires support for the _rendering_ (client graphics) feature set
+* *0x4*: requires support for the _compute_ (datacenter graphics) feature set
+
+Behavior is undefined if _Specifiers_ includes the _exact_ specifier only or if _Specifiers_ has any bit set other than those defined above.
+
+Behavior is undefined if more than one *TargetArchitecture* instruction is present in the module or if a *TargetArchitecture* instruction is present within a function body.
+
+| 1
+| _<id>_ +
+_Major Version_
+| _<id>_ +
+_Minor Version_
+| _<id>_ +
+_Architecture_
+| Optional +
+_<id>_ +
+_Specifiers_
+|=====
+
+== Issues
+
+. Do we want the *TargetArchitecture* instruction, the *TargetArchitectureString* instruction, or both?
++
+--
+*RESOLVED*:
+The *TargetArchitectureString* instruction has been removed.
+
+The *TargetArchitecture* instruction is sufficient and is easier for tools to parse and use.
+It is fairly straightforward to translate the *TargetArchitecture* to a human-readable string for human readers, if needed, even with the restriction that NonSemantic instructions can only accept ID operands and not literal operands.
+
+By only supporting the *TargetArchitecture* instruction we avoid needing to define or otherwise handle cases where one of the two instructions is absent, or where both instructions are present but conflicting.
+--
+
+. Should it be a validation error or undefined behavior if more than one *TargetArchitecture* instruction is present in the module, or if a *TargetArchitecture* instruction is present within a function body?
++
+--
+*UNRESOLVED*:
+These are conditions that could be checked and statically enforced.
+Since these are NonSemantic instructions, though, perhaps it is better to treat this as undefined behavior?
+--
+
+. Should the *TargetArchitecture* instruction support specialization constants?
++
+--
+*RESOLVED*:
+Although all operands are IDs as per NonSemantic instruction rules, there is no known use case or need to support specialization constants, therefore only true constants are supported.
+This enables all modules to be statically validated.
+--
+
+== Revision History
+
+[cols="5,15,15,70"]
+[grid="rows"]
+[options="header"]
+|========================================
+|Rev|Date|Author|Changes
+|0.90|2026-08-04|Ben Ashbaugh|Initial draft for internal review.
+|0.91|2026-11-30|Ben Ashbaugh|Combined *TargetArchitecture* and *Version* instructions, initial revision for public preview.
+|========================================

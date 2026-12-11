@@ -27,6 +27,7 @@ set(LLVM_LINK_COMPONENTS
   MC
   ObjCARCOpts
   Object
+  Option
   Passes
   Plugins
   ProfileData
@@ -59,6 +60,10 @@ if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES Clang
     set_source_files_properties(CGBuiltin.cpp PROPERTIES COMPILE_OPTIONS "${opt_flags}")
   endif()
 endif()
+
+set(LLVM_TARGET_DEFINITIONS CodeGenCLOptions.td)
+llvm_tablegen(CodeGenCLOptions.inc -gen-opt-parser-defs)
+add_public_tablegen_target(CodeGenCLOptionsTableGen)
 
 add_clang_library(clangCodeGen
   ABIInfo.cpp
@@ -106,6 +111,7 @@ add_clang_library(clangCodeGen
   CGVTables.cpp
   CodeGenABITypes.cpp
   CodeGenAction.cpp
+  CodeGenCLOptions.cpp
   CodeGenFunction.cpp
   CodeGenModule.cpp
   CodeGenPGO.cpp
@@ -165,6 +171,7 @@ add_clang_library(clangCodeGen
   Targets/WebAssembly.cpp
   Targets/X86.cpp
   Targets/XCore.cpp
+  Targets/Xtensa.cpp
   TrapReasonBuilder.cpp
   VarBypassDetector.cpp
 
@@ -174,10 +181,12 @@ add_clang_library(clangCodeGen
 
   DEPENDS
   ${codegen_deps}
+  CodeGenCLOptionsTableGen
   vt_gen
   intrinsics_gen
   ClangDriverOptions
   # These generated headers are included transitively.
+  analysis_gen
   target_parser_gen
 
   LINK_LIBS

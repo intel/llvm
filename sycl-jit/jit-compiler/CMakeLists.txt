@@ -32,6 +32,7 @@ set(SYCL_JIT_RESOURCE_INSTALL_COMPONENTS
 include(GetTargetsBuildingLLVMRuntime)
 get_targets_building_llvm_runtime(libclc libclc_targets)
 get_targets_building_llvm_runtime(compiler-rt compiler-rt_targets)
+get_targets_building_llvm_runtime(libc libc_targets)
 
 foreach(tgt IN LISTS libclc_targets)
   # If some targets required `libclc` then we should embed it for the
@@ -41,7 +42,11 @@ foreach(tgt IN LISTS libclc_targets)
   list(APPEND SYCL_JIT_RESOURCE_INSTALL_COMPONENTS "runtimes-${tgt}::libspirv-builtins")
 endforeach()
 
-# We only enable compiler-rt builtin library for spirv64 target.
+# We only enable compiler-rt builtin library and libc for spirv64 target.
+foreach(tgt IN LISTS libc_targets)
+  list(APPEND SYCL_JIT_RESOURCE_INSTALL_COMPONENTS "runtimes-${tgt}::libc")
+endforeach()
+
 foreach(tgt IN LISTS compiler-rt_targets)
   list(APPEND SYCL_JIT_RESOURCE_INSTALL_COMPONENTS builtins-${tgt})
 endforeach()
@@ -69,8 +74,13 @@ foreach(component IN LISTS SYCL_JIT_RESOURCE_INSTALL_COMPONENTS)
     set(tgt "${CMAKE_MATCH_1}")
     set(component "${CMAKE_MATCH_2}")
     list(APPEND SYCL_JIT_RESOURCE_DEPS runtimes-${tgt})
-    sycl_jit_add_install_command("${component}" "${CMAKE_BINARY_DIR}/runtimes/runtimes-${tgt}-bins/libclc"
-                                 "${CMAKE_BINARY_DIR}/runtimes/runtimes-${tgt}-stamps")
+    if("${component}" STREQUAL "libc")
+      sycl_jit_add_install_command("libc" "${CMAKE_BINARY_DIR}/runtimes/runtimes-${tgt}-bins/"
+                                   "${CMAKE_BINARY_DIR}/runtimes/runtimes-${tgt}-stamps")
+    else()
+      sycl_jit_add_install_command("${component}" "${CMAKE_BINARY_DIR}/runtimes/runtimes-${tgt}-bins/libclc"
+                                   "${CMAKE_BINARY_DIR}/runtimes/runtimes-${tgt}-stamps")
+    endif()
   elseif("${component}" STREQUAL "builtins-spirv64-unknown-unknown")
     list(APPEND SYCL_JIT_RESOURCE_DEPS builtins-spirv64-unknown-unknown)
     sycl_jit_add_install_command("clang_rt.builtins-spirv64" "${CMAKE_BINARY_DIR}/runtimes/builtins-spirv64-unknown-unknown-bins/")
@@ -86,12 +96,14 @@ list(FILTER SYCL_JIT_RESOURCE_DEPS EXCLUDE REGEX "^OpenCL-Headers$")
 # This is very hacky and I don't quite know what I'm doing, but it's necessary
 # to have `resource.cpp` re-generated/re-built when some SYCL header changes.
 #
-# Inspired by the way `sycl-headers` target is created.
-file(GLOB_RECURSE SYCL_JIT_RESOURCE_FILES CONFIGURE_DEPENDS "${SYCL_JIT_RESOURCE_INSTALL_DIR}/*" )
+# The manifest holds the installed files' hashes, rewritten only on change.
+set(SYCL_JIT_RESOURCE_FILES "${CMAKE_CURRENT_BINARY_DIR}/rtc-resources-manifest.txt")
 
 add_custom_target(rtc-prepare-resources
   DEPENDS ${SYCL_JIT_RESOURCE_DEPS}
+  COMMAND ${CMAKE_COMMAND} -E rm -rf ${SYCL_JIT_RESOURCE_INSTALL_DIR}
   ${SYCL_JIT_PREPARE_RESOURCE_COMMANDS}
+  COMMAND ${CMAKE_COMMAND} -DDIR=${SYCL_JIT_RESOURCE_INSTALL_DIR} -DMANIFEST=${SYCL_JIT_RESOURCE_FILES} -P ${CMAKE_CURRENT_SOURCE_DIR}/utils/resource-manifest.cmake
   BYPRODUCTS
   ${SYCL_JIT_RESOURCE_FILES}
 )
@@ -123,6 +135,10 @@ if (WIN32)
 else()
   get_host_tool_path( clang CLANG clang_exe clang_target )
   set(SYCL_JIT_RESOURCE_CXX_FLAGS -O2 -Wno-c23-extensions -std=c++17 -fPIC -fvisibility=hidden)
+
+  if (CMAKE_CXX_FLAGS MATCHES "-fcf-protection=full")
+    list(APPEND SYCL_JIT_RESOURCE_CXX_FLAGS -fcf-protection=full)
+  endif()
 
   if (CMAKE_SYSTEM_NAME MATCHES "Darwin")
     # Hack based on the information at

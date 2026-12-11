@@ -33,6 +33,7 @@
 #include <sycl/sampler.hpp>
 
 #include <cassert>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
@@ -1998,6 +1999,10 @@ EventImplPtr ExecCGCommand::makeEvent(const detail::CG &CG, queue_impl *Queue) {
 }
 
 #ifdef XPTI_ENABLE_INSTRUMENTATION
+void XPTIEventDeleter::operator()(xpti_td *Event) const {
+  xptiReleaseEvent(Event);
+}
+
 std::string instrumentationGetKernelName(const kernel_impl *SyclKernel,
                                          const std::string_view FunctionName,
                                          DeviceKernelInfo &DeviceKernelInfo,
@@ -2059,10 +2064,14 @@ void instrumentationAddExtraKernelMetadata(
       Args.size()};
   xpti::addMetadata(CmdTraceEvent, "enqueue_kernel_data", KernelData);
   for (size_t i = 0; i < Args.size(); i++) {
-    std::string Prefix("arg");
-    xpti::offload_kernel_arg_data_t arg{(int)Args[i].MType, Args[i].MPtr,
-                                        Args[i].MSize, Args[i].MIndex};
-    xpti::addMetadata(CmdTraceEvent, Prefix + std::to_string(i), arg);
+    // addMetadata hashes the raw bytes of the struct, so zero the padding too.
+    xpti::offload_kernel_arg_data_t arg;
+    std::memset(static_cast<void *>(&arg), 0, sizeof(arg));
+    arg.type = static_cast<int>(Args[i].MType);
+    arg.pointer = Args[i].MPtr;
+    arg.size = Args[i].MSize;
+    arg.index = Args[i].MIndex;
+    xpti::addMetadata(CmdTraceEvent, "arg" + std::to_string(i), arg);
   }
 }
 
@@ -2089,9 +2098,9 @@ void instrumentationFillCommonData(
   uint64_t CGKernelInstanceNo = xptiGetUniqueId();
   // Create event using the payload
   xpti_td *CmdTraceEvent = Event ? Event->event_ref() : nullptr;
+  XPTIEventPtr EventOwner(CmdTraceEvent);
   if (CmdTraceEvent) {
     OutInstanceID = CGKernelInstanceNo;
-    OutTraceEvent = CmdTraceEvent;
 
     addDeviceMetadata(CmdTraceEvent, Queue, StreamID);
     if (!KernelName.empty()) {
@@ -2118,18 +2127,19 @@ void instrumentationFillCommonData(
     // mutable value and multiple threads using the same queue created at the
     // same location will overwrite the metadata values creating inconsistencies
   }
+  OutTraceEvent = EventOwner.release();
 }
 #endif
 
 #ifdef XPTI_ENABLE_INSTRUMENTATION
-std::pair<xpti_td *, uint64_t> emitKernelInstrumentationData(
+std::pair<XPTIEventPtr, uint64_t> emitKernelInstrumentationData(
     xpti::stream_id_t StreamID, const kernel_impl *SyclKernel,
     const detail::code_location &CodeLoc, bool IsTopCodeLoc,
     DeviceKernelInfo &DeviceKernelInfo, queue_impl *Queue,
     const NDRDescT &NDRDesc, detail::kernel_bundle_impl *KernelBundleImplPtr,
     std::vector<ArgDesc> &CGArgs) {
 
-  auto XptiObjects = std::make_pair<xpti_td *, uint64_t>(nullptr, -1);
+  std::pair<XPTIEventPtr, uint64_t> XptiObjects{nullptr, -1};
   constexpr uint16_t NotificationTraceType = xpti::trace_node_create;
   if (!xptiCheckTraceEnabled(StreamID))
     return XptiObjects;
@@ -2140,7 +2150,8 @@ std::pair<xpti_td *, uint64_t> emitKernelInstrumentationData(
       instrumentationGetKernelName(SyclKernel, CodeLoc.functionName(),
                                    DeviceKernelInfo, Address, FromSource);
 
-  auto &[CmdTraceEvent, InstanceID] = XptiObjects;
+  auto &[EventOwner, InstanceID] = XptiObjects;
+  xpti_td *CmdTraceEvent = nullptr;
 
   std::string FileName =
       CodeLoc.fileName() ? CodeLoc.fileName() : std::string();
@@ -2155,6 +2166,7 @@ std::pair<xpti_td *, uint64_t> emitKernelInstrumentationData(
                                 CodeLoc.lineNumber(), CodeLoc.columnNumber(),
                                 Address, Queue, FromSource, InstanceID,
                                 CmdTraceEvent);
+  EventOwner.reset(CmdTraceEvent);
 
   if (CmdTraceEvent) {
     // Stash the queue_id mutable metadata in TLS
@@ -2598,7 +2610,7 @@ static ur_result_t SetKernelParamsAndLaunch(
 }
 
 static std::tuple<ur_kernel_handle_t, device_image_impl *,
-                  const KernelArgMask *>
+                  const KernelArgMask *, std::mutex *>
 getCGKernelInfo(const CGExecKernel &CommandGroup, context_impl &ContextImpl,
                 device_impl &DeviceImpl,
                 std::vector<FastKernelCacheValPtr> &KernelCacheValsToRelease) {
@@ -2606,11 +2618,13 @@ getCGKernelInfo(const CGExecKernel &CommandGroup, context_impl &ContextImpl,
   ur_kernel_handle_t UrKernel = nullptr;
   device_image_impl *DeviceImageImpl = nullptr;
   const KernelArgMask *EliminatedArgMask = nullptr;
+  std::mutex *KernelMutex = nullptr;
   kernel_bundle_impl *KernelBundleImplPtr = CommandGroup.MKernelBundle.get();
 
   if (auto Kernel = CommandGroup.MSyclKernel; Kernel != nullptr) {
     UrKernel = Kernel->getHandleRef();
     EliminatedArgMask = Kernel->getKernelArgMask();
+    KernelMutex = &Kernel->getNoncacheableEnqueueMutex();
   } else if (auto SyclKernelImpl =
                  KernelBundleImplPtr ? KernelBundleImplPtr->tryGetKernel(
                                            CommandGroup.MDeviceKernelInfo.Name)
@@ -2618,16 +2632,19 @@ getCGKernelInfo(const CGExecKernel &CommandGroup, context_impl &ContextImpl,
     UrKernel = SyclKernelImpl->getHandleRef();
     DeviceImageImpl = &SyclKernelImpl->getDeviceImage();
     EliminatedArgMask = SyclKernelImpl->getKernelArgMask();
+    KernelMutex = SyclKernelImpl->getCacheMutex();
   } else {
     FastKernelCacheValPtr FastKernelCacheVal =
         sycl::detail::ProgramManager::getInstance().getOrCreateKernel(
             ContextImpl, DeviceImpl, CommandGroup.MDeviceKernelInfo);
     UrKernel = FastKernelCacheVal->MKernelHandle;
     EliminatedArgMask = FastKernelCacheVal->MKernelArgMask;
+    KernelMutex = FastKernelCacheVal->MMutex;
     // To keep UrKernel valid, we return FastKernelCacheValPtr.
     KernelCacheValsToRelease.push_back(std::move(FastKernelCacheVal));
   }
-  return std::make_tuple(UrKernel, DeviceImageImpl, EliminatedArgMask);
+  return std::make_tuple(UrKernel, DeviceImageImpl, EliminatedArgMask,
+                         KernelMutex);
 }
 
 // Check if the provided global size and offset values are within the maximum
@@ -2719,10 +2736,12 @@ ur_result_t enqueueImpCommandBufferKernel(
   ur_kernel_handle_t UrKernel = nullptr;
   device_image_impl *DeviceImageImpl = nullptr;
   const KernelArgMask *EliminatedArgMask = nullptr;
+  std::mutex *KernelMutex = nullptr;
 
   context_impl &ContextImpl = *sycl::detail::getSyclObjImpl(Ctx);
-  std::tie(UrKernel, DeviceImageImpl, EliminatedArgMask) = getCGKernelInfo(
-      CommandGroup, ContextImpl, DeviceImpl, FastKernelCacheValsToRelease);
+  std::tie(UrKernel, DeviceImageImpl, EliminatedArgMask, KernelMutex) =
+      getCGKernelInfo(CommandGroup, ContextImpl, DeviceImpl,
+                      FastKernelCacheValsToRelease);
 
   // Build up the list of UR kernel handles that the UR command could be
   // updated to use.
@@ -2734,7 +2753,7 @@ ur_result_t enqueueImpCommandBufferKernel(
     assert(AltCGKernel != nullptr);
 
     ur_kernel_handle_t AltUrKernel = nullptr;
-    std::tie(AltUrKernel, std::ignore, std::ignore) =
+    std::tie(AltUrKernel, std::ignore, std::ignore, std::ignore) =
         getCGKernelInfo(*AltCGKernel.get(), ContextImpl, DeviceImpl,
                         FastKernelCacheValsToRelease);
     AltUrKernels.push_back(AltUrKernel);
@@ -2830,14 +2849,20 @@ ur_result_t enqueueImpCommandBufferKernel(
       ur_exp_command_buffer_info_t::UR_EXP_COMMAND_BUFFER_INFO_DESCRIPTOR,
       sizeof(ur_exp_command_buffer_desc_t), &CommandBufferDesc, nullptr);
 
-  ur_result_t Res = Adapter.call_nocheck<
-      UrApiKind::urCommandBufferAppendKernelLaunchWithArgsExp>(
-      CommandBuffer, UrKernel, NDRDesc.Dims,
-      HasOffset ? &NDRDesc.GlobalOffset[0] : nullptr, &NDRDesc.GlobalSize[0],
-      LocalSize, UrCmdArgs.size(), UrCmdArgs.data(), AltUrKernels.size(),
-      AltUrKernels.size() ? AltUrKernels.data() : nullptr, SyncPoints.size(),
-      SyncPoints.size() ? SyncPoints.data() : nullptr, 0, nullptr, OutSyncPoint,
-      nullptr, CommandBufferDesc.isUpdatable ? OutCommand : nullptr);
+  ur_result_t Res = UR_RESULT_SUCCESS;
+  {
+    using LockT = std::unique_lock<std::mutex>;
+    auto Lock = KernelMutex ? LockT(*KernelMutex) : LockT();
+    Res = Adapter.call_nocheck<
+        UrApiKind::urCommandBufferAppendKernelLaunchWithArgsExp>(
+        CommandBuffer, UrKernel, NDRDesc.Dims,
+        HasOffset ? &NDRDesc.GlobalOffset[0] : nullptr, &NDRDesc.GlobalSize[0],
+        LocalSize, UrCmdArgs.size(), UrCmdArgs.data(), AltUrKernels.size(),
+        AltUrKernels.size() ? AltUrKernels.data() : nullptr, SyncPoints.size(),
+        SyncPoints.size() ? SyncPoints.data() : nullptr, 0, nullptr,
+        OutSyncPoint, nullptr,
+        CommandBufferDesc.isUpdatable ? OutCommand : nullptr);
+  }
 
   if (Res != UR_RESULT_SUCCESS) {
     detail::enqueue_kernel_launch::handleErrorOrWarning(Res, DeviceImpl,

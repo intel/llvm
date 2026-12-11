@@ -31,6 +31,23 @@
 #include <ze_api.h>
 #include <zes_api.h>
 
+// Minimum Intel Level Zero driver build number starting from which USM
+// pooling in the adapter is disabled on Xe2 or newer devices.
+//
+// The detection logic (Xe2 or newer = Intel GPU with IP version >= 0x05004000,
+// i.e. 20.1.0, plus this driver build via intel_driver_build()) can be
+// queried through the UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP device info
+// query, which is implemented using
+// ur_device_handle_t_::isUsmPoolingDisabled(). It is also duplicated in
+// sycl/test-e2e/lit.cfg.py (level_zero_usm_pooling_disabled feature), which
+// cannot call into UR and must parse sycl-ls output instead; keep that copy in
+// sync with ur_device_handle_t_::isUsmPoolingDisabled().
+#define UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD 41439u
+
+namespace usm {
+struct pool_descriptor;
+} // namespace usm
+
 namespace ur::level_zero {
 
 typedef size_t DeviceId;
@@ -305,6 +322,11 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
             ZeDeviceIpVersionExt->ipVersion >= 0x05004000);
   }
 
+  // USM pooling in the adapter is disabled on Xe2 or newer devices with
+  // Intel L0 driver build UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD or
+  // newer.
+  bool isUsmPoolingDisabled();
+
   bool isIntegrated() {
     return (ZeDeviceProperties->flags & ZE_DEVICE_PROPERTY_FLAG_INTEGRATED);
   }
@@ -341,6 +363,8 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
   ZeCache<ZeStruct<ze_device_module_properties_t>> ZeDeviceModuleProperties;
   ZeCache<ZeStruct<ze_float_atomic_ext_properties_t>>
       ZeDeviceFloatAtomicExtProperties;
+  ZeCache<ZexStruct<ur_ze_device_igca_target_ext_properties_t>>
+      ZeDeviceIgcaTargetProperties;
   ZeCache<std::pair<std::vector<ZeStruct<ze_device_memory_properties_t>>,
                     std::vector<ZeStruct<ze_device_memory_ext_properties_t>>>>
       ZeDeviceMemoryProperties;
@@ -348,6 +372,8 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
       ZeDeviceMemoryAccessProperties;
   ZeCache<ZeStruct<ze_device_external_memory_properties_t>>
       ZeDeviceExternalMemoryProperties;
+  ZeCache<ZexStruct<ur_ze_intel_device_mem_range_handle_exp_properties_t>>
+      ZeDeviceMemRangeHandleProperties;
   ZeCache<ZeStruct<ze_device_cache_properties_t>> ZeDeviceCacheProperties;
   ZeCache<ZeStruct<ze_device_cache_line_size_ext_t>>
       ZeDeviceCacheLinePropertiesExt;
@@ -408,5 +434,15 @@ inline std::vector<ur_device_handle_t> CollectDevicesForUsmPoolCreation(
 
   return DevicesAndSubDevices;
 }
+
+// Returns true if USM pooling is disabled for memory of the given Device in
+// Context. A null Device denotes host memory, which is not associated with any
+// device, so its pooling is disabled only if it is disabled for all devices in
+// the context.
+bool isUsmPoolingDisabled(const ur_context_common_t *Context,
+                          ur_device_handle_t Device);
+
+// Same as above for the pool described by Desc.
+bool isUsmPoolingDisabled(const usm::pool_descriptor &Desc);
 
 } // namespace ur::level_zero
