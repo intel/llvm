@@ -8,9 +8,6 @@
 // UNSUPPORTED: windows && gpu-intel-dg2
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/23696
 
-// UNSUPPORTED: linux && arch-intel_gpu_bmg_g21
-// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/23695
-
 // RUN: %{build} %link-vulkan -o %t.out %if target-spir %{ -Wno-ignored-attributes %}
 
 /*
@@ -28,62 +25,62 @@
 
 */
 // clang-format off
-// RUN: %{run} %t.out --type float --channels 1 32
-// RUN: %{run} %t.out --type float --channels 2 32
-// RUN: %{run} %t.out --type float --channels 4 32
-// RUN: %{run} %t.out --type half --channels 1 32
-// RUN: %{run} %t.out --type half --channels 2 32
-// RUN: %{run} %t.out --type half --channels 4 32
-// RUN: %{run} %t.out --type int32 --channels 1 32
-// RUN: %{run} %t.out --type int32 --channels 2 32
-// RUN: %{run} %t.out --type int32 --channels 4 32
-// RUN: %{run} %t.out --type uint32 --channels 1 32
-// RUN: %{run} %t.out --type uint32 --channels 2 32
-// RUN: %{run} %t.out --type uint32 --channels 4 32
-// RUN: %{run} %t.out --type int16 --channels 1 32
-// RUN: %{run} %t.out --type int16 --channels 2 32
-// RUN: %{run} %t.out --type int16 --channels 4 32
-// RUN: %{run} %t.out --type uint16 --channels 1 32
-// RUN: %{run} %t.out --type uint16 --channels 2 32
-// RUN: %{run} %t.out --type uint16 --channels 4 32
-// RUN: %{run} %t.out --type uint8 --channels 1 32
-// RUN: %{run} %t.out --type uint8 --channels 2 32
-// RUN: %{run} %t.out --type uint8 --channels 4 32
-// RUN: %{run} %t.out --type int8 --channels 1 32
-// RUN: %{run} %t.out --type int8 --channels 2 32
-// RUN: %{run} %t.out --type int8 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type float --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type float --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type float --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type half --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type half --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type half --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int32 --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int32 --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int32 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint32 --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint32 --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint32 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int16 --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int16 --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int16 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint16 --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint16 --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint16 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint8 --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint8 --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint8 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int8 --channels 1 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int8 --channels 2 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int8 --channels 4 32
 // CUDA doesn't support unorm8
-// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 1 32
-// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 2 32
-// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 4 32
-// RUN: %{run} %t.out --type float --channels 1 --sampled 32
-// RUN: %{run} %t.out --type float --channels 2 --sampled 32
-// RUN: %{run} %t.out --type float --channels 4 --sampled 32
-// RUN: %{run} %t.out --type half --channels 1 --sampled 32
-// RUN: %{run} %t.out --type half --channels 2 --sampled 32
-// RUN: %{run} %t.out --type half --channels 4 --sampled 32
-// RUN: %{run} %t.out --type int32 --channels 1 --sampled 32
-// RUN: %{run} %t.out --type int32 --channels 2 --sampled 32
-// RUN: %{run} %t.out --type int32 --channels 4 --sampled 32
-// RUN: %{run} %t.out --type uint32 --channels 1 --sampled 32
-// RUN: %{run} %t.out --type uint32 --channels 2 --sampled 32
-// RUN: %{run} %t.out --type uint32 --channels 4 --sampled 32
-// RUN: %{run} %t.out --type int16 --channels 1 --sampled 32
-// RUN: %{run} %t.out --type int16 --channels 2 --sampled 32
-// RUN: %{run} %t.out --type int16 --channels 4 --sampled 32
-// RUN: %{run} %t.out --type uint16 --channels 1 --sampled 32
-// RUN: %{run} %t.out --type uint16 --channels 2 --sampled 32
-// RUN: %{run} %t.out --type uint16 --channels 4 --sampled 32
-// RUN: %{run} %t.out --type uint8 --channels 1 --sampled 32
-// RUN: %{run} %t.out --type uint8 --channels 2 --sampled 32
-// RUN: %{run} %t.out --type uint8 --channels 4 --sampled 32
-// RUN: %{run} %t.out --type int8 --channels 1 --sampled 32
-// RUN: %{run} %t.out --type int8 --channels 2 --sampled 32
-// RUN: %{run} %t.out --type int8 --channels 4 --sampled 32
+// RUN-IF: !cuda, env SYCL_UR_TRACE=2 %{run} %t.out --type unorm8 --channels 1 32
+// RUN-IF: !cuda, env SYCL_UR_TRACE=2 %{run} %t.out --type unorm8 --channels 2 32
+// RUN-IF: !cuda, env SYCL_UR_TRACE=2 %{run} %t.out --type unorm8 --channels 4 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type float --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type float --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type float --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type half --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type half --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type half --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int32 --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int32 --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int32 --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint32 --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint32 --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint32 --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int16 --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int16 --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int16 --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint16 --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint16 --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint16 --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint8 --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint8 --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type uint8 --channels 4 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int8 --channels 1 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int8 --channels 2 --sampled 32
+// RUN: env SYCL_UR_TRACE=2 %{run} %t.out --type int8 --channels 4 --sampled 32
 // CUDA doesn't support unorm8
-// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 1 --sampled 32
-// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 2 --sampled 32
-// RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 4 --sampled 32
+// RUN-IF: !cuda, env SYCL_UR_TRACE=2 %{run} %t.out --type unorm8 --channels 1 --sampled 32
+// RUN-IF: !cuda, env SYCL_UR_TRACE=2 %{run} %t.out --type unorm8 --channels 2 --sampled 32
+// RUN-IF: !cuda, env SYCL_UR_TRACE=2 %{run} %t.out --type unorm8 --channels 4 --sampled 32
 
 // Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
 // RUN-IF: !linux || cuda, %{run} %t.out --type float --channels 1 32 --semaphores
