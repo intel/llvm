@@ -485,3 +485,166 @@ TEST(SYCLBINIRModuleType, UnsupportedTypesSkippedWithinAbstractModule) {
     EXPECT_EQ(getBytes(Selected[1]), "NAT1");
   }
 }
+
+namespace {
+
+// Metadata of an abstract module built for CompileTarget (if not empty).
+std::string
+makeAbstractModuleMetadata(std::string_view CompileTarget,
+                           const std::vector<std::string> &KernelNames,
+                           const std::vector<std::string> &ExportedSymbols) {
+  detail::PropertySetRegistry Props;
+  if (!CompileTarget.empty())
+    Props.add(__SYCL_PROPERTY_SET_SYCL_DEVICE_REQUIREMENTS, "compile_target",
+              CompileTarget);
+  for (const std::string &Name : KernelNames)
+    Props.add(__SYCL_PROPERTY_SET_SYCL_KERNEL_NAMES, Name, uint32_t{1});
+  for (const std::string &Name : ExportedSymbols)
+    Props.add(__SYCL_PROPERTY_SET_SYCL_EXPORTED_SYMBOLS, Name, uint32_t{1});
+  std::ostringstream OS;
+  Props.write(OS);
+  return OS.str();
+}
+
+std::string makeGlobalMetadata(bundle_state State) {
+  detail::PropertySetRegistry Props;
+  Props.add(detail::PropertySetRegistry::SYCLBIN_GLOBAL_METADATA, "state",
+            static_cast<uint32_t>(State));
+  std::ostringstream OS;
+  Props.write(OS);
+  return OS.str();
+}
+
+// IP version of a BMG-G21 GPU, which accepts both intel_gpu_bmg_g21 and
+// intel_gpu_bmg images.
+constexpr uint32_t BMGG21DeviceIP = 0x05004000;
+
+ur_result_t redefinedDeviceGetInfoBMGG21(void *pParams) {
+  auto Params = *static_cast<ur_device_get_info_params_t *>(pParams);
+  if (*Params.ppropName == UR_DEVICE_INFO_IP_VERSION && *Params.ppPropValue)
+    *static_cast<uint32_t *>(*Params.ppPropValue) = BMGG21DeviceIP;
+  if (*Params.ppropName == UR_DEVICE_INFO_TYPE && *Params.ppPropValue)
+    *static_cast<ur_device_type_t *>(*Params.ppPropValue) = UR_DEVICE_TYPE_GPU;
+  return UR_RESULT_SUCCESS;
+}
+
+std::vector<std::string_view>
+getAllBytes(const std::vector<const detail::RTDeviceBinaryImage *> &Images) {
+  std::vector<std::string_view> Result;
+  for (const detail::RTDeviceBinaryImage *Img : Images)
+    Result.push_back(getBytes(Img));
+  return Result;
+}
+
+} // namespace
+
+// A SYCLBIN built for several targets holds an abstract module per target. If
+// more than one of them is compatible with the device, a single image must be
+// selected for each kernel and exported symbol, preferring the one built for
+// the exact architecture of the device.
+TEST(SYCLBINSelector, SingleImagePerKernelAcrossTargets) {
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &redefinedDeviceGetInfoBMGG21);
+  detail::device_impl &Dev = getMockDevice();
+  ASSERT_EQ(std::string_view{detail::getArchName(Dev)}, "intel_gpu_bmg_g21");
+
+  const std::string NativeMeta = makeNativeMetadata();
+  for (bundle_state State : {bundle_state::object, bundle_state::executable}) {
+    detail::SYCLBIN::SYCLBINDesc Desc;
+    Desc.GlobalMetadata = makeGlobalMetadata(State);
+    auto AddModule = [&](std::string_view CompileTarget,
+                         const std::vector<std::string> &KernelNames,
+                         const std::vector<std::string> &ExportedSymbols,
+                         std::string_view Bytes) {
+      auto &AMD = Desc.AbstractModules.emplace_back();
+      AMD.Metadata = makeAbstractModuleMetadata(CompileTarget, KernelNames,
+                                                ExportedSymbols);
+      AMD.NativeDeviceCodeImages.push_back({NativeMeta, Bytes});
+    };
+    // The family image comes first, so it would win if the first compatible
+    // image was taken.
+    AddModule("intel_gpu_bmg", {"Kernel"}, {}, "KBMG");
+    AddModule("intel_gpu_bmg", {}, {"Exported"}, "EBMG");
+    AddModule("intel_gpu_lnl_m", {"Kernel"}, {}, "KLNL");
+    AddModule("intel_gpu_lnl_m", {}, {"Exported"}, "ELNL");
+    AddModule("intel_gpu_bmg_g21", {"Kernel"}, {}, "KG21");
+    AddModule("intel_gpu_bmg_g21", {}, {"Exported"}, "EG21");
+    // Only built for the family: nothing else provides this kernel.
+    AddModule("intel_gpu_bmg", {"FamilyOnlyKernel"}, {}, "FBMG");
+    std::vector<char> Bytes = detail::SYCLBIN::write(Desc);
+
+    detail::SYCLBINBinaries Binaries{Bytes.data(), Bytes.size()};
+    const std::vector<std::string_view> Expected{"KG21", "EG21", "FBMG"};
+    EXPECT_EQ(getAllBytes(Binaries.getBestCompatibleImages(Dev, State)),
+              Expected);
+    EXPECT_EQ(getAllBytes(Binaries.getNativeBinaryImages(Dev)), Expected);
+  }
+}
+
+// An image that shares a kernel with a preferred image but also provides one
+// of its own is not dropped, as its other kernel would be lost.
+TEST(SYCLBINSelector, PartiallyOverlappingImageIsKept) {
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &redefinedDeviceGetInfoBMGG21);
+  detail::device_impl &Dev = getMockDevice();
+
+  const std::string NativeMeta = makeNativeMetadata();
+  detail::SYCLBIN::SYCLBINDesc Desc;
+  Desc.GlobalMetadata = makeGlobalMetadata(bundle_state::executable);
+  {
+    auto &AMD = Desc.AbstractModules.emplace_back();
+    AMD.Metadata = makeAbstractModuleMetadata("intel_gpu_bmg",
+                                              {"Kernel", "OtherKernel"}, {});
+    AMD.NativeDeviceCodeImages.push_back({NativeMeta, "KBMG"});
+  }
+  {
+    auto &AMD = Desc.AbstractModules.emplace_back();
+    AMD.Metadata =
+        makeAbstractModuleMetadata("intel_gpu_bmg_g21", {"Kernel"}, {});
+    AMD.NativeDeviceCodeImages.push_back({NativeMeta, "KG21"});
+  }
+  std::vector<char> Bytes = detail::SYCLBIN::write(Desc);
+
+  detail::SYCLBINBinaries Binaries{Bytes.data(), Bytes.size()};
+  const std::vector<std::string_view> Expected{"KBMG", "KG21"};
+  EXPECT_EQ(getAllBytes(Binaries.getBestCompatibleImages(
+                Dev, bundle_state::executable)),
+            Expected);
+}
+
+// The same kernel provided as both a JIT and a native image by different
+// abstract modules is selected once, in the kind preferred for the state.
+TEST(SYCLBINSelector, SingleImagePerKernelAcrossKinds) {
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &redefinedDeviceGetInfoBMGG21);
+  detail::device_impl &Dev = getMockDevice();
+
+  const std::string SPIRVMeta =
+      makeIRModuleMetadata(detail::SYCLBIN::IRModuleType::SPIRV);
+  const std::string NativeMeta = makeNativeMetadata();
+  for (bundle_state State : {bundle_state::object, bundle_state::executable}) {
+    detail::SYCLBIN::SYCLBINDesc Desc;
+    Desc.GlobalMetadata = makeGlobalMetadata(State);
+    {
+      auto &AMD = Desc.AbstractModules.emplace_back();
+      AMD.Metadata =
+          makeAbstractModuleMetadata("intel_gpu_bmg_g21", {"Kernel"}, {});
+      AMD.NativeDeviceCodeImages.push_back({NativeMeta, "NATV"});
+    }
+    {
+      auto &AMD = Desc.AbstractModules.emplace_back();
+      AMD.Metadata = makeAbstractModuleMetadata("", {"Kernel"}, {});
+      AMD.IRModules.push_back({SPIRVMeta, "SPRV"});
+    }
+    std::vector<char> Bytes = detail::SYCLBIN::write(Desc);
+
+    detail::SYCLBINBinaries Binaries{Bytes.data(), Bytes.size()};
+    const std::vector<std::string_view> Expected{
+        State == bundle_state::executable ? "NATV" : "SPRV"};
+    EXPECT_EQ(getAllBytes(Binaries.getBestCompatibleImages(Dev, State)),
+              Expected);
+  }
+}
