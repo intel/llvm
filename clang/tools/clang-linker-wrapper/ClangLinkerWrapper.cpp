@@ -262,6 +262,10 @@ Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
   Image.TheOffloadKind = getOffloadKind(Kind);
   Image.StringData["triple"] = Triple;
   Image.StringData["arch"] = Arch;
+  // This helper is only used to wrap objects extracted via unbundling, i.e.
+  // old-model device code. Tag it so later SPIR/SPIRV device-library
+  // resolution knows it's needed here.
+  Image.StringData["old-offload-model"] = "1";
   Image.Image = std::move(*ImageOrError);
 
   std::unique_ptr<MemoryBuffer> Binary = MemoryBuffer::getMemBufferCopy(
@@ -1806,6 +1810,104 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
   return *OutFileOrErr;
 }
 
+/// Default SYCL device libraries of the SPIR/SPIR-V \p Triple device image.
+/// \p OclocDevices is the value of an ocloc "-device" option given for it.
+static SmallVector<StringRef, 16>
+getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
+                             StringRef OclocDevices) {
+  using namespace llvm::offloading;
+  assert(Triple.isSPIROrSPIRV() && "caller must only resolve default device "
+                                   "libs for SPIR/SPIR-V targets");
+  bool IsGen = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
+  // Device named by -fsycl-targets=intel_gpu_<device>, if any. Old offloading
+  // model bundle triples carry it as a 4th component, not as the arch.
+  StringRef GenDevice = Args.getLastArgValue(OPT_arch_EQ);
+  // TODO: Old-model objects for different devices (e.g. pvc and skl) share
+  // one link group, so only the first object's device is seen here. Link one
+  // image per device instead.
+  if (GenDevice.empty())
+    GenDevice = Triple.getEnvironmentName();
+
+  SYCLSPIRDeviceLibOptions LibOpts;
+  LibOpts.OffloadLib = !Args.hasArg(OPT_sycl_no_offloadlib);
+  LibOpts.InstrumentDeviceCode =
+      !Args.hasArg(OPT_sycl_no_instrument_device_code);
+  LibOpts.IsWindowsMSVC = Args.hasArg(OPT_sycl_is_windows_msvc_env);
+  // Every device this image is compiled for must support bfloat16 natively.
+  if (IsGen && !OclocDevices.empty()) {
+    SmallVector<StringRef, 4> Devices;
+    OclocDevices.split(Devices, ',');
+    LibOpts.NativeBFloat16 =
+        llvm::all_of(Devices, isSYCLOclocDeviceWithNativeBF16) &&
+        (GenDevice.empty() || isSYCLGenDeviceWithNativeBF16(GenDevice));
+  } else if (IsGen) {
+    LibOpts.NativeBFloat16 = isSYCLGenDeviceWithNativeBF16(GenDevice);
+  }
+  SmallVector<StringRef, 16> Libs;
+  llvm::append_range(Libs, getSYCLSPIRDeviceLibs(Triple, LibOpts));
+
+  // Device sanitizer libraries are not provided on Windows.
+  if (!LibOpts.IsWindowsMSVC) {
+    SYCLSanitizerAOTFamily Family = SYCLSanitizerAOTFamily::JIT;
+    if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+      Family = SYCLSanitizerAOTFamily::AOT_CPU;
+    else if (IsGen)
+      Family = GenDevice.empty()
+                   ? getSYCLSanitizerAOTFamilyForOclocDevices(OclocDevices)
+                   : getSYCLSanitizerAOTFamilyForGenDevice(GenDevice);
+    StringRef SanitizerLib = getSYCLDeviceSanitizerLib(
+        Args.getLastArgValue(OPT_sycl_device_sanitizer_EQ), Family);
+    if (!SanitizerLib.empty())
+      Libs.push_back(SanitizerLib);
+  }
+
+  // As in the driver, the compiler-rt builtins are for spirv64 only.
+  if (LibOpts.OffloadLib && Triple.isArch64Bit())
+    Libs.push_back("libc.bc");
+  if (LibOpts.OffloadLib && Triple.getArch() == llvm::Triple::spirv64)
+    Libs.push_back("libclang_rt.builtins.bc");
+
+  return Libs;
+}
+
+/// Locate the default SYCL device libraries of the SPIR/SPIR-V \p Triple
+/// device image. They are linked at compile time with the new offloading
+/// model, so the driver does not pass them via --bitcode-library=; device code
+/// compiled with the old offloading model still needs them.
+static SmallVector<std::string, 16>
+findDefaultSYCLDeviceLibs(const llvm::Triple &Triple, const ArgList &Args,
+                          StringRef OclocDevices) {
+  StringRef Locations[] = {
+      Args.getLastArgValue(OPT_sycl_device_library_location_EQ),
+      Args.getLastArgValue(OPT_sycl_libc_dir_EQ),
+      Args.getLastArgValue(OPT_sycl_compiler_rt_dir_EQ)};
+  SmallVector<std::string, 16> Found;
+  SmallVector<StringRef, 4> Missing;
+  for (StringRef LibName :
+       getDefaultSYCLDeviceLibNames(Triple, Args, OclocDevices)) {
+    bool IsFound = false;
+    for (StringRef Location : Locations) {
+      if (Location.empty())
+        continue;
+      SmallString<128> LibPath(Location);
+      llvm::sys::path::append(LibPath, LibName);
+      if ((IsFound = llvm::sys::fs::exists(LibPath))) {
+        Found.emplace_back(LibPath.str());
+        break;
+      }
+    }
+    // The builtins only exist if compiler-rt was built for spirv64.
+    if (!IsFound && LibName != "libclang_rt.builtins.bc")
+      Missing.push_back(LibName);
+  }
+  if (!Missing.empty())
+    WithColor::warning(errs(), LinkerExecutable)
+        << "SYCL device libraries not found for " << Triple.str() << ": "
+        << llvm::join(Missing, ", ")
+        << "; device code may have undefined functions\n";
+  return Found;
+}
+
 /// Link all SYCL device input files into a single LLVM IR file, then link
 /// with device library files specified via --bitcode-library option.
 ///
@@ -1818,9 +1920,11 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
 ///
 /// \param InputFiles List of LLVM IR device input files to link
 /// \param Args Command line arguments for linking and wrapping device code
+/// \param DefaultDeviceLibs Default device libraries to link in addition
 /// \return Path to the final linked device file
 static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
-                                      const ArgList &Args) {
+                                      const ArgList &Args,
+                                      ArrayRef<std::string> DefaultDeviceLibs) {
   // Non-RDC callers process one user module at a time. Only skip the user
   // module link; device-library resolution below is needed in both modes.
   assert((!Args.hasArg(OPT_no_sycl_rdc) || InputFiles.size() == 1) &&
@@ -1855,6 +1959,8 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
 
     DeviceLibFiles.emplace_back(LibraryPath.str());
   }
+
+  llvm::append_range(DeviceLibFiles, DefaultDeviceLibs);
 
   // No device library files provided, second device linking step not required.
   if (DeviceLibFiles.empty())
@@ -2421,7 +2527,8 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
     const std::pair<std::string, std::string> &CompileLinkOptions,
     ArrayRef<std::string> AOTDeviceArgs,
-    function_ref<void(StringRef)> WrappedOutputCallback) {
+    function_ref<void(StringRef)> WrappedOutputCallback,
+    bool NeedsDeviceLibResolution) {
   const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
 
   // AOT tools (ocloc/opencl-aot) don't distinguish compile vs. link options,
@@ -2480,9 +2587,22 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   BackendOptions.split(CompileArgsSplit, ' ');
   for (StringRef Arg : AOTDeviceArgs)
     Arg.split(CompileArgsSplit, ' ');
+  auto DeviceTok =
+      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device");
   bool IsDevicePassedWithSyclTargetBackend =
-      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device") !=
-      CompileArgsSplit.end();
+      DeviceTok != CompileArgsSplit.end();
+  StringRef OclocDevices =
+      IsDevicePassedWithSyclTargetBackend &&
+              std::next(DeviceTok) != CompileArgsSplit.end()
+          ? *std::next(DeviceTok)
+          : StringRef();
+
+  // Only device code compiled with the old offloading model still needs the
+  // default device libraries. Find them once for all modules.
+  SmallVector<std::string, 16> DefaultDeviceLibs;
+  if (Triple.isSPIROrSPIRV() && NeedsDeviceLibResolution)
+    DefaultDeviceLibs =
+        findDefaultSYCLDeviceLibs(Triple, LinkerArgs, OclocDevices);
 
   // Note: pipeline can skip linking due to -fno-sycl-rdc option.
   // In that case, we apply sycl processing to several modules.
@@ -2492,14 +2612,15 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     // for each one just as in the RDC pipeline.
     Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
     for (StringRef &Module : Modules) {
-      auto LinkedFile = sycl::linkDevice({Module}, LinkerArgs);
+      auto LinkedFile =
+          sycl::linkDevice({Module}, LinkerArgs, DefaultDeviceLibs);
       if (!LinkedFile)
         return LinkedFile.takeError();
       Module = *LinkedFile;
     }
   } else {
     Expected<StringRef> OutputOrErr =
-        sycl::linkDevice(InputModules, LinkerArgs);
+        sycl::linkDevice(InputModules, LinkerArgs, DefaultDeviceLibs);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
 
@@ -3278,10 +3399,17 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         InputFiles.emplace_back(*FileNameOrErr);
       }
 
+      // Old-model objects are detected by having been unbundled rather than
+      // extracted from an embedded OffloadBinary (see getInputBitcodeLibrary).
+      // Only those need SPIR/SPIRV device libraries resolved here.
+      bool NeedsDeviceLibResolution = llvm::any_of(Input, [](const auto &File) {
+        return !File.getBinary()->getString("old-offload-model").empty();
+      });
+
       Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-          sycl::runSYCLOffloadingPipeline(InputFiles, LinkerArgs,
-                                          CompileLinkOptions, AOTDeviceArgs,
-                                          AppendImageToWrapperOutput);
+          sycl::runSYCLOffloadingPipeline(
+              InputFiles, LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
+              AppendImageToWrapperOutput, NeedsDeviceLibResolution);
       if (!ModulesOrErr)
         return ModulesOrErr.takeError();
 
