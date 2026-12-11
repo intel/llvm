@@ -269,6 +269,10 @@ jobs:
       if: ${{ !cancelled() && contains(inputs.changes, 'libclc') }}
       run: |
         cmake --build $GITHUB_WORKSPACE/build --target check-libclc
+    - name: check-sycl-vecz
+      if: ${{ !cancelled() && contains(inputs.changes, 'llvm') && contains(inputs.build_configure_extra_args, '--native_cpu') }}
+      run: |
+        cmake --build $GITHUB_WORKSPACE/build --target check-sycl-vecz
     - name: Check E2E test requirements
       # sle15sp4 uses gcc 7.5.0 which has too many failures here.
       if: ${{ !cancelled() && !contains(inputs.changes, 'sycl') && inputs.build_image != 'ghcr.io/intel/llvm/sle15sp4_build:latest' }}
