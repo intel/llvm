@@ -77,11 +77,20 @@ static void CheckEventAndThrow(detail::event_impl &EventImpl,
 }
 
 __SYCL_EXPORT void enqueue_wait_event(sycl::queue q, const event &evt,
-                                      uint32_t /*Flags*/) {
+                                      uint32_t Flags) {
+  const bool IsGraphExternal = Flags & enqueue_event_flag_graph_external;
+
   detail::queue_impl &QueueImpl = *sycl::detail::getSyclObjImpl(q);
   detail::event_impl &EventImpl = *sycl::detail::getSyclObjImpl(evt);
 
   CheckEventAndThrow(EventImpl, QueueImpl.getContextImpl());
+
+  if (IsGraphExternal) {
+    QueueImpl.submit_barrier_graph_external_direct(
+        sycl::span<const event>(&evt, 1),
+        /*SignalEvent*/ nullptr);
+    return;
+  }
 
   QueueImpl.submit_barrier_direct_without_event(
       sycl::span<const event>(&evt, 1), detail::CGType::BarrierWaitlist,
@@ -90,7 +99,9 @@ __SYCL_EXPORT void enqueue_wait_event(sycl::queue q, const event &evt,
 
 __SYCL_EXPORT void enqueue_wait_events(sycl::queue q,
                                        const std::vector<event> &evts,
-                                       uint32_t /*Flags*/) {
+                                       uint32_t Flags) {
+  const bool IsGraphExternal = Flags & enqueue_event_flag_graph_external;
+
   detail::queue_impl &QueueImpl = *sycl::detail::getSyclObjImpl(q);
 
   for (const sycl::event &evt : evts) {
@@ -98,12 +109,20 @@ __SYCL_EXPORT void enqueue_wait_events(sycl::queue q,
                        QueueImpl.getContextImpl());
   }
 
+  if (IsGraphExternal) {
+    QueueImpl.submit_barrier_graph_external_direct(evts,
+                                                   /*SignalEvent*/ nullptr);
+    return;
+  }
+
   QueueImpl.submit_barrier_direct_without_event(
       evts, detail::CGType::BarrierWaitlist, detail::code_location::current());
 }
 
 __SYCL_EXPORT void enqueue_signal_event(sycl::queue q, event &evt,
-                                        uint32_t /*Flags*/) {
+                                        uint32_t Flags) {
+  const bool IsGraphExternal = Flags & enqueue_event_flag_graph_external;
+
   detail::queue_impl &QueueImpl = *sycl::detail::getSyclObjImpl(q);
   detail::event_impl &EventImpl = *sycl::detail::getSyclObjImpl(evt);
 
@@ -114,9 +133,9 @@ __SYCL_EXPORT void enqueue_signal_event(sycl::queue q, event &evt,
   }
 
   if (QueueImpl.hasCommandGraph()) {
-    throw sycl::exception(sycl::make_error_code(errc::runtime),
+    throw sycl::exception(sycl::make_error_code(errc::feature_not_supported),
                           "Enqueueing an event for signaling is not supported "
-                          "on a queue which is recording a graph.");
+                          "on a queue which is recording a non-native graph.");
   }
 
   CheckEventAndThrow(EventImpl, QueueImpl.getContextImpl());
@@ -138,6 +157,12 @@ __SYCL_EXPORT void enqueue_signal_event(sycl::queue q, event &evt,
         sycl::make_error_code(errc::invalid),
         "An event cannot be enqueued for signaling while its command or one "
         "of its dependencies is not enqueued in the backend.");
+  }
+
+  if (IsGraphExternal) {
+    QueueImpl.submit_barrier_graph_external_direct(
+        /*WaitEvents*/ {}, sycl::detail::getSyclObjImpl(evt));
+    return;
   }
 
   QueueImpl.submit_barrier_direct_without_event(

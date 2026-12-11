@@ -610,6 +610,44 @@ EventImplPtr queue_impl::submit_barrier_scheduler_bypass(
   return (DiscardEvent || EventForReuse) ? nullptr : ResEvent;
 }
 
+void queue_impl::submit_barrier_graph_external_direct(
+    sycl::span<const event> /*WaitEvents*/, const EventImplPtr &SignalEvent) {
+  if (!getContextImpl().supportsGraphExternalEvents()) {
+    throw sycl::exception(sycl::make_error_code(errc::feature_not_supported),
+                          "graph_external events are not supported by the "
+                          "devices of the queue's context.");
+  }
+
+  auto SubmitExternalFunc =
+      [&](detail::CG::StorageInitHelper &&) -> std::pair<EventImplPtr, bool> {
+    if (hasCommandGraph()) {
+      throw sycl::exception(
+          sycl::make_error_code(errc::feature_not_supported),
+          "graph_external events are not supported on a queue "
+          "which is recording a non-native graph.");
+    }
+    if (!getContextImpl().isNativeRecordingActive() || !isNativeRecording()) {
+      throw sycl::exception(sycl::make_error_code(errc::invalid),
+                            "graph_external events are only supported "
+                            "with native recording.");
+    } else if (!isInOrder()) {
+      // Additional handling is required to implement support with
+      // out-of-order queue which is dependent on native recording
+      // supporting it first.
+      throw sycl::exception(sycl::make_error_code(errc::feature_not_supported),
+                            "graph_external events are only supported "
+                            "with in-order queues.");
+    }
+
+    throw sycl::exception(sycl::make_error_code(errc::feature_not_supported),
+                          "graph_external events are not yet implemented.");
+  };
+
+  submit_direct(/*CallerNeedsEvent*/ false, {}, SubmitExternalFunc,
+                SignalEvent ? CGType::Barrier : CGType::BarrierWaitlist,
+                /*InsertBarrierForInOrderCommand*/ false);
+}
+
 EventImplPtr queue_impl::submit_barrier_direct_impl(
     sycl::span<const event> DepEvents, detail::CGType BarrierType,
     const detail::code_location &CodeLoc, bool CallerNeedsEvent,
