@@ -25,6 +25,7 @@
 #include "common/ur_ref_count.hpp"
 #include "helpers/shared_helpers.hpp"
 #include "interfaces.hpp"
+#include "sysman_memory.hpp"
 #include "ur_util.hpp"
 #include <unified-runtime/ur_ddi.h>
 #include <ur/ur.hpp>
@@ -228,6 +229,8 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
   // change. Therefore it can be accessed without holding a lock on this
   // _ur_device_handle_t.
   const ze_device_handle_t ZeDevice;
+
+  SysmanMemoryScopeCache SysmanMemoryScope;
 
   // Keep the subdevices that are partitioned from this ur_device_handle_t for
   // reuse The order of sub-devices in this vector is repeated from the
