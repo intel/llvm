@@ -16,9 +16,11 @@ add_sycl_unittest(ProgramManagerTests OBJECT
   SYCLBINAOTLink.cpp
   FreeFunctionKernelInfo.cpp
   UnregisteredKernel.cpp
+  IgcaModuleSelection.cpp
 )
 endif()
 
 add_subdirectory(arg_mask)
 add_subdirectory(DynamicLinking)
 add_subdirectory(CompileTargetSelection)
+add_subdirectory(IgcaSpecConstants)
