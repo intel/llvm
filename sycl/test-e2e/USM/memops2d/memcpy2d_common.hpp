@@ -16,7 +16,7 @@ event doMemcpy2D(queue &Q, void *Dest, size_t DestPitch, const void *Src,
                  size_t SrcPitch, size_t Width, size_t Height,
                  std::vector<event> DepEvents) {
   if constexpr (PathKind == OperationPath::Expanded) {
-    sycl::event::wait(DepEvents);
+    diagnosticWaitAll(Q, DepEvents);
     return Q.submit([&](handler &CGH) {
       CGH.ext_oneapi_memcpy2d(Dest, DestPitch, Src, SrcPitch, Width, Height);
     });
@@ -49,21 +49,16 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         fill<SrcAllocKind>(Q, USMMemSrc, ExpectedVal1, SRC_ELEMS);
     event DstMemsetEvent =
         memset<DstAllocKind>(Q, USMMemDst, 0, DST_ELEMS * sizeof(T));
-    doMemcpy2D<T, PathKind>(Q, USMMemDst, RECT_WIDTH * sizeof(T), USMMemSrc,
-                            RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T),
-                            RECT_HEIGHT, {SrcFillEvent, DstMemsetEvent})
-        .wait();
+    event MemcpyEvent = doMemcpy2D<T, PathKind>(
+        Q, USMMemDst, RECT_WIDTH * sizeof(T), USMMemSrc, RECT_WIDTH * sizeof(T),
+        RECT_WIDTH * sizeof(T), RECT_HEIGHT, {SrcFillEvent, DstMemsetEvent});
+    diagnosticWait(Q, MemcpyEvent);
     std::vector<T> Results;
     Results.resize(DST_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst, Results.data(), DST_ELEMS).wait();
 
-    for (size_t I = 0; I < DST_ELEMS; ++I) {
-      if (!checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-              Results[I], ExpectedVal1, I, "Test 1")) {
-        ++Failures;
-        break;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, DST_ELEMS, [=](size_t) { return ExpectedVal1; }, "Test 1");
 
     free<SrcAllocKind>(USMMemSrc, Q);
     free<DstAllocKind>(USMMemDst, Q);
@@ -87,23 +82,19 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         Q, USMMemDst, RECT_WIDTH * sizeof(T), USMMemSrc1,
         RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
         {Src1FillEvent, Src2FillEvent, DstMemsetEvent});
-    doMemcpy2D<T, PathKind>(
+    event SecondMemcpyEvent = doMemcpy2D<T, PathKind>(
         Q, USMMemDst + SRC_ELEMS, RECT_WIDTH * sizeof(T), USMMemSrc2,
         RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
-        {FirstMemcpyEvent, Src1FillEvent, Src2FillEvent, DstMemsetEvent})
-        .wait();
+        {FirstMemcpyEvent, Src1FillEvent, Src2FillEvent, DstMemsetEvent});
+    diagnosticWait(Q, SecondMemcpyEvent);
     std::vector<T> Results;
     Results.resize(DST_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst, Results.data(), DST_ELEMS).wait();
 
-    for (size_t I = 0; I < DST_ELEMS; ++I) {
-      T ExpectedVal = I >= SRC_ELEMS ? ExpectedVal2 : ExpectedVal1;
-      if (!checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-              Results[I], ExpectedVal, I, "Test 2")) {
-        ++Failures;
-        break;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, DST_ELEMS,
+        [=](size_t I) { return I >= SRC_ELEMS ? ExpectedVal2 : ExpectedVal1; },
+        "Test 2");
 
     free<SrcAllocKind>(USMMemSrc1, Q);
     free<SrcAllocKind>(USMMemSrc2, Q);
@@ -128,23 +119,19 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         Q, USMMemDst, 2 * RECT_WIDTH * sizeof(T), USMMemSrc1,
         RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
         {Src1FillEvent, Src2FillEvent, DstMemsetEvent});
-    doMemcpy2D<T, PathKind>(
+    event SecondMemcpyEvent = doMemcpy2D<T, PathKind>(
         Q, USMMemDst + RECT_WIDTH, 2 * RECT_WIDTH * sizeof(T), USMMemSrc2,
         RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
-        {FirstMemcpyEvent, Src1FillEvent, Src2FillEvent, DstMemsetEvent})
-        .wait();
+        {FirstMemcpyEvent, Src1FillEvent, Src2FillEvent, DstMemsetEvent});
+    diagnosticWait(Q, SecondMemcpyEvent);
     std::vector<T> Results;
     Results.resize(DST_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst, Results.data(), DST_ELEMS).wait();
 
-    for (size_t I = 0; I < DST_ELEMS; ++I) {
-      T ExpectedVal = (I / RECT_WIDTH) % 2 ? ExpectedVal2 : ExpectedVal1;
-      if (!checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-              Results[I], ExpectedVal, I, "Test 3")) {
-        ++Failures;
-        break;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, DST_ELEMS,
+        [=](size_t I) { return (I / RECT_WIDTH) % 2 ? ExpectedVal2 : ExpectedVal1; },
+        "Test 3");
 
     free<SrcAllocKind>(USMMemSrc1, Q);
     free<SrcAllocKind>(USMMemSrc2, Q);
@@ -182,26 +169,24 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         {FirstMemcpyEvent, SecondMemcpyEvent, Src1FillEvent, Src2FillEvent,
          DstMemsetEvent});
     // Bottom right rectangle.
-    doMemcpy2D<T, PathKind>(
+    event FourthMemcpyEvent = doMemcpy2D<T, PathKind>(
         Q, USMMemDst + 2 * SRC_ELEMS + RECT_WIDTH, 2 * RECT_WIDTH * sizeof(T),
         USMMemSrc1, RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
         {FirstMemcpyEvent, SecondMemcpyEvent, ThirdMemcpyEvent, Src1FillEvent,
-         Src2FillEvent, DstMemsetEvent})
-        .wait();
+         Src2FillEvent, DstMemsetEvent});
+    diagnosticWait(Q, FourthMemcpyEvent);
     std::vector<T> Results;
     Results.resize(DST_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst, Results.data(), DST_ELEMS).wait();
 
-    for (size_t I = 0; I < DST_ELEMS; ++I) {
-      T ExpectedVal = ((I / RECT_WIDTH) + (I / (2 * SRC_ELEMS))) % 2
-                          ? ExpectedVal2
-                          : ExpectedVal1;
-      if (!checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-              Results[I], ExpectedVal, I, "Test 4")) {
-        ++Failures;
-        break;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, DST_ELEMS,
+        [=](size_t I) {
+          return ((I / RECT_WIDTH) + (I / (2 * SRC_ELEMS))) % 2
+                     ? ExpectedVal2
+                     : ExpectedVal1;
+        },
+        "Test 4");
 
     free<SrcAllocKind>(USMMemSrc1, Q);
     free<SrcAllocKind>(USMMemSrc2, Q);
@@ -228,11 +213,11 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         Q, USMMemDst1, RECT_WIDTH * sizeof(T), USMMemSrc,
         RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
         {SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent});
-    doMemcpy2D<T, PathKind>(
+    event SecondMemcpyEvent = doMemcpy2D<T, PathKind>(
         Q, USMMemDst2, RECT_WIDTH * sizeof(T), USMMemSrc + DST_ELEMS,
         RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
-        {FirstMemcpyEvent, SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent})
-        .wait();
+        {FirstMemcpyEvent, SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent});
+    diagnosticWait(Q, SecondMemcpyEvent);
     std::vector<T> Results;
     Results.resize(SRC_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst1, Results.data(), DST_ELEMS);
@@ -240,14 +225,10 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
                                DST_ELEMS);
     Q.wait();
 
-    for (size_t I = 0; I < SRC_ELEMS; ++I) {
-      T ExpectedVal = I >= DST_ELEMS ? ExpectedVal2 : ExpectedVal1;
-      if (!checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-              Results[I], ExpectedVal, I, "Test 5")) {
-        ++Failures;
-        break;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, SRC_ELEMS,
+        [=](size_t I) { return I >= DST_ELEMS ? ExpectedVal2 : ExpectedVal1; },
+        "Test 5");
 
     free<SrcAllocKind>(USMMemSrc, Q);
     free<DstAllocKind>(USMMemDst1, Q);
@@ -274,11 +255,11 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         Q, USMMemDst1, RECT_WIDTH * sizeof(T), USMMemSrc,
         2 * RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
         {SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent});
-    doMemcpy2D<T, PathKind>(
+    event SecondMemcpyEvent = doMemcpy2D<T, PathKind>(
         Q, USMMemDst2, RECT_WIDTH * sizeof(T), USMMemSrc + RECT_WIDTH,
         2 * RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
-        {FirstMemcpyEvent, SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent})
-        .wait();
+        {FirstMemcpyEvent, SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent});
+    diagnosticWait(Q, SecondMemcpyEvent);
     std::vector<T> Results;
     Results.resize(SRC_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst1, Results.data(), DST_ELEMS);
@@ -286,26 +267,10 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
                                DST_ELEMS);
     Q.wait();
 
-    // Diagnostic for #23392: report every mismatch instead of stopping at
-    // the first one, to see whether corruption is row-aligned or scattered.
-    {
-      size_t Mismatches = 0;
-      for (size_t I = 0; I < SRC_ELEMS; ++I) {
-        T ExpectedVal = I >= DST_ELEMS ? ExpectedVal2 : ExpectedVal1;
-        if (Results[I] != ExpectedVal) {
-          if (Mismatches < 30) {
-            checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-                Results[I], ExpectedVal, I, "Test 6");
-          }
-          ++Mismatches;
-        }
-      }
-      if (Mismatches) {
-        std::cout << "Test 6 total mismatches: " << Mismatches << " / "
-                  << SRC_ELEMS << std::endl;
-        ++Failures;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, SRC_ELEMS,
+        [=](size_t I) { return I >= DST_ELEMS ? ExpectedVal2 : ExpectedVal1; },
+        "Test 6");
 
     free<SrcAllocKind>(USMMemSrc, Q);
     free<DstAllocKind>(USMMemDst1, Q);
@@ -355,12 +320,12 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
         {FirstMemcpyEvent, SecondMemcpyEvent, SrcFillEvent, Dst1MemsetEvent,
          Dst2MemsetEvent, Dst3MemsetEvent, Dst4MemsetEvent});
     // Top right rectangle.
-    doMemcpy2D<T, PathKind>(
+    event FourthMemcpyEvent = doMemcpy2D<T, PathKind>(
         Q, USMMemDst4, RECT_WIDTH * sizeof(T), USMMemSrc + RECT_WIDTH,
         2 * RECT_WIDTH * sizeof(T), RECT_WIDTH * sizeof(T), RECT_HEIGHT,
         {FirstMemcpyEvent, SecondMemcpyEvent, ThirdMemcpyEvent, SrcFillEvent,
-         Dst1MemsetEvent, Dst2MemsetEvent, Dst3MemsetEvent, Dst4MemsetEvent})
-        .wait();
+         Dst1MemsetEvent, Dst2MemsetEvent, Dst3MemsetEvent, Dst4MemsetEvent});
+    diagnosticWait(Q, FourthMemcpyEvent);
     std::vector<T> Results;
     Results.resize(SRC_ELEMS);
     copy_to_host<DstAllocKind>(Q, USMMemDst1, Results.data(), DST_ELEMS);
@@ -372,14 +337,10 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
                                DST_ELEMS);
     Q.wait();
 
-    for (size_t I = 0; I < SRC_ELEMS; ++I) {
-      T ExpectedVal = I >= 2 * DST_ELEMS ? ExpectedVal2 : ExpectedVal1;
-      if (!checkResult<SrcAllocKind, DstAllocKind, PathKind>(
-              Results[I], ExpectedVal, I, "Test 7")) {
-        ++Failures;
-        break;
-      }
-    }
+    Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+        Results, SRC_ELEMS,
+        [=](size_t I) { return I >= 2 * DST_ELEMS ? ExpectedVal2 : ExpectedVal1; },
+        "Test 7");
 
     free<SrcAllocKind>(USMMemSrc, Q);
     free<DstAllocKind>(USMMemDst1, Q);
@@ -414,6 +375,12 @@ template <Alloc SrcAllocKind, Alloc DstAllocKind> int test() {
   TestStruct TestStructRef1{42, 'f'}, TestStructRef2{1234, 'd'};
 
   int Failures = 0;
+  // Experiment A (#23392): run double before char to probe whether the
+  // corruption follows "first type tested" (queue/init-state dependent)
+  // or stays tied to char specifically (transfer-size dependent).
+  if (SupportsDouble)
+    Failures +=
+        testForAllPaths<double, SrcAllocKind, DstAllocKind>(Q, 42.34, 12.24);
   Failures += testForAllPaths<char, SrcAllocKind, DstAllocKind>(Q, 'f', 'd');
   Failures += testForAllPaths<short, SrcAllocKind, DstAllocKind>(Q, 1234, 42);
   Failures += testForAllPaths<int, SrcAllocKind, DstAllocKind>(Q, 42, 1234);
@@ -425,9 +392,6 @@ template <Alloc SrcAllocKind, Alloc DstAllocKind> int test() {
         Q, 12.34f, 42.24f);
   Failures +=
       testForAllPaths<float, SrcAllocKind, DstAllocKind>(Q, 42.24f, 12.34f);
-  if (SupportsDouble)
-    Failures +=
-        testForAllPaths<double, SrcAllocKind, DstAllocKind>(Q, 42.34, 12.24);
   Failures += testForAllPaths<TestStruct, SrcAllocKind, DstAllocKind>(
       Q, TestStructRef1, TestStructRef2);
   return Failures;

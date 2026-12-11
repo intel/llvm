@@ -7,11 +7,21 @@
 //===----------------------------------------------------------------------===//
 
 #pragma once
+#include <cstdlib>
 #include <iostream>
+#include <string_view>
+#include <type_traits>
+#include <vector>
 
+#include <sycl/backend.hpp>
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/memcpy2d.hpp>
 #include <sycl/usm.hpp>
+
+// Experiment C (#23392): diagnostic native-wait path, only compiled in
+// because this build always has level_zero_dev_kit available (see
+// REQUIRES: level_zero_dev_kit on the affected .cpp test files).
+#include <level_zero/ze_api.h>
 
 using namespace sycl;
 
@@ -168,4 +178,94 @@ bool checkResult(T &Result, T &Expected, size_t Index,
                  std::string_view TestName) {
   return checkResult<AllocKind, AllocKind, PathKind, T>(Result, Expected, Index,
                                                         TestName);
+}
+
+// Experiment B (#23392): report every mismatch in the destination rectangle
+// (instead of stopping at the first one) and classify the corruption
+// pattern, so we can tell a truncated/partial transfer (remaining elements
+// still hold the memset-zero pattern, contiguous to the end) apart from
+// scattered/non-deterministic corruption.
+template <Alloc SrcAllocKind, Alloc DstAllocKind, OperationPath PathKind,
+          typename T, typename GetExpectedValFn>
+int reportMismatches(std::vector<T> &Results, size_t Count,
+                     GetExpectedValFn GetExpectedVal,
+                     std::string_view TestName) {
+  size_t Mismatches = 0;
+  size_t FirstMismatch = Count;
+  size_t LastMismatch = 0;
+  bool AllMismatchesAreZero = true;
+  T Zero{};
+  for (size_t I = 0; I < Count; ++I) {
+    T ExpectedVal = GetExpectedVal(I);
+    if (Results[I] != ExpectedVal) {
+      if (Mismatches == 0)
+        FirstMismatch = I;
+      LastMismatch = I;
+      if (Results[I] != Zero)
+        AllMismatchesAreZero = false;
+      if (Mismatches < 30)
+        checkResult<SrcAllocKind, DstAllocKind, PathKind>(Results[I],
+                                                          ExpectedVal, I,
+                                                          TestName);
+      ++Mismatches;
+    }
+  }
+  if (Mismatches) {
+    bool IsContiguousTrailingRegion =
+        (LastMismatch - FirstMismatch + 1 == Mismatches) &&
+        (LastMismatch == Count - 1);
+    std::cout << TestName << " total mismatches: " << Mismatches << " / "
+              << Count << " (first=" << FirstMismatch
+              << ", last=" << LastMismatch << ", contiguous-trailing="
+              << (IsContiguousTrailingRegion ? "yes" : "no")
+              << ", all-mismatches-still-zero="
+              << (AllMismatchesAreZero ? "yes" : "no") << ")" << std::endl;
+  }
+  return Mismatches ? 1 : 0;
+}
+
+template <Alloc AllocKind, OperationPath PathKind, typename T,
+          typename GetExpectedValFn>
+int reportMismatches(std::vector<T> &Results, size_t Count,
+                     GetExpectedValFn GetExpectedVal,
+                     std::string_view TestName) {
+  return reportMismatches<AllocKind, AllocKind, PathKind>(
+      Results, Count, GetExpectedVal, TestName);
+}
+
+// Experiment C (#23392): bypass SYCL's event::wait() and instead host-sync
+// directly on the native Level Zero event/command list, to check whether
+// the bug is in the actual data transfer or in how its completion is
+// reported up through UR/SYCL. No-op fallback (plain SYCL wait) when the
+// env var isn't set or the runtime backend isn't Level Zero.
+inline bool nativeWaitRequested() {
+  static bool Enabled = [] {
+    const char *Env = std::getenv("MEMOPS2D_NATIVE_WAIT");
+    return Env && std::string_view(Env) == "1";
+  }();
+  return Enabled;
+}
+
+inline void diagnosticWait(queue &Q, event Ev) {
+  if (nativeWaitRequested() &&
+      Q.get_backend() == backend::ext_oneapi_level_zero) {
+    ze_event_handle_t NativeEvent =
+        get_native<backend::ext_oneapi_level_zero>(Ev);
+    zeEventHostSynchronize(NativeEvent, UINT64_MAX);
+  } else {
+    Ev.wait();
+  }
+}
+
+inline void diagnosticWaitAll(queue &Q, std::vector<event> Evs) {
+  if (nativeWaitRequested() &&
+      Q.get_backend() == backend::ext_oneapi_level_zero) {
+    for (event &Ev : Evs) {
+      ze_event_handle_t NativeEvent =
+          get_native<backend::ext_oneapi_level_zero>(Ev);
+      zeEventHostSynchronize(NativeEvent, UINT64_MAX);
+    }
+  } else {
+    event::wait(Evs);
+  }
 }

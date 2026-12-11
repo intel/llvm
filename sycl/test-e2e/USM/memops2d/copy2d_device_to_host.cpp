@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// REQUIRES: aspect-usm_device_allocations, aspect-usm_host_allocations
+// REQUIRES: aspect-usm_device_allocations, aspect-usm_host_allocations, level_zero_dev_kit
 // RUN: %{build} -o %t.out
 // TODO: revert this once #23392 is root-caused and fixed.
 // Run the batched (non-immediate command list) experiment first and
@@ -228,6 +228,41 @@
 // RUN: not grep -l "did not match" %t.offload_disabled41.log %t.offload_disabled42.log %t.offload_disabled43.log %t.offload_disabled44.log %t.offload_disabled45.log %t.offload_disabled46.log %t.offload_disabled47.log %t.offload_disabled48.log %t.offload_disabled49.log %t.offload_disabled50.log %t.offload_disabled51.log %t.offload_disabled52.log %t.offload_disabled53.log %t.offload_disabled54.log %t.offload_disabled55.log %t.offload_disabled56.log %t.offload_disabled57.log %t.offload_disabled58.log %t.offload_disabled59.log %t.offload_disabled60.log
 // RUN: not grep -l "did not match" %t.offload_disabled61.log %t.offload_disabled62.log %t.offload_disabled63.log %t.offload_disabled64.log %t.offload_disabled65.log %t.offload_disabled66.log %t.offload_disabled67.log %t.offload_disabled68.log %t.offload_disabled69.log %t.offload_disabled70.log %t.offload_disabled71.log %t.offload_disabled72.log %t.offload_disabled73.log %t.offload_disabled74.log %t.offload_disabled75.log %t.offload_disabled76.log %t.offload_disabled77.log %t.offload_disabled78.log %t.offload_disabled79.log %t.offload_disabled80.log
 // RUN: not grep -l "did not match" %t.offload_disabled81.log %t.offload_disabled82.log %t.offload_disabled83.log %t.offload_disabled84.log %t.offload_disabled85.log %t.offload_disabled86.log %t.offload_disabled87.log %t.offload_disabled88.log %t.offload_disabled89.log %t.offload_disabled90.log %t.offload_disabled91.log %t.offload_disabled92.log %t.offload_disabled93.log %t.offload_disabled94.log %t.offload_disabled95.log %t.offload_disabled96.log %t.offload_disabled97.log %t.offload_disabled98.log %t.offload_disabled99.log %t.offload_disabled100.log
+// Experiment C (#23392): diagnostic native Level Zero host-synchronize
+// instead of SYCL event::wait(), to check whether the bug is in the actual
+// data transfer or in how UR/SYCL report its completion.
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait1.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait2.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait3.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait4.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait5.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait6.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait7.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait8.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait9.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait10.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait11.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait12.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait13.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait14.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait15.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait16.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait17.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait18.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait19.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait20.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait21.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait22.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait23.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait24.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait25.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait26.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait27.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait28.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait29.log 2>&1 || true
+// RUN: env MEMOPS2D_NATIVE_WAIT=1 %{run} %t.out > %t.native_wait30.log 2>&1 || true
+// RUN: not grep -l "did not match" %t.native_wait1.log %t.native_wait2.log %t.native_wait3.log %t.native_wait4.log %t.native_wait5.log %t.native_wait6.log %t.native_wait7.log %t.native_wait8.log %t.native_wait9.log %t.native_wait10.log %t.native_wait11.log %t.native_wait12.log %t.native_wait13.log %t.native_wait14.log %t.native_wait15.log
+// RUN: not grep -l "did not match" %t.native_wait16.log %t.native_wait17.log %t.native_wait18.log %t.native_wait19.log %t.native_wait20.log %t.native_wait21.log %t.native_wait22.log %t.native_wait23.log %t.native_wait24.log %t.native_wait25.log %t.native_wait26.log %t.native_wait27.log %t.native_wait28.log %t.native_wait29.log %t.native_wait30.log
 // Default (immediate command list) path; repeated for intermittent
 // failures. A real failure here aborts the test, as before.
 // RUN: %{run} %t.out
