@@ -142,6 +142,19 @@
 // SYCL_DEVICE_LIB_ASAN_DG2-SAME: "{{.*}}libm.bc"
 // SYCL_DEVICE_LIB_ASAN_DG2-SAME: "{{.*}}libclang_rt.builtins.bc"
 
+/// ###########################################################################
+/// test behavior of linking libsycl-asan-cri for CRI target AOT compilation when asan flag is applied.
+// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_cri --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_CRI
+// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_35_11_0 --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_CRI
+// SYCL_DEVICE_LIB_ASAN_CRI: llvm-link{{.*}} "{{.*}}dpcpp-{{[0-9]+}}/sycl/libsycl-crt.bc"
+// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "{{.*}}dpcpp-{{[0-9]+}}/sycl/libsycl-cmath.bc"
+// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "{{.*}}dpcpp-{{[0-9]+}}/sycl/libsycl-imf.bc"
+// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "{{.*}}dpcpp-{{[0-9]+}}/sycl/libsycl-asan-cri.bc"
+// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "{{.*}}libc.bc"
+// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "{{.*}}libclang_rt.builtins.bc"
+
 
 /// ###########################################################################
 /// test behavior of libsycl-msan.bc linking when -fsanitize=memory is available
