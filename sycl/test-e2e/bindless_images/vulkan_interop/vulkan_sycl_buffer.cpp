@@ -5,10 +5,12 @@
 
 // RUN: %{build} %link-vulkan -o %t.out %if target-spir %{ -Wno-ignored-attributes %}
 // RUN: %{run} %t.out
-// RUN-IF: ext_oneapi_external_semaphore_import, %{run} %t.out --semaphores
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// RUN-IF: ext_oneapi_external_semaphore_import && (!linux || cuda), %{run} %t.out --semaphores
 
 // RUN-IF: level_zero, %{run} %t.out --dmabuf
-// RUN-IF: (level_zero && ext_oneapi_external_semaphore_import), %{run} %t.out --semaphores --dmabuf
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// RUN-IF: level_zero && ext_oneapi_external_semaphore_import && !linux, %{run} %t.out --semaphores --dmabuf
 
 
 /*
