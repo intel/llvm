@@ -9,7 +9,8 @@
 // UNSUPPORTED: windows && gpu-intel-dg2
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/23696
 
-// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD
+// restriction: GSD-14483
 // UNSUPPORTED: linux && !cuda
 // UNSUPPORTED-TRACKER: GSD-14483
 

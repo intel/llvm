@@ -53,7 +53,8 @@
 // RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 2 32x33
 // RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 4 32x33
 
-// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD
+// restriction: GSD-14483
 // RUN-IF: !linux || cuda, %{run} %t.out --type float --channels 1 32x33 --semaphores
 // RUN-IF: !linux || cuda, %{run} %t.out --type half --channels 2 32x33 --semaphores
 // RUN-IF: !linux || cuda, %{run} %t.out --type int32 --channels 4 32x33 --semaphores
