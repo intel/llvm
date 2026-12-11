@@ -77,7 +77,7 @@ struct ur_usm_pool_handle_t_ : v2::ur_object_t {
                    ur_usm_type_t type, size_t size);
 
   void cleanupPools();
-  void cleanupPoolsForQueue(void *hQueue);
+  void cleanupPoolsForQueue(void *hQueue, bool checkCompletion = false);
   size_t getTotalReservedSize();
   size_t getPeakReservedSize();
   size_t getTotalUsedSize();

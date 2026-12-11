@@ -57,7 +57,8 @@ bool EnqueuedPool::cleanup() {
   return FreedAllocations;
 }
 
-bool EnqueuedPool::cleanupForQueue(void *Queue) {
+bool EnqueuedPool::cleanupForQueue(
+    void *Queue, event_is_complete_callback_t EventIsCompleteFn) {
   auto Lock = std::lock_guard(Mutex);
 
   Allocation Alloc = {nullptr, 0, nullptr, Queue};
@@ -68,6 +69,10 @@ bool EnqueuedPool::cleanupForQueue(void *Queue) {
 
   auto Ret [[maybe_unused]] = UR_RESULT_SUCCESS;
   while (It != Freelist.end() && It->Queue == Queue) {
+    if (EventIsCompleteFn && (!It->Event || !EventIsCompleteFn(It->Event))) {
+      ++It;
+      continue;
+    }
     Ret = MemFreeFn(It->Ptr);
     assert(Ret == UR_RESULT_SUCCESS);
 

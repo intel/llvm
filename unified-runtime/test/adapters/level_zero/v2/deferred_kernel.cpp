@@ -3,18 +3,24 @@
 //
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// RUN: %with-v2 ./deferred_kernel-test
-// RUN: %with-v2 env UR_L0_V2_DISABLE_ZE_LAUNCH_KERNEL_WITH_ARGS=1 ./deferred_kernel-test --gtest_filter=*SynchronizeAtKernelLimit*
+// RUN: %with-v2 env UR_L0_V2_MAX_SUBMITTED_KERNELS=32 ./deferred_kernel-test
+// RUN: %with-v2 env UR_L0_V2_MAX_SUBMITTED_KERNELS=32 UR_L0_V2_DISABLE_ZE_LAUNCH_KERNEL_WITH_ARGS=1 ./deferred_kernel-test --gtest_filter=*SynchronizeAtKernelLimit*
 // REQUIRES: v2
 // UNSUPPORTED: system-windows
 
+#include <atomic>
 #include <chrono>
 #include <future>
+#include <mutex>
+#include <thread>
 #include <vector>
 #include <ze_api.h>
 
 #include "../../../conformance/enqueue/helpers.h"
 #include "../ze_helpers.hpp"
+#include "command_list_manager.hpp"
+#include "level_zero/common/platform.hpp"
+#include "usm.hpp"
 #include "uur/fixtures.h"
 #include "uur/raii.h"
 
@@ -73,10 +79,257 @@ TEST_P(urEnqueueKernelLaunchTest, DeferredKernelRelease) {
 }
 
 struct urKernelReclamationTest : uur::urKernelExecutionTest {
+  const size_t maxSubmittedKernels =
+      ur::level_zero::v2::ur_command_list_manager::maxSubmittedKernels;
+
+  struct CaptureQueryHook {
+    using Extension = ur::level_zero::ur_platform_handle_t_::ZeGraphExtension;
+
+    static inline std::mutex mutex;
+    static inline CaptureQueryHook *active = nullptr;
+    std::unique_lock<std::mutex> lock{mutex};
+    Extension &extension;
+    Extension savedExtension;
+    std::promise<void> queried;
+    std::promise<void> resume;
+    std::shared_future<void> resumeQuery = resume.get_future().share();
+    std::atomic<bool> pauseNextQuery{true};
+    std::atomic<ze_result_t> queryResult{ZE_RESULT_QUERY_FALSE};
+    bool resumed = false;
+    std::future<ur_result_t> operation;
+    std::future<ur_result_t> changeCapture;
+
+    CaptureQueryHook(ur_platform_handle_t platform)
+        : extension(ur::level_zero::common_cast(platform)->ZeGraphExt),
+          savedExtension(extension) {
+      active = this;
+      extension.Supported = true;
+      extension.UsesLegacyExperimentalApi = false;
+      extension.zeCommandListBeginGraphCaptureExp = [](ze_command_list_handle_t,
+                                                       void *) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+      };
+      extension.zeCommandListEndGraphCaptureExp =
+          [](ze_command_list_handle_t, void *, ze_graph_handle_t *) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+          };
+      extension.zeCommandListIsGraphCaptureEnabledExp =
+          [](ze_command_list_handle_t) {
+            if (active->pauseNextQuery.exchange(false)) {
+              active->queried.set_value();
+              active->resumeQuery.wait();
+            }
+            return active->queryResult.load(std::memory_order_relaxed);
+          };
+    }
+
+    void resumeQueries() {
+      if (!resumed) {
+        resume.set_value();
+        resumed = true;
+      }
+    }
+
+    ~CaptureQueryHook() {
+      // Release and join workers before restoring the hook, including when a
+      // test assertion or exception exits the scope early.
+      resumeQueries();
+      if (operation.valid())
+        operation.wait();
+      if (changeCapture.valid())
+        changeCapture.wait();
+      extension = savedExtension;
+      active = nullptr;
+    }
+  };
+
   void SetUp() override {
     ASSERT_EQ(zeInit(ZE_INIT_FLAG_GPU_ONLY), ZE_RESULT_SUCCESS);
     program_name = "foo";
     UUR_RETURN_ON_FATAL_FAILURE(urKernelExecutionTest::SetUp());
+  }
+
+  void checkCaptureQueryLock(bool enqueue, bool endFork = false) {
+    if (enqueue &&
+        !(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+      GTEST_SKIP()
+          << "Command-list selection only applies to out-of-order queues.";
+
+    uur::raii::Queue primary;
+    CaptureQueryHook hook(platform);
+    if (endFork) {
+      ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                          nullptr,
+                                          UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE};
+      ASSERT_SUCCESS(
+          urQueueCreate(context, device, &properties, primary.ptr()));
+    }
+
+    hook.operation = std::async(std::launch::async, [&] {
+      if (enqueue)
+        return urEnqueueEventsWait(queue, 0, nullptr, nullptr);
+      bool capturing = false;
+      return urQueueIsGraphCaptureEnabledExp(queue, &capturing);
+    });
+    EXPECT_EQ(hook.queried.get_future().wait_for(std::chrono::seconds(1)),
+              std::future_status::ready);
+    hook.changeCapture = std::async(std::launch::async, [&] {
+      ur_exp_graph_handle_t graph = nullptr;
+      return endFork ? urQueueEndGraphCaptureExp(primary, &graph)
+                     : urQueueBeginGraphCaptureExp(queue);
+    });
+    EXPECT_EQ(hook.changeCapture.wait_for(std::chrono::milliseconds(50)),
+              std::future_status::timeout);
+    // Release the query even on failure so neither future can hang.
+    hook.resumeQueries();
+    EXPECT_SUCCESS(hook.operation.get());
+    auto changeResult = hook.changeCapture.get();
+    ASSERT_EQ_RESULT(UR_RESULT_ERROR_UNSUPPORTED_FEATURE, changeResult);
+    ASSERT_SUCCESS(urQueueFinish(queue));
+  }
+
+  void checkDependencyRouting(ur_event_handle_t dependency,
+                              bool mayCapture = false,
+                              ze_event_handle_t gate = nullptr) {
+    if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+      GTEST_SKIP()
+          << "Command-list selection only applies to out-of-order queues.";
+
+    CaptureQueryHook hook(platform);
+    hook.pauseNextQuery = false;
+    for (auto result :
+         {ZE_RESULT_QUERY_FALSE, ZE_RESULT_ERROR_UNSUPPORTED_FEATURE}) {
+      SCOPED_TRACE(result);
+      hook.queryResult = result;
+      size_t globalSize = 1;
+      for (size_t i = 0; i < 4; ++i) {
+        EXPECT_SUCCESS(urEnqueueKernelLaunchWithArgsExp(
+            queue, kernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+            GetArgs(), nullptr, 1, &dependency, nullptr));
+      }
+      uint32_t references = 0;
+      EXPECT_SUCCESS(urKernelGetInfo(kernel, UR_KERNEL_INFO_REFERENCE_COUNT,
+                                     sizeof(references), &references, nullptr));
+      EXPECT_EQ(references,
+                result == ZE_RESULT_QUERY_FALSE && mayCapture ? 2u : 5u);
+      if (gate) {
+        EXPECT_EQ(zeEventHostSignal(gate), ZE_RESULT_SUCCESS);
+        gate = nullptr;
+      }
+      ASSERT_SUCCESS(urQueueFinish(queue));
+    }
+  }
+
+  void
+  fillOutOfOrderQueueToKernelLimit(std::vector<uur::raii::Kernel> &kernels) {
+    size_t globalSize = 1;
+    for (auto &submitted : kernels) {
+      ASSERT_SUCCESS(
+          urKernelCreate(program, kernel_name.c_str(), submitted.ptr()));
+      for (size_t i = 0; i < 4; ++i)
+        ASSERT_SUCCESS(urEnqueueKernelLaunchWithArgsExp(
+            queue, submitted, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+            GetArgs(), nullptr, 0, nullptr, nullptr));
+    }
+  }
+  void checkFinishPreservesPendingFree(bool explicitPool) {
+    if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+      GTEST_SKIP() << "Independent lists require an out-of-order queue.";
+
+    uur::raii::USMPool pool;
+    if (explicitPool) {
+      ur_usm_pool_desc_t desc{UR_STRUCTURE_TYPE_USM_POOL_DESC, nullptr, 0};
+      ASSERT_SUCCESS(urUSMPoolCreate(context, &desc, pool.ptr()));
+    }
+    auto poolImpl = explicitPool
+                        ? ur::level_zero::v2::v2_cast(pool.get())
+                        : ur::level_zero::v2::v2_cast(context)->getAsyncPool();
+    CaptureQueryHook hook(platform);
+    hook.pauseNextQuery = false;
+    hook.queryResult = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    void *allocation = nullptr;
+    uur::raii::Event allocated;
+    ASSERT_SUCCESS(urEnqueueUSMDeviceAllocExp(
+        queue, pool, 4096, nullptr, 0, nullptr, &allocation, allocated.ptr()));
+    ASSERT_SUCCESS(urEventWait(1, allocated.ptr()));
+    const auto used = poolImpl->getTotalUsedSize();
+    ASSERT_GT(used, 0u);
+
+    // The allocation used list 0. Wrap around, then use a retained kernel to
+    // observe when queueFinish has synchronized and released that list.
+    for (size_t i = 0; i < 3; ++i)
+      ASSERT_SUCCESS(urEnqueueEventsWait(queue, 0, nullptr, nullptr));
+    size_t globalSize = 1;
+    uur::raii::Event launched;
+    ASSERT_SUCCESS(urEnqueueKernelLaunchWithArgsExp(
+        queue, kernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+        GetArgs(), nullptr, 0, nullptr, launched.ptr()));
+    ASSERT_SUCCESS(urEventWait(1, launched.ptr()));
+
+    auto zeFinishGate = createZeEvent(context, device);
+    auto zeFreeGate = createZeEvent(context, device);
+    uur::raii::Event finishGate;
+    uur::raii::Event freeGate;
+    ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+        reinterpret_cast<ur_native_handle_t>(zeFinishGate.get()), context,
+        nullptr, finishGate.ptr()));
+    ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+        reinterpret_cast<ur_native_handle_t>(zeFreeGate.get()), context,
+        nullptr, freeGate.ptr()));
+    uur::raii::Event finishGateCompleted;
+    ASSERT_SUCCESS(urEnqueueEventsWait(queue, 1, finishGate.ptr(),
+                                       finishGateCompleted.ptr()));
+
+    auto finish =
+        std::async(std::launch::async, [&] { return urQueueFinish(queue); });
+    uint32_t references = 0;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    do {
+      EXPECT_SUCCESS(urKernelGetInfo(kernel, UR_KERNEL_INFO_REFERENCE_COUNT,
+                                     sizeof(references), &references, nullptr));
+      if (references == 1)
+        break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+    if (references != 1) {
+      EXPECT_EQ(zeEventHostSignal(zeFinishGate.get()), ZE_RESULT_SUCCESS);
+      EXPECT_SUCCESS(finish.get());
+      EXPECT_SUCCESS(urUSMFree(context, allocation));
+      FAIL() << "queueFinish did not release list 0's retained kernel before "
+                "the timeout (reference count: "
+             << references << ")";
+    }
+    EXPECT_EQ(finish.wait_for(std::chrono::milliseconds(0)),
+              std::future_status::timeout);
+
+    // Queue a new free on list 0 after finish has moved on to blocked list 1.
+    for (size_t i = 0; i < 2; ++i)
+      EXPECT_SUCCESS(urEnqueueEventsWait(queue, 0, nullptr, nullptr));
+    uur::raii::Event freed;
+    hook.pauseNextQuery = true;
+    hook.operation = std::async(std::launch::async, [&] {
+      return urEnqueueUSMFreeExp(queue, pool, allocation, 1, freeGate.ptr(),
+                                 freed.ptr());
+    });
+    EXPECT_EQ(hook.queried.get_future().wait_for(std::chrono::seconds(1)),
+              std::future_status::ready);
+    EXPECT_EQ(zeEventHostSignal(zeFinishGate.get()), ZE_RESULT_SUCCESS);
+    // Let earlier GPU work complete before installing the second gate, while
+    // the free's paused submission still excludes finish's pool cleanup.
+    EXPECT_SUCCESS(urEventWait(1, finishGateCompleted.ptr()));
+    hook.resumeQueries();
+    EXPECT_SUCCESS(hook.operation.get());
+    auto status = finish.wait_for(std::chrono::seconds(1));
+    EXPECT_EQ(status, std::future_status::ready);
+    if (status != std::future_status::ready) {
+      EXPECT_EQ(zeEventHostSignal(zeFreeGate.get()), ZE_RESULT_SUCCESS);
+    }
+    EXPECT_SUCCESS(finish.get());
+    EXPECT_EQ(poolImpl->getTotalUsedSize(), used);
+
+    EXPECT_EQ(zeEventHostSignal(zeFreeGate.get()), ZE_RESULT_SUCCESS);
+    ASSERT_SUCCESS(urQueueFinish(queue));
+    EXPECT_EQ(poolImpl->getTotalUsedSize(), 0u);
   }
 };
 INSTANTIATE_TEST_SUITE_P(
@@ -88,6 +341,292 @@ INSTANTIATE_TEST_SUITE_P(
                             UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE |
                             UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))),
     uur::devicePrinter);
+
+TEST_P(urKernelReclamationTest, CaptureQueryHoldsSubmissionLock) {
+  checkCaptureQueryLock(false);
+}
+
+TEST_P(urKernelReclamationTest, CaptureSelectionHoldsSubmissionLock) {
+  checkCaptureQueryLock(true);
+}
+
+TEST_P(urKernelReclamationTest, CaptureQueryExcludesEndOnPrimaryQueue) {
+  checkCaptureQueryLock(false, true);
+}
+
+TEST_P(urKernelReclamationTest, FinishPreservesPendingDefaultPoolFree) {
+  checkFinishPreservesPendingFree(false);
+}
+
+TEST_P(urKernelReclamationTest, FinishPreservesPendingExplicitPoolFree) {
+  checkFinishPreservesPendingFree(true);
+}
+
+TEST_P(urKernelReclamationTest, CompletedNativeDependencyUsesRoundRobin) {
+  auto zeEvent = createZeEvent(context, device);
+  ASSERT_EQ(zeEventHostSignal(zeEvent.get()), ZE_RESULT_SUCCESS);
+  uur::raii::Event dependency;
+  ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+      reinterpret_cast<ur_native_handle_t>(zeEvent.get()), context, nullptr,
+      dependency.ptr()));
+  checkDependencyRouting(dependency);
+}
+
+TEST_P(urKernelReclamationTest, RefreshWaitListRecomputesCaptureProvenance) {
+  auto zeEvent = createZeEvent(context, device);
+  uur::raii::Event dependency;
+  ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+      reinterpret_cast<ur_native_handle_t>(zeEvent.get()), context, nullptr,
+      dependency.ptr()));
+  CaptureQueryHook hook(platform);
+  hook.pauseNextQuery = false;
+  auto event = ur::level_zero::v2::v2_cast(dependency.get());
+  ur::level_zero::v2::wait_list_view waitList(&event, 1);
+  EXPECT_TRUE(waitList.mayCapture);
+
+  ASSERT_EQ(zeEventHostSignal(zeEvent.get()), ZE_RESULT_SUCCESS);
+  waitList.setHandles(&event);
+  EXPECT_FALSE(waitList.mayCapture);
+}
+
+TEST_P(urKernelReclamationTest, CompletedCrossQueueDependencyUsesRoundRobin) {
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr,
+                                      UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE};
+  uur::raii::Queue producer;
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, producer.ptr()));
+  uur::raii::Event dependency;
+  {
+    CaptureQueryHook hook(platform);
+    hook.pauseNextQuery = false;
+    ASSERT_SUCCESS(urEnqueueEventsWait(producer, 0, nullptr, dependency.ptr()));
+  }
+  ASSERT_SUCCESS(urEventWait(1, dependency.ptr()));
+  checkDependencyRouting(dependency);
+}
+
+TEST_P(urKernelReclamationTest, PendingNativeDependencyUsesCaptureList) {
+  auto zeEvent = createZeEvent(context, device);
+  uur::raii::Event dependency;
+  ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+      reinterpret_cast<ur_native_handle_t>(zeEvent.get()), context, nullptr,
+      dependency.ptr()));
+  checkDependencyRouting(dependency, true, zeEvent.get());
+}
+
+TEST_P(urKernelReclamationTest, PendingCrossQueueDependencyUsesRoundRobin) {
+  if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+    GTEST_SKIP()
+        << "Command-list selection only applies to out-of-order queues.";
+
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr,
+                                      UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE};
+  uur::raii::Queue producer;
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, producer.ptr()));
+  auto zeGate = createZeEvent(context, device);
+  ur_native_handle_t nativeQueue = 0;
+  ASSERT_SUCCESS(urQueueGetNativeHandle(producer, nullptr, &nativeQueue));
+  ze_event_handle_t gate = zeGate.get();
+  ASSERT_EQ(
+      zeCommandListAppendWaitOnEvents(
+          reinterpret_cast<ze_command_list_handle_t>(nativeQueue), 1, &gate),
+      ZE_RESULT_SUCCESS);
+  uur::raii::Event dependency;
+  auto result = urEnqueueEventsWait(producer, 0, nullptr, dependency.ptr());
+  if (result != UR_RESULT_SUCCESS) {
+    EXPECT_EQ(zeEventHostSignal(gate), ZE_RESULT_SUCCESS);
+    ASSERT_SUCCESS(result);
+  }
+  checkDependencyRouting(dependency, false, gate);
+}
+
+TEST_P(urKernelReclamationTest, NativeHandleUsesCaptureList) {
+  if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+    GTEST_SKIP()
+        << "Command-list selection only applies to out-of-order queues.";
+
+  ur_native_handle_t nativeQueue = 0;
+  ASSERT_SUCCESS(urQueueGetNativeHandle(queue, nullptr, &nativeQueue));
+  CaptureQueryHook hook(platform);
+  hook.pauseNextQuery = false;
+  for (auto result : {ZE_RESULT_QUERY_FALSE, ZE_RESULT_QUERY_TRUE}) {
+    hook.queryResult = result;
+    ur_native_handle_t current = 0;
+    ASSERT_SUCCESS(urQueueGetNativeHandle(queue, nullptr, &current));
+    EXPECT_EQ(current, nativeQueue);
+  }
+}
+
+TEST_P(urKernelReclamationTest, CaptureProvenancePropagatesAcrossQueues) {
+  if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+    GTEST_SKIP()
+        << "Command-list selection only applies to out-of-order queues.";
+
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr,
+                                      UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE};
+  uur::raii::Queue producer;
+  uur::raii::Queue fork;
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, producer.ptr()));
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, fork.ptr()));
+  uur::raii::Event captured;
+  uur::raii::Event propagated;
+  {
+    CaptureQueryHook hook(platform);
+    hook.pauseNextQuery = false;
+    hook.queryResult = ZE_RESULT_QUERY_TRUE;
+    ASSERT_SUCCESS(urEnqueueEventsWait(producer, 0, nullptr, captured.ptr()));
+    hook.queryResult = ZE_RESULT_QUERY_FALSE;
+    ASSERT_SUCCESS(
+        urEnqueueEventsWait(fork, 1, captured.ptr(), propagated.ptr()));
+  }
+  checkDependencyRouting(captured, true);
+  checkDependencyRouting(propagated, true);
+}
+
+TEST_P(urKernelReclamationTest, ReusableEventConcurrentSignalAndWait) {
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr,
+                                      UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE};
+  uur::raii::Queue producer;
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, producer.ptr()));
+  ur_exp_event_desc_t desc{UR_STRUCTURE_TYPE_EXP_EVENT_DESC, nullptr, 0};
+  uur::raii::Event event;
+  UUR_ASSERT_SUCCESS_OR_UNSUPPORTED(
+      urEventCreateExp(context, device, &desc, event.ptr()));
+  if (!event)
+    return;
+
+  CaptureQueryHook hook(platform);
+  hook.pauseNextQuery = false;
+  ASSERT_SUCCESS(urEnqueueEventsWaitWithBarrierExt(producer, nullptr, 0,
+                                                   nullptr, event.ptr()));
+  std::promise<void> start;
+  auto started = start.get_future().share();
+  auto signal = std::async(std::launch::async, [&] {
+    started.wait();
+    for (size_t i = 0; i < 1000; ++i) {
+      auto result = urEnqueueEventsWaitWithBarrierExt(producer, nullptr, 0,
+                                                      nullptr, event.ptr());
+      if (result != UR_RESULT_SUCCESS)
+        return result;
+    }
+    return UR_RESULT_SUCCESS;
+  });
+  auto wait = std::async(std::launch::async, [&] {
+    started.wait();
+    for (size_t i = 0; i < 1000; ++i) {
+      auto result = urEnqueueEventsWait(queue, 1, event.ptr(), nullptr);
+      if (result != UR_RESULT_SUCCESS)
+        return result;
+    }
+    return UR_RESULT_SUCCESS;
+  });
+  start.set_value();
+  EXPECT_SUCCESS(signal.get());
+  EXPECT_SUCCESS(wait.get());
+  ASSERT_SUCCESS(urQueueFinish(producer));
+  ASSERT_SUCCESS(urQueueFinish(queue));
+}
+
+TEST_P(urKernelReclamationTest,
+       SynchronizeAtKernelLimitAllowsSameQueueSubmission) {
+  if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+    GTEST_SKIP() << "Independent lists require an out-of-order queue.";
+
+  size_t globalSize = 1;
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
+  UUR_RETURN_ON_FATAL_FAILURE(fillOutOfOrderQueueToKernelLimit(kernels));
+
+  auto zeGate = createZeEvent(context, device);
+  ur_native_handle_t nativeQueue = 0;
+  ASSERT_SUCCESS(urQueueGetNativeHandle(queue, nullptr, &nativeQueue));
+  auto commandList = reinterpret_cast<ze_command_list_handle_t>(nativeQueue);
+  ASSERT_EQ(zeCommandListHostSynchronize(commandList, UINT64_MAX),
+            ZE_RESULT_SUCCESS);
+  auto gate = zeGate.get();
+  ASSERT_EQ(zeCommandListAppendWaitOnEvents(commandList, 1, &gate),
+            ZE_RESULT_SUCCESS);
+
+  auto launch = std::async(std::launch::async, [&] {
+    return urEnqueueKernelLaunchWithArgsExp(
+        queue, kernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+        GetArgs(), nullptr, 0, nullptr, nullptr);
+  });
+  EXPECT_EQ(launch.wait_for(std::chrono::milliseconds(50)),
+            std::future_status::timeout);
+  auto unblock = std::async(std::launch::async, [&] {
+    auto result = urEnqueueEventsWait(queue, 0, nullptr, nullptr);
+    return std::pair{result, zeEventHostSignal(gate)};
+  });
+  auto status = unblock.wait_for(std::chrono::seconds(1));
+  EXPECT_EQ(status, std::future_status::ready);
+  // Release the gate even if a locking regression blocks the independent enqueue.
+  if (status != std::future_status::ready) {
+    EXPECT_EQ(zeEventHostSignal(gate), ZE_RESULT_SUCCESS);
+  }
+  auto [enqueueResult, signalResult] = unblock.get();
+  EXPECT_SUCCESS(enqueueResult);
+  EXPECT_EQ(signalResult, ZE_RESULT_SUCCESS);
+  EXPECT_SUCCESS(launch.get());
+  ASSERT_SUCCESS(urQueueFinish(queue));
+}
+
+TEST_P(urKernelReclamationTest,
+       SynchronizeAtKernelLimitRechecksCaptureRouting) {
+  if (!(getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))
+    GTEST_SKIP() << "Independent lists require an out-of-order queue.";
+
+  CaptureQueryHook hook(platform);
+  hook.pauseNextQuery = false;
+  size_t globalSize = 1;
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
+  UUR_RETURN_ON_FATAL_FAILURE(fillOutOfOrderQueueToKernelLimit(kernels));
+  auto zeGate = createZeEvent(context, device);
+  uur::raii::Event gate;
+  ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+      reinterpret_cast<ur_native_handle_t>(zeGate.get()), context, nullptr,
+      gate.ptr()));
+
+  // Route a pending native dependency to list 1, then wrap selection back to it.
+  hook.queryResult = ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+  ASSERT_SUCCESS(urEnqueueEventsWait(queue, 0, nullptr, nullptr));
+  ASSERT_SUCCESS(urEnqueueEventsWait(queue, 1, gate.ptr(), nullptr));
+  for (size_t i = 0; i < 3; ++i)
+    ASSERT_SUCCESS(urEnqueueEventsWait(queue, 0, nullptr, nullptr));
+  hook.queryResult = ZE_RESULT_QUERY_FALSE;
+  hook.extension.zeCommandListBeginGraphCaptureExp =
+      [](ze_command_list_handle_t, void *) {
+        CaptureQueryHook::active->queryResult = ZE_RESULT_QUERY_TRUE;
+        return ZE_RESULT_SUCCESS;
+      };
+
+  auto launch = std::async(std::launch::async, [&] {
+    return urEnqueueKernelLaunchWithArgsExp(
+        queue, kernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+        GetArgs(), nullptr, 0, nullptr, nullptr);
+  });
+  EXPECT_EQ(launch.wait_for(std::chrono::milliseconds(50)),
+            std::future_status::timeout);
+  auto beginCapture = std::async(
+      std::launch::async, [&] { return urQueueBeginGraphCaptureExp(queue); });
+  EXPECT_EQ(beginCapture.wait_for(std::chrono::seconds(1)),
+            std::future_status::ready);
+  EXPECT_EQ(zeEventHostSignal(zeGate.get()), ZE_RESULT_SUCCESS);
+  EXPECT_SUCCESS(beginCapture.get());
+  EXPECT_SUCCESS(launch.get());
+
+  ASSERT_SUCCESS(urEnqueueKernelLaunchWithArgsExp(
+      queue, kernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(), GetArgs(),
+      nullptr, 0, nullptr, nullptr));
+  uint32_t references = 0;
+  ASSERT_SUCCESS(urKernelGetInfo(kernel, UR_KERNEL_INFO_REFERENCE_COUNT,
+                                 sizeof(references), &references, nullptr));
+  // Both launches must use list 0, including the one that reclaimed list 1.
+  EXPECT_EQ(references, 2u);
+  ASSERT_SUCCESS(urQueueFinish(queue));
+}
 
 TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
   size_t global_size = 1;
@@ -107,9 +646,9 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
   uur::raii::Queue otherQueue;
   ASSERT_SUCCESS(urQueueCreate(context, device, &properties, otherQueue.ptr()));
 
-  // Fill each immediate list with 10,000 distinct kernels without blocking GPU
-  // progress on a host signal.
-  std::vector<uur::raii::Kernel> kernels(10000);
+  // Fill each immediate list to the limit without blocking GPU progress on a
+  // host signal.
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
   for (auto &submittedKernel : kernels) {
     if (&submittedKernel == &kernels.back()) {
       // Reusing a kernel must not count towards the distinct-kernel limit.
@@ -153,9 +692,8 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
   });
   EXPECT_EQ(launch.wait_for(std::chrono::milliseconds(50)),
             std::future_status::timeout);
-  // The out-of-order queue queries the producer's capture state even for a
-  // completed dependency. That query must not wait for the producer's
-  // submission lock while it synchronizes. Signal even on timeout.
+  // Routing a completed dependency must not take the producer's submission
+  // lock while it synchronizes. Signal even on timeout.
   auto otherLaunch = std::async(std::launch::async, [&] {
     return urEnqueueKernelLaunchWithArgsExp(
         otherQueue, kernels.front(), 1, &global_offset, &global_size, nullptr,
@@ -163,7 +701,15 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
   });
   EXPECT_EQ(otherLaunch.wait_for(std::chrono::seconds(1)),
             std::future_status::ready);
+  ur_native_handle_t nativeQueue = 0;
+  auto nativeLookup = std::async(std::launch::async, [&] {
+    return urQueueGetNativeHandle(queue, nullptr, &nativeQueue);
+  });
+  EXPECT_EQ(nativeLookup.wait_for(std::chrono::seconds(1)),
+            std::future_status::ready);
   EXPECT_EQ(zeEventHostSignal(zeGate.get()), ZE_RESULT_SUCCESS);
+  EXPECT_SUCCESS(nativeLookup.get());
+  EXPECT_NE(nativeQueue, 0u);
   EXPECT_SUCCESS(otherLaunch.get());
   ASSERT_SUCCESS(launch.get());
   ASSERT_SUCCESS(urQueueFinish(otherQueue));
@@ -200,7 +746,6 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimit) {
 }
 
 TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimitPreservesArguments) {
-  constexpr size_t maxSubmittedKernels = 10000;
   const size_t numCommandLists =
       std::get<1>(GetParam()) & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE ? 4
                                                                             : 1;
@@ -295,7 +840,6 @@ TEST_P(urKernelReclamationTest, SynchronizeAtKernelLimitPreservesArguments) {
 }
 
 TEST_P(urKernelReclamationTest, CapturedKernelsAreSynchronizedAtLimit) {
-  constexpr size_t maxSubmittedKernels = 10000;
   ur_bool_t supported = false;
   ASSERT_SUCCESS(urDeviceGetInfo(
       device, UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP,
@@ -392,7 +936,7 @@ TEST_P(urKernelReclamationTest,
 
   const size_t numCommandLists =
       (getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE) ? 4 : 1;
-  std::vector<uur::raii::Kernel> kernels(10000);
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
   for (auto &submittedKernel : kernels) {
     ASSERT_SUCCESS(
         urKernelCreate(program, kernel_name.c_str(), submittedKernel.ptr()));

@@ -38,6 +38,7 @@ public:
   };
 
   using event_release_callback_t = ur_result_t (*)(::ur_event_handle_t);
+  using event_is_complete_callback_t = bool (*)(::ur_event_handle_t);
   using memory_free_callback_t = std::function<ur_result_t(void *)>;
 
   EnqueuedPool(event_release_callback_t EventReleaseFn,
@@ -49,7 +50,9 @@ public:
   std::optional<Allocation> getBestFit(size_t Size, void *Queue);
   void insert(void *Ptr, size_t Size, ::ur_event_handle_t Event, void *Queue);
   bool cleanup();
-  bool cleanupForQueue(void *Queue);
+  bool
+  cleanupForQueue(void *Queue,
+                  event_is_complete_callback_t EventIsCompleteFn = nullptr);
 
 private:
   struct Comparator {
