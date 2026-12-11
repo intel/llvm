@@ -57,7 +57,8 @@ public:
   };
 
   /// Returns how \p D is placed in work-group local memory. A SYCLScopeAttr on
-  /// \p D takes precedence over one on its type.
+  /// the type of \p D takes precedence over one on \p D itself, e.g. a
+  /// work_group_static variable declared in a PFWG scope is StaticLike.
   static WorkGroupVarKind getWorkGroupVarKind(const VarDecl &D);
 
   bool actOnFunctionStart(const FunctionDecl &FD, llvm::Function &F);
