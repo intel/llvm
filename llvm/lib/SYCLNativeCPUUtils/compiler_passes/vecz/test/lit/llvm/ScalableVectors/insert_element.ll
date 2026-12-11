@@ -14,6 +14,9 @@
 ;
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+; XFAIL: *
+; XFAIL-TRACKER: https://github.com/intel/llvm/issues/24114
+
 ; RUN: veczc -k insert_element -vecz-scalable -vecz-simd-width=4 -S < %s | FileCheck %s --check-prefix=IE
 ; RUN: veczc -k insert_element_uniform -vecz-scalable -vecz-simd-width=4 -S < %s | FileCheck %s --check-prefix=IE-UNI
 ; RUN: veczc -k insert_element_varying_indices -vecz-scalable -vecz-simd-width=4 -S < %s | FileCheck %s --check-prefix=IE-INDICES

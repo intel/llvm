@@ -20,6 +20,7 @@ add_lit_testsuite(check-sycl-vecz-tests "Running SYCL vecz lit tests"
     DEPENDS
     veczc
     FileCheck
+    llvm-config
 )
 
 add_custom_target(check-sycl-vecz)
