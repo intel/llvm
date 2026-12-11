@@ -213,8 +213,11 @@ _Effects:_ Blocks the calling work-item until the primary kernel completes.
 _Synchronization:_ The completion of the primary kernel strongly happens before
 the return from the call to this function.
 
-_Remarks:_ A kernel may call this function even if it is launched without any
-properties that enable programmatic dependencies.
+_Remarks:_ Work-items in each work-group must call this function in converged
+control flow.
+
+A kernel may call this function even if it is launched without any properties
+that enable programmatic dependencies.
 When this happens, calls to `wait_for_primary_kernel` have no effect.
 
 A kernel may call this function even when there is no primary kernel.
