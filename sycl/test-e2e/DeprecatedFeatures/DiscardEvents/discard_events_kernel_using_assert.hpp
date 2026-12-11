@@ -1,5 +1,20 @@
+//===---------------discard_events_kernel_using_assert.hpp-----------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Verifies that the last parameter is not `nullptr` for
+/// urEnqueueKernelLaunchWithArgsExp when the queue has the discard_events
+/// property. The lit RUN directives are in discard_events_using_assert.cpp.
+///
+//===----------------------------------------------------------------------===//
 #include <cassert>
 #include <iostream>
+#include <sycl/builtins.hpp>
 #include <sycl/detail/core.hpp>
 #include <sycl/properties/all_properties.hpp>
 #include <sycl/usm.hpp>
@@ -8,7 +23,7 @@ using namespace sycl;
 static constexpr int MAGIC_NUM = -1;
 static constexpr size_t BUFFER_SIZE = 16;
 
-int main(int Argc, const char *Argv[]) {
+int main() {
 
   sycl::property_list Props{
       sycl::property::queue::in_order{},

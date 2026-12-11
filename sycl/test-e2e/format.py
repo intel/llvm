@@ -436,7 +436,12 @@ class SYCLEndToEndTest(lit.formats.ShTest):
             # Filter commands based on testing mode
             is_run_line = any(
                 i in directive.command
-                for i in ["%{run}", "%{run-unfiltered-devices}", "%{run-aux}"]
+                for i in [
+                    "%{run}",
+                    "%{run-100}",
+                    "%{run-unfiltered-devices}",
+                    "%{run-aux}",
+                ]
             )
 
             if (is_run_line and test.config.test_mode == "build-only") or (
@@ -444,7 +449,13 @@ class SYCLEndToEndTest(lit.formats.ShTest):
             ):
                 continue
 
-            if "%{run}" not in directive.command:
+            run_substitution = "%{run-100}"
+            repeat_count = 100
+            if run_substitution not in directive.command:
+                run_substitution = "%{run}"
+                repeat_count = 1
+
+            if run_substitution not in directive.command:
                 new_script.append(directive)
                 continue
 
@@ -465,7 +476,7 @@ class SYCLEndToEndTest(lit.formats.ShTest):
                 expanded += " ONEAPI_DEVICE_SELECTOR={} {}".format(
                     parsed_dev_name, test.config.run_launcher
                 )
-                cmd = directive.command.replace("%{run}", expanded)
+                cmd = directive.command.replace(run_substitution, expanded)
                 # Expand device-specific condtions (%if ... %{ ... %}).
                 tmp_script = [cmd]
                 conditions = {x: True for x in parsed_dev_name.split(":")}
@@ -489,14 +500,15 @@ class SYCLEndToEndTest(lit.formats.ShTest):
                     recursion_limit=test.config.recursiveExpansionLimit,
                 )
 
-                new_script.append(
-                    lit.TestRunner.CommandDirective(
-                        directive.start_line_number,
-                        directive.end_line_number,
-                        directive.keyword,
-                        tmp_script[0],
+                for _ in range(repeat_count):
+                    new_script.append(
+                        lit.TestRunner.CommandDirective(
+                            directive.start_line_number,
+                            directive.end_line_number,
+                            directive.keyword,
+                            tmp_script[0],
+                        )
                     )
-                )
         script = new_script
 
         conditions = {feature: True for feature in features_for_test}
