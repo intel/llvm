@@ -356,6 +356,12 @@
 // CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: llvm-offload-binary{{.*}} "--image={{.*}}arch=gfx900,kind=sycl
 // CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: clang-linker-wrapper
 
+/// '--offload-arch' with '-fsycl' given after '-fno-sycl' implies the new
+/// offloading driver.
+// RUN: %clangxx -### -fno-sycl -fsycl --offload-arch=gfx900 -nogpulib \
+// RUN:          --no-offloadlib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER %s
+
 /// '--offload-arch' with '-fsycl-device-only' or '-fsyclbin=' (without
 /// '-fsycl') also implies the new offloading driver.
 // RUN: %clangxx -### -fsycl-device-only --offload-arch=gfx900 -nogpulib \
@@ -374,6 +380,12 @@
 // RUN:          -nogpulib -fno-sycl-libspirv %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER %s
 // CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER: error: '--offload-arch' is not supported for SYCL with '--no-offload-new-driver'; remove '--no-offload-new-driver'
+
+/// '--offload-arch' with '-fsycl-device-only' and '--no-offload-new-driver'
+/// is an error.
+// RUN: not %clangxx -### -fsycl-device-only --no-offload-new-driver \
+// RUN:          --offload-arch=gfx900 -nogpulib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER %s
 
 /// '--offload-arch' with '-fno-sycl' given last does not imply the new
 /// offloading driver.
