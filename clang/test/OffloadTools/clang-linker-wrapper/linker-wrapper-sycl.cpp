@@ -17,6 +17,7 @@
 // Objects compiled with the old offloading model. Their SPIR device code is
 // not linked with the default device libraries at compile time.
 // RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=spir64-unknown-unknown -c --no-offload-new-driver -o %t_jit_old.o
+// RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=spirv64-unknown-unknown -c --no-offload-new-driver -o %t_spirv_old.o
 // RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=intel_gpu_pvc -c --no-offload-new-driver -o %t_pvc_old.o
 // RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=intel_gpu_acm_g10 -c --no-offload-new-driver -o %t_acm_old.o
 // RUN: %clang %s -fno-sycl-use-header -fsycl -fsycl-targets=spir64_x86_64 -c --no-offload-new-driver -o %t_cpu_old.o
@@ -341,55 +342,59 @@
 
 /// JIT: the bfloat16 library is selected at runtime.
 // RUN: %{old-model-link} %t_jit_old.o 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-JIT
-// CHK-OLD-JIT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-JIT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_jit_old.o --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-JIT-ASAN
-// CHK-OLD-JIT-ASAN: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-JIT-ASAN: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc -o
+
+/// The compiler-rt builtins are linked for spirv64 only.
+// RUN: %{old-model-link} %t_spirv_old.o 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-SPIRV
+// CHK-OLD-SPIRV: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
 
 /// --sycl-no-offloadlib keeps the ITT and sanitizer libraries only.
 // RUN: %{old-model-link} %t_jit_old.o --sycl-no-offloadlib --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-NO-OFFLOADLIB
 // CHK-OLD-NO-OFFLOADLIB: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-asan.bc -o
 // RUN: %{old-model-link} %t_jit_old.o --sycl-no-instrument-device-code 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-NO-ITT
-// CHK-OLD-NO-ITT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-NO-ITT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_jit_old.o --sycl-no-offloadlib --sycl-no-instrument-device-code 2>&1 | FileCheck %s --check-prefix=CHK-OLD-NONE
 // CHK-OLD-NONE-NOT: --only-needed
 
 /// Device sanitizer libraries are not provided on Windows.
 // RUN: %{old-model-link} %t_jit_old.o --sycl-is-windows-msvc-env --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-MSVC
-// CHK-OLD-MSVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-msvc-math.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-MSVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-msvc-math.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc -o
 
 /// AOT for a device named by -fsycl-targets=intel_gpu_*.
 // RUN: %{old-model-link} %t_pvc_old.o --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-PVC
-// CHK-OLD-PVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-pvc.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-PVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-pvc.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_acm_old.o --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-ACM
-// CHK-OLD-ACM: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-dg2.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-ACM: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-dg2.bc [[C]]/libc.bc -o
 
 /// AOT for CPU.
 // RUN: %{old-model-link} %t_cpu_old.o --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-CPU
-// CHK-OLD-CPU: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan-cpu.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-CPU: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan-cpu.bc [[C]]/libc.bc -o
 
 /// AOT for spir64_gen: the devices come from the ocloc -device option, if any.
 /// A device list needs native bfloat16 support in every device and selects the
 /// generic sanitizer library.
 // RUN: %{old-model-link} %t_gen_old.o --sycl-device-sanitizer=address 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-GEN
-// CHK-OLD-GEN: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-GEN: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_gen_old.o --sycl-device-sanitizer=address --device-linker=spir64_gen-unknown-unknown=--ocloc-options=-device --device-linker=spir64_gen-unknown-unknown=--ocloc-options=pvc 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-GEN-PVC
-// CHK-OLD-GEN-PVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-pvc.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-GEN-PVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-pvc.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_gen_old.o --sycl-device-sanitizer=address --device-linker=spir64_gen-unknown-unknown=--ocloc-options=-device --device-linker=spir64_gen-unknown-unknown=--ocloc-options=dg2 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-GEN-DG2
-// CHK-OLD-GEN-DG2: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-dg2.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-GEN-DG2: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan-dg2.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_gen_old.o --sycl-device-sanitizer=address --device-linker=spir64_gen-unknown-unknown=--ocloc-options=-device --device-linker=spir64_gen-unknown-unknown=--ocloc-options=pvc,bmg_g21 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-GEN-LIST
-// CHK-OLD-GEN-LIST: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-GEN-LIST: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc -o
 // RUN: %{old-model-link} %t_gen_old.o --sycl-device-sanitizer=address --device-linker=spir64_gen-unknown-unknown=--ocloc-options=-device --device-linker=spir64_gen-unknown-unknown=--ocloc-options=pvc,skl 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-GEN-MIXED
-// CHK-OLD-GEN-MIXED: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-GEN-MIXED: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc -o
 
 /// Device code compiled with the new offloading model (%t.o) is linked with the
 /// default libraries too when it is linked together with old model device code.
 // RUN: %{old-model-link} %t.o %t_jit_old.o 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-AND-NEW
-// CHK-OLD-AND-NEW: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-AND-NEW: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc -o
 
 /// Libraries that are not found are reported once, also with --no-sycl-rdc.
 // RUN: %{old-model-link} %t_jit_old.o -sycl-device-library-location=%t.emptydir 2>&1 | FileCheck %s -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-MISSING
 // CHK-OLD-MISSING: warning: SYCL device libraries not found for spir64-unknown-unknown: libsycl-crt.bc, libsycl-cmath.bc, libsycl-imf.bc, libsycl-itt-user-wrappers.bc, libsycl-itt-compiler-wrappers.bc, libsycl-itt-stubs.bc; device code may have undefined functions
-// CHK-OLD-MISSING: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[C]]/libc.bc [[RT]]/libclang_rt.builtins.bc -o
+// CHK-OLD-MISSING: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[C]]/libc.bc -o
 // RUN: cp %t_jit_old.o %t_jit_old2.o
 // RUN: %{old-model-link} --no-sycl-rdc %t_jit_old.o %t_jit_old2.o -sycl-device-library-location=%t.emptydir 2>&1 | grep "SYCL device libraries not found" | count 1
 

@@ -12474,8 +12474,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back(Args.MakeArgString(Twine("--sycl-device-sanitizer=") +
                                            SanitizerKind));
 
-    // libclang_rt.builtins.bc and libc.bc are only built for
-    // spirv64-unknown-unknown and serve every 64-bit SPIR/SPIR-V target.
+    // Both libraries are only built for spirv64-unknown-unknown.
     SmallString<128> CompilerRTDir(D.ResourceDir);
     llvm::sys::path::append(CompilerRTDir, "lib", "spirv64-unknown-unknown");
     if (llvm::sys::fs::exists(CompilerRTDir))

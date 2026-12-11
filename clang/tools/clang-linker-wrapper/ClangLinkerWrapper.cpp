@@ -1851,10 +1851,10 @@ getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
       Libs.push_back(SanitizerLib);
   }
 
-  // libc.bc and libclang_rt.builtins.bc serve every 64-bit target.
+  // As in the driver, the compiler-rt builtins are for spirv64 only.
   if (LibOpts.OffloadLib && Triple.isArch64Bit())
     Libs.push_back("libc.bc");
-  if (LibOpts.OffloadLib)
+  if (LibOpts.OffloadLib && Triple.getArch() == llvm::Triple::spirv64)
     Libs.push_back("libclang_rt.builtins.bc");
 
   return Libs;
