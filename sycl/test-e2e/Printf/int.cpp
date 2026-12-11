@@ -24,7 +24,7 @@ using namespace sycl;
 
 void do_d_i_test(
     bool is_cuda,
-    bool is_opencl) { // %d, %i signed integer, decimal representation
+    bool is_qualcomm_opencl) { // %d, %i signed integer, decimal representation
   // Some reference values
   constexpr char CHAR_VALUE = 0x7B;     // 123
   constexpr short SHORT_VALUE = 0x3039; // 12345
@@ -59,8 +59,8 @@ void do_d_i_test(
                               "\tintmax_t: %lld\n"
                               "\tsigned size_t: %lld\n"
                               "\tptrdiff_t: %lld\n";
-  FORMAT_STRING(fmt_d_opencl) = "\tsigned char: %d\n"
-                                "\tshort: %d\n"
+  FORMAT_STRING(fmt_d_opencl) = "\tsigned char: %hhd\n"
+                                "\tshort: %hd\n"
                                 "\tint: %d\n"
                                 "\tlong: %ld\n"
                                 "\tlong long: %ld\n"
@@ -84,8 +84,8 @@ void do_d_i_test(
                               "\tintmax_t: %lli\n"
                               "\tsigned size_t: %lli\n"
                               "\tptrdiff_t: %lli\n";
-  FORMAT_STRING(fmt_i_opencl) = "\tsigned char: %i\n"
-                                "\tshort: %i\n"
+  FORMAT_STRING(fmt_i_opencl) = "\tsigned char: %hhi\n"
+                                "\tshort: %hi\n"
                                 "\tint: %i\n"
                                 "\tlong: %li\n"
                                 "\tlong long: %li\n"
@@ -97,7 +97,7 @@ void do_d_i_test(
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_d_cuda, hhd, hd, d, ld, lld, jd, zd,
                                       td);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_d_opencl, (int)hhd, (int)hd, d,
                                       (long long)ld, lld, jd, zd, td);
   } else {
@@ -118,7 +118,7 @@ void do_d_i_test(
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_i_cuda, hhd, hd, d, ld, lld, jd, zd,
                                       td);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_i_opencl, (int)hhd, (int)hd, d,
                                       (long long)ld, lld, jd, zd, td);
   } else {
@@ -148,7 +148,7 @@ void do_d_i_test(
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_d_cuda, hhd, hd, d, ld, lld, jd, zd,
                                       td);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_d_opencl, (int)hhd, (int)hd, d,
                                       (long long)ld, lld, jd, zd, td);
   } else {
@@ -169,7 +169,7 @@ void do_d_i_test(
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_i_cuda, hhd, hd, d, ld, lld, jd, zd,
                                       td);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_i_opencl, (int)hhd, (int)hd, d,
                                       (long long)ld, lld, jd, zd, td);
   } else {
@@ -187,8 +187,9 @@ void do_d_i_test(
   // CHECK-NEXT: ptrdiff_t: -1234567891011121314
 }
 
-void do_o_test(bool is_cuda,
-               bool is_opencl) { // %o unsigned integer, octal representation
+void do_o_test(
+    bool is_cuda,
+    bool is_qualcomm_opencl) { // %o unsigned integer, octal representation
   // Some reference values
   constexpr unsigned char CHAR_VALUE = 0123;
   constexpr unsigned short SHORT_VALUE = 0123456;
@@ -221,8 +222,8 @@ void do_o_test(bool is_cuda,
                               "\tuintmax_t: %llo\n"
                               "\tsize_t: %llo\n"
                               "\tptrdiff_t (unsigned version): %llo\n";
-  FORMAT_STRING(fmt_o_opencl) = "\tunsigned char: %o\n"
-                                "\tunsigned short: %o\n"
+  FORMAT_STRING(fmt_o_opencl) = "\tunsigned char: %hho\n"
+                                "\tunsigned short: %ho\n"
                                 "\tunsigned int: %o\n"
                                 "\tunsigned long: %lo\n"
                                 "\tunsigned long long: %lo\n"
@@ -234,7 +235,7 @@ void do_o_test(bool is_cuda,
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_o_cuda, hho, ho, o, lo, llo, jo, zo,
                                       to);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_o_opencl, (unsigned)hho, (unsigned)ho,
                                       o, (unsigned long long)lo, llo, jo, zo,
                                       to);
@@ -253,9 +254,9 @@ void do_o_test(bool is_cuda,
   // CHECK-NEXT: ptrdiff_t (unsigned version): 1234567012345670123456
 }
 
-void do_x_test(
-    bool is_cuda,
-    bool is_opencl) { // %x, %X unsigned integer, hexadecimal representation
+void do_x_test(bool is_cuda,
+               bool is_qualcomm_opencl) { // %x, %X unsigned integer,
+                                          // hexadecimal representation
   // Some reference values
   constexpr unsigned char CHAR_VALUE = 0x12;
   constexpr unsigned short SHORT_VALUE = 0x1234;
@@ -288,8 +289,8 @@ void do_x_test(
                               "\tuintmax_t: %llx\n"
                               "\tsize_t: %llx\n"
                               "\tptrdiff_t: %llx\n";
-  FORMAT_STRING(fmt_x_opencl) = "\tunsigned char: %x\n"
-                                "\tunsigned short: %x\n"
+  FORMAT_STRING(fmt_x_opencl) = "\tunsigned char: %hhx\n"
+                                "\tunsigned short: %hx\n"
                                 "\tunsigned int: %x\n"
                                 "\tunsigned long: %lx\n"
                                 "\tunsigned long long: %lx\n"
@@ -312,8 +313,8 @@ void do_x_test(
                               "\tuintmax_t: %llX\n"
                               "\tsize_t: %llX\n"
                               "\tptrdiff_t: %llX\n";
-  FORMAT_STRING(fmt_X_opencl) = "\tunsigned char: %X\n"
-                                "\tunsigned short: %X\n"
+  FORMAT_STRING(fmt_X_opencl) = "\tunsigned char: %hhX\n"
+                                "\tunsigned short: %hX\n"
                                 "\tunsigned int: %X\n"
                                 "\tunsigned long: %lX\n"
                                 "\tunsigned long long: %lX\n"
@@ -325,7 +326,7 @@ void do_x_test(
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_x_cuda, hhx, hx, x, lx, llx, jx, zx,
                                       tx);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_x_opencl, (unsigned)hhx, (unsigned)hx,
                                       x, (unsigned long long)lx, llx, jx, zx,
                                       tx);
@@ -347,7 +348,7 @@ void do_x_test(
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_X_cuda, hhx, hx, x, lx, llx, jx, zx,
                                       tx);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_X_opencl, (unsigned)hhx, (unsigned)hx,
                                       x, (unsigned long long)lx, llx, jx, zx,
                                       tx);
@@ -366,8 +367,9 @@ void do_x_test(
   // CHECK-NEXT: ptrdiff_t: 123456789ABCDEF0
 }
 
-void do_u_test(bool is_cuda,
-               bool is_opencl) { // %u unsigned integer, decimal representation
+void do_u_test(
+    bool is_cuda,
+    bool is_qualcomm_opencl) { // %u unsigned integer, decimal representation
   // Some reference values
   constexpr char CHAR_VALUE = 0x7B;     // 123
   constexpr short SHORT_VALUE = 0x3039; // 12345
@@ -401,8 +403,8 @@ void do_u_test(bool is_cuda,
                               "\tuintmax_t: %llu\n"
                               "\tsize_t: %llu\n"
                               "\tptrdiff_t: %llu\n";
-  FORMAT_STRING(fmt_u_opencl) = "\tunsigned char: %u\n"
-                                "\tunsigned short: %u\n"
+  FORMAT_STRING(fmt_u_opencl) = "\tunsigned char: %hhu\n"
+                                "\tunsigned short: %hu\n"
                                 "\tunsigned int: %u\n"
                                 "\tunsigned long: %lu\n"
                                 "\tunsigned long long: %lu\n"
@@ -414,7 +416,7 @@ void do_u_test(bool is_cuda,
   if (is_cuda) {
     ext::oneapi::experimental::printf(fmt_u_cuda, hhu, hu, u, lu, llu, ju, zu,
                                       tu);
-  } else if (is_opencl) {
+  } else if (is_qualcomm_opencl) {
     ext::oneapi::experimental::printf(fmt_u_opencl, (unsigned)hhu, (unsigned)hu,
                                       u, (unsigned long long)lu, llu, ju, zu,
                                       tu);
@@ -448,18 +450,23 @@ int main() {
 
   // OpenCL printf follows OpenCL C rules: operands of conversions without a
   // length modifier or with hh/h must be 32-bit integers, 'l' requires a 64-bit
-  // operand and the ll, j, z and t modifiers are undefined. When running on the
-  // OpenCL backend, this test passes char/short types as int and uses
+  // operand, the ll and j modifiers are undefined and z and t are only defined
+  // from OpenCL 3.1. Some OpenCL implementations (currently Qualcomm's) enforce
+  // this, so for them the test passes char/short types as int and uses
   // %ld/%li/%lo/%lx/%lX/%lu with 64-bit operands for long, long long, intmax_t,
   // size_t and ptrdiff_t types. See the OpenCL SPIR-V environment spec, 2.11.
-  const bool is_opencl = (q.get_backend() == backend::opencl);
+  constexpr uint32_t qualcomm_vendor_id = 0x5143;
+  const bool is_qualcomm_opencl =
+      (q.get_backend() == backend::opencl &&
+       q.get_device().get_info<info::device::vendor_id>() ==
+           qualcomm_vendor_id);
 
   q.submit([&](handler &cgh) {
     cgh.single_task<IntTest>([=]() {
-      do_d_i_test(is_cuda, is_opencl);
-      do_o_test(is_cuda, is_opencl);
-      do_x_test(is_cuda, is_opencl);
-      do_u_test(is_cuda, is_opencl);
+      do_d_i_test(is_cuda, is_qualcomm_opencl);
+      do_o_test(is_cuda, is_qualcomm_opencl);
+      do_x_test(is_cuda, is_qualcomm_opencl);
+      do_u_test(is_cuda, is_qualcomm_opencl);
     });
   });
   q.wait();
