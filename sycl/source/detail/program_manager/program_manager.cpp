@@ -1365,6 +1365,16 @@ const RTDeviceBinaryImage *getBinImageFromMultiMap(
   if (DeviceFilteredImgs.empty())
     return nullptr;
 
+  // The IGCA module may contain several sub-modules. SYCL RT passes such module
+  // to the backend as-is; the backend then selects the best sub-module itself.
+  auto IgcaImgIt =
+      std::find_if(DeviceFilteredImgs.begin(), DeviceFilteredImgs.end(),
+                   [](const RTDeviceBinaryImage *Img) {
+                     return !Img->getIgcaMetadata().empty();
+                   });
+  if (IgcaImgIt != DeviceFilteredImgs.end())
+    return *IgcaImgIt;
+
   const size_t NumImgs = DeviceFilteredImgs.size();
   // Pass extra information to the HIP adapter to aid in binary selection. We
   // pass it the raw binary as a {ptr, length} pair.
@@ -3614,8 +3624,10 @@ bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
       std::find_if(PropRange.begin(), PropRange.end(), [&](const auto &Prop) {
         return Prop->Name == std::string_view("compile_target");
       });
-  // Device image has no compile_target property, check target.
-  if (PropIt == PropRange.end()) {
+  // Device image has no compile_target property, check target. A module built
+  // in --offload-arch mode is checked the same way: no single compile_target
+  // describes its sub-modules, and picking one is the backend's job.
+  if (PropIt == PropRange.end() || !Img.getIgcaMetadata().empty()) {
     sycl::backend BE = DevImpl.getBackend();
     const char *Target = Img.getRawData().DeviceTargetSpec;
     // On Offload, the image format depends on the platform. As with the UR CTS,
