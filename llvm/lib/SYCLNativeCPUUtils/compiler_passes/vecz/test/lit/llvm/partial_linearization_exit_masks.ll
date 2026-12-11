@@ -14,7 +14,7 @@
 ;
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-; XFAIL: *
+; XFAIL: asserts
 ; XFAIL-TRACKER: https://github.com/intel/llvm/issues/24114
 
 ; RUN: veczc -k test < %s
