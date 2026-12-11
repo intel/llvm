@@ -14,6 +14,7 @@
 
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -174,10 +175,79 @@ void insertSimpleInstrumentationCall(Module &M, StringRef Name,
   InstrumentationCall->setDebugLoc(DL);
 }
 
+// Translate SPIR-V Memory Semantics mask into ITT memory ordering, a value of
+// enum defined on user's/profiler's side:
+// enum __itt_atomic_mem_order_t
+// {
+//   __itt_mem_order_relaxed = 0,        // SPIR-V 0x0
+//   __itt_mem_order_acquire = 1,        // SPIR-V 0x2
+//   __itt_mem_order_release = 2,        // SPIR-V 0x4
+//   __itt_mem_order_acquire_release = 3 // SPIR-V 0x8
+// }
+// which isn't 1:1 mapped on SPIR-V memory ordering mask (aside from
+// differences in values between SYCL mem order and SPIR-V mem order, SYCL RT
+// also applies Memory Semantic mask, like WorkgroupMemory (0x100)), need to
+// align it.
+constexpr uint32_t getITTMemOrder(uint64_t MemSemantics) {
+  if (MemSemantics & 0x2)
+    return 1;
+  if (MemSemantics & 0x4)
+    return 2;
+  if (MemSemantics & 0x8)
+    return 3;
+  return 0;
+}
+
+// Pack the ITT ordering for every value of MemSemantics & OrderBitMask into a
+// table, 2 bits each, at bit offset equal to that value:
+//   MemSemantics & 0xE: 14 12 10  8  6  4  2  0
+//   ITT ordering:       01 10 01 11 01 10 01 00  -> 26468 (0x6764)
+// Note: SequentiallyConsistent (0x10) has no ITT ordering yet. If it's added as
+// a new value 4, it won't fit into 2 bits: use wider entries in a uint64_t
+// table, or an and/select chain instead.
+constexpr uint32_t buildITTMemOrderTable(uint32_t OrderBitMask) {
+  uint32_t Table = 0;
+  for (uint32_t Bits = 0; Bits <= OrderBitMask; Bits += 2)
+    Table |= getITTMemOrder(Bits) << Bits;
+  return Table;
+}
+
+// Emit ITT memory ordering of Atomic Start/Finish annotation.
+Value *emitITTMemOrder(Module &M, CallInst *AtomicFun) {
+  IntegerType *Int32Ty = IntegerType::get(M.getContext(), 32);
+  Value *MemOrder;
+  Value *MemSemantics = AtomicFun->getArgOperand(2);
+  if (auto *MemFlag = dyn_cast<ConstantInt>(MemSemantics)) {
+    uint64_t IntMemFlag = MemFlag->getValue().getZExtValue();
+    MemOrder = ConstantInt::get(Int32Ty, getITTMemOrder(IntMemFlag));
+  } else {
+    // If MemSemantics is a variable, translate it at run time using a lookup
+    // table:
+    //   MemOrder = (OrderTable >> (MemSemantics & OrderBitMask)) & 0b11
+
+    // Memory Semantics of SPIR-V atomic instructions is a 32-bit integer.
+    if (!MemSemantics->getType()->isIntegerTy(32))
+      return nullptr;
+    // Acquire (0x2), Release (0x4) and AcquireRelease (0x8) are bits 1 - 3 of
+    // MemSemantics, MemSemantics & 0xE (0b1110) extracts them.
+    constexpr uint32_t OrderBitMask = 0xE;
+    // Compute MemOrder in advance and pack it into OrderTable.
+    constexpr uint32_t OrderTable = buildITTMemOrderTable(OrderBitMask);
+    static_assert(OrderTable == 26468,
+                  "Unexpected ITT memory ordering lookup table");
+    IRBuilder<> Builder(AtomicFun);
+    Value *Offset = Builder.CreateAnd(MemSemantics, OrderBitMask);
+    Value *Table = Builder.CreateLShr(Builder.getInt32(OrderTable), Offset);
+    // Keep the lowest 2 bits (0b11), which hold the ordering.
+    MemOrder = Builder.CreateAnd(Table, 3);
+  }
+  return MemOrder;
+}
+
 // Insert instrumental annotation calls for SPIR-V atomics.
-bool insertAtomicInstrumentationCall(Module &M, StringRef Name,
+void insertAtomicInstrumentationCall(Module &M, StringRef Name,
                                      CallInst *AtomicFun, Instruction *Position,
-                                     StringRef AtomicName) {
+                                     StringRef AtomicName, Value *MemOrder) {
   LLVMContext &Ctx = M.getContext();
   Type *VoidTy = Type::getVoidTy(Ctx);
   IntegerType *Int32Ty = IntegerType::get(Ctx, 32);
@@ -201,43 +271,13 @@ bool insertAtomicInstrumentationCall(Module &M, StringRef Name,
           .StartsWith(SPIRV_ATOMIC_LOAD, ConstantInt::get(Int32Ty, 0))
           .StartsWith(SPIRV_ATOMIC_STORE, ConstantInt::get(Int32Ty, 1))
           .Default(ConstantInt::get(Int32Ty, 2));
-  // Third parameter of Atomic Start/Finish annotation is an ordering
-  // semantic of the instruction, encoded into a value of enum, defined like
-  // this on user's/profiler's side:
-  // enum __itt_atomic_mem_order_t
-  // {
-  //   __itt_mem_order_relaxed = 0,        // SPIR-V 0x0
-  //   __itt_mem_order_acquire = 1,        // SPIR-V 0x2
-  //   __itt_mem_order_release = 2,        // SPIR-V 0x4
-  //   __itt_mem_order_acquire_release = 3 // SPIR-V 0x8
-  // }
-  // which isn't 1:1 mapped on SPIR-V memory ordering mask (aside of a
-  // differencies in values between SYCL mem order and SPIR-V mem order, SYCL RT
-  // also applies Memory Semantic mask, like WorkgroupMemory (0x100)), need to
-  // align it.
-  auto *MemFlag = dyn_cast<ConstantInt>(AtomicFun->getArgOperand(2));
-  // TODO: add non-constant memory order processing
-  if (!MemFlag)
-    return false;
-  uint64_t IntMemFlag = MemFlag->getValue().getZExtValue();
-  uint64_t Order;
-  if (IntMemFlag & 0x2)
-    Order = 1;
-  else if (IntMemFlag & 0x4)
-    Order = 2;
-  else if (IntMemFlag & 0x8)
-    Order = 3;
-  else
-    Order = 0;
   PointerType *Int8PtrAS4Ty = PointerType::get(Ctx, 4);
   Ptr = CastInst::CreatePointerBitCastOrAddrSpaceCast(Ptr, Int8PtrAS4Ty, "",
                                                       Position->getIterator());
-  Value *MemOrder = ConstantInt::get(Int32Ty, Order);
   Value *Args[] = {Ptr, AtomicOp, MemOrder};
   Instruction *InstrumentationCall = emitCall(M, VoidTy, Name, Args, Position);
   assert(InstrumentationCall && "Instrumentation call creation failed");
   InstrumentationCall->setDebugLoc(AtomicFun->getDebugLoc());
-  return true;
 }
 
 } // namespace
@@ -309,11 +349,19 @@ PreservedAnalyses SPIRITTAnnotationsPass::run(Module &M,
                                           InstAfterBarrier, DL);
           IRModified = true;
         } else if (CalleeName.starts_with(SPIRV_ATOMIC_INST)) {
+          // MemOrder, the ordering semantic of the atomic instruction, is the
+          // same for both Atomic Start and Finish annotations, so compute it
+          // once.
+          Value *MemOrder = emitITTMemOrder(M, CI);
+          if (!MemOrder)
+            continue;
           Instruction *InstAfterAtomic = CI->getNextNode();
-          IRModified |= insertAtomicInstrumentationCall(
-              M, ITT_ANNOTATION_ATOMIC_START, CI, CI, CalleeName);
-          IRModified |= insertAtomicInstrumentationCall(
-              M, ITT_ANNOTATION_ATOMIC_FINISH, CI, InstAfterAtomic, CalleeName);
+          insertAtomicInstrumentationCall(M, ITT_ANNOTATION_ATOMIC_START, CI,
+                                          CI, CalleeName, MemOrder);
+          insertAtomicInstrumentationCall(M, ITT_ANNOTATION_ATOMIC_FINISH, CI,
+                                          InstAfterAtomic, CalleeName,
+                                          MemOrder);
+          IRModified = true;
         }
       }
     }
