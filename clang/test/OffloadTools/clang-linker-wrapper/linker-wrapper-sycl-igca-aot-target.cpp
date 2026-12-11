@@ -1,0 +1,145 @@
+/// SYCL device code for an IGCA target, e.g. igca_30r, is compiled ahead of
+/// time for the Intel GPUs in its code list, or kept as SPIR-V without them.
+/// Both device images keep the runtime target spirv64; the SYCL runtime finds
+/// IGCA images by [SYCL/igca metadata].
+
+// REQUIRES: x86-registered-target, spirv-to-ir-wrapper, sycl-post-link
+// REQUIRES: llvm-spirv
+// UNSUPPORTED: system-windows
+
+// RUN: mkdir -p %t-ocloc
+// RUN: cp %S/Inputs/fake-ocloc/ocloc %t-ocloc/ocloc
+// RUN: chmod +x %t-ocloc/ocloc
+
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe-mtl-u --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-aot.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --ocloc-path=%t-ocloc --emit-fatbin-only --linker-path=/usr/bin/ld \
+// RUN:   -o %t-aot.fatbin %t-aot.o
+// RUN: llvm-strings %t-aot.fatbin | FileCheck %s --check-prefix=AOT
+// AOT-NOT: {{^spir64(_gen)?$}}
+// AOT: {{^spirv64$}}
+// AOT-NOT: {{^spir64(_gen)?$}}
+
+/// ocloc gets both --ocloc-options= and the JIT spelling used for options
+/// that the driver passes for the whole spirv64 triple.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-from-ocloc \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
+// RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--opencl-aot-options=-wrong-tool \
+// RUN:   2>&1 | FileCheck %s --check-prefix=OPTS
+// OPTS: ocloc{{.*}} -device mtl-u
+// OPTS-SAME: -from-jit-compile
+// OPTS-SAME: -from-ocloc
+// OPTS-SAME: -from-jit-link
+// OPTS-NOT: -wrong-tool
+
+/// Specialization constants stay native for an IGCA target, even when it is
+/// also compiled ahead of time, so no image with default values is made.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   -sycl-add-default-spec-consts-image 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SPEC-CONSTS
+// SPEC-CONSTS: sycl-post-link{{.*}} -spec-const=native
+// SPEC-CONSTS-NOT: -generate-device-image-default-spec-consts
+// SPEC-CONSTS: ocloc
+
+/// A "generic" static library records the options for JIT. Linked with an IGCA
+/// target with Intel GPUs, the options of the IGCA target apply.
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=generic --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-generic.o
+// RUN: rm -f %t-generic.a
+// RUN: llvm-ar rcs %t-generic.a %t-generic.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o %t-generic.a --dry-run \
+// RUN:   2>&1 | FileCheck %s --check-prefix=GENERIC-LIB
+// GENERIC-LIB-NOT: error:
+// GENERIC-LIB: llvm-link
+// GENERIC-LIB: ocloc{{.*}} -device mtl-u
+
+/// Without an Intel GPU, the IGCA target is kept as SPIR-V, also with the
+/// runtime target spirv64. "generic" is not an IGCA target and keeps spir64.
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=igca_30r --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-jit.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --ocloc-path=%t-ocloc --emit-fatbin-only --linker-path=/usr/bin/ld \
+// RUN:   -o %t-jit.fatbin %t-jit.o
+// RUN: llvm-strings %t-jit.fatbin | FileCheck %s --check-prefix=JIT
+// JIT-NOT: {{^spir64(_gen)?$}}
+// JIT: {{^spirv64$}}
+// JIT-NOT: {{^spir64(_gen)?$}}
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --emit-fatbin-only --linker-path=/usr/bin/ld \
+// RUN:   -o %t-generic.fatbin %t-generic.o
+// RUN: llvm-strings %t-generic.fatbin | FileCheck %s --check-prefix=GENERIC
+// GENERIC-NOT: {{^spirv64$}}
+// GENERIC: {{^spir64$}}
+// GENERIC-NOT: {{^spirv64$}}
+
+/// --ocloc-options= for the whole spirv64 triple do not reach a JIT image.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-library-compilation \
+// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
+// RUN:   2>&1 | FileCheck %s --check-prefix=JIT-OPTS
+// JIT-OPTS-NOT: library-compilation
+// JIT-OPTS: link-opts: -from-jit-link
+// JIT-OPTS-NOT: library-compilation
+
+/// ocloc needs the bfloat16 conversions linked in: the native library if every
+/// Intel GPU supports them, otherwise the fallback. For SPIR-V, the SYCL
+/// runtime picks one, so --device-lib-dir is passed instead.
+// RUN: rm -rf %t-libs && mkdir -p %t-libs
+// RUN: touch %t-libs/libsycl-native-bfloat16.bc %t-libs/libsycl-fallback-bfloat16.bc
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe-pvc --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-pvc.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-NATIVE
+// BF16-NATIVE: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
+// BF16-NATIVE: ocloc{{.*}} -device pvc
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-FALLBACK
+// BF16-FALLBACK: llvm-link" --only-needed {{.*}}libsycl-fallback-bfloat16.bc
+// BF16-FALLBACK: ocloc{{.*}} -device mtl-u
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-JIT
+// BF16-JIT-NOT: bfloat16.bc
+// BF16-JIT: sycl-post-link" --device-lib-dir=
+
+/// In a SYCLBIN, an IGCA target with Intel GPUs is a native image, and without
+/// Intel GPUs it is SPIR-V, so it is an IR module. Both have the target
+/// spirv64-unknown-unknown (encoded as 4CAAAAAAAAwcwlmc2ZDNtUnbr52b35WL152au92duB).
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --ocloc-path=%t-ocloc --syclbin=executable --linker-path=/usr/bin/ld \
+// RUN:   -o %t-aot.syclbin %t-aot.o
+// RUN: llvm-strings %t-aot.syclbin | FileCheck %s --check-prefix=SYCLBIN-AOT
+// SYCLBIN-AOT: [SYCLBIN/native device code image metadata]
+// SYCLBIN-AOT: target=2|4CAAAAAAAAwcwlmc2ZDNtUnbr52b35WL152au92duB
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --syclbin=executable --linker-path=/usr/bin/ld \
+// RUN:   -o %t-jit.syclbin %t-jit.o
+// RUN: llvm-strings %t-jit.syclbin | FileCheck %s --check-prefix=SYCLBIN-JIT
+// SYCLBIN-JIT-NOT: native device code image
+// SYCLBIN-JIT: [SYCLBIN/ir module metadata]
+// SYCLBIN-JIT: target=2|4CAAAAAAAAwcwlmc2ZDNtUnbr52b35WL152au92duB
+
+template <typename KernelName, typename KernelType>
+__attribute__((sycl_kernel)) void kernel(const KernelType &F) {
+  F();
+}
+
+void f() {
+  kernel<class TestKernel>([]() {});
+}

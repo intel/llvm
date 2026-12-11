@@ -6199,9 +6199,14 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
 
     if (Arg *A = Args.getLastArg(options::OPT_fsycl_fp64_conv_emu)) {
-      if (Triple.isSPIRAOT() &&
-          Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen)
+      // ocloc compiles an IGCA target with Intel GPUs, so it takes the option
+      // as for spir64_gen.
+      if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
+          !C.getIGCADevices(&getToolChain(), JA.getOffloadingArch().ArchName)
+               .empty())
         A->render(Args, CmdArgs);
+      else if (Triple.isSPIRV())
+        D.Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
     }
 
     // Add the Unique ID prefix
@@ -11258,9 +11263,9 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
       // Interpret the complete target context, but serialize only options
       // owned by compilation. Linker options are emitted by the
       // linker wrapper driver, not copied into each compilation's metadata.
-      llvm::append_range(
-          BuildArgs, SYCLTC.getSPIRVCompilationOptions(
-                         TC->getTriple(), Args, JA, *HostTC, Arch.ArchName));
+      llvm::append_range(BuildArgs, SYCLTC.getSPIRVCompilationOptions(
+                                        TC->getTriple(), Args, JA, *HostTC,
+                                        Arch.ArchName, Devices));
       // Filter -Xsycl-target-backend tokens by arch when this image is
       // bound to a single arch. Archs.size() > 1 happens on the legacy
       // syntax where a single -fsycl-targets=spir64_gen entry names
@@ -12175,9 +12180,10 @@ static bool requiresUBSanRT(unsigned ID) {
 static const char *renderSYCLBackendOption(const ArgList &Args,
                                            const ToolChain &TC, bool IsLink,
                                            StringRef Value,
-                                           StringRef Device = {}) {
-  StringRef Prefix =
-      llvm::offloading::getSYCLBackendOptionPrefix(TC.getTriple(), IsLink);
+                                           StringRef Device = {},
+                                           bool UseOcloc = false) {
+  StringRef Prefix = llvm::offloading::getSYCLBackendOptionPrefix(
+      TC.getTriple(), IsLink, UseOcloc);
   StringRef WrapperOption = IsLink || TC.getTriple().isSPIRAOT()
                                 ? "--device-linker=sycl:"
                                 : "--device-compiler=sycl:";
@@ -12361,10 +12367,15 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         const toolchains::SYCLToolChain &SYCLTC =
             static_cast<const toolchains::SYCLToolChain &>(*TC);
         // Explicit backend/linker passthrough is handled separately below.
-        for (StringRef Arg :
-             SYCLTC.getSPIRVLinkOptions(SYCLTC.getTriple(), ToolChainArgs))
-          CmdArgs.push_back(
-              renderSYCLBackendOption(Args, *TC, /*IsLink=*/true, Arg));
+        // On SPIR-V, ocloc links the IGCA targets with Intel GPUs, which may be
+        // linked without --offload-arch, so pass the ocloc link options for the
+        // whole triple. The linker wrapper ignores them for JIT images.
+        bool IsSPIRV = SYCLTC.getTriple().isSPIRV();
+        for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
+                 SYCLTC.getTriple(), ToolChainArgs, /*UseOcloc=*/IsSPIRV))
+          CmdArgs.push_back(renderSYCLBackendOption(Args, *TC, /*IsLink=*/true,
+                                                    Arg, /*Device=*/{},
+                                                    /*UseOcloc=*/IsSPIRV));
       } else {
         // For non-SPIR-V SYCL targets or other offload kinds (CUDA, OpenMP,
         // HIP), directly convert the BaseCompilerArgs to CompilerArgs without
