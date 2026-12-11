@@ -220,29 +220,71 @@ uint64_t calculateGlobalMemSize(ur_device_handle_t Device) {
   return Device->ZeGlobalMemSize.get().value;
 }
 
-static bool
-supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
-#ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
-  constexpr const char *ExtensionName =
-      ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME;
+static bool supportsDriverExtension(ur_platform_handle_t Platform,
+                                    const char *ExtensionName) {
   constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
-
   auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
   return Extension != Platform->zeDriverExtensionMap.end() &&
          Extension->second >= MinVersion;
+}
+
+// Checks whether the driver accepts ze_srgb_ext_desc_t on bindless images.
+// NEO accepts it since 26.18 but does not advertise ZE_extension_srgb; older
+// drivers reject it at zeImageCreate with
+// ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION. So a 1x1 bindless sRGB image is
+// created in a temporary context.
+static bool probeBindlessSrgb(ur_platform_handle_t Platform,
+                              ze_device_handle_t ZeDevice) {
+  if (!Platform->ZeBindlessImagesExtensionSupported)
+    return false;
+  if (supportsDriverExtension(Platform, ZE_SRGB_EXT_NAME))
+    return true;
+
+  ZeStruct<ze_srgb_ext_desc_t> SrgbDesc;
+  SrgbDesc.sRGB = true;
+  ZeStruct<ze_image_bindless_exp_desc_t> BindlessDesc;
+  BindlessDesc.flags = ZE_IMAGE_BINDLESS_EXP_FLAG_BINDLESS;
+  BindlessDesc.pNext = &SrgbDesc;
+  ZeStruct<ze_image_desc_t> ImageDesc;
+  ImageDesc.pNext = &BindlessDesc;
+  ImageDesc.type = ZE_IMAGE_TYPE_2D;
+  ImageDesc.format = {
+      ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8, ZE_IMAGE_FORMAT_TYPE_UNORM,
+      ZE_IMAGE_FORMAT_SWIZZLE_R,      ZE_IMAGE_FORMAT_SWIZZLE_G,
+      ZE_IMAGE_FORMAT_SWIZZLE_B,      ZE_IMAGE_FORMAT_SWIZZLE_A};
+  ImageDesc.width = 1;
+  ImageDesc.height = 1;
+  ImageDesc.depth = 1;
+
+  ZeStruct<ze_context_desc_t> ContextDesc;
+  ze_context_handle_t ZeContext = nullptr;
+  ze_image_handle_t ZeImage = nullptr;
+  ze_result_t ZeResult = ZE_CALL_NOCHECK(
+      zeContextCreate, (Platform->ZeDriver, &ContextDesc, &ZeContext));
+  if (ZeResult == ZE_RESULT_SUCCESS)
+    ZeResult = ZE_CALL_NOCHECK(zeImageCreate,
+                               (ZeContext, ZeDevice, &ImageDesc, &ZeImage));
+  if (ZeImage)
+    ZE_CALL_NOCHECK(zeImageDestroy, (ZeImage));
+  if (ZeContext)
+    ZE_CALL_NOCHECK(zeContextDestroy, (ZeContext));
+
+  UR_LOG(INFO,
+         "bindless sRGB image probe returned 0x{}, sRGB bindless images are "
+         "{}supported",
+         logger::toHex(ZeResult), ZeResult == ZE_RESULT_SUCCESS ? "" : "not ");
+  return ZeResult == ZE_RESULT_SUCCESS;
+}
+
+static bool
+supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
+#ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
+  return supportsDriverExtension(Platform,
+                                 ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME);
 #else
   std::ignore = Platform;
   return false;
 #endif
-}
-
-static bool supportsDeviceIgcaTargetExtension(ur_platform_handle_t Platform) {
-  constexpr const char *ExtensionName = UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME;
-  constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
-
-  auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
-  return Extension != Platform->zeDriverExtensionMap.end() &&
-         Extension->second >= MinVersion;
 }
 
 static std::optional<uint64_t>
@@ -1369,6 +1411,9 @@ ur_result_t urDeviceGetInfo(
     // L0 doesn't support sampled image gather.
     return ReturnValue(static_cast<ur_bool_t>(false));
   }
+  case UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP:
+    return ReturnValue(static_cast<ur_bool_t>(
+        Device->ZeDeviceSrgbProperties->BindlessSupported));
   case UR_DEVICE_INFO_PROGRAM_SET_SPECIALIZATION_CONSTANTS:
     return ReturnValue(true);
   case UR_DEVICE_INFO_KERNEL_SET_SPECIALIZATION_CONSTANTS:
@@ -1641,7 +1686,8 @@ ur_result_t urDeviceGetInfo(
         uint32_t{Device->ZeXEDeviceProperties->maxNumLanesPerHwThread});
   case UR_DEVICE_INFO_IGCA_TARGET:
   case UR_DEVICE_INFO_IGCA_FEATURE_SET: {
-    if (supportsDeviceIgcaTargetExtension(Device->Platform)) {
+    if (supportsDriverExtension(Device->Platform,
+                                UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME)) {
       const auto &IgcaProperties = Device->ZeDeviceIgcaTargetProperties.get();
       // A device implementing no IGCA feature set has no IGCA target.
       if (IgcaProperties.featureSets != 0) {
@@ -2170,7 +2216,8 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   ZeDeviceIgcaTargetProperties.Compute =
       [ZeDev, Platform = Platform](
           ZexStruct<ur_ze_device_igca_target_ext_properties_t> &Properties) {
-        if (!supportsDeviceIgcaTargetExtension(Platform))
+        if (!supportsDriverExtension(Platform,
+                                     UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME))
           return; // leave the target and the feature sets zero-initialized
         ZeStruct<ze_device_module_properties_t> P;
         P.pNext = &Properties;
@@ -2391,6 +2438,11 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = (void *)&Properties;
         ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
+      };
+
+  ZeDeviceSrgbProperties.Compute =
+      [ZeDev, Platform = Platform](ZeDeviceSrgbInfo &Info) {
+        Info.BindlessSupported = probeBindlessSrgb(Platform, ZeDev);
       };
 
   ZeDevicePitchedAllocProperties.Compute =
