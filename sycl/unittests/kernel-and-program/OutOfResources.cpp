@@ -8,6 +8,7 @@
 #include "detail/context_impl.hpp"
 #include "detail/kernel_bundle_impl.hpp"
 #include "detail/kernel_program_cache.hpp"
+#include "detail/ur.hpp"
 #include <helpers/MockDeviceImage.hpp>
 #include <helpers/MockKernelInfo.hpp>
 #include <helpers/UrMock.hpp>
@@ -180,6 +181,31 @@ TEST_P(OutOfResourcesTestSuite, urProgramLink) {
         CtxImpl.getKernelProgramCache().acquireCachedPrograms().get();
     EXPECT_EQ(Cache.size(), 0u) << "Expect no programs in the cache";
   }
+}
+
+static ur_result_t EnqueueKernelLaunchAlwaysFail(void *) { return ErrorCode; }
+
+// Kernel launch failures should report the actual UR result.
+TEST_P(OutOfResourcesTestSuite, urEnqueueKernelLaunchReportsResult) {
+  sycl::unittest::UrMock<> Mock;
+  ErrorCode = GetParam();
+  mock::getCallbacks().set_before_callback("urEnqueueKernelLaunchWithArgsExp",
+                                           &EnqueueKernelLaunchAlwaysFail);
+
+  sycl::platform Plt{sycl::platform()};
+  sycl::context Ctx{Plt};
+  queue Q(Ctx, default_selector_v);
+
+  bool ThrewException = false;
+  try {
+    Q.single_task<class OutOfResourcesKernel1>([] {});
+  } catch (exception &Ex) {
+    ThrewException = true;
+    EXPECT_EQ(detail::get_ur_error(Ex), ErrorCode);
+    std::string Msg = Ex.what();
+    EXPECT_NE(Msg.find(detail::codeToString(ErrorCode)), std::string::npos);
+  }
+  EXPECT_TRUE(ThrewException);
 }
 
 INSTANTIATE_TEST_SUITE_P(
