@@ -564,9 +564,7 @@ public:
   }
 
   ur_result_t queueIsGraphCapteEnabledExp(bool *pResult) override {
-    // The query only reads stable handles. Do not take the submission lock:
-    // another queue may need this query to unblock work being synchronized.
-    return commandListManager.get_no_lock()->queryGraphCaptureActive(pResult);
+    return commandListManager.lock()->queryGraphCaptureActive(pResult);
   }
 
   ur_result_t queueGetGraphExp(ur_exp_graph_handle_t *phGraph) override {

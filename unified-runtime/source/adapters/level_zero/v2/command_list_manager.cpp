@@ -48,9 +48,10 @@ thread_local std::vector<ze_event_handle_t> waitList;
 // enqueued before the associated operation is executed.
 
 template <bool HasBatchedQueue>
-void getZeHandlesBuffer(const ur_event_handle_t *phWaitEvents,
+bool getZeHandlesBuffer(const ur_event_handle_t *phWaitEvents,
                         uint32_t numWaitEvents,
                         ur_queue_t_ *currentBatchedQueue) {
+  bool mayStartGraphCapture = false;
   for (uint32_t i = 0; i < numWaitEvents; i++) {
     // checking if the current queue has created the given event applies only
     // to batched queues
@@ -60,7 +61,9 @@ void getZeHandlesBuffer(const ur_event_handle_t *phWaitEvents,
       }
     }
     waitList[i] = phWaitEvents[i]->getZeEvent();
+    mayStartGraphCapture |= phWaitEvents[i]->mayBeGraphCaptured();
   }
+  return mayStartGraphCapture;
 }
 
 void wait_list_view::init(uint32_t numWaitEvents) {
@@ -81,7 +84,8 @@ void wait_list_view::setHandles(const ur_event_handle_t *phWaitEvents) {
 wait_list_view::wait_list_view(const ur_event_handle_t *phWaitEvents,
                                uint32_t numWaitEvents) {
   init(numWaitEvents);
-  getZeHandlesBuffer<false>(phWaitEvents, numWaitEvents, nullptr);
+  mayStartGraphCapture =
+      getZeHandlesBuffer<false>(phWaitEvents, numWaitEvents, nullptr);
   setHandles(phWaitEvents);
 }
 
@@ -90,7 +94,8 @@ wait_list_view::wait_list_view(const ur_event_handle_t *phWaitEvents,
                                ur_queue_t_ *currentBatchedQueue) {
 
   init(numWaitEvents);
-  getZeHandlesBuffer<true>(phWaitEvents, numWaitEvents, currentBatchedQueue);
+  mayStartGraphCapture = getZeHandlesBuffer<true>(phWaitEvents, numWaitEvents,
+                                                  currentBatchedQueue);
   setHandles(phWaitEvents);
 }
 
@@ -99,6 +104,7 @@ void wait_list_view::addEvent(ur_event_handle_t phEvent) {
   if (!phEvent) {
     return;
   }
+  mayStartGraphCapture |= phEvent->mayBeGraphCaptured();
 
   if (handles) {
     assert(num != max_size);
@@ -133,7 +139,7 @@ ur_result_t ur_command_list_manager::appendGenericFillUnlocked(
     const void *pPattern, size_t size, wait_list_view &waitListView,
     ur_event_handle_t phEvent, ur_command_t commandType) {
 
-  auto zeSignalEvent = getSignalEvent(phEvent, commandType);
+  auto zeSignalEvent = getSignalEvent(phEvent, commandType, waitListView);
 
   auto pDst = ur_cast<char *>(dst->getDevicePtr(
       hDevice.get(), ur_mem_buffer_t::device_access_mode_t::read_only, offset,
@@ -168,7 +174,7 @@ ur_result_t ur_command_list_manager::appendGenericCopyUnlocked(
     ur_mem_buffer_t *src, ur_mem_buffer_t *dst, bool blocking, size_t srcOffset,
     size_t dstOffset, size_t size, wait_list_view &waitListView,
     ur_event_handle_t phEvent, ur_command_t commandType) {
-  auto zeSignalEvent = getSignalEvent(phEvent, commandType);
+  auto zeSignalEvent = getSignalEvent(phEvent, commandType, waitListView);
 
   auto pSrc = ur_cast<char *>(src->getDevicePtr(
       hDevice.get(), ur_mem_buffer_t::device_access_mode_t::read_only,
@@ -198,7 +204,7 @@ ur_result_t ur_command_list_manager::appendRegionCopyUnlocked(
   auto zeParams = ur2zeRegionParams(srcOrigin, dstOrigin, region, srcRowPitch,
                                     dstRowPitch, srcSlicePitch, dstSlicePitch);
 
-  auto zeSignalEvent = getSignalEvent(phEvent, commandType);
+  auto zeSignalEvent = getSignalEvent(phEvent, commandType, waitListView);
 
   auto pSrc = ur_cast<char *>(src->getDevicePtr(
       hDevice.get(), ur_mem_buffer_t::device_access_mode_t::read_only, 0,
@@ -220,10 +226,22 @@ ur_result_t ur_command_list_manager::appendRegionCopyUnlocked(
   return UR_RESULT_SUCCESS;
 }
 
+void ur_command_list_manager::setEventCaptureState(
+    ur_event_handle_t hUserEvent, const wait_list_view &waitListView) {
+  bool captureActive = false;
+  auto result = queryGraphCaptureActive(&captureActive);
+  if (result != UR_RESULT_ERROR_UNSUPPORTED_FEATURE)
+    UR_CALL_THROWS(result);
+  hUserEvent->setMayBeGraphCaptured(captureActive ||
+                                    waitListView.mayStartGraphCapture);
+}
+
 ze_event_handle_t
 ur_command_list_manager::getSignalEvent(ur_event_handle_t hUserEvent,
-                                        ur_command_t commandType) {
+                                        ur_command_t commandType,
+                                        const wait_list_view &waitListView) {
   if (hUserEvent) {
+    setEventCaptureState(hUserEvent, waitListView);
     hUserEvent->setCommandType(commandType);
     return hUserEvent->getZeEvent();
   } else {
@@ -268,7 +286,8 @@ ur_result_t ur_command_list_manager::appendKernelLaunchLocked(
                                         zeThreadGroupDimensions, WG, workDim,
                                         pGlobalWorkSize, pLocalWorkSize));
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_KERNEL_LAUNCH);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_KERNEL_LAUNCH, waitListView);
 
   UR_CALL(hKernel->prepareForSubmission(
       hContext.get(), hDevice.get(), pGlobalWorkOffset, workDim, WG[0], WG[1],
@@ -387,8 +406,10 @@ ur_result_t ur_command_list_manager::appendUSMMemcpy(
     wait_list_view &waitListView, ur_event_handle_t phEvent) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendUSMMemcpy");
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_USM_MEMCPY);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_USM_MEMCPY, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   ZE2UR_CALL(zeCommandListAppendMemoryCopy,
              (zeCommandList.get(), pDst, pSrc, size, zeSignalEvent,
@@ -444,8 +465,10 @@ ur_result_t ur_command_list_manager::appendUSMPrefetch(
     return UR_RESULT_ERROR_INVALID_ENUMERATION;
   }
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_USM_PREFETCH);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_USM_PREFETCH, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   if (pWaitEvents) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,
@@ -471,8 +494,10 @@ ur_result_t ur_command_list_manager::appendUSMAdvise(
 
   auto zeAdvice = ur_cast<ze_memory_advice_t>(advice);
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_USM_ADVISE);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_USM_ADVISE, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   if (pWaitEvents) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,
@@ -628,9 +653,11 @@ ur_result_t ur_command_list_manager::appendTimestampRecordingExp(
     return UR_RESULT_ERROR_INVALID_NULL_HANDLE;
   }
 
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   phEvent->initTimestampRecording();
+  setEventCaptureState(phEvent, waitListView);
 
   auto [timestampPtr, zeSignalEvent] = phEvent->getEventEndTimestampAndHandle();
 
@@ -651,9 +678,10 @@ ur_result_t ur_command_list_manager::appendGenericCommandListsExp(
     ur_command_t callerCommand) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendGenericCommandListsExp");
 
-  auto zeSignalEvent = getSignalEvent(phEvent, callerCommand);
+  auto zeSignalEvent = getSignalEvent(phEvent, callerCommand, waitListView);
 
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   ZE2UR_CALL(zeCommandListImmediateAppendCommandListsExp,
              (getZeCommandList(), numCommandLists, phCommandLists,
@@ -696,7 +724,8 @@ ur_result_t ur_command_list_manager::appendMemImageRead(
 
   auto hImage = hMem->getImage();
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_READ);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_READ, waitListView);
 
   auto [zeImage, zeRegion] =
       hImage->getRWRegion(origin, region, rowPitch, slicePitch);
@@ -720,7 +749,8 @@ ur_result_t ur_command_list_manager::appendMemImageWrite(
 
   auto hImage = hMem->getImage();
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_WRITE);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_WRITE, waitListView);
 
   auto [zeImage, zeRegion] =
       hImage->getRWRegion(origin, region, rowPitch, slicePitch);
@@ -745,7 +775,8 @@ ur_result_t ur_command_list_manager::appendMemImageCopy(
   auto hImageSrc = hSrc->getImage();
   auto hImageDst = hDst->getImage();
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_COPY);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_COPY, waitListView);
 
   auto desc = ur_mem_image_t::getCopyRegions(*hImageSrc, *hImageDst, srcOrigin,
                                              dstOrigin, region);
@@ -771,7 +802,8 @@ ur_result_t ur_command_list_manager::appendMemBufferMap(
 
   std::scoped_lock<ur_shared_mutex> lock(hBuffer->getMutex());
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_MEM_BUFFER_MAP);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_MEM_BUFFER_MAP, waitListView);
 
   if (waitListView) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,
@@ -803,7 +835,8 @@ ur_command_list_manager::appendMemUnmap(ur_mem_handle_t hMem, void *pMappedPtr,
 
   auto hBuffer = hMem->getBuffer();
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_MEM_UNMAP);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_MEM_UNMAP, waitListView);
 
   // TODO: currently unmapHostPtr deallocates memory immediately,
   // since the memory might be used by the user, we need to make sure
@@ -943,8 +976,9 @@ ur_result_t ur_command_list_manager::appendUSMAllocHelper(
     UR_FFAILURE("enqueueUSMAllocHelper: unsupported USM type:" << type);
   }
 
-  auto zeSignalEvent = getSignalEvent(phEvent, commandType);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent = getSignalEvent(phEvent, commandType, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   if (numWaitEvents > 0) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,
@@ -965,8 +999,10 @@ ur_result_t ur_command_list_manager::appendUSMFreeExp(
     ur_queue_t_ *Queue, ur_usm_pool_handle_t, void *pMem,
     wait_list_view &waitListView, ur_event_handle_t phEvent) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendUSMFreeExp");
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_ENQUEUE_USM_FREE_EXP);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_ENQUEUE_USM_FREE_EXP, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   umf_memory_pool_handle_t hPool = nullptr;
   auto umfRet = umfPoolByPtr(pMem, &hPool);
@@ -1021,7 +1057,8 @@ ur_result_t ur_command_list_manager::bindlessImagesImageCopyExp(
     ur_exp_image_copy_input_types_t imageCopyInputTypes,
     wait_list_view &waitListView, ur_event_handle_t phEvent) {
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_COPY);
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_MEM_IMAGE_COPY, waitListView);
 
   return bindlessImagesHandleCopyFlags(
       pSrc, pDst, pSrcImageDesc, pDstImageDesc, pSrcImageFormat,
@@ -1042,9 +1079,10 @@ ur_result_t ur_command_list_manager::bindlessImagesWaitExternalSemaphoreExp(
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
 
-  auto zeSignalEvent =
-      getSignalEvent(phEvent, UR_COMMAND_EXTERNAL_SEMAPHORE_WAIT_EXP);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent = getSignalEvent(
+      phEvent, UR_COMMAND_EXTERNAL_SEMAPHORE_WAIT_EXP, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   ze_external_semaphore_wait_params_ext_t waitParams = {
       ZE_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_WAIT_PARAMS_EXT, nullptr, 0};
@@ -1071,9 +1109,10 @@ ur_result_t ur_command_list_manager::bindlessImagesSignalExternalSemaphoreExp(
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
 
-  auto zeSignalEvent =
-      getSignalEvent(phEvent, UR_COMMAND_EXTERNAL_SEMAPHORE_SIGNAL_EXP);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent = getSignalEvent(
+      phEvent, UR_COMMAND_EXTERNAL_SEMAPHORE_SIGNAL_EXP, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   ze_external_semaphore_signal_params_ext_t signalParams = {
       ZE_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_SIGNAL_PARAMS_EXT, nullptr, 0};
@@ -1117,8 +1156,10 @@ ur_command_list_manager::appendEventsWait(wait_list_view &waitListView,
                                           ur_event_handle_t phEvent) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendEventsWait");
 
-  auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_EVENTS_WAIT);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent =
+      getSignalEvent(phEvent, UR_COMMAND_EVENTS_WAIT, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   if (numWaitEvents > 0) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,
@@ -1137,9 +1178,10 @@ ur_result_t ur_command_list_manager::appendEventsWaitWithBarrier(
     wait_list_view &waitListView, ur_event_handle_t phEvent) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendEventsWaitWithBarrier");
 
-  auto zeSignalEvent =
-      getSignalEvent(phEvent, UR_COMMAND_EVENTS_WAIT_WITH_BARRIER);
-  auto [pWaitEvents, numWaitEvents, _] = waitListView;
+  auto zeSignalEvent = getSignalEvent(
+      phEvent, UR_COMMAND_EVENTS_WAIT_WITH_BARRIER, waitListView);
+  auto *pWaitEvents = waitListView.handles;
+  auto numWaitEvents = waitListView.num;
 
   ZE2UR_CALL(zeCommandListAppendBarrier,
              (zeCommandList.get(), zeSignalEvent, numWaitEvents, pWaitEvents));
@@ -1412,6 +1454,7 @@ ur_command_list_manager::endGraphCapture(ur_exp_graph_handle_t *phGraph) {
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
 
+  std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
   ze_graph_handle_t zeGraph = nullptr;
   ze_result_t ZeResult =
       ZE_CALL_NOCHECK(hContext.get()->getPlatform()->ZeGraphExt.endGraphCapture,
@@ -1426,7 +1469,6 @@ ur_command_list_manager::endGraphCapture(ur_exp_graph_handle_t *phGraph) {
   }
 
   {
-    std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
     auto hUrGraph = hContextInternal->getGraphFromZeHandle(zeGraph);
     if (!hUrGraph) {
       hUrGraph = new ur_exp_graph_handle_t_(hContextInternal, zeGraph);
@@ -1452,7 +1494,8 @@ ur_command_list_manager::appendGraph(ur_exp_executable_graph_handle_t hGraph,
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
 
-  auto zeSignalEvent = getSignalEvent(hEvent, UR_COMMAND_ENQUEUE_GRAPH_EXP);
+  auto zeSignalEvent =
+      getSignalEvent(hEvent, UR_COMMAND_ENQUEUE_GRAPH_EXP, waitListView);
   ZE2UR_CALL(
       hContextInternal->getPlatform()->ZeGraphExt.zeCommandListAppendGraphExp,
       (getZeCommandList(), hGraph->getZeHandle(), nullptr, zeSignalEvent,
@@ -1471,6 +1514,7 @@ ur_result_t ur_command_list_manager::queryGraphCaptureActive(bool *pResult) {
   if (!ZeGraphExt.zeCommandListIsGraphCaptureEnabledExp) {
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
+  std::shared_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
   ze_result_t ZeResult = ZeGraphExt.normalizeGraphQueryResult(ZE_CALL_NOCHECK(
       ZeGraphExt.zeCommandListIsGraphCaptureEnabledExp, (getZeCommandList())));
 
@@ -1490,6 +1534,7 @@ ur_result_t ur_command_list_manager::getGraph(ur_exp_graph_handle_t *phGraph) {
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
 
+  std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
   ze_graph_handle_t hZeGraph = nullptr;
   ze_result_t ZeResult =
       ZE_CALL_NOCHECK(zeGetGraph, (getZeCommandList(), &hZeGraph));
@@ -1499,7 +1544,6 @@ ur_result_t ur_command_list_manager::getGraph(ur_exp_graph_handle_t *phGraph) {
   }
 
   {
-    std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
     auto hUrGraph = hContextInternal->getGraphFromZeHandle(hZeGraph);
     if (!hUrGraph) {
       hUrGraph = new ur_exp_graph_handle_t_(hContextInternal, hZeGraph);
@@ -1527,7 +1571,7 @@ ur_result_t ur_command_list_manager::appendHostTaskExp(
              (getZeCommandList(),
               reinterpret_cast<ze_host_function_callback_t>(pfnHostTask), data,
               const_cast<void *>(reinterpret_cast<const void *>(pProperties)),
-              getSignalEvent(phEvent, UR_COMMAND_HOST_TASK_EXP),
+              getSignalEvent(phEvent, UR_COMMAND_HOST_TASK_EXP, waitListView),
               waitListView.num, waitListView.handles));
 
   return UR_RESULT_SUCCESS;

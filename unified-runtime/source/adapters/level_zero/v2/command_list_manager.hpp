@@ -24,6 +24,7 @@ struct wait_list_view {
   ze_event_handle_t *handles;
   uint32_t num;
   uint32_t max_size;
+  bool mayStartGraphCapture = false;
 
   wait_list_view(const ur_event_handle_t *phWaitEvents, uint32_t numWaitEvents);
   wait_list_view(const ur_event_handle_t *phWaitEvents, uint32_t numWaitEvents,
@@ -43,6 +44,7 @@ struct wait_list_view {
   void clear() {
     handles = nullptr;
     num = 0;
+    mayStartGraphCapture = false;
   }
 };
 
@@ -276,7 +278,11 @@ private:
   void recordSubmittedKernel(ur_kernel_handle_t hKernel);
 
   ze_event_handle_t getSignalEvent(ur_event_handle_t hUserEvent,
-                                   ur_command_t commandType);
+                                   ur_command_t commandType,
+                                   const wait_list_view &waitListView);
+
+  void setEventCaptureState(ur_event_handle_t hUserEvent,
+                            const wait_list_view &waitListView);
 
   ur_result_t appendKernelLaunchLocked(
       ur_kernel_handle_t hKernel, ze_kernel_handle_t hZeKernel,

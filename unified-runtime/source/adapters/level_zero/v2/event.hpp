@@ -148,6 +148,9 @@ public:
 
   bool isCounter() const { return flags & v2::EVENT_FLAGS_COUNTER; }
 
+  bool mayBeGraphCaptured() const { return graphCapturePossible; }
+  void setMayBeGraphCaptured(bool value) { graphCapturePossible = value; }
+
 private:
   ur_event_handle_t_(ur_context_handle_t hContext, event_variant hZeEvent,
                      v2::event_flags_t flags, v2::event_pool *pool);
@@ -166,6 +169,11 @@ protected:
   std::optional<ur_event_generation_t> batchGeneration;
   ur_command_t commandType = UR_COMMAND_FORCE_UINT32;
   ur_device_handle_t hDevice = nullptr;
+
+  // Written before publishing a submitted event; native events remain unknown.
+  // Keep captured events marked after capture ends: they cannot be used as
+  // ordinary dependencies outside their graph.
+  bool graphCapturePossible = true;
 
   v2::event_flags_t flags;
   event_profiling_data_t profilingData;
