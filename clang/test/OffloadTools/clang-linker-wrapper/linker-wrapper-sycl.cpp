@@ -386,10 +386,21 @@
 // RUN: %{old-model-link} %t_gen_old.o --sycl-device-sanitizer=address --device-linker=spir64_gen-unknown-unknown=--ocloc-options=-device --device-linker=spir64_gen-unknown-unknown=--ocloc-options=pvc,skl 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-GEN-MIXED
 // CHK-OLD-GEN-MIXED: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-fallback-bfloat16.bc [[L]]/libsycl-asan.bc [[C]]/libc.bc -o
 
-/// Device code compiled with the new offloading model (%t.o) is linked with the
-/// default libraries too when it is linked together with old model device code.
-// RUN: %{old-model-link} %t.o %t_jit_old.o 2>&1 | FileCheck %s -DL=%t.libdir -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-AND-NEW
-// CHK-OLD-AND-NEW: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc -o
+/// Old and new offloading model objects for the same target link together.
+/// Their device code is linked separately, and only the old model one with the
+/// default libraries.
+// RUN: %{old-model-link} %t.o %t_jit_old.o > %t.old-new-jit.txt 2>&1
+// RUN: FileCheck %s -DL=%t.libdir -DC=%t.libcdir --check-prefix=CHK-OLD-AND-NEW-JIT --input-file=%t.old-new-jit.txt
+// RUN: grep -e "--only-needed" %t.old-new-jit.txt | count 1
+// RUN: grep "offload-wrapper:" %t.old-new-jit.txt | count 2
+// CHK-OLD-AND-NEW-JIT-NOT: error:
+// CHK-OLD-AND-NEW-JIT: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[C]]/libc.bc -o
+// RUN: %{old-model-link} %t_aot_gpu.o %t_pvc_old.o > %t.old-new-pvc.txt 2>&1
+// RUN: FileCheck %s -DL=%t.libdir -DC=%t.libcdir --check-prefix=CHK-OLD-AND-NEW-PVC --input-file=%t.old-new-pvc.txt
+// RUN: grep -e "--only-needed" %t.old-new-pvc.txt | count 1
+// RUN: grep "offload-wrapper:" %t.old-new-pvc.txt | count 2
+// CHK-OLD-AND-NEW-PVC-NOT: error:
+// CHK-OLD-AND-NEW-PVC: llvm-link{{[^ ]*}} --only-needed --suppress-warnings {{[^ ]*}} [[L]]/libsycl-crt.bc [[L]]/libsycl-cmath.bc [[L]]/libsycl-imf.bc [[L]]/libsycl-itt-user-wrappers.bc [[L]]/libsycl-itt-compiler-wrappers.bc [[L]]/libsycl-itt-stubs.bc [[L]]/libsycl-native-bfloat16.bc [[C]]/libc.bc -o
 
 /// Libraries that are not found are reported once, also with --no-sycl-rdc.
 // RUN: %{old-model-link} %t_jit_old.o -sycl-device-library-location=%t.emptydir 2>&1 | FileCheck %s -DC=%t.libcdir -DRT=%t.rtdir --check-prefix=CHK-OLD-MISSING

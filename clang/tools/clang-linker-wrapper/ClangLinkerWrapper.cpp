@@ -1815,8 +1815,11 @@ getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
   assert(Triple.isSPIROrSPIRV() && "caller must only resolve default device "
                                    "libs for SPIR/SPIR-V targets");
   bool IsGen = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
-  // Device named by -fsycl-targets=intel_gpu_<device>, if any.
+  // Device named by -fsycl-targets=intel_gpu_<device>, if any. Old offloading
+  // model bundle triples carry it as a 4th component, not as the arch.
   StringRef GenDevice = Args.getLastArgValue(OPT_arch_EQ);
+  if (GenDevice.empty())
+    GenDevice = Triple.getEnvironmentName();
 
   SYCLSPIRDeviceLibOptions LibOpts;
   LibOpts.OffloadLib = !Args.hasArg(OPT_sycl_no_offloadlib);
@@ -2066,19 +2069,6 @@ Error extractBundledObjects(StringRef Filename, const ArgList &Args,
     if (*UnbundledFile == Filename)
       continue;
 
-    // Old-model AOT bundle triples embed the target device as a 4th
-    // dash-separated component (e.g. spir64_gen-unknown-unknown-pvc).
-    // Split it into Arch so getInputBitcodeLibrary populates OPT_arch_EQ
-    // the same way it would for a new-model object, rather than leaving it
-    // empty and making callers recover the device from the triple later.
-    StringRef DeviceArch =
-        Triple.isSPIROrSPIRV() ? Triple.getEnvironmentName() : StringRef();
-    llvm::Triple BundleTriple =
-        DeviceArch.empty()
-            ? Triple
-            : llvm::Triple(Triple.getArchName(), Triple.getVendorName(),
-                           Triple.getOSName());
-
     SmallVector<StringRef> ObjectFilePaths;
     if (sycl::isStaticArchiveFile(Filename)) {
       llvm::ErrorOr<std::unique_ptr<MemoryBuffer>> ObjList =
@@ -2102,9 +2092,8 @@ Error extractBundledObjects(StringRef Filename, const ArgList &Args,
             "SPIR-V fat objects must be generated with --offload-new-driver");
       const auto *Arg = Args.MakeArgString(
           "sycl-" +
-          (Triple.isSPIROrSPIRV() ? BundleTriple.str() + "-" + DeviceArch.str()
-                                  : BundleTriple.str()) +
-          "=" + ObjectFilePath);
+          (Triple.isSPIROrSPIRV() ? Triple.str() + "-" : Triple.str()) + "=" +
+          ObjectFilePath);
       auto Binary = getInputBitcodeLibrary(Arg);
 
       if (!Binary)
