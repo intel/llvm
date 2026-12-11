@@ -155,6 +155,7 @@ void ur_event_handle_t_::reset() {
   }
 
   batchGeneration = std::nullopt;
+  graphCapturePossible = true;
 }
 
 ze_event_handle_t ur_event_handle_t_::getZeEvent() const {

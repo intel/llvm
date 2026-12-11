@@ -50,39 +50,38 @@ private:
 
   std::array<ur_event_handle_t, numCommandLists> barrierEvents;
 
-  uint32_t getNextCommandListId(const ur_event_handle_t *phWaitEvents = nullptr,
-                                uint32_t numWaitEvents = 0) {
+  struct locked_command_list {
+    locked<std::array<ur_command_list_manager, numCommandLists>> managers;
+    size_t index;
+
+    ur_command_list_manager *operator->() { return &managers[index]; }
+  };
+
+  locked_command_list
+  getNextCommandList(const ur_event_handle_t *phWaitEvents = nullptr,
+                     uint32_t numWaitEvents = 0) {
+    auto managers = commandListManagers.lock();
     bool captureActive = false;
-    auto &cmdListManager =
-        (*commandListManagers.get_no_lock())[captureCmdListManagerIdx];
-    cmdListManager.queryGraphCaptureActive(&captureActive);
+    auto result = managers[captureCmdListManagerIdx].queryGraphCaptureActive(
+        &captureActive);
+    if (result != UR_RESULT_ERROR_UNSUPPORTED_FEATURE)
+      UR_CALL_THROWS(result);
     if (captureActive) {
-      return captureCmdListManagerIdx;
+      return {std::move(managers), captureCmdListManagerIdx};
     }
 
-    // Any waitlist event that was produced by another queue that is
-    // currently recording a graph, this operation joins that capture and must
-    // be appended on the dedicated capture command list. Remember the
-    // originating ("primary") queue so that subsequent operations - even those
-    // without an explicit dependency on the primary queue - keep being routed
-    // onto the capture command list. The L0 driver then automatically enters
-    // capture mode on that command list, putting it into a temporary recording
-    // state that lasts until the primary queue stops recording.
+    // Use the event's capture provenance, not its source queue's current state.
+    // This also avoids taking another queue's lock while it may be waiting for
+    // work submitted here. Native events conservatively remain unknown.
     for (uint32_t i = 0; i < numWaitEvents; i++) {
-      auto *srcQueue = phWaitEvents[i]->getQueue();
-      if (!srcQueue || srcQueue == this) {
-        continue;
-      }
-      bool srcCaptureActive = false;
-      if (srcQueue->queueIsGraphCapteEnabledExp(&srcCaptureActive) ==
-              UR_RESULT_SUCCESS &&
-          srcCaptureActive) {
-        return captureCmdListManagerIdx;
+      if (phWaitEvents[i]->mayBeGraphCaptured()) {
+        return {std::move(managers), captureCmdListManagerIdx};
       }
     }
 
-    return commandListIndex.fetch_add(1, std::memory_order_relaxed) %
-           numCommandLists;
+    return {std::move(managers),
+            commandListIndex.fetch_add(1, std::memory_order_relaxed) %
+                numCommandLists};
   }
 
 public:
@@ -113,9 +112,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendEventsWait(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendEventsWait(
         waitListView, createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
@@ -133,9 +131,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferRead(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferRead(
         hBuffer, blockingRead, offset, size, pDst, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -149,9 +146,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferWrite(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferWrite(
         hBuffer, blockingWrite, offset, size, pSrc, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -166,9 +162,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferReadRect(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferReadRect(
         hBuffer, blockingRead, bufferOrigin, hostOrigin, region, bufferRowPitch,
         bufferSlicePitch, hostRowPitch, hostSlicePitch, pDst, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
@@ -184,9 +179,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferWriteRect(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferWriteRect(
         hBuffer, blockingWrite, bufferOrigin, hostOrigin, region,
         bufferRowPitch, bufferSlicePitch, hostRowPitch, hostSlicePitch, pSrc,
         waitListView, createEventIfRequested(eventPool.get(), phEvent, this));
@@ -201,9 +195,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferCopy(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferCopy(
         hBufferSrc, hBufferDst, srcOffset, dstOffset, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -218,9 +211,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferCopyRect(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferCopyRect(
         hBufferSrc, hBufferDst, srcOrigin, dstOrigin, region, srcRowPitch,
         srcSlicePitch, dstRowPitch, dstSlicePitch, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
@@ -235,9 +227,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferFill(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferFill(
         hBuffer, pPattern, patternSize, offset, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -252,9 +243,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemImageRead(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemImageRead(
         hImage, blockingRead, origin, region, rowPitch, slicePitch, pDst,
         waitListView, createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -269,9 +259,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemImageWrite(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemImageWrite(
         hImage, blockingWrite, origin, region, rowPitch, slicePitch, pSrc,
         waitListView, createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -285,9 +274,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemImageCopy(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemImageCopy(
         hImageSrc, hImageDst, srcOrigin, dstOrigin, region, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -301,9 +289,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemBufferMap(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemBufferMap(
         hBuffer, blockingMap, mapFlags, offset, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this), ppRetMap);
   }
@@ -315,9 +302,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendMemUnmap(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendMemUnmap(
         hMem, pMappedPtr, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -330,9 +316,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMFill(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMFill(
         pMem, patternSize, pPattern, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -344,9 +329,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMMemcpy(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMMemcpy(
         blocking, pDst, pSrc, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -359,9 +343,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMFill2D(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMFill2D(
         pMem, pitch, patternSize, pPattern, width, height, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -375,9 +358,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMMemcpy2D(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMMemcpy2D(
         blocking, pDst, dstPitch, pSrc, srcPitch, width, height, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -390,9 +372,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMPrefetch(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMPrefetch(
         pMem, size, migrationFlags, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -402,8 +383,8 @@ public:
                                ur_event_handle_t *phEvent) override {
     wait_list_view emptyWaitList = wait_list_view(nullptr, 0);
 
-    auto commandListId = getNextCommandListId();
-    return commandListManagers.lock()[commandListId].appendUSMAdvise(
+    auto commandList = getNextCommandList();
+    return commandList->appendUSMAdvise(
         pMem, size, advice, emptyWaitList, /* 0, nullptr, */
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -416,12 +397,10 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .appendDeviceGlobalVariableWrite(
-            hProgram, name, blockingWrite, count, offset, pSrc, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendDeviceGlobalVariableWrite(
+        hProgram, name, blockingWrite, count, offset, pSrc, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t enqueueDeviceGlobalVariableRead(
@@ -432,12 +411,10 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .appendDeviceGlobalVariableRead(
-            hProgram, name, blockingRead, count, offset, pDst, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendDeviceGlobalVariableRead(
+        hProgram, name, blockingRead, count, offset, pDst, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t enqueueReadHostPipe(ur_program_handle_t hProgram,
@@ -449,9 +426,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendReadHostPipe(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendReadHostPipe(
         hProgram, pipe_symbol, blocking, pDst, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -465,9 +441,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendWriteHostPipe(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendWriteHostPipe(
         hProgram, pipe_symbol, blocking, pSrc, size, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -480,9 +455,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMAllocHelper(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMAllocHelper(
         this, pPool, size, pProperties, waitListView, ppMem,
         createEventIfRequested(eventPool.get(), phEvent, this),
         UR_USM_TYPE_DEVICE);
@@ -496,9 +470,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMAllocHelper(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMAllocHelper(
         this, pPool, size, pProperties, waitListView, ppMem,
         createEventIfRequested(eventPool.get(), phEvent, this),
         UR_USM_TYPE_SHARED);
@@ -513,9 +486,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMAllocHelper(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMAllocHelper(
         this, pPool, size, pProperties, waitListView, ppMem,
         createEventIfRequested(eventPool.get(), phEvent, this),
         UR_USM_TYPE_HOST);
@@ -528,9 +500,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendUSMFreeExp(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendUSMFreeExp(
         this, pPool, pMem, waitListView,
         createEvent(eventPool.get(), phEvent, this));
   }
@@ -548,9 +519,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].bindlessImagesImageCopyExp(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->bindlessImagesImageCopyExp(
         pSrc, pDst, pSrcImageDesc, pDstImageDesc, pSrcImageFormat,
         pDstImageFormat, pCopyRegion, imageCopyFlags, imageCopyInputTypes,
         waitListView, createEventIfRequested(eventPool.get(), phEvent, this));
@@ -564,12 +534,10 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .bindlessImagesWaitExternalSemaphoreExp(
-            hSemaphore, hasWaitValue, waitValue, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->bindlessImagesWaitExternalSemaphoreExp(
+        hSemaphore, hasWaitValue, waitValue, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t bindlessImagesSignalExternalSemaphoreExp(
@@ -580,12 +548,10 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .bindlessImagesSignalExternalSemaphoreExp(
-            hSemaphore, hasSignalValue, signalValue, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->bindlessImagesSignalExternalSemaphoreExp(
+        hSemaphore, hasSignalValue, signalValue, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t
@@ -595,12 +561,10 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .appendTimestampRecordingExp(
-            blocking, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendTimestampRecordingExp(
+        blocking, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t
@@ -611,9 +575,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendCommandBufferExp(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendCommandBufferExp(
         hCommandBuffer, waitListView,
         createEventAndRetain(eventPool.get(), phEvent, this));
   }
@@ -627,9 +590,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendNativeCommandExp(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendNativeCommandExp(
         pfnNativeEnqueue, data, numMemsInMemList, phMemList, pProperties,
         waitListView, createEventIfRequested(eventPool.get(), phEvent, this));
   }
@@ -645,13 +607,15 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .appendKernelLaunchWithArgsExp(
-            hKernel, workDim, pGlobalWorkOffset, pGlobalWorkSize,
-            pLocalWorkSize, numArgs, pArgs, launchPropList, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    ur_result_t result = commandList->releaseSubmittedKernelsOnLimit();
+    if (result != UR_RESULT_SUCCESS) {
+      return result;
+    }
+    return commandList->appendKernelLaunchWithArgsExp(
+        hKernel, workDim, pGlobalWorkOffset, pGlobalWorkSize, pLocalWorkSize,
+        numArgs, pArgs, launchPropList, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t queueBeginGraphCapteExp() override {
@@ -677,18 +641,15 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendGraph(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendGraph(
         hGraph, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t queueIsGraphCapteEnabledExp(bool *pResult) override {
-    UR_CALL(commandListManagers.lock()[captureCmdListManagerIdx]
-                .queryGraphCaptureActive(pResult));
-
-    return UR_RESULT_SUCCESS;
+    return commandListManagers.lock()[captureCmdListManagerIdx]
+        .queryGraphCaptureActive(pResult);
   }
 
   ur_result_t queueGetGraphExp(ur_exp_graph_handle_t *phGraph) override {
@@ -705,9 +666,8 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    auto commandListId =
-        getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId].appendHostTaskExp(
+    auto commandList = getNextCommandList(phEventWaitList, numEventsInWaitList);
+    return commandList->appendHostTaskExp(
         pfnHostTask, data, pProperties, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));
   }
