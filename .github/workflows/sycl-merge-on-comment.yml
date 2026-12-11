@@ -12,34 +12,54 @@
 # Behavior:
 #   * Only newly created comments are handled; edits are ignored, so nobody can
 #     turn an existing gatekeeper comment into a merge request.
-#   * The commenter must be in the llvm-gatekeepers team (or be listed in the
-#     push restrictions of the base branch). Unauthorized requests only get a
-#     "confused" reaction, no comment. Malformed "/merge ..." commands from
-#     authorized users get a short usage reply.
+#   * The commenter must be in the llvm-gatekeepers team, or be listed as a user
+#     in the push restrictions of the base branch (that lookup needs a token of
+#     a repository admin; otherwise only the team counts). Unauthorized requests
+#     only get a "confused" reaction, no comment, and never enter the per-PR
+#     merge queue. Malformed "/merge ..." commands from authorized users get a
+#     short usage reply.
+#   * The merged head is the PR head at the time the request was authorized
+#     (seconds after the comment); if the PR head changes after that, the
+#     request is refused.
 #   * Every reported check must be success, skipped or neutral. Check runs are
 #     grouped by app, workflow and name, and only the latest run of each group
 #     counts (so re-runs replace earlier attempts, but same-named checks of
 #     different workflows don't hide each other). Commit statuses count by
 #     their latest state per context. Failed, cancelled, timed out and pending
 #     checks block the merge, as do required checks of the base branch that
-#     have not reported, and a PR head with no checks at all. Any API error
-#     while collecting this information blocks the merge.
-#   * The merge uses --admin, which bypasses ALL branch protection rules of the
-#     base branch, including required reviews and conversation resolution, not
-#     only status checks. The gatekeeper's "/merge" is the approval decision.
-#     This requires the bot account to be allowed to bypass branch protection.
-#   * Always creates a merge commit (GitHub "merge" method == git merge --no-ff),
-#     so a pulldown can never be fast-forwarded into the base branch. The merge
-#     is pinned to the checked head commit (--match-head-commit); the base
-#     branch, title and body are re-read right before merging.
+#     have not reported, and a PR head with no checks at all. GitHub Actions
+#     workflow runs on the head (latest per workflow and event) must have
+#     succeeded too, which catches workflows that are still queued, wait for
+#     approval or failed to start. Any API error while collecting this
+#     information blocks the merge.
+#   * The gatekeeper's "/merge" is the approval decision. The bot pushes the
+#     merge commit directly to the base branch, so branch protection rules for
+#     pull requests (required reviews, conversation resolution, ...) are not
+#     enforced for these merges.
+#   * Always creates a merge commit, like "git merge --no-ff", so a pulldown
+#     can never be fast-forwarded into the base branch. The commit is created
+#     with git (merge-tree + commit-tree in a partial clone without a working
+#     tree): the first parent is the base tip and the second parent is exactly
+#     the checked PR head. It is pushed as a fast-forward of the base branch;
+#     if the base moved in the meantime (e.g. another PR was merged), the merge
+#     is redone on the new base tip, up to 3 times. The base, head, title and
+#     body are re-read right before merging. GitHub marks the PR as merged once
+#     its head commit is on the base branch.
 #
 # Requirements:
-#   * Secret SYCL_MERGE_BOT_TOKEN: token of the merge bot account with
-#     - repo write access and permission to bypass branch protection on the
-#       target branches,
-#     - read:org, to read llvm-gatekeepers team membership.
-#   * Repository setting "Allow merge commits" enabled, and no
-#     "Require linear history" rule on the target branches.
+#   * Secret SYCL_MERGE_BOT_TOKEN: token of the merge bot account, which
+#     - can push to the protected target branches (e.g. repository admin, or
+#       allowed to bypass the branch protection's pull request requirement),
+#     - has the scopes repo, read:org (to read llvm-gatekeepers membership) and
+#       workflow (to push merges that change files under .github/workflows),
+#     - is SSO-authorized for the intel organization.
+#   * Optional repository variables MERGE_BOT_NAME and MERGE_BOT_EMAIL: the
+#     identity used for merge commits. Default: the token's account and its
+#     GitHub noreply e-mail address.
+#   * Merge commits are not signed, so this doesn't work for branches that
+#     require signed commits.
+#   * No repository merge settings are needed; "Allow merge commits" can stay
+#     disabled, because pull requests are not merged through GitHub's merge API.
 
 name: Merge PR on /merge comment
 
@@ -50,32 +70,31 @@ on:
 permissions: {}
 
 jobs:
-  merge:
+  # Parses the command and checks the commenter. Runs outside of the per-PR
+  # concurrency group, so requests from unauthorized users can't cancel a
+  # queued request of a gatekeeper.
+  authorize:
     # Cheap pre-filter; the exact command is validated in the first step.
     if: >-
       github.repository == 'intel/llvm' &&
       github.event.issue.pull_request &&
-      startsWith(github.event.comment.body, '/merge')
+      contains(github.event.comment.body, '/merge')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Serialize requests per PR. Job-level (not workflow-level) so that skipped
-    # runs, triggered by any other comment on the PR, don't join the group.
-    # Note: even with cancel-in-progress: false, a concurrency group holds at
-    # most one running and one pending job; a newly queued job cancels the
-    # pending one. E.g. with a "/merge" running, a queued "/merge" is cancelled
-    # by a later "/merge --ignore-checks", and only the latest request runs.
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.event.issue.number }}
-      cancel-in-progress: false
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.cmd.outputs.mode }}
+      base: ${{ steps.auth.outputs.base }}
+      head: ${{ steps.auth.outputs.head }}
+      ok: ${{ steps.auth.outputs.ok }}
     env:
       GH_TOKEN: ${{ secrets.SYCL_MERGE_BOT_TOKEN }}
       REPO: ${{ github.repository }}
-      ORG: intel  # gatekeepers team lives in the intel org
       PR: ${{ github.event.issue.number }}
       COMMENTER: ${{ github.event.comment.user.login }}
       COMMENT_ID: ${{ github.event.comment.id }}
-      TEAM: llvm-gatekeepers
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ORG: intel  # gatekeepers team lives in the intel org
+      TEAM: llvm-gatekeepers
     steps:
       - name: Parse command
         id: cmd
@@ -100,48 +119,58 @@ jobs:
           echo "mode=${mode:-none}"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
 
-      - name: Acknowledge comment
-        if: steps.cmd.outputs.mode == 'strict' || steps.cmd.outputs.mode == 'ignore-checks'
-        run: |
-          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
-            -f content=eyes >/dev/null || true
-
       - name: Check commenter is authorized
         id: auth
         if: steps.cmd.outputs.mode != ''
         shell: bash
         run: |
           set -uo pipefail
-          fail() {
-            echo "FAIL_REASON=$1" >> "$GITHUB_ENV"
-            exit 1
-          }
-          base=$(gh pr view "$PR" -R "$REPO" --json baseRefName --jq .baseRefName) ||
-            fail "Could not read the PR's base branch."
-          echo "base=$base" >> "$GITHUB_OUTPUT"
+          # Never fails: unauthorized (or unverifiable) requests only get a
+          # reaction, no comment or @mention, to avoid spam.
+          # The head at this point (seconds after the comment) is the one the
+          # gatekeeper asked to merge; the merge job refuses if it changes.
+          pr=$(gh pr view "$PR" -R "$REPO" --json baseRefName,headRefOid) || pr='{}'
+          base=$(jq -r '.baseRefName // empty' <<< "$pr")
+          head=$(jq -r '.headRefOid // empty' <<< "$pr")
+          {
+            echo "base=$base"
+            echo "head=$head"
+          } >> "$GITHUB_OUTPUT"
+          if [[ -z "$base" || -z "$head" ]]; then
+            echo "Could not read the PR's base branch and head."
+            exit 0
+          fi
 
           # 404 (not a member) and any API error both mean "not authorized".
           state=$(gh api "orgs/$ORG/teams/$TEAM/memberships/$COMMENTER" --jq .state 2>/dev/null || true)
           if [[ "$state" == "active" ]]; then
             echo "$COMMENTER is an active member of $TEAM"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # Fallback: user is explicitly allowed to push to the protected branch.
-          if gh api "repos/$REPO/branches/$base/protection/restrictions/users" \
-               --jq '.[].login' 2>/dev/null | grep -qxF "$COMMENTER"; then
-            echo "$COMMENTER has push access to $base"
-            exit 0
+          # Fallback: user is listed in the push restrictions of the base branch.
+          # 404 means the branch has no push restrictions; this endpoint needs a
+          # repository admin token.
+          if users=$(gh api "repos/$REPO/branches/$base/protection/restrictions/users" --jq '.[].login' 2>&1); then
+            if grep -qxF "$COMMENTER" <<< "$users"; then
+              echo "$COMMENTER has push access to $base"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            echo "Push restrictions of $base not available: $users"
           fi
-
-          # Don't comment (or @mention) for unauthorized users, to avoid spam;
-          # the failure is only signalled by a reaction.
           echo "$COMMENTER is not in $ORG/$TEAM and has no merge right for $base."
-          echo "QUIET_FAILURE=1" >> "$GITHUB_ENV"
-          exit 1
+
+      - name: Reject unauthorized request
+        if: steps.cmd.outputs.mode != '' && steps.auth.outputs.ok != 'true'
+        run: |
+          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+            -f content=confused >/dev/null || true
 
       - name: Reply with usage
-        if: steps.cmd.outputs.mode == 'usage'
+        if: steps.cmd.outputs.mode == 'usage' && steps.auth.outputs.ok == 'true'
         shell: bash
         run: |
           gh pr comment "$PR" -R "$REPO" --body \
@@ -149,13 +178,44 @@ jobs:
           gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
             -f content=confused >/dev/null || true
 
+      - name: Acknowledge comment
+        if: >-
+          steps.auth.outputs.ok == 'true' &&
+          (steps.cmd.outputs.mode == 'strict' || steps.cmd.outputs.mode == 'ignore-checks')
+        run: |
+          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+            -f content=eyes >/dev/null || true
+
+  merge:
+    needs: authorize
+    if: >-
+      needs.authorize.outputs.ok == 'true' &&
+      (needs.authorize.outputs.mode == 'strict' || needs.authorize.outputs.mode == 'ignore-checks')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Serialize authorized requests per PR. Note: even with
+    # cancel-in-progress: false, a concurrency group holds at most one running
+    # and one pending job; a newly queued job cancels the pending one. E.g. with
+    # a "/merge" running, a queued "/merge" is cancelled by a later
+    # "/merge --ignore-checks", and only the latest request runs.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.SYCL_MERGE_BOT_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
       - name: Check PR is mergeable
         id: check
-        if: steps.cmd.outputs.mode == 'strict' || steps.cmd.outputs.mode == 'ignore-checks'
         shell: bash
         env:
-          BASE: ${{ steps.auth.outputs.base }}
-          MODE: ${{ steps.cmd.outputs.mode }}
+          BASE: ${{ needs.authorize.outputs.base }}
+          AUTH_HEAD: ${{ needs.authorize.outputs.head }}
+          MODE: ${{ needs.authorize.outputs.mode }}
         run: |
           set -uo pipefail
           fail() {
@@ -176,17 +236,25 @@ jobs:
           echo "$info"
           head=$(jq -r .headRefOid <<< "$info")
 
+          [[ "$head" == "$AUTH_HEAD" ]] || fail "The PR head changed after the /merge comment. Please check the new commits and comment again."
           [[ "$(jq -r .baseRefName <<< "$info")" == "$BASE" ]] || fail "The base branch changed during the merge request. Please comment again."
           [[ "$(jq -r .state <<< "$info")" == "OPEN" ]] || fail "PR is not open."
           [[ "$(jq -r .isDraft <<< "$info")" == "false" ]] || fail "PR is a draft."
           [[ "$mergeable" == "MERGEABLE" ]] || fail "PR is not mergeable (mergeable=$mergeable). Please resolve conflicts first."
 
-          # Map check suites of GitHub Actions runs to their workflow, so check
-          # runs can be grouped per workflow.
-          workflows=$(gh api --paginate "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
-                        --jq '.workflow_runs[] | {key: (.check_suite_id | tostring), value: (.workflow_id | tostring)}' |
-                      jq -s 'from_entries') ||
+          # GitHub Actions workflow runs on the head: latest per workflow and
+          # event. Catches runs without (complete) check runs, e.g. queued,
+          # waiting for approval (action_required) or startup_failure.
+          wfruns=$(gh api --paginate "repos/$REPO/actions/runs?head_sha=$head&per_page=100" \
+                     --jq '.workflow_runs[] | {name, id, status, conclusion, event, wf: (.workflow_id | tostring), suite: (.check_suite_id | tostring)}' |
+                   jq -s '.') ||
             fail "Could not read the workflow runs of the PR head."
+          # Map check suites to their workflow, so check runs can be grouped per workflow.
+          workflows=$(jq 'map({key: .suite, value: .wf}) | from_entries' <<< "$wfruns")
+          wfstates=$(jq 'group_by("\(.wf)/\(.event)") | map(max_by(.id)) | map({name: "workflow \(.name) (\(.event))", suite, state:
+                       (if .status != "completed" then "pending"
+                        elif (.conclusion | IN("success", "skipped", "neutral")) then "pass"
+                        else .conclusion end)})' <<< "$wfruns")
 
           # Check runs: latest run per (app, workflow, name). Re-runs replace
           # earlier attempts; same-named checks of different workflows don't.
@@ -196,7 +264,7 @@ jobs:
                    --jq '.check_runs[] | {name, id, status, conclusion, app: .app.id, suite: (.check_suite.id | tostring)}' |
                  jq -s --argjson wf "$workflows" '
                    map(. + {key: "\(.app)/\($wf[.suite] // "suite-\(.suite)")/\(.name)"})
-                   | group_by(.key) | map(max_by(.id)) | map({name, state:
+                   | group_by(.key) | map(max_by(.id)) | map({name, suite, state:
                      (if .status != "completed" then "pending"
                       elif (.conclusion | IN("success", "skipped", "neutral")) then "pass"
                       else .conclusion end)})') ||
@@ -209,22 +277,46 @@ jobs:
                        (if .state == "success" then "pass" else .state end)})') ||
             fail "Could not read the commit statuses of the PR head."
           checks=$(jq -s 'add' <<< "$runs $statuses")
+          # Workflow runs count as problems, but not as "checks reported", and
+          # only if none of their own check runs already shows the problem.
+          wfproblems=$(jq --argjson runs "$runs" '
+                         ([$runs[] | select(.state != "pass") | .suite]) as $bad
+                         | [.[] | select(.state != "pass" and ((.suite | IN($bad[])) | not))]' <<< "$wfstates")
 
           # Required checks of the base branch (classic protection and rulesets).
           # A protected branch whose protection details are not visible to the
           # token is an error, not "no required checks".
-          classic=$(gh api "repos/$REPO/branches/$BASE" --jq '
-                      if .protected and .protection == null then error("protection details not visible")
-                      else [.protection.required_status_checks.contexts[]?] end') ||
-            fail "Could not read the branch protection of \`$BASE\`."
-          rules=$(gh api "repos/$REPO/rules/branches/$BASE" --jq '
-                    [.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]') ||
+          branch=$(gh api "repos/$REPO/branches/$BASE") ||
+            fail "Could not read the branch \`$BASE\`."
+          if [[ "$(jq '.protected and .protection == null' <<< "$branch")" == "true" ]]; then
+            # Details not included: ask the protection endpoint. 404 "Branch not
+            # protected" means only rulesets apply (handled below).
+            rc=0
+            prot=$(gh api "repos/$REPO/branches/$BASE/protection" 2>&1) || rc=$?
+            if (( rc == 0 )); then
+              classic=$(jq '[.required_status_checks.contexts[]?]' <<< "$prot")
+            elif grep -q "Branch not protected" <<< "$prot"; then
+              classic='[]'
+            else
+              echo "$prot"
+              fail "Could not read the branch protection of \`$BASE\`."
+            fi
+          else
+            classic=$(jq '[.protection.required_status_checks.contexts[]?]' <<< "$branch")
+          fi
+          rules=$(gh api --paginate "repos/$REPO/rules/branches/$BASE?per_page=100" --jq '
+                    .[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' |
+                  jq -R . | jq -s .) ||
             fail "Could not read the rulesets of \`$BASE\`."
           required=$(jq -s 'add | unique' <<< "$classic $rules")
 
-          problems=$(jq -r --argjson req "$required" '
-              ([.[] | select(.state != "pass") | "\(.state): \(.name)"]
-               + ($req - map(.name) | map("missing (required): \(.)"))
+          problems=$(jq -r --argjson req "$required" --argjson wfp "$wfproblems" '
+              # Names come from the PR (e.g. job names) and end up in a PR
+              # comment: put them in code spans so they cannot mention anyone.
+              def code: "`" + gsub("[`\r\n]"; " ") + "`";
+              ([.[] | select(.state != "pass") | "\(.state): \(.name | code)"]
+               + ($req - map(.name) | map("missing (required): \(code)"))
+               + ($wfp | map("\(.state): \(.name | code)"))
                + (if length == 0 then ["no checks reported on the PR head"] else [] end))
               | .[]' <<< "$checks")
           echo "Checks on $head: $(jq length <<< "$checks") reported, $(jq length <<< "$required") required"
@@ -250,51 +342,185 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Merge
-        if: steps.cmd.outputs.mode == 'strict' || steps.cmd.outputs.mode == 'ignore-checks'
         shell: bash
         env:
-          BASE: ${{ steps.auth.outputs.base }}
+          BASE: ${{ needs.authorize.outputs.base }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
           IGNORED: ${{ steps.check.outputs.ignored }}
+          BOT_NAME: ${{ vars.MERGE_BOT_NAME }}
+          BOT_EMAIL: ${{ vars.MERGE_BOT_EMAIL }}
         run: |
           set -uo pipefail
           fail() {
             echo "FAIL_REASON=$1" >> "$GITHUB_ENV"
             exit 1
           }
-          msg="Merging into \`$BASE\` with a merge commit, requested by @$COMMENTER. Log: $RUN_URL"
-          if [[ -n "$IGNORED" ]]; then
-            msg+=$'\n\n'"Ignoring checks that are not green (\`--ignore-checks\`):"$'\n'"$IGNORED"
-          fi
-          gh pr comment "$PR" -R "$REPO" --body "$msg" || true
-
-          # Re-read the base, title and body right before merging. GitHub's merge
-          # API cannot pin the base branch the way --match-head-commit pins the
-          # head, and the title/body may have been edited since the comment.
-          meta=$(gh pr view "$PR" -R "$REPO" --json baseRefName,title,body) ||
+          # Re-read the PR right before merging: the base or head may have
+          # changed, and the title/body may have been edited since the comment.
+          meta=$(gh pr view "$PR" -R "$REPO" --json baseRefName,headRefOid,title,body) ||
             fail "Could not read the PR before merging."
           cur=$(jq -r .baseRefName <<< "$meta")
           if [[ "$cur" != "$BASE" ]]; then
             fail "The base branch changed from \`$BASE\` to \`$cur\` during the merge request. Please comment again."
           fi
-          title=$(jq -r .title <<< "$meta")
-          body=$(jq -r '.body // ""' <<< "$meta")
+          if [[ "$(jq -r .headRefOid <<< "$meta")" != "$HEAD_SHA" ]]; then
+            fail "The PR head changed after the checks. Please comment again."
+          fi
+          title=$(jq -r .title <<< "$meta" | tr -d '\r')
+          body=$(jq -r '.body // ""' <<< "$meta" | tr -d '\r')
 
-          # --merge: always create a merge commit, keeping all PR commits as-is.
-          gh pr merge "$PR" -R "$REPO" --merge --admin \
-            --match-head-commit "$HEAD_SHA" --subject "$title" --body "$body" ||
-            fail "GitHub rejected the merge (head moved, conflict, or branch protection). See the log."
+          # Identity of the merge commit: the optional repository variables,
+          # otherwise the account that owns the token.
+          if [[ -z "$BOT_NAME" || -z "$BOT_EMAIL" ]]; then
+            user=$(gh api user --jq '"\(.id) \(.login)"') || fail "Could not read the bot account."
+            read -r bot_id bot_login <<< "$user"
+            BOT_NAME=${BOT_NAME:-$bot_login}
+            BOT_EMAIL=${BOT_EMAIL:-"$bot_id+$bot_login@users.noreply.github.com"}
+          fi
 
-          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
-            -f content=rocket >/dev/null || true
+          {
+            printf '%s\n' "$title"
+            if [[ -n "$body" ]]; then
+              printf '\n%s\n' "$body"
+            fi
+            printf '\nMerged via /merge in #%s, requested by %s.\n' "$PR" "$COMMENTER"
+          } > "$RUNNER_TEMP/msg"
+
+          # Partial clone: commits and trees only, no file contents and no
+          # working tree. merge-tree fetches the few file contents it needs.
+          gh auth setup-git || fail "Could not set up git credentials."
+          git init -q "$RUNNER_TEMP/merge" && cd "$RUNNER_TEMP/merge" || fail "Could not create a git repository."
+          git remote add origin "https://github.com/$REPO.git"
+
+          pushed=
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --filter=blob:none origin \
+                "+refs/heads/$BASE:refs/remotes/origin/base" "+refs/pull/$PR/head:refs/remotes/origin/pr" ||
+              fail "Could not fetch \`$BASE\` and the PR head."
+            if [[ "$(git rev-parse refs/remotes/origin/pr)" != "$HEAD_SHA" ]]; then
+              fail "The PR head changed after the checks. Please comment again."
+            fi
+            base_sha=$(git rev-parse refs/remotes/origin/base)
+            rc=0
+            git merge-base --is-ancestor "$HEAD_SHA" "$base_sha" || rc=$?
+            if (( rc == 0 )); then
+              fail "The PR head is already part of \`$BASE\`."
+            elif (( rc != 1 )); then
+              fail "git merge-base failed (exit code $rc)."
+            fi
+
+            # Like "git merge --no-ff": always a new merge commit, first parent
+            # the base tip, second parent the checked PR head.
+            rc=0
+            out=$(git merge-tree --write-tree "$base_sha" "$HEAD_SHA") || rc=$?
+            if (( rc == 1 )); then
+              echo "$out"
+              fail "Merging the PR into \`$BASE\` has conflicts. Please merge \`$BASE\` into the PR branch, resolve them, and comment again."
+            elif (( rc != 0 )); then
+              fail "git merge-tree failed (exit code $rc)."
+            fi
+            tree=$(head -n 1 <<< "$out")
+            commit=$(GIT_AUTHOR_NAME="$BOT_NAME" GIT_AUTHOR_EMAIL="$BOT_EMAIL" \
+                     GIT_COMMITTER_NAME="$BOT_NAME" GIT_COMMITTER_EMAIL="$BOT_EMAIL" \
+                     git commit-tree "$tree" -p "$base_sha" -p "$HEAD_SHA" -F "$RUNNER_TEMP/msg") ||
+              fail "Could not create the merge commit."
+            echo "Attempt $attempt: merge commit $commit, parents $base_sha ($BASE) and $HEAD_SHA (PR head)"
+
+            # A plain push only fast-forwards: it is rejected if the base moved.
+            # push.negotiate lets the server tell which commits it already has,
+            # so PR commits (e.g. upstream history of a pulldown) aren't re-sent
+            # even when the PR head isn't on a branch the server advertises.
+            rc=0
+            git -c push.negotiate=true push -q origin "$commit:refs/heads/$BASE" || rc=$?
+            if (( rc == 0 )); then
+              pushed=1
+              break
+            fi
+            # Rejected. If the base moved (e.g. another PR was merged), redo the
+            # merge on the new tip; otherwise the bot can't push to the branch.
+            cur_base=$(git ls-remote origin "refs/heads/$BASE" | cut -f1)
+            if [[ "$cur_base" == "$base_sha" ]]; then
+              fail "Pushing the merge commit to \`$BASE\` was rejected although the branch didn't move; see git's message in the log. The bot may not be allowed to push to it."
+            fi
+            echo "$BASE moved to $cur_base in the meantime; merging again."
+          done
+          if [[ -z "$pushed" ]]; then
+            fail "Pushing the merge commit to \`$BASE\` was rejected 3 times because the branch kept moving. Please comment again."
+          fi
+
+          msg="Merged into \`$BASE\` as $commit (merge commit), requested by @$COMMENTER. Log: $RUN_URL"
+          if [[ -n "$IGNORED" ]]; then
+            msg+=$'\n\n'"Checks that were not green were ignored (\`--ignore-checks\`):"$'\n'"$IGNORED"
+          fi
+          gh pr comment "$PR" -R "$REPO" --body "$msg" || true
+
+          # GitHub marks the PR as merged once its head commit is on the base.
+          merged=
+          for i in $(seq 1 12); do
+            if [[ "$(gh pr view "$PR" -R "$REPO" --json state --jq .state)" == "MERGED" ]]; then
+              merged=1
+              break
+            fi
+            sleep 5
+          done
+          if [[ -n "$merged" ]]; then
+            gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+              -f content=rocket >/dev/null || true
+          else
+            # E.g. the head changed after it was fetched: the checked commits are
+            # merged, the newer ones are not.
+            cur=$(gh pr view "$PR" -R "$REPO" --json headRefOid --jq .headRefOid || true)
+            if [[ -n "$cur" && "$cur" != "$HEAD_SHA" ]]; then
+              note="The PR head changed while merging: only the checked head $HEAD_SHA is merged, newer commits are not."
+            else
+              note="GitHub has not marked this PR as merged yet."
+            fi
+            gh pr comment "$PR" -R "$REPO" --body \
+              "@$COMMENTER Merge commit $commit was pushed to \`$BASE\`. $note Log: $RUN_URL" || true
+          fi
 
       - name: Report failure
-        if: failure()
+        if: failure() || cancelled()
+        shell: bash
+        env:
+          BASE: ${{ needs.authorize.outputs.base }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          reason=${FAIL_REASON:-}
+          if [[ -z "$reason" && "$JOB_STATUS" == "cancelled" ]]; then
+            reason="the job was cancelled or timed out. Check \`$BASE\` and the log to see whether the merge commit was pushed."
+          fi
+          gh pr comment "$PR" -R "$REPO" \
+            --body "@$COMMENTER Merge failed: ${reason:-unexpected error}"$'\n\n'"Log: $RUN_URL" || true
+          gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
+            -f content=confused >/dev/null || true
+
+  # A merge job that was cancelled before it could report, e.g. because a newer
+  # request on the same PR replaced it in the concurrency queue, says nothing
+  # by itself.
+  report-cancelled:
+    needs: [authorize, merge]
+    if: always() && needs.merge.result == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.SYCL_MERGE_BOT_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Report cancelled request
         shell: bash
         run: |
-          if [[ -z "${QUIET_FAILURE:-}" ]]; then
-            gh pr comment "$PR" -R "$REPO" \
-              --body "@$COMMENTER Merge failed: ${FAIL_REASON:-unexpected error}"$'\n\n'"Log: $RUN_URL" || true
+          set -uo pipefail
+          # Skip if the merge job already reported; its comments link this run.
+          n=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+                --jq ".[] | select(.id > $COMMENT_ID and (.body | contains(\$ENV.RUN_URL))) | .id" | wc -l) || n=0
+          if (( n == 0 )); then
+            gh pr comment "$PR" -R "$REPO" --body \
+              "@$COMMENTER This merge request was cancelled before it finished, e.g. because a newer \`/merge\` request on this PR replaced it in the queue. Comment again if it is still needed. Log: $RUN_URL" || true
           fi
           gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
             -f content=confused >/dev/null || true
