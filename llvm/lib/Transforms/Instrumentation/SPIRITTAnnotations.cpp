@@ -184,8 +184,8 @@ void insertSimpleInstrumentationCall(Module &M, StringRef Name,
 //   __itt_mem_order_release = 2,        // SPIR-V 0x4
 //   __itt_mem_order_acquire_release = 3 // SPIR-V 0x8
 // }
-// which isn't 1:1 mapped on SPIR-V memory ordering mask (aside of a
-// differencies in values between SYCL mem order and SPIR-V mem order, SYCL RT
+// which isn't 1:1 mapped on SPIR-V memory ordering mask (aside from
+// differences in values between SYCL mem order and SPIR-V mem order, SYCL RT
 // also applies Memory Semantic mask, like WorkgroupMemory (0x100)), need to
 // align it.
 constexpr uint32_t getITTMemOrder(uint64_t MemSemantics) {
