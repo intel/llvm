@@ -1,9 +1,16 @@
 // RUN: %clangxx -fsycl -fsyntax-only %s
 
-#define SYCL_EXT_ONEAPI_COMPLEX
-
-#include <sycl/ext/oneapi/experimental/complex/complex.hpp>
+// The extension must be available from <sycl/sycl.hpp> alone, with the
+// feature-test macro predefined by the implementation.
 #include <sycl/sycl.hpp>
+
+// Needed for the conversions from and to std::complex.
+#include <complex>
+
+#ifndef SYCL_EXT_ONEAPI_COMPLEX
+#error "SYCL_EXT_ONEAPI_COMPLEX is not defined"
+#endif
+static_assert(SYCL_EXT_ONEAPI_COMPLEX == 1);
 
 using namespace sycl::ext::oneapi::experimental;
 

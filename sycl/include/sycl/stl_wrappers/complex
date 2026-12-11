@@ -56,6 +56,8 @@
 #include <sycl/group_algorithm.hpp>
 // sycl::detail::isComplex
 #include <sycl/known_identity.hpp>
+// sycl::ext::oneapi::experimental::cplx::detail::__is_std_gencomplex:
+#include <sycl/ext/oneapi/experimental/complex/detail/common.hpp>
 
 namespace __spv {
 struct complex_float {
@@ -108,6 +110,17 @@ struct is_complex<T, std::enable_if_t<std::is_same_v<std::remove_cv_t<T>, std::c
                                       std::is_same_v<std::remove_cv_t<T>, std::complex<double>>>>
     : public std::true_type {};
 
+} // namespace detail
+
+namespace ext::oneapi::experimental::cplx::detail {
+// Enables the conversions between std::complex and the complex class of
+// sycl_ext_oneapi_complex.
+template <typename T>
+struct __is_std_gencomplex<std::complex<T>>
+    : std::bool_constant<is_genfloat<T>::value> {};
+} // namespace ext::oneapi::experimental::cplx::detail
+
+namespace detail {
 #ifdef __SYCL_DEVICE_ONLY__
 template <typename T>
 struct GroupOpTag<

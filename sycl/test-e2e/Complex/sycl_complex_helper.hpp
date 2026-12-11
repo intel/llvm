@@ -1,8 +1,8 @@
 #include <cmath>
+#include <complex>
 #include <iomanip>
 #include <iostream>
 
-#define SYCL_EXT_ONEAPI_COMPLEX
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/experimental/complex/complex.hpp>
 
