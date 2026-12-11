@@ -10974,13 +10974,14 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     }
 
     // If the temp file conflicts with any resulting file, then avoid
-    // overwriting it.
+    // overwriting it. The top-level output always keeps the name the user
+    // requested (e.g. via -o, /o or /Fo).
     const auto &ResultFiles = C.getResultFiles();
     const auto CollidingFilenameIt =
         llvm::find_if(ResultFiles, [NamedOutput](const auto &It) {
           return StringRef(NamedOutput) == It.second;
         });
-    if (CollidingFilenameIt != ResultFiles.end()) {
+    if (!AtTopLevel && CollidingFilenameIt != ResultFiles.end()) {
       // Upon any collision, a unique hash will be appended to the filename,
       // similar to what is done for temporary files in the regular flow.
       StringRef CollidingName(CollidingFilenameIt->second);
