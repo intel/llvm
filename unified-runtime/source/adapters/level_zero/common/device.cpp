@@ -324,7 +324,8 @@ getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
     SubdeviceId = ZesDeviceData.SubDeviceId;
     return UR_RESULT_SUCCESS;
   }
-  if (Device->isSubDevice()) {
+  if (Device->isSubDevice() ||
+      (Device->ZeDeviceProperties->flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)) {
     SubdeviceId = Device->ZeDeviceProperties->subdeviceId;
     return UR_RESULT_SUCCESS;
   }
@@ -423,12 +424,19 @@ static ur_result_t getFreeMemoryFromSysman(ur_device_handle_t Device,
   return readSysmanFreeMemory(
       ZesMemHandles, SubdeviceId,
       [](zes_mem_handle_t Module, zes_mem_properties_t *Properties) {
-        ZE2UR_CALL(zesMemoryGetProperties, (Module, Properties));
-        return UR_RESULT_SUCCESS;
+        const auto Result =
+            ZE_CALL_NOCHECK(zesMemoryGetProperties, (Module, Properties));
+        if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+            Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+          return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+        return ze2urResult(Result);
       },
       [](zes_mem_handle_t Module, zes_mem_state_t *State) {
-        ZE2UR_CALL(zesMemoryGetState, (Module, State));
-        return UR_RESULT_SUCCESS;
+        const auto Result = ZE_CALL_NOCHECK(zesMemoryGetState, (Module, State));
+        if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+            Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+          return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+        return ze2urResult(Result);
       },
       FreeMemory);
 }

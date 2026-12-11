@@ -10,6 +10,8 @@
 // RUN: %maybe-v2 env -u ZE_AFFINITY_MASK SYCL_UR_USE_LEVEL_ZERO_V2=1 ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE ZES_ENABLE_SYSMAN=1 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=1 UR_L0_ENABLE_ZESINIT_DEFAULT=0 ./free_memory_info-test
 // RUN: %maybe-v1 env -u ZE_AFFINITY_MASK SYCL_UR_USE_LEVEL_ZERO_V2=0 ZE_FLAT_DEVICE_HIERARCHY=COMBINED ZES_ENABLE_SYSMAN=1 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=1 UR_L0_ENABLE_ZESINIT_DEFAULT=0 ./free_memory_info-test
 // RUN: %maybe-v2 env -u ZE_AFFINITY_MASK SYCL_UR_USE_LEVEL_ZERO_V2=1 ZE_FLAT_DEVICE_HIERARCHY=COMBINED ZES_ENABLE_SYSMAN=1 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=1 UR_L0_ENABLE_ZESINIT_DEFAULT=0 ./free_memory_info-test
+// RUN: %maybe-v1 env ZE_AFFINITY_MASK=0 SYCL_UR_USE_LEVEL_ZERO_V2=0 ZE_FLAT_DEVICE_HIERARCHY=COMBINED ZES_ENABLE_SYSMAN=1 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=1 UR_L0_ENABLE_ZESINIT_DEFAULT=0 ./free_memory_info-test
+// RUN: %maybe-v2 env ZE_AFFINITY_MASK=0 SYCL_UR_USE_LEVEL_ZERO_V2=1 ZE_FLAT_DEVICE_HIERARCHY=COMBINED ZES_ENABLE_SYSMAN=1 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=1 UR_L0_ENABLE_ZESINIT_DEFAULT=0 ./free_memory_info-test
 // RUN: %maybe-v1 env -u ZE_AFFINITY_MASK SYCL_UR_USE_LEVEL_ZERO_V2=0 ZE_FLAT_DEVICE_HIERARCHY=FLAT ZES_ENABLE_SYSMAN=0 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=0 UR_L0_ENABLE_ZESINIT_DEFAULT=1 ./free_memory_info-test
 // RUN: %maybe-v2 env -u ZE_AFFINITY_MASK SYCL_UR_USE_LEVEL_ZERO_V2=1 ZE_FLAT_DEVICE_HIERARCHY=FLAT ZES_ENABLE_SYSMAN=0 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=0 UR_L0_ENABLE_ZESINIT_DEFAULT=1 ./free_memory_info-test
 // RUN: %maybe-v1 env -u ZE_AFFINITY_MASK SYCL_UR_USE_LEVEL_ZERO_V2=0 ZE_FLAT_DEVICE_HIERARCHY=COMPOSITE ZES_ENABLE_SYSMAN=0 UR_L0_ENABLE_SYSMAN_ENV_DEFAULT=0 UR_L0_ENABLE_ZESINIT_DEFAULT=1 ./free_memory_info-test
@@ -107,7 +109,13 @@ struct urLevelZeroFreeMemoryTest : uur::urDeviceTest {
 
   void checkLegacyModules(ur_device_handle_t Device, ze_device_handle_t Native,
                           std::optional<uint32_t> SubdeviceId) {
-    auto SysmanDevice = reinterpret_cast<zes_device_handle_t>(Native);
+    checkSysmanModules(Device, reinterpret_cast<zes_device_handle_t>(Native),
+                       SubdeviceId);
+  }
+
+  void checkSysmanModules(ur_device_handle_t Device,
+                          zes_device_handle_t SysmanDevice,
+                          std::optional<uint32_t> SubdeviceId) {
     uint32_t Count = 0;
     const auto Result =
         zesDeviceEnumMemoryModules(SysmanDevice, &Count, nullptr);
@@ -129,13 +137,27 @@ struct urLevelZeroFreeMemoryTest : uur::urDeviceTest {
     for (auto Module : Modules) {
       zes_mem_properties_t Properties{};
       Properties.stype = ZES_STRUCTURE_TYPE_MEM_PROPERTIES;
-      ASSERT_EQ(zesMemoryGetProperties(Module, &Properties), ZE_RESULT_SUCCESS);
+      const auto PropertiesResult = zesMemoryGetProperties(Module, &Properties);
+      if (PropertiesResult == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+          PropertiesResult == ZE_RESULT_ERROR_UNSUPPORTED_VERSION) {
+        ASSERT_NO_FATAL_FAILURE(
+            checkQueries(Device, UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION));
+        return;
+      }
+      ASSERT_EQ(PropertiesResult, ZE_RESULT_SUCCESS);
       if (SubdeviceId &&
           (!Properties.onSubdevice || Properties.subdeviceId != *SubdeviceId))
         continue;
       zes_mem_state_t State{};
       State.stype = ZES_STRUCTURE_TYPE_MEM_STATE;
-      ASSERT_EQ(zesMemoryGetState(Module, &State), ZE_RESULT_SUCCESS);
+      const auto StateResult = zesMemoryGetState(Module, &State);
+      if (StateResult == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+          StateResult == ZE_RESULT_ERROR_UNSUPPORTED_VERSION) {
+        ASSERT_NO_FATAL_FAILURE(
+            checkQueries(Device, UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION));
+        return;
+      }
+      ASSERT_EQ(StateResult, ZE_RESULT_SUCCESS);
       Found = true;
     }
     // Native and UR snapshots can differ due to concurrent GPU allocations.
@@ -165,6 +187,92 @@ TEST_P(urLevelZeroFreeMemoryTest, SupportAndValueQueriesAgree) {
   } else {
     ASSERT_NO_FATAL_FAILURE(checkQueries(device));
   }
+}
+
+TEST_P(urLevelZeroFreeMemoryTest, StandaloneNativeTile) {
+  if (!environmentIs("ZES_ENABLE_SYSMAN", "0") ||
+      !environmentIs("UR_L0_ENABLE_ZESINIT_DEFAULT", "1"))
+    GTEST_SKIP() << "Requires standalone Sysman";
+  if (HasCoreMemory)
+    GTEST_SKIP() << "The core extension bypasses the Sysman fallback";
+
+  const auto InitResult = zesInit(0);
+  if (InitResult == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+      InitResult == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+    GTEST_SKIP() << "Standalone Sysman is unavailable";
+  ASSERT_EQ(InitResult, ZE_RESULT_SUCCESS);
+  uint32_t Count = 0;
+  ASSERT_EQ(zesDriverGet(&Count, nullptr), ZE_RESULT_SUCCESS);
+  if (!Count)
+    GTEST_SKIP() << "No standalone Sysman drivers";
+  std::vector<zes_driver_handle_t> Drivers(Count);
+  ASSERT_EQ(zesDriverGet(&Count, Drivers.data()), ZE_RESULT_SUCCESS);
+  Drivers.resize(Count);
+
+  ze_device_properties_t Properties{};
+  Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+  ASSERT_EQ(zeDeviceGetProperties(NativeDevice, &Properties),
+            ZE_RESULT_SUCCESS);
+  zes_uuid_t Uuid{};
+  static_assert(sizeof(Uuid) == sizeof(Properties.uuid));
+  std::memcpy(&Uuid, &Properties.uuid, sizeof(Uuid));
+  for (auto Driver : Drivers) {
+    zes_device_handle_t SysmanDevice = nullptr;
+    ze_bool_t OnSubdevice = false;
+    uint32_t SubdeviceId = 0;
+    const auto Result = zesDriverGetDeviceByUuidExp(Driver, Uuid, &SysmanDevice,
+                                                    &OnSubdevice, &SubdeviceId);
+    if (Result == ZE_RESULT_ERROR_INVALID_ARGUMENT ||
+        Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+        Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+      continue;
+    ASSERT_EQ(Result, ZE_RESULT_SUCCESS);
+    if (!OnSubdevice)
+      GTEST_SKIP() << "The native UUID identifies a whole card, not a tile";
+    ASSERT_NE(SysmanDevice, nullptr);
+    ASSERT_NO_FATAL_FAILURE(
+        checkSysmanModules(device, SysmanDevice, SubdeviceId));
+    return;
+  }
+  GTEST_SKIP() << "No Sysman driver can map the native UUID";
+}
+
+TEST_P(urLevelZeroFreeMemoryTest, MaskedLegacyNativeTile) {
+  if (!environmentIs("ZES_ENABLE_SYSMAN", "1") ||
+      !environmentIs("ZE_AFFINITY_MASK", "0"))
+    GTEST_SKIP() << "Requires masked legacy Sysman";
+  if (HasCoreMemory)
+    GTEST_SKIP() << "The core extension bypasses the Sysman fallback";
+
+  ze_device_properties_t Properties{};
+  Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+  ASSERT_EQ(zeDeviceGetProperties(NativeDevice, &Properties),
+            ZE_RESULT_SUCCESS);
+  if (!(Properties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE))
+    GTEST_SKIP() << "The native device does not identify a tile";
+  ur_device_handle_t Parent = nullptr;
+  ASSERT_SUCCESS(urDeviceGetInfo(device, UR_DEVICE_INFO_PARENT_DEVICE,
+                                 sizeof(Parent), &Parent, nullptr));
+  ASSERT_EQ(Parent, nullptr) << "The native tile must be exposed as a UR root";
+  uint32_t Count = 0;
+  ASSERT_EQ(zeDeviceGet(NativeDriver, &Count, nullptr), ZE_RESULT_SUCCESS);
+  ASSERT_GT(Count, 0u);
+  std::vector<ze_device_handle_t> Devices(Count);
+  ASSERT_EQ(zeDeviceGet(NativeDriver, &Count, Devices.data()),
+            ZE_RESULT_SUCCESS);
+  Devices.resize(Count);
+  uint32_t TileCount = 0;
+  for (auto Native : Devices) {
+    ze_device_properties_t PeerProperties{};
+    PeerProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+    ASSERT_EQ(zeDeviceGetProperties(Native, &PeerProperties),
+              ZE_RESULT_SUCCESS);
+    if (PeerProperties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)
+      ++TileCount;
+  }
+  ASSERT_EQ(TileCount, 1u) << "The mask must hide the peer tiles";
+  ASSERT_NO_FATAL_FAILURE(
+      checkLegacyModules(device, NativeDevice, Properties.subdeviceId));
 }
 
 TEST_P(urLevelZeroFreeMemoryTest, LegacyFlatTilesRejectUnscopedModules) {
@@ -230,6 +338,13 @@ TEST_P(urLevelZeroFreeMemoryTest, MaskedLegacyFlatRootIsUnsupported) {
   if (HasCoreMemory)
     GTEST_SKIP() << "The core extension bypasses the Sysman fallback";
 
+  ze_device_properties_t Properties{};
+  Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+  ASSERT_EQ(zeDeviceGetProperties(NativeDevice, &Properties),
+            ZE_RESULT_SUCCESS);
+  if (Properties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)
+    GTEST_SKIP() << "The native subdevice flag establishes tile ownership";
+
   uint32_t DeviceCount = 0;
   ASSERT_EQ(zeDeviceGet(NativeDriver, &DeviceCount, nullptr),
             ZE_RESULT_SUCCESS);
@@ -258,8 +373,8 @@ TEST_P(urLevelZeroFreeMemoryTest, CompositePartitionedSubdevices) {
   uint32_t NativeCount = 0;
   ASSERT_EQ(zeDeviceGetSubDevices(NativeDevice, &NativeCount, nullptr),
             ZE_RESULT_SUCCESS);
-  if (NativeCount == 0)
-    GTEST_SKIP() << "This GPU has no native tile subdevices";
+  if (NativeCount < 2)
+    GTEST_SKIP() << "Partitioning requires at least two native tile subdevices";
   ASSERT_TRUE(uur::hasDevicePartitionSupport(
       device, UR_DEVICE_PARTITION_BY_AFFINITY_DOMAIN));
   auto Property = uur::makePartitionByAffinityDomain(
