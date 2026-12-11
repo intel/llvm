@@ -634,24 +634,26 @@ fatbinary(ArrayRef<std::tuple<StringRef, StringRef, StringRef>> InputFiles,
 
 namespace sycl {
 
-/// Returns true if \p LinkerArgs is for an IGCA target, e.g. igca_30r, with
-/// Intel GPUs in `--code`, which ocloc compiles ahead of time.
-static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
-  return LinkerArgs.hasArg(OPT_code_EQ) &&
-         llvm::IntelGPU::parseIGCATarget(
+/// Returns true if \p LinkerArgs is for an IGCA target, e.g. igca_30r.
+static bool isIGCATarget(const ArgList &LinkerArgs) {
+  return llvm::IntelGPU::parseIGCATarget(
              LinkerArgs.getLastArgValue(OPT_arch_EQ))
-             .isValid();
+      .isValid();
+}
+
+/// Returns true if \p LinkerArgs is for an IGCA target with Intel GPUs in
+/// `--code`, which ocloc compiles ahead of time.
+static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
+  return LinkerArgs.hasArg(OPT_code_EQ) && isIGCATarget(LinkerArgs);
 }
 
 /// Returns the target that the SYCL runtime matches a device image against:
-/// spir64_gen for an IGCA target with Intel GPUs, spir64 for spirv64, and the
-/// arch of \p Triple otherwise.
+/// the arch of \p Triple, except spir64 for spirv64 outside an IGCA target.
+/// The SYCL runtime finds IGCA images by [SYCL/igca metadata], not by target.
 static StringRef getSYCLRuntimeTarget(const ArgList &LinkerArgs,
                                       const llvm::Triple &Triple) {
-  if (isIGCATargetAOT(LinkerArgs))
-    return "spir64_gen";
   StringRef Arch = Triple.getArchName();
-  return Arch == "spirv64" ? "spir64" : Arch;
+  return Arch == "spirv64" && !isIGCATarget(LinkerArgs) ? "spir64" : Arch;
 }
 
 /// Returns true if every Intel GPU in \p Devices converts bfloat16 natively.
