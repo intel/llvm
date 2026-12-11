@@ -12,6 +12,7 @@
 #include "dynamic_impl.hpp" // for dynamic classes
 #include "node_impl.hpp"    // for node_impl
 #include <algorithm>        // for count_if
+#include <cassert>          // for assert
 #include <detail/cg.hpp> // for CG, CGExecKernel, CGHostTask, ArgDesc, NDRDescT
 #include <detail/config.hpp>                          // for SYCLConfig
 #include <detail/event_impl.hpp>                      // for event_impl
@@ -2383,6 +2384,15 @@ size_t modifiable_command_graph::get_id() const noexcept {
   return impl->getID();
 }
 
+template <>
+__SYCL_EXPORT graph_recording_mode
+modifiable_command_graph::get_info_impl<info::graph::recording_mode>()
+    const noexcept {
+  return isNativeRecordingEnabledForGraph(*impl)
+             ? graph_recording_mode::native
+             : graph_recording_mode::runtime;
+}
+
 void modifiable_command_graph::checkNodePropertiesAndThrow(
     const property_list &Properties) {
   auto CheckDataLessProperties = [](int PropertyKind) {
@@ -2462,6 +2472,22 @@ size_t executable_command_graph::get_required_mem_size() const {
   // now. This call my change if we move to being able to share memory between
   // unique graphs.
   return impl->getGraphImpl()->getMemPool().getMemUseCurrent();
+}
+
+template <>
+__SYCL_EXPORT graph_recording_mode
+executable_command_graph::get_info_impl<info::graph::recording_mode>()
+    const noexcept {
+  return isNativeRecordingEnabledForGraph(*impl)
+             ? graph_recording_mode::native
+             : graph_recording_mode::runtime;
+}
+
+template <>
+__SYCL_EXPORT bool
+executable_command_graph::get_info_impl<info::graph::updatable>()
+    const noexcept {
+  return impl->isUpdatable();
 }
 } // namespace detail
 } // namespace experimental

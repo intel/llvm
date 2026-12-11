@@ -202,11 +202,14 @@
 ??$get_info_impl@Uprofile@platform@info@_V1@sycl@@@platform@_V1@sycl@@AEBA?AVstring@detail@12@XZ
 ??$get_info_impl@Uprofiling_timer_resolution@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA_KXZ
 ??$get_info_impl@Uqueue_profiling@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA_NXZ
+??$get_info_impl@Urecording_mode@graph@info@experimental@oneapi@ext@_V1@sycl@@@executable_command_graph@detail@experimental@oneapi@ext@_V1@sycl@@IEBA?AW4graph_recording_mode@23456@XZ
+??$get_info_impl@Urecording_mode@graph@info@experimental@oneapi@ext@_V1@sycl@@@modifiable_command_graph@detail@experimental@oneapi@ext@_V1@sycl@@IEBA?AW4graph_recording_mode@23456@XZ
 ??$get_info_impl@Ureference_count@device@info@_V1@sycl@@@device@_V1@sycl@@AEBAIXZ
 ??$get_info_impl@Ureference_count@kernel@info@_V1@sycl@@@kernel@_V1@sycl@@AEBAIXZ
 ??$get_info_impl@Usingle_fp_config@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA?AV?$vector@W4fp_config@info@_V1@sycl@@V?$allocator@W4fp_config@info@_V1@sycl@@@std@@@std@@XZ
 ??$get_info_impl@Usub_group_independent_forward_progress@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA_NXZ
 ??$get_info_impl@Usub_group_sizes@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA?AV?$vector@_KV?$allocator@_K@std@@@std@@XZ
+??$get_info_impl@Uupdatable@graph@info@experimental@oneapi@ext@_V1@sycl@@@executable_command_graph@detail@experimental@oneapi@ext@_V1@sycl@@IEBA_NXZ
 ??$get_info_impl@Uusm_device_allocations@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA_NXZ
 ??$get_info_impl@Uusm_host_allocations@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA_NXZ
 ??$get_info_impl@Uusm_restricted_shared_allocations@device@info@_V1@sycl@@@device@_V1@sycl@@AEBA_NXZ
