@@ -75,13 +75,15 @@ inline bool can_run_on(const target &KernelTarget,
 
 // Launches a kernel on Q and returns the IGCA target it was compiled for, as
 // described by the IGCA macros (number 0 and Core when none are defined).
-inline target launch_igca_kernel(sycl::queue &Q) {
+// Tests that need several distinct kernels pass their own KernelName.
+template <typename KernelName = class igca_kernel>
+target launch_igca_kernel(sycl::queue &Q) {
   target Result;
   {
     sycl::buffer<target> Buf(&Result, 1);
     Q.submit([&](sycl::handler &CGH) {
       sycl::accessor Acc(Buf, CGH, sycl::write_only);
-      CGH.single_task<class igca_kernel>([=] {
+      CGH.single_task<KernelName>([=] {
         Acc[0] = target{};
 #ifdef __OFFLOAD_ARCH_IGCA__
         Acc[0].number = __OFFLOAD_ARCH_IGCA__;
