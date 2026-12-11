@@ -19,7 +19,7 @@
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364
 
 // RUN: %{build} -o %t.out
-// RUN: %{run} %t.out &> %t.txt ; \
+// RUN: %{run-100} %t.out &> %t.txt ; \
 // RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if !native_cpu %{,NONNATIVE%}
 
 // CHECK:      {{.*}}assert_in_one_kernel.hpp:25: void kernelFunc(int *, int):

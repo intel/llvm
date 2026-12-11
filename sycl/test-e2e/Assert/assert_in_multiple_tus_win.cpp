@@ -21,7 +21,7 @@
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364
 
 // RUN: %{build} %cxx_std_optionc++20 %S/Inputs/kernels_in_file2.cpp -o %t.out
-// RUN: %{run} %t.out &> %t.txt ; \
+// RUN: %{run-100} %t.out &> %t.txt ; \
 // RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if cuda %{,CUDA%} %else %{%if !native_cpu %{,NONNATIVE-NOCUDA%}%}
 
 // FIXME Windows version prints '(null)' instead of '<unknown func>' once in a

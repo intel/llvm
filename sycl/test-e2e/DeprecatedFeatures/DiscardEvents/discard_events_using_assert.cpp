@@ -13,7 +13,7 @@
 ///
 //===----------------------------------------------------------------------===//
 // RUN: %{build} -o %t.out
-// RUN: env SYCL_UR_TRACE=2 %{run} %t.out &> %t.txt && \
+// RUN: env SYCL_UR_TRACE=2 %{run-100} %t.out &> %t.txt && \
 // RUN: FileCheck %s --input-file %t.txt
 
 // CHECK: <--- urEnqueueKernelLaunchWithArgsExp
