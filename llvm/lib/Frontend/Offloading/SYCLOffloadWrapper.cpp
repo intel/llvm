@@ -29,6 +29,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
+#include "llvm/Object/ObjectFile.h"
 #include "llvm/Object/OffloadBinary.h"
 #include "llvm/SYCLLowerIR/SYCLUtils.h"
 #include "llvm/SYCLLowerIR/UtilsSYCLNativeCPU.h"
@@ -880,4 +881,50 @@ llvm::offloading::readSYCLImages(MemoryBufferRef Buffer) {
     Images.emplace_back(std::move(Image));
   }
   return std::move(Images);
+}
+
+void llvm::offloading::defineSYCLRegisterLibFunc(Module &M, StringRef Name) {
+  if (M.getFunction(Name))
+    return;
+  LLVMContext &C = M.getContext();
+  Function *F = Function::Create(
+      FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false),
+      GlobalValue::WeakAnyLinkage, Name, &M);
+  BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+  IRBuilder<> Builder(Entry);
+  Builder.CreateRetVoid();
+  if (M.getTargetTriple().supportsCOMDAT())
+    F->setComdat(M.getOrInsertComdat(Name));
+}
+
+Expected<SmallVector<std::string>>
+llvm::offloading::getSYCLRegisterLibRefs(const object::SymbolicFile &Obj) {
+  SmallVector<std::string> Names;
+  for (const object::BasicSymbolRef &Sym : Obj.symbols()) {
+    Expected<uint32_t> Flags = Sym.getFlags();
+    if (!Flags)
+      return Flags.takeError();
+    if (!(*Flags & object::BasicSymbolRef::SF_Undefined))
+      continue;
+    std::string Name;
+    raw_string_ostream OS(Name);
+    if (Error Err = Sym.printName(OS))
+      return std::move(Err);
+    if (StringRef(Name).starts_with(SYCLRegisterLibPrefix))
+      Names.push_back(std::move(Name));
+  }
+  return std::move(Names);
+}
+
+Expected<SmallVector<StringRef>>
+llvm::offloading::getSYCLBundleTargets(const object::ObjectFile &Obj) {
+  SmallVector<StringRef> Targets;
+  for (const object::SectionRef &Sec : Obj.sections()) {
+    Expected<StringRef> Name = Sec.getName();
+    if (!Name)
+      return Name.takeError();
+    if (Name->consume_front("__CLANG_OFFLOAD_BUNDLE__sycl-"))
+      Targets.push_back(*Name);
+  }
+  return std::move(Targets);
 }

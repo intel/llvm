@@ -124,10 +124,12 @@
 // FSYCL_P: clang{{.*}} "-cc1" "-triple" "x86_64-pc-windows-msvc{{.*}}" {{.*}} "-E" {{.*}} "-o" "[[HOSTPP:.+\.ii]]"{{.*}}
 // FSYCL_P: clang-offload-bundler{{.*}} "-type=ii" "-targets=sycl-spir64-unknown-unknown,host-x86_64-pc-windows-msvc{{[^"]*}}" {{.*}} "-input=[[DEVICEPP]]" "-input=[[HOSTPP]]"
 
+// The dependency link allows unresolved symbols with /FORCE:UNRESOLVED. Also
+// verify it doesn't appear anywhere else.
 // RUN: touch %t-orig.lib
 // RUN: %clang_cl --target=x86_64-pc-windows-msvc -fsycl --no-offload-new-driver %t-orig.lib %s -### /link -out:force_out_file 2>&1 \
-// RUN:  | FileCheck %s -check-prefix=HOSTDEP_LINK_OVERRIDE
-// HOSTDEP_LINK_OVERRIDE: link{{.*}} "-out:[[HOSTDEP_LINK_OUT:.+\.out]]"{{.*}} "-out:force_out_file" "-out:[[HOSTDEP_LINK_OUT]]"
+// RUN:  | FileCheck %s -check-prefix=HOSTDEP_LINK_OVERRIDE --implicit-check-not=/FORCE:UNRESOLVED
+// HOSTDEP_LINK_OVERRIDE: link{{.*}} "-out:[[HOSTDEP_LINK_OUT:.+\.out]]"{{.*}} "-out:force_out_file" "-out:[[HOSTDEP_LINK_OUT]]" "/FORCE:UNRESOLVED"
 // HOSTDEP_LINK_OVERRIDE: clang-offload-deps{{.*}}
 // HOSTDEP_LINK_OVERRIDE: link{{.*}} "-out:[[LINK_OUT:.+\.exe]]"{{.*}} "-out:force_out_file"
 // HOSTDEP_LINK_OVERRIDE-NOT: "-out:[[LINK_OUT]]"

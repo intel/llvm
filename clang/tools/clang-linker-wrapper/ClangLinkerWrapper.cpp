@@ -32,7 +32,6 @@
 #include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
 #include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/DiagnosticPrinter.h"
-#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/LTO/LTO.h"
@@ -1125,23 +1124,8 @@ static void defineRegisterLibFuncs(Module &M, const ArgList &Args) {
     const auto &[KeyTriple, KeyArch, KeyCode] = Key;
     if (!object::areTargetsCompatible({KeyTriple, KeyArch, KeyCode}, Target))
       continue;
-    for (const std::string &Name : Names) {
-      if (M.getFunction(Name))
-        continue;
-      llvm::FunctionType *FTy = llvm::FunctionType::get(
-          llvm::Type::getVoidTy(M.getContext()), /*isVarArg=*/false);
-      auto *Fn = llvm::Function::Create(FTy, llvm::GlobalValue::WeakAnyLinkage,
-                                        Name, &M);
-      llvm::BasicBlock *Entry =
-          llvm::BasicBlock::Create(M.getContext(), "entry", Fn);
-      llvm::IRBuilder<> Builder(Entry);
-      Builder.CreateRetVoid();
-      if (M.getTargetTriple().supportsCOMDAT()) {
-        llvm::Comdat *C = M.getOrInsertComdat(Name);
-        C->setSelectionKind(llvm::Comdat::Any);
-        Fn->setComdat(C);
-      }
-    }
+    for (const std::string &Name : Names)
+      offloading::defineSYCLRegisterLibFunc(M, Name);
   }
 }
 
@@ -3623,9 +3607,10 @@ Error emitExtractCommands(
 }
 
 /// Extract the offload binaries embedded in the single host object \p Buffer
-/// into \p Binaries. If any were found, also record the object's undefined
+/// into \p Binaries. If any were found, or it is an old offloading model object
+/// with bundled device code, record its undefined
 /// __sycl_registerlib_<unique_identifier> references in SYCLRegisterLibFuncMap
-/// for the triple, arch and code of each of those binaries.
+/// for the triple, arch and code of each of those binaries or bundles.
 static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     MemoryBufferRef Buffer, llvm::SmallVectorImpl<OffloadFile> &Binaries) {
   size_t OldNumBinaries = Binaries.size();
@@ -3635,11 +3620,37 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     // fall through to the SYCL bundled objects extraction path.
     consumeError(std::move(Err));
   }
+  SmallVector<TripleAndArch> Targets;
+  for (size_t Idx = OldNumBinaries; Idx < Binaries.size(); Idx++)
+    Targets.push_back({Binaries[Idx].getBinary()->getTriple().str(),
+                       Binaries[Idx].getBinary()->getArch().str(),
+                       Binaries[Idx].getBinary()->getString("code").str()});
+  if (Targets.empty()) {
+    // If there are no new offload model binaries, check whether this is an old
+    // offload model object instead. Those have their device code in bundle
+    // sections, use the same triple and arch as sycl::extractBundledObjects.
+    // Only the section headers are read at first, which is cheaper than
+    // reading the symbols.
+    Expected<std::unique_ptr<ObjectFile>> ObjOrErr =
+        ObjectFile::createObjectFile(Buffer);
+    if (errorToBool(ObjOrErr.takeError()))
+      return Error::success();
+    auto BundlesOrErr = offloading::getSYCLBundleTargets(**ObjOrErr);
+    if (!BundlesOrErr)
+      return BundlesOrErr.takeError();
+    for (StringRef TripleStr : *BundlesOrErr) {
+      StringRef Arch;
+      // Non-SPIR bundles are <triple>-<arch> (e.g. nvptx64-nvidia-cuda-sm_80),
+      // but SPIR bundles are taken whole as the triple with no arch.
+      if (!llvm::Triple(TripleStr).isSPIROrSPIRV())
+        std::tie(TripleStr, Arch) = TripleStr.rsplit('-');
+      Targets.push_back({TripleStr.str(), Arch.str(), ""});
+    }
+  }
   // No need to process the symbols if the object contains no device code.
-  if (OldNumBinaries == Binaries.size())
+  if (Targets.empty())
     return Error::success();
   LLVMContext Context;
-  static constexpr StringRef SYCLRegisterLibPrefix = "__sycl_registerlib_";
   Expected<std::unique_ptr<SymbolicFile>> ObjOrErr =
       SymbolicFile::createSymbolicFile(Buffer, file_magic::unknown, &Context);
   if (!ObjOrErr) {
@@ -3647,30 +3658,12 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     consumeError(ObjOrErr.takeError());
     return Error::success();
   }
-  SmallSet<std::string, 4> FuncNames;
-  for (const BasicSymbolRef &Sym : (*ObjOrErr)->symbols()) {
-    Expected<uint32_t> FlagsOrErr = Sym.getFlags();
-    if (!FlagsOrErr)
-      return FlagsOrErr.takeError();
-    std::string Name;
-    llvm::raw_string_ostream OS(Name);
-    if (Error Err = Sym.printName(OS))
-      return Err;
-    if (!StringRef(Name).starts_with(SYCLRegisterLibPrefix))
-      continue;
-    if (*FlagsOrErr & SymbolRef::SF_Undefined)
-      FuncNames.insert(Name);
-  }
-  if (FuncNames.empty())
-    return Error::success();
-  for (size_t Idx = OldNumBinaries; Idx < Binaries.size(); Idx++) {
-    const OffloadFile &Binary = Binaries[Idx];
-    std::string Triple = Binary.getBinary()->getTriple().str();
-    std::string Arch = Binary.getBinary()->getArch().str();
-    std::string Code = Binary.getBinary()->getString("code").str();
-    SYCLRegisterLibFuncMap[{Triple, Arch, Code}].insert(FuncNames.begin(),
-                                                        FuncNames.end());
-  }
+  auto FuncNamesOrErr = offloading::getSYCLRegisterLibRefs(**ObjOrErr);
+  if (!FuncNamesOrErr)
+    return FuncNamesOrErr.takeError();
+  for (const TripleAndArch &Target : Targets)
+    SYCLRegisterLibFuncMap[Target].insert(FuncNamesOrErr->begin(),
+                                          FuncNamesOrErr->end());
   return Error::success();
 }
 
