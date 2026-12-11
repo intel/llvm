@@ -396,9 +396,21 @@ void ur_usm_pool_handle_t_::cleanupPools() {
   });
 }
 
-void ur_usm_pool_handle_t_::cleanupPoolsForQueue(void *hQueue) {
+void ur_usm_pool_handle_t_::cleanupPoolsForQueue(void *hQueue,
+                                                 bool checkCompletion) {
+  EnqueuedPool::event_is_complete_callback_t isComplete = nullptr;
+  if (checkCompletion) {
+    isComplete = [](::ur_event_handle_t hEvent) {
+      auto result =
+          ZE_CALL_NOCHECK(zeEventQueryStatus, (v2_cast(hEvent)->getZeEvent()));
+      if (result == ZE_RESULT_NOT_READY)
+        return false;
+      UR_CALL_THROWS(ze2urResult(result));
+      return true;
+    };
+  }
   poolManager.forEachPool([&](UsmPool *p) {
-    p->asyncPool.cleanupForQueue(hQueue);
+    p->asyncPool.cleanupForQueue(hQueue, isComplete);
     return true;
   });
 }

@@ -15,6 +15,7 @@
 #include "event.hpp"
 #include "event_pool.hpp"
 #include "event_provider_counter.hpp"
+#include "graph.hpp"
 #include "queue_api.hpp"
 #include "queue_handle.hpp"
 
@@ -135,6 +136,22 @@ void ur_event_handle_t_::setCommandType(ur_command_t newCommandType) {
   this->commandType = newCommandType;
 }
 
+bool ur_event_handle_t_::mayCarryGraphCapture() const {
+  auto state = captureDependency.load(std::memory_order_relaxed);
+  if (state != capture_state::unknown)
+    return state == capture_state::may_capture;
+  if (!checkGraphExtensionSupport(hContext))
+    return false;
+
+  // A completed native event cannot introduce an implicit capture. Pending
+  // native events have unknown provenance and must be routed conservatively.
+  auto result = ZE_CALL_NOCHECK(zeEventQueryStatus, (getZeEvent()));
+  if (result == ZE_RESULT_NOT_READY)
+    return true;
+  UR_CALL_THROWS(ze2urResult(result));
+  return false;
+}
+
 // Enqueue batch execution if the event is created by the batched queue as part
 // of its current batch
 void ur_event_handle_t_::onWaitListUse() {
@@ -155,6 +172,7 @@ void ur_event_handle_t_::reset() {
   }
 
   batchGeneration = std::nullopt;
+  captureDependency.store(capture_state::unknown, std::memory_order_relaxed);
 }
 
 ze_event_handle_t ur_event_handle_t_::getZeEvent() const {

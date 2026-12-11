@@ -13,6 +13,8 @@
 #include "command_list_manager.hpp"
 #include "ur.hpp"
 
+#include <tuple>
+
 namespace ur::level_zero::v2 {
 
 template <size_t N>
@@ -29,6 +31,18 @@ std::array<ur_command_list_manager, N> createCommandListManagers(
             ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS, priority, index,
             priorityLevel));
   });
+}
+
+ur_queue_immediate_out_of_order_t::locked_command_lists
+ur_queue_immediate_out_of_order_t::lockAllCommandLists() {
+  auto listLocks =
+      createArrayOf<std::unique_lock<ur_mutex>, numCommandLists>([&](size_t i) {
+        return std::unique_lock(commandListMutexes[i], std::defer_lock);
+      });
+  std::apply([](auto &...locks) { std::lock(locks...); }, listLocks);
+  std::unique_lock submissionLock(submissionMutex);
+  return {&commandListManagers, std::move(listLocks),
+          std::move(submissionLock)};
 }
 
 ur_queue_immediate_out_of_order_t::ur_queue_immediate_out_of_order_t(
@@ -77,13 +91,12 @@ ur_result_t ur_queue_immediate_out_of_order_t::queueGetInfo(
       }
     };
 
-    auto commandListManagersLocked = commandListManagers.lock();
-
-    bool empty = std::all_of(
-        commandListManagersLocked->begin(), commandListManagersLocked->end(),
-        [&](auto &cmdListManager) {
-          return isCmdListEmpty(cmdListManager.getZeCommandList());
-        });
+    auto locks = lockAllCommandLists();
+    bool empty =
+        std::all_of(commandListManagers.begin(), commandListManagers.end(),
+                    [&](auto &manager) {
+                      return isCmdListEmpty(manager.getZeCommandList());
+                    });
 
     return ReturnValue(empty);
   }
@@ -100,9 +113,10 @@ ur_result_t ur_queue_immediate_out_of_order_t::queueGetInfo(
 
 ur_result_t ur_queue_immediate_out_of_order_t::queueGetNativeHandle(
     ur_queue_native_desc_t *pDesc, ur_native_handle_t *phNativeQueue) {
+  // This list is stable across capture transitions. Do not take the submission
+  // lock, which may be held while waiting for a host-signalled event.
   *phNativeQueue = reinterpret_cast<ur_native_handle_t>(
-      (*commandListManagers.get_no_lock())[getNextCommandListId()]
-          .getZeCommandList());
+      commandListManagers[captureCmdListManagerIdx].getZeCommandList());
   if (pDesc && pDesc->pNativeData) {
     // pNativeData == isImmediateQueue
     *(reinterpret_cast<int32_t *>(pDesc->pNativeData)) = 1;
@@ -113,17 +127,19 @@ ur_result_t ur_queue_immediate_out_of_order_t::queueGetNativeHandle(
 ur_result_t ur_queue_immediate_out_of_order_t::queueFinish() {
   TRACK_SCOPE_LATENCY("ur_queue_immediate_out_of_order_t::queueFinish");
 
-  auto commandListManagersLocked = commandListManagers.lock();
-
   for (size_t i = 0; i < numCommandLists; i++) {
+    std::unique_lock listLock(commandListMutexes[i]);
     ZE2UR_CALL(zeCommandListHostSynchronize,
-               (commandListManagersLocked[i].getZeCommandList(), UINT64_MAX));
-    UR_CALL(commandListManagersLocked[i].releaseSubmittedKernels());
+               (commandListManagers[i].getZeCommandList(), UINT64_MAX));
+    UR_CALL(commandListManagers[i].releaseSubmittedKernels());
   }
 
-  hContext->getAsyncPool()->cleanupPoolsForQueue(this);
+  std::unique_lock submissionLock(submissionMutex);
+  // A previously synchronized list may have accepted new work while we waited
+  // on another list. Only recycle frees whose completion events are signalled.
+  hContext->getAsyncPool()->cleanupPoolsForQueue(this, true);
   hContext->forEachUsmPool([this](ur_usm_pool_handle_t hPool) {
-    hPool->cleanupPoolsForQueue(this);
+    hPool->cleanupPoolsForQueue(this, true);
     return true;
   });
 
@@ -191,7 +207,7 @@ ur_result_t ur_queue_immediate_out_of_order_t::enqueueEventsWaitWithBarrierExt(
                : cmdListManager.appendEventsWait(waitList, hEvent);
   };
 
-  auto commandListManagersLocked = commandListManagers.lock();
+  auto commandListManagersLocked = lockAllCommandLists();
   bool captureActive = false;
   commandListManagersLocked[captureCmdListManagerIdx].queryGraphCaptureActive(
       &captureActive);

@@ -8,6 +8,7 @@
 //===----------------------------------------------------------------------===//
 #pragma once
 
+#include <atomic>
 #include <stack>
 
 #include <unified-runtime/ur_api.h>
@@ -88,6 +89,13 @@ public:
   void setQueue(ur_queue_t_ *hNewQueue);
   void setCommandType(ur_command_t newCommandType);
 
+  void setCaptureDependency(bool mayCapture) {
+    captureDependency.store(mayCapture ? capture_state::may_capture
+                                       : capture_state::not_captured,
+                            std::memory_order_relaxed);
+  }
+  bool mayCarryGraphCapture() const;
+
   // For batched queues
   // Set the batch that this event is associated with
   void setBatch(ur_event_generation_t batch_generation);
@@ -166,6 +174,11 @@ protected:
   std::optional<ur_event_generation_t> batchGeneration;
   ur_command_t commandType = UR_COMMAND_FORCE_UINT32;
   ur_device_handle_t hDevice = nullptr;
+
+  enum class capture_state { unknown, not_captured, may_capture };
+  // Reusable events can be signalled while another queue reads their
+  // provenance.
+  std::atomic<capture_state> captureDependency{capture_state::unknown};
 
   v2::event_flags_t flags;
   event_profiling_data_t profilingData;

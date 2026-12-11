@@ -13,6 +13,14 @@ This document gives general guidelines on differences in the UR L0 adapter for c
 Environment Variables
 =====================
 
+``UR_L0_V2_MAX_SUBMITTED_KERNELS`` sets the number of distinct kernels retained
+per immediate command list before the Level Zero v2 adapter synchronizes the
+list and releases those kernels. It accepts a positive decimal integer that
+fits in ``size_t``. Unset or empty values default to 10000. The value is read
+once when the adapter is loaded; invalid nonempty values emit a warning and use
+the default. Tests can use a smaller value to exercise reclamation without
+submitting thousands of kernels.
+
 +---------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------------+
 | Environment Variable                        | Description                                                  | Possible Values                                              | Default Value    |
 +=============================================+==============================================================+==============================================================+==================+

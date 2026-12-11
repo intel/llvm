@@ -86,6 +86,8 @@ struct ur_context_handle_t_ : ur_context_common_t {
 
   ur::RefCount RefCount;
 
+  // Also protects capture queries from end-capture, which clears capture state
+  // on forked command lists without taking their queues' submission locks.
   ur_shared_mutex GraphMapMutex;
 
 private:
