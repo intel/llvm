@@ -14,6 +14,7 @@
 #define LLVM_SYCLLOWERIR_MODULE_SPLITTER_H
 
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Module.h"
@@ -309,11 +310,26 @@ splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
              bool AllowDeviceImageDependencies,
              bool SuppressUndefinedFuncWarnings);
 
+/// Maps entry points to the slices of the device code they belong to. Entry
+/// points of different slices are never put into the same split module, in any
+/// split mode.
+using EntryPointSlices = StringMap<unsigned>;
+
+/// \p Slices, if given, is applied on top of the split mode \p Mode.
 std::unique_ptr<ModuleSplitterBase>
 getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
                       bool IROutputOnly, bool EmitOnlyKernelsAsEntryPoints,
                       bool AllowDeviceImageDependencies,
-                      bool SuppressUndefinedFuncWarnings);
+                      bool SuppressUndefinedFuncWarnings,
+                      const EntryPointSlices *Slices = nullptr);
+
+/// Reads the slices of the entry points from \p File. Every line of the file
+/// holds the name of an entry point and the index of its slice, separated by a
+/// space.
+Expected<EntryPointSlices> readEntryPointSlices(StringRef File);
+
+/// Writes \p Slices to \p File in the format read by readEntryPointSlices.
+Error writeEntryPointSlices(StringRef File, const EntryPointSlices &Slices);
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 LLVM_DUMP_METHOD void dumpEntryPoints(const EntryPointSet &C,
@@ -348,6 +364,7 @@ struct ModuleSplitterSettings {
   IRSplitMode Mode;
   bool AllowDeviceImageDependencies = false;
   bool SuppressUndefinedFuncWarnings = false;
+  EntryPointSlices Slices;
 };
 
 /// PreSplitProcessingPipeline maintains correctness.
@@ -360,6 +377,11 @@ bool runPreSplitProcessingPipeline(Module &M);
 Error splitSYCLModule(
     std::unique_ptr<Module> M, ModuleSplitterSettings Settings,
     function_ref<Error(std::unique_ptr<ModuleDesc>)> PostSplitCallback);
+
+/// Returns true if \p F is an entry point of the device code. Kernels are
+/// always entry points. Unless \p EmitOnlyKernelsAsEntryPoints is set,
+/// SYCL_EXTERNAL functions are entry points as well.
+bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints);
 
 bool isESIMDFunction(const Function &F);
 

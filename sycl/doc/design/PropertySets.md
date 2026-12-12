@@ -71,6 +71,10 @@ optLevel=1|2
 
 Images that are not uber-modules contain only flat sets.
 
+Level Zero selects the sub-module for the device, so the compile and link
+options of an uber-module are empty. IGCA targets with the same arch but
+different Intel GPUs share the sets of their arch.
+
 
 ## Property sets
 
