@@ -851,17 +851,24 @@ void MemoryManager::unmap(SYCLMemObjI *, void *Mem, queue_impl &Queue,
                  MappedPtr, DepEvents.size(), DepEvents.data(), &OutEvent);
 }
 
+static void enqueueNoOpMemOp(queue_impl &Queue,
+                             const std::vector<ur_event_handle_t> &DepEvents,
+                             ur_event_handle_t *OutEvent) {
+  if (DepEvents.empty() && !OutEvent) {
+    return;
+  }
+  Queue.getAdapter().call<UrApiKind::urEnqueueEventsWait>(
+      Queue.getHandleRef(), DepEvents.size(),
+      DepEvents.empty() ? nullptr : DepEvents.data(), OutEvent);
+}
+
 void MemoryManager::copy_usm(const void *SrcMem, queue_impl &SrcQueue,
                              size_t Len, void *DstMem,
                              std::vector<ur_event_handle_t> DepEvents,
                              ur_event_handle_t *OutEvent) {
   adapter_impl &Adapter = SrcQueue.getAdapter();
-  if (!Len) { // no-op, but ensure DepEvents will still be waited on
-    if (!DepEvents.empty()) {
-      Adapter.call<UrApiKind::urEnqueueEventsWait>(SrcQueue.getHandleRef(),
-                                                   DepEvents.size(),
-                                                   DepEvents.data(), OutEvent);
-    }
+  if (!Len) {
+    enqueueNoOpMemOp(SrcQueue, DepEvents, OutEvent);
     return;
   }
 
@@ -889,11 +896,8 @@ void MemoryManager::fill_usm(void *Mem, queue_impl &Queue, size_t Length,
                              const std::vector<unsigned char> &Pattern,
                              std::vector<ur_event_handle_t> DepEvents,
                              ur_event_handle_t *OutEvent) {
-  if (!Length) { // no-op, but ensure DepEvents will still be waited on
-    if (!DepEvents.empty()) {
-      Queue.getAdapter().call<UrApiKind::urEnqueueEventsWait>(
-          Queue.getHandleRef(), DepEvents.size(), DepEvents.data(), OutEvent);
-    }
+  if (!Length) {
+    enqueueNoOpMemOp(Queue, DepEvents, OutEvent);
     return;
   }
 
@@ -935,11 +939,7 @@ void MemoryManager::copy_2d_usm(const void *SrcMem, size_t SrcPitch,
                                 std::vector<ur_event_handle_t> DepEvents,
                                 ur_event_handle_t *OutEvent) {
   if (Width == 0 || Height == 0) {
-    // no-op, but ensure DepEvents will still be waited on
-    if (!DepEvents.empty()) {
-      Queue.getAdapter().call<UrApiKind::urEnqueueEventsWait>(
-          Queue.getHandleRef(), DepEvents.size(), DepEvents.data(), OutEvent);
-    }
+    enqueueNoOpMemOp(Queue, DepEvents, OutEvent);
     return;
   }
 
@@ -1004,11 +1004,7 @@ void MemoryManager::fill_2d_usm(void *DstMem, queue_impl &Queue, size_t Pitch,
                                 std::vector<ur_event_handle_t> DepEvents,
                                 ur_event_handle_t *OutEvent) {
   if (Width == 0 || Height == 0) {
-    // no-op, but ensure DepEvents will still be waited on
-    if (!DepEvents.empty()) {
-      Queue.getAdapter().call<UrApiKind::urEnqueueEventsWait>(
-          Queue.getHandleRef(), DepEvents.size(), DepEvents.data(), OutEvent);
-    }
+    enqueueNoOpMemOp(Queue, DepEvents, OutEvent);
     return;
   }
 
@@ -1026,11 +1022,7 @@ void MemoryManager::memset_2d_usm(void *DstMem, queue_impl &Queue, size_t Pitch,
                                   std::vector<ur_event_handle_t> DepEvents,
                                   ur_event_handle_t *OutEvent) {
   if (Width == 0 || Height == 0) {
-    // no-op, but ensure DepEvents will still be waited on
-    if (!DepEvents.empty()) {
-      Queue.getAdapter().call<UrApiKind::urEnqueueEventsWait>(
-          Queue.getHandleRef(), DepEvents.size(), DepEvents.data(), OutEvent);
-    }
+    enqueueNoOpMemOp(Queue, DepEvents, OutEvent);
     return;
   }
 

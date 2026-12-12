@@ -1634,7 +1634,9 @@ id<2> handler::computeFallbackKernelBounds(size_t Width, size_t Height) {
   device_impl &Dev = impl->get_device();
   range<2> ItemLimit = Dev.get_info<info::device::max_work_item_sizes<2>>() *
                        Dev.get_info<info::device::max_compute_units>();
-  return id<2>{std::min(ItemLimit[0], Height), std::min(ItemLimit[1], Width)};
+  // The fallback kernels divide by these bounds, so keep them non-zero
+  return id<2>{std::max<size_t>(1, std::min(ItemLimit[0], Height)),
+               std::max<size_t>(1, std::min(ItemLimit[1], Width))};
 }
 
 // TODO: do we need this still?
