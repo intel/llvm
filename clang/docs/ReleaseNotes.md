@@ -1379,6 +1379,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed merging of lambdas across modules in the case where neither lambda is
   imported from an AST file. (#GH214560)
 
+- Fixed a bug where qualifiers (such as `volatile`) were dropped during
+  derived-to-base conversions for pointer (`->`) and qualified (`Base::`)
+  member accesses. (#GH245523)
+
 - Fixed a crash when a non-type template parameter of reference type is bound
   to a subobject and is used in a context that requires an implicit conversion.
   (#GH215900)
@@ -2138,6 +2142,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
+- SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
+  code of each translation unit is finalized at compile time and embedded into
+  the host object file, so no device code linking is done when the object file is
+  linked. Device code can only call functions defined in the
+  same translation unit in this mode. Only a single SYCL offload target is
+  supported currently.
 
 #### Improvements
 
