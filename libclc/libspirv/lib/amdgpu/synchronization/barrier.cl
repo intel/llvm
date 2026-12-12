@@ -63,5 +63,11 @@ __spirv_ControlBarrier(int scope_execution, int scope_memory,
   if (semantics) {
     __mem_fence(scope_memory, semantics);
   }
-  __builtin_amdgcn_s_barrier();
+  if (scope_execution == Subgroup) {
+    // A sub-group is a wavefront, whose work-items run in lockstep. s_barrier
+    // would instead wait for every wavefront of the work-group.
+    __builtin_amdgcn_wave_barrier();
+  } else {
+    __builtin_amdgcn_s_barrier();
+  }
 }
