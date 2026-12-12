@@ -687,7 +687,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 
@@ -3285,6 +3285,11 @@ public:
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);
