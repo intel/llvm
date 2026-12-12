@@ -686,11 +686,15 @@ void test() {
 
 namespace lambda_static_invoker {
 consteval int id(int x) { return x; }
-auto e = [](int x) { return id(x); }; // #invoker-lambda
+auto e = [](int x) { return id(x); };
 
+// FIXME: sycl-web emits the SYCL-specific "invalid attempt to access member of
+// lambda" error instead of the upstream "'__invoke' is a private member of
+// 'lambda_static_invoker::(lambda at ...)'" error and its "implicitly declared
+// private here" note. Restore the upstream expectations if that divergence is
+// removed.
 int f(int n) { // #invoker-n
-  return decltype(e)::__invoke(n); // expected-error {{'__invoke' is a private member of 'lambda_static_invoker::(lambda at}} \
-                                   // expected-note@#invoker-lambda {{implicitly declared private here}} \
+  return decltype(e)::__invoke(n); // expected-error {{invalid attempt to access member of lambda}} \
                                    // expected-error {{call to immediate function 'lambda_static_invoker::(lambda)::__invoke' is not a constant expression}} \
                                    // expected-note {{function parameter 'n' with unknown value cannot be used in a constant expression}} \
                                    // expected-note@#invoker-n {{declared here}}
