@@ -15,9 +15,13 @@
 #if defined(__SYCL_NATIVE_CPU__)
 
 #include "device.h"
+#include <algorithm>
+#include <charconv>
 #include <cstdint>
+#include <cstring>
 #include <sycl/__spirv/spirv_ops.hpp>
 #include <sycl/vector.hpp>
+#include <type_traits>
 
 // including state definition from Native CPU UR adapter
 #include "nativecpu_state.hpp"
@@ -492,6 +496,68 @@ __dpcpp_nativecpu_set_local_id(uint32_t dim, uint64_t value,
   s->MLocal_id[dim] = value;
   s->MGlobal_id[dim] = s->MWorkGroup_size[dim] * s->MWorkGroup_id[dim] +
                        s->MLocal_id[dim] + s->MGlobalOffset[dim];
+}
+
+namespace {
+inline void append(char *Dst, const char *Src, unsigned &Offset,
+                   unsigned Capacity) {
+  if (Offset >= Capacity)
+    return;
+  const size_t Size =
+      std::min(std::strlen(Src), static_cast<size_t>(Capacity - Offset));
+  std::memcpy(Dst + Offset, Src, Size);
+  Offset += Size;
+}
+
+template <typename T>
+inline typename std::enable_if_t<std::is_integral_v<T>, void>
+appendInt(char *Dst, T Val, unsigned &Offset, unsigned Capacity) {
+  if (Offset >= Capacity)
+    return;
+  auto [Ptr, Ec] = std::to_chars(Dst + Offset, Dst + Capacity, Val);
+  if (Ec == std::errc{})
+    Offset = Ptr - Dst;
+}
+} // namespace
+
+// Native CPU device code is linked into the host process, so these resolve
+// against the host libc.
+extern "C" SYCL_EXTERNAL long write(int, const void *, size_t);
+extern "C" SYCL_EXTERNAL void abort();
+
+DEVICE_EXTERN_C void __devicelib_assert_fail(const char *expr, const char *file,
+                                             int32_t line, const char *func,
+                                             uint64_t gid0, uint64_t gid1,
+                                             uint64_t gid2, uint64_t lid0,
+                                             uint64_t lid1, uint64_t lid2) {
+  constexpr unsigned Capacity = 1024;
+  char Buf[Capacity];
+  unsigned Pos = 0;
+
+  append(Buf, file && file[0] ? file : "<unknown file>", Pos, Capacity);
+  append(Buf, ":", Pos, Capacity);
+  appendInt(Buf, line, Pos, Capacity);
+  append(Buf, ": ", Pos, Capacity);
+  append(Buf, func && func[0] ? func : "<unknown func>", Pos, Capacity);
+  append(Buf, ": global id: [", Pos, Capacity);
+  appendInt(Buf, gid0, Pos, Capacity);
+  append(Buf, ",", Pos, Capacity);
+  appendInt(Buf, gid1, Pos, Capacity);
+  append(Buf, ",", Pos, Capacity);
+  appendInt(Buf, gid2, Pos, Capacity);
+  append(Buf, "], local id: [", Pos, Capacity);
+  appendInt(Buf, lid0, Pos, Capacity);
+  append(Buf, ",", Pos, Capacity);
+  appendInt(Buf, lid1, Pos, Capacity);
+  append(Buf, ",", Pos, Capacity);
+  appendInt(Buf, lid2, Pos, Capacity);
+  append(Buf, "] ", Pos, Capacity);
+  append(Buf, "Assertion `", Pos, Capacity);
+  append(Buf, expr && expr[0] ? expr : "<unknown expr>", Pos, Capacity);
+  append(Buf, "` failed.\n", Pos, Capacity);
+
+  write(2, Buf, Pos);
+  abort();
 }
 
 #endif // __SYCL_NATIVE_CPU__
