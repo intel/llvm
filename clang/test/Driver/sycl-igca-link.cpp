@@ -36,21 +36,18 @@
 // SAME-DEVICES-NOT:  llvm-link"
 
 /// An object compiled for xe-mtl-u only has a different list of devices, so its
-/// SYCL device code is linked and compiled ahead of time separately.
+/// SYCL device code is linked and compiled ahead of time separately. The
+/// images of both lists of devices are combined into an uber-module.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-u.o %t-uh-a.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=DIFFERENT-DEVICES
-// DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-u-spirv64-unknown-unknown-igca_30r.xe-mtl-u-{{[^ ]*}}.bc -o [[U:[^ ]*\.bc]]
-// DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[U]] -o
-// DIFFERENT-DEVICES-NEXT: sycl-post-link"
-// DIFFERENT-DEVICES-NEXT: llvm-spirv"
-// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-u {{.*}}
-// DIFFERENT-DEVICES-NEXT: offload-wrapper:
-// DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH:[^ ]*\.bc]]
-// DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH]] -o
-// DIFFERENT-DEVICES-NEXT: sycl-post-link"
-// DIFFERENT-DEVICES-NEXT: llvm-spirv"
-// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
+// DIFFERENT-DEVICES-DAG: spirv-to-ir-wrapper" {{[^ ]*}}.tmp-u-spirv64-unknown-unknown-igca_30r.xe-mtl-u-{{[^ ]*}}.bc -o [[U:[^ ]*\.bc]]
+// DIFFERENT-DEVICES-DAG: llvm-link" --suppress-warnings [[U]] -o
+// DIFFERENT-DEVICES-DAG: spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH:[^ ]*\.bc]]
+// DIFFERENT-DEVICES-DAG: llvm-link" --suppress-warnings [[UH]] -o
+// DIFFERENT-DEVICES-DAG: ocloc" {{.*}}-device mtl-h,mtl-u -output [[BIN_UH:[^ ]*]] -file
+// DIFFERENT-DEVICES-DAG: ocloc" {{.*}}-device mtl-u -output [[BIN_U:[^ ]*]] -file
+// DIFFERENT-DEVICES:      ocloc" concat [[BIN_UH]] [[BIN_U]] -out
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
 
 /// --no-offload-embed-virtual-arch drops the SPIR-V from the ocloc output.

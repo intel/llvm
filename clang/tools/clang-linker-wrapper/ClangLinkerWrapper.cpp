@@ -688,14 +688,6 @@ static bool isSPIRAOTImage(const ArgList &LinkerArgs,
   return Triple.isSPIRAOT() || isIGCATargetAOT(LinkerArgs);
 }
 
-/// Returns true if the SYCL device code described by \p LinkerArgs was
-/// compiled in "no-rdc" mode with `--offload-arch` for an IGCA target.
-static bool isIGCANoRDCMode(const ArgList &LinkerArgs) {
-  // TODO: Query the OffloadArch IGCA target list once it is available here.
-  return LinkerArgs.hasArg(OPT_no_sycl_rdc) &&
-         LinkerArgs.getLastArgValue(OPT_arch_EQ).starts_with("igca_");
-}
-
 /// This routine is used to convert SPIR-V input files into LLVM IR files.
 /// 'llvm-spirv -r' command is used for this purpose.
 /// If input is not a SPIR-V file, then the original file is returned.
@@ -804,10 +796,10 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
       Settings.ESIMDOptions.SuppressUndefinedFuncWarnings =
           Args.hasArg(OPT_sycl_suppress_undefined_func_warnings);
 
-  // In "no-rdc" mode with `--offload-arch` the device code is fully linked, so
+  // With `--offload-arch` the device code is fully linked at this point, so
   // undefined symbols are errors.
   Settings.UndefinedSymbolsAreErrors =
-      isIGCANoRDCMode(Args) &&
+      isIGCATarget(Args) &&
       !Args.hasArg(OPT_sycl_allow_device_image_dependencies);
 
   return Settings;
@@ -874,9 +866,9 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
       IsAOT)
     PostLinkArgs.push_back("-generate-device-image-default-spec-consts");
 
-  // In "no-rdc" mode with `--offload-arch` the device code is fully linked, so
+  // With `--offload-arch` the device code is fully linked at this point, so
   // undefined symbols are errors.
-  if (isIGCANoRDCMode(Args) &&
+  if (isIGCATarget(Args) &&
       !Args.hasArg(OPT_sycl_allow_device_image_dependencies))
     PostLinkArgs.push_back("-undefined-symbols-are-errors");
 }
@@ -3608,8 +3600,8 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
   std::mutex SYCLBINModulesMtx;
   SmallVector<SYCLBIN::SYCLBINModuleDesc> SYCLBINModules;
 
-  // In "no-rdc" mode with `--offload-arch`, the device images of all IGCA
-  // targets are combined into uber-modules once every target is processed.
+  // With `--offload-arch`, the device images of all IGCA targets are combined
+  // into uber-modules once every target is processed.
   std::mutex IGCATargetsMtx;
   std::vector<sycl::IGCATarget> IGCATargets;
 
@@ -3722,7 +3714,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
 
       // The device images of all IGCA targets are organized into vertical
       // slices once every target is linked, so only the linking is done here.
-      if (!OutputSYCLBIN && sycl::isIGCANoRDCMode(LinkerArgs)) {
+      if (!OutputSYCLBIN && sycl::isIGCATarget(LinkerArgs)) {
         Expected<std::vector<StringRef>> LinkedModulesOrErr =
             sycl::linkSYCLDeviceModules(InputFiles, LinkerArgs);
         if (!LinkedModulesOrErr)
@@ -3957,12 +3949,21 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     if (!UberModulesOrErr)
       return UberModulesOrErr.takeError();
 
-    // TODO: Use a dedicated runtime target for the uber-modules. Until then,
-    // all IGCA targets share the triple of the first one.
+    // The uber-modules keep the triple and the runtime target of the IGCA
+    // targets: the SYCL runtime finds them by [SYCL/igca metadata], and Level
+    // Zero selects their sub-module for the device. The runtime target is
+    // taken from the linker arguments of an IGCA target.
     const llvm::Triple &Triple = IGCATargets.front().Triple;
+    BumpPtrAllocator Alloc;
+    StringSaver Saver(Alloc);
+    auto BaseArgs = getOptTable().parseArgs(
+        Argc, Argv, OPT_INVALID, Saver,
+        [](StringRef Err) { reportError(createStringError(Err)); });
+    auto LinkerArgs =
+        getLinkerArgs(IGCATargets.front().Input, BaseArgs, OFK_SYCL);
     if (EmitFatbinOnly) {
       Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
-          sycl::createSYCLImages(*UberModulesOrErr, Args,
+          sycl::createSYCLImages(*UberModulesOrErr, LinkerArgs,
                                  /*IsEmbeddedIR=*/false, Triple);
       if (!SYCLImagesOrErr)
         return SYCLImagesOrErr.takeError();
@@ -3982,7 +3983,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       }
     } else {
       Expected<StringRef> WrapperFileOrErr = sycl::wrapSYCLBinariesFromFile(
-          *UberModulesOrErr, Args, /*IsEmbeddedIR=*/false, Triple);
+          *UberModulesOrErr, LinkerArgs, /*IsEmbeddedIR=*/false, Triple);
       if (!WrapperFileOrErr)
         return WrapperFileOrErr.takeError();
       Expected<StringRef> OutputFileOrErr =
