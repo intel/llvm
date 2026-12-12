@@ -50,6 +50,7 @@
 #include "llvm/Option/Option.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
+#include "llvm/SYCLPostLink/PerTargetProperties.h"
 #include "llvm/SYCLPostLink/SYCLPostLink.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileOutputBuffer.h"
@@ -96,6 +97,10 @@ static bool Verbose = false;
 
 /// Filename of the executable being created.
 static StringRef ExecutableName;
+
+/// The number of IGCA targets whose device images are combined into
+/// uber-modules, see createIGCAUberModules.
+static size_t NumIGCATargets = 0;
 
 /// Binary path for the CUDA installation.
 static std::string CudaBinaryPath;
@@ -704,6 +709,17 @@ static bool haveNativeBF16(ArrayRef<std::string> Devices) {
   });
 }
 
+/// Returns true if the bfloat16 device library of the IGCA target described by
+/// \p LinkerArgs, kept as SPIR-V, is linked into its device code instead of
+/// being selected at runtime. That is the case if its device images are
+/// concatenated with those of other IGCA targets, because Level Zero cannot
+/// link an uber-module against the device library images. The library of an
+/// IGCA target compiled ahead of time is always linked in, see linkDevice.
+static bool isIGCABfloat16LibLinked(const ArgList &LinkerArgs) {
+  return isIGCATarget(LinkerArgs) && !isIGCATargetAOT(LinkerArgs) &&
+         NumIGCATargets > 1;
+}
+
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
 /// CPU or GPU: for a SPIR AOT \p Triple, or for an IGCA target with Intel GPUs.
 static bool isSPIRAOTImage(const ArgList &LinkerArgs,
@@ -934,7 +950,8 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*SYCLPostLinkPath);
   Arg *SYCLDeviceLibLoc = Args.getLastArg(OPT_sycl_device_library_location_EQ);
-  if (SYCLDeviceLibLoc && !isSPIRAOTImage(Args, Triple)) {
+  if (SYCLDeviceLibLoc && !isSPIRAOTImage(Args, Triple) &&
+      !isIGCABfloat16LibLinked(Args)) {
     std::string SYCLDeviceLibLocParam = SYCLDeviceLibLoc->getValue();
     std::string BF16DeviceLibLoc =
         SYCLDeviceLibLocParam + "/libsycl-native-bfloat16.bc";
@@ -2119,6 +2136,19 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
       DeviceLibFiles.emplace_back(BF16Lib.str());
   }
 
+  // The bfloat16 device library of some IGCA targets kept as SPIR-V is linked
+  // in here too, see isIGCABfloat16LibLinked. The fallback library is used
+  // because the Intel GPUs are not known.
+  // TODO: Use the native library if all the Intel GPUs which support the IGCA
+  // target support it.
+  if (isIGCABfloat16LibLinked(Args)) {
+    SmallString<128> BF16Lib(
+        Args.getLastArgValue(OPT_sycl_device_library_location_EQ));
+    sys::path::append(BF16Lib, "libsycl-fallback-bfloat16.bc");
+    if (sys::fs::exists(BF16Lib))
+      DeviceLibFiles.emplace_back(BF16Lib.str());
+  }
+
   // No device library files provided, second device linking step not required.
   if (DeviceLibFiles.empty())
     return *LinkedFile;
@@ -2833,15 +2863,76 @@ static void addIGCASliceOfImagesWithoutEntryPoints(IGCASlices &Slices) {
     Slices.Slices.push_back(std::move(Slice));
 }
 
+/// Returns true if \p A and \p B hold the same property sets with the same
+/// properties, regardless of their order.
+static bool haveSameProperties(const util::PropertySetRegistry &A,
+                               const util::PropertySetRegistry &B) {
+  const util::PropertySetRegistry::MapTy &SetsA = A.getPropSets();
+  const util::PropertySetRegistry::MapTy &SetsB = B.getPropSets();
+  if (SetsA.size() != SetsB.size())
+    return false;
+  for (const auto &[SetName, SetA] : SetsA) {
+    auto SetBIt = SetsB.find(SetName);
+    if (SetBIt == SetsB.end() || SetA.size() != SetBIt->second.size())
+      return false;
+    for (const auto &[Key, Value] : SetA) {
+      auto ValueBIt = SetBIt->second.find(Key);
+      if (ValueBIt == SetBIt->second.end() || ValueBIt->second != Value)
+        return false;
+    }
+  }
+  return true;
+}
+
+/// Gives \p UberModule, which concatenates the device images at position \p I
+/// of the IGCA targets of \p Slice, the properties of the images, folded with
+/// sycl_post_link::foldPerTargetProperties: a property that every image has
+/// with the same value keeps its set, because the runtime reads it from there,
+/// and the other properties go into the property sets of the IGCA target of
+/// their image. Level Zero selects the sub-module for the device, so the
+/// uber-module has no compile or link options of its own. The image of the
+/// first IGCA target is \p UberModule itself.
+///
+/// IGCA targets with the same arch but different Intel GPUs share the property
+/// sets, so their images must have the same properties.
+static Error setIGCAUberModuleMetadata(ArrayRef<IGCATarget> Targets,
+                                       IGCASlice &Slice, size_t I,
+                                       module_split::SplitModule &UberModule) {
+  // The first image of every arch, with the properties of its IGCA target.
+  SmallVector<sycl_post_link::PerTargetPropertySets> PropsPerTarget;
+  for (auto [Position, TargetIndex] : llvm::enumerate(Slice.Targets)) {
+    module_split::SplitModule &Image =
+        Position == 0 ? UberModule : Slice.Images[Position][I];
+    StringRef Arch = Targets[TargetIndex].Arch;
+    auto *It = llvm::find_if(PropsPerTarget,
+                             [&](const auto &P) { return P.Target == Arch; });
+    if (It == PropsPerTarget.end())
+      PropsPerTarget.push_back({Arch, &Image.Properties});
+    else if (!haveSameProperties(*It->Props, Image.Properties))
+      return createStringError("device images of IGCA target '" + Arch +
+                               "' with different properties cannot be "
+                               "combined into an uber-module");
+  }
+
+  UberModule.Properties =
+      sycl_post_link::foldPerTargetProperties(PropsPerTarget);
+  UberModule.CompileOptions.clear();
+  UberModule.LinkOptions.clear();
+  return Error::success();
+}
+
 /// Combines the device images of the slices in \p Slices into uber-modules.
 /// The IGCA targets of a slice compile the same entry points, so their images
 /// correspond one to one and the images at the same position are concatenated
-/// via `ocloc concat`.
+/// via `ocloc concat`. The archs of the IGCA targets of every uber-module,
+/// joined with commas in the order of \p Targets, are added to
+/// \p UberModuleArchs.
 ///
 /// \returns The list of uber-modules.
 static Expected<std::vector<module_split::SplitModule>>
 createIGCAUberModules(ArrayRef<IGCATarget> Targets,
-                      MutableArrayRef<IGCASlice> Slices, const ArgList &Args) {
+                      MutableArrayRef<IGCASlice> Slices, const ArgList &Args,
+                      std::vector<std::string> &UberModuleArchs) {
   std::vector<module_split::SplitModule> UberModules;
   for (IGCASlice &Slice : Slices) {
     // The post-link processing splits the modules of all IGCA targets of a
@@ -2855,22 +2946,23 @@ createIGCAUberModules(ArrayRef<IGCATarget> Targets,
         return createStringError(
             "device images of IGCA targets do not define the same kernels");
 
-    // `ocloc concat` combines only the device images compiled ahead of time.
-    // The check is skipped in a dry run, which compiles no device images.
-    if (Slice.Targets.size() > 1 && !DryRun)
-      for (size_t TargetIndex : Slice.Targets)
-        if (Targets[TargetIndex].Code.empty())
-          return createStringError(
-              "device images of IGCA target '" + Targets[TargetIndex].Arch +
-              "' cannot be combined with the device images of other IGCA "
-              "targets because they are not compiled ahead of time; pass "
-              "Intel GPUs in --offload-arch instead");
+    // IGCA targets with the same arch but different Intel GPUs give the arch
+    // once.
+    SmallVector<StringRef> Archs;
+    for (size_t TargetIndex : Slice.Targets)
+      if (Archs.empty() || Archs.back() != Targets[TargetIndex].Arch)
+        Archs.push_back(Targets[TargetIndex].Arch);
+    std::string SliceArchs = llvm::join(Archs, ",");
 
     for (size_t I = 0, E = FirstImages.size(); I != E; ++I) {
       module_split::SplitModule &UberModule =
           UberModules.emplace_back(std::move(FirstImages[I]));
+      UberModuleArchs.push_back(SliceArchs);
       if (Slice.Images.size() == 1)
         continue;
+
+      if (Error Err = setIGCAUberModuleMetadata(Targets, Slice, I, UberModule))
+        return std::move(Err);
 
       Expected<std::string> OclocPath = findOcloc(Args);
       if (!OclocPath)
@@ -3798,6 +3890,15 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     if (Error Err = handleOverrideImages(Args, Images))
       return std::move(Err);
 
+  // The way some IGCA targets are linked depends on whether their device
+  // images are combined with those of other IGCA targets.
+  NumIGCATargets = llvm::count_if(LinkerInputFiles, [](const auto &Input) {
+    return llvm::any_of(Input, [](const OffloadFile &File) {
+      return File.getBinary()->getOffloadKind() == OFK_SYCL &&
+             File.getBinary()->getArch().starts_with("igca_");
+    });
+  });
+
   auto Err = parallelForEachError(LinkerInputFiles, [&](auto &Input) -> Error {
     llvm::TimeTraceScope TimeScope("Link device input");
 
@@ -4089,19 +4190,11 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     // Targets are collected in parallel, sort them for a deterministic output.
     llvm::sort(IGCATargets,
                [](const sycl::IGCATarget &A, const sycl::IGCATarget &B) {
-                 return std::tie(A.Arch, A.Code) < std::tie(B.Arch, B.Code);
+                 return std::make_tuple(StringRef(A.Arch), StringRef(A.Code),
+                                        A.Triple.str()) <
+                        std::make_tuple(StringRef(B.Arch), StringRef(B.Code),
+                                        B.Triple.str());
                });
-    // The uber-modules are either native Intel GPU binaries or SPIR-V, so the
-    // IGCA targets must all be compiled ahead of time, or none of them.
-    // TODO: Support IGCA targets with and without Intel GPUs together.
-    if (llvm::any_of(
-            IGCATargets,
-            [](const sycl::IGCATarget &T) { return T.Code.empty(); }) &&
-        llvm::any_of(IGCATargets,
-                     [](const sycl::IGCATarget &T) { return !T.Code.empty(); }))
-      return createStringError(
-          "IGCA targets compiled ahead of time for Intel GPUs cannot be "
-          "combined with IGCA targets kept as SPIR-V");
     sycl::IGCASlices Slices = sycl::computeIGCASlices(IGCATargets);
 
     // sycl-post-link puts the entry points of different slices into different
@@ -4150,8 +4243,10 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       return std::move(Err);
 
     sycl::addIGCASliceOfImagesWithoutEntryPoints(Slices);
+    std::vector<std::string> UberModuleArchs;
     Expected<std::vector<module_split::SplitModule>> UberModulesOrErr =
-        sycl::createIGCAUberModules(IGCATargets, Slices.Slices, Args);
+        sycl::createIGCAUberModules(IGCATargets, Slices.Slices, Args,
+                                    UberModuleArchs);
     if (!UberModulesOrErr)
       return UberModulesOrErr.takeError();
 
@@ -4174,14 +4269,17 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       if (!SYCLImagesOrErr)
         return SYCLImagesOrErr.takeError();
 
-      // The uber-modules are final, so they carry only the SYCL runtime
-      // metadata and no compilation target.
+      // Every uber-module records the IGCA targets whose device images it
+      // holds.
       auto &SYCLImages = Images[OFK_SYCL];
-      for (offloading::SYCLImage &SYCLImage : *SYCLImagesOrErr) {
+      for (auto [SYCLImage, Archs] :
+           llvm::zip_equal(*SYCLImagesOrErr, UberModuleArchs)) {
         OffloadingImage TheImage{};
         TheImage.TheImageKind =
             Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
         TheImage.TheOffloadKind = OFK_SYCL;
+        TheImage.StringData["triple"] = Args.MakeArgString(Triple.str());
+        TheImage.StringData["arch"] = Args.MakeArgString(Archs);
         offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
                                         SYCLImageStringSaver);
         TheImage.Image = std::move(SYCLImage.Image);

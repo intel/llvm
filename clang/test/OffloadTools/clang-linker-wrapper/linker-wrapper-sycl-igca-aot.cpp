@@ -98,19 +98,52 @@
 // SPIRV: sycl-post-link"{{.*}} -spec-const=native
 // SPIRV-NOT: ocloc
 
-// IGCA targets compiled ahead of time cannot be combined with IGCA targets kept
-// as SPIR-V.
+// The native binary of an IGCA target compiled ahead of time is concatenated
+// with the SPIR-V of an IGCA target kept as SPIR-V.
 // RUN: llvm-offload-binary -o %t/mixed.pack \
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
-// RUN: not clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/mixed.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=MIXED
-// MIXED: error: IGCA targets compiled ahead of time for Intel GPUs cannot be combined with IGCA targets kept as SPIR-V
+// RUN:   %t/mixed.pack -o %t/a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MIXED --implicit-check-not=-spec-const=emulation
+// MIXED-DAG: llvm-spirv"{{.*}} --spirv-igca-target=igca_20ca -o [[SPV0:[^ ]*\.spv]]
+// MIXED-DAG: ocloc" {{.*}}-device pvc -output [[BIN:[^ ]*]] -file [[SPV0]]{{$}}
+// MIXED-DAG: llvm-spirv"{{.*}} --spirv-igca-target=igca_30r -o [[SPV1:[^ ]*\.spv]]
+// MIXED: ocloc" concat [[BIN]] [[SPV1]] -out {{.*}}.sycl.uber{{.*}}.bin
+
+// The uber-module has no compile-opts or link-opts of its own, and the
+// properties that the sub-modules have in common keep their property set.
+// Level Zero selects the sub-module for the device, so the uber-module requires
+// no compile_target.
+// RUN: llvm-offload-binary -o %t/mixed-opts.pack \
+// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_10r,kind=sycl,code=xe-tgl \
+// RUN:   "--image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20,kind=sycl,compile-opts=-ftarget-register-alloc-mode=pvc:-ze-intel-enable-auto-large-GRF-mode"
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/mixed-opts.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=MIXED-OPTS
+// MIXED-OPTS: ocloc" concat {{.*}}.out {{.*}}.spv -out [[UBER:[^ ]*\.sycl\.uber[^ ]*\.bin]]
+// MIXED-OPTS-NEXT: offload-wrapper: {{.*}} input: [[UBER]], compile-opts: , link-opts: {{$}}
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj \
+// RUN:   -fembed-offload-object=%t/mixed-opts.pack %t/host.c -o %t/mixed-opts.o
+// RUN: clang-linker-wrapper --print-wrapped-module --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   -r %t/mixed-opts.o -o %t/mixed-opts.r.o 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=WRAPPED-MIXED-OPTS \
+// RUN:       --implicit-check-not=compile_target \
+// RUN:       --implicit-check-not=compile-opts \
+// RUN:       --implicit-check-not=ftarget-register-alloc-mode \
+// RUN:       --implicit-check-not='c"SYCL/igca_10r/device requirements\00"' \
+// RUN:       --implicit-check-not='c"SYCL/igca_20/device requirements\00"'
+// WRAPPED-MIXED-OPTS: @.sycl_offloading.opts.compile.0 = internal unnamed_addr constant [1 x i8] zeroinitializer
+// WRAPPED-MIXED-OPTS: @.sycl_offloading.opts.link.0 = internal unnamed_addr constant [1 x i8] zeroinitializer
+// WRAPPED-MIXED-OPTS: c"aspects\00"
+// WRAPPED-MIXED-OPTS: c"SYCL/device requirements\00"
 
 // The device images of IGCA targets keep the runtime target of their triple,
-// whether they are compiled ahead of time or kept as SPIR-V. The SYCL runtime
-// finds them by [SYCL/igca metadata].
+// whether they are compiled ahead of time, kept as SPIR-V, or combined into an
+// uber-module. The SYCL runtime finds them by [SYCL/igca metadata], and Level
+// Zero selects the sub-module of an uber-module for the device.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj \
 // RUN:   -fembed-offload-object=%t/pvc.pack %t/host.c -o %t/pvc.o
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj \
@@ -124,6 +157,13 @@
 // RUN:   -r %t/spirv.o -o %t/spirv.r.o 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=WRAPPED-SPIRV
 // WRAPPED-SPIRV: @.sycl_offloading.target.0 = internal unnamed_addr constant [7 x i8] c"spir64\00"
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj \
+// RUN:   -fembed-offload-object=%t/mixed.pack %t/host.c -o %t/mixed.o
+// RUN: clang-linker-wrapper --print-wrapped-module --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   -r %t/mixed.o -o %t/mixed.r.o 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=WRAPPED-MIXED
+// WRAPPED-MIXED: @.sycl_offloading.target.0 = internal unnamed_addr constant [7 x i8] c"spir64\00"
 
 // The uber-module wrapper defines the __sycl_registerlib_<id> functions of the
 // host objects of every IGCA target, not only those of the first one.
