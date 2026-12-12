@@ -76,6 +76,12 @@
 // RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=xe-pvc,xe_12.60.7 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-PVC-BOTH-OPTS %s
 // CHK-PVC-BOTH-OPTS: "--image=file={{[^"]*}},triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe_12.60.7,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
+/// The default GRF mode is given for xe-pvc only, also when the image is
+/// compiled for other Intel GPUs too.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl %{no_device_libs} \
+// RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=xe-pvc,xe-pvc-vg -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-PVC-GROUP-OPTS %s
+// CHK-PVC-GROUP-OPTS: "--image=file={{[^"]*}},triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe-pvc-vg,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
 /// xe-pvc-vg shares the IGCA target of xe-pvc but is not PVC, so it gets no
 /// compile-opts.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl %{no_device_libs} \
