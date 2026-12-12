@@ -1,0 +1,222 @@
+// REQUIRES: system-linux, x86-registered-target, sycl-post-link, llvm-spirv
+
+// Test the "no-rdc" linking flow for device code compiled with --offload-arch
+// for IGCA targets.
+
+// RUN: split-file %s %t
+// RUN: llvm-as %t/resolved.ll -o %t/resolved.bc
+// RUN: llvm-as %t/unresolved.ll -o %t/unresolved.bc
+// RUN: llvm-as %t/two-kernels.ll -o %t/two-kernels.bc
+// RUN: llvm-as %t/one-of-two-kernels.ll -o %t/one-of-two-kernels.bc
+// RUN: llvm-as %t/bf16.ll -o %t/bf16.bc
+// RUN: mkdir -p %t/lib
+// RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-fallback-bfloat16.bc
+// RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-native-bfloat16.bc
+// RUN: chmod +x %t/ocloc
+
+// The device images of every IGCA target are processed separately and the
+// images which define the same kernels are concatenated into an uber-module.
+// Undefined symbols are errors because the device code is fully linked.
+// RUN: llvm-offload-binary -o %t/multi.pack \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc
+// RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/multi.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=WRAP
+// WRAP-DAG: sycl-post-link{{.*}} -undefined-symbols-are-errors {{.*}}igca_20ca{{.*}}.bc
+// WRAP-DAG: sycl-post-link{{.*}} -undefined-symbols-are-errors {{.*}}igca_30r{{.*}}.bc
+// WRAP-DAG: llvm-spirv{{.*}} -o [[SPV0:.*\.spv]]
+// WRAP-DAG: llvm-spirv{{.*}} -o [[SPV1:.*\.spv]]
+// WRAP: "{{.*}}ocloc" concat {{.*}}.out {{.*}}.spv -out [[UBER:.*\.sycl\.uber.*\.bin]]
+// WRAP-NOT: ocloc
+// WRAP-NEXT: offload-wrapper: output: [[WRAPPER:.*\.bc]], input: [[UBER]]
+// WRAP-NEXT: clang"{{.*}} -c -o [[OBJ:.*\.o]] [[WRAPPER]]
+// WRAP-NEXT: "/usr/bin/ld" {{.*}}[[OBJ]]
+
+// With --emit-fatbin-only the uber-modules are stored in the output container.
+// RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --ocloc-path=%t --linker-path=/usr/bin/ld \
+// RUN:   %t/multi.pack -o %t/multi.fatbin 2>&1 | FileCheck %s --check-prefix=FATBIN
+// FATBIN: "{{.*}}ocloc" concat {{.*}}.out {{.*}}.spv -out {{.*}}.sycl.uber{{.*}}.bin
+// FATBIN-NOT: offload-wrapper
+// FATBIN-NOT: "/usr/bin/ld"
+// RUN: llvm-objdump --offloading %t/multi.fatbin | FileCheck %s --check-prefix=CONTAINER
+// CONTAINER: OFFLOADING IMAGE [0]:
+// CONTAINER: kind elf
+// CONTAINER: producer sycl
+// CONTAINER-NOT: OFFLOADING IMAGE
+
+// A single IGCA target does not require ocloc.
+// RUN: llvm-offload-binary -o %t/single.pack \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --linker-path=/usr/bin/ld %t/single.pack -o %t/single.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SINGLE
+// SINGLE: llvm-spirv
+// SINGLE-NOT: ocloc
+
+// Undefined symbols are diagnosed by the SYCL post-link step.
+// RUN: llvm-offload-binary -o %t/unresolved.pack \
+// RUN:   --image=file=%t/unresolved.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN: not clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --linker-path=/usr/bin/ld %t/unresolved.pack -o %t/unresolved.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=UNRESOLVED
+// RUN: not clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --no-use-sycl-post-link-tool --linker-path=/usr/bin/ld \
+// RUN:   %t/unresolved.pack -o %t/unresolved.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=UNRESOLVED
+// UNRESOLVED-NOT: warning: Undefined function
+// UNRESOLVED: error: {{.*}}undefined symbol(s) _Z3foov, _Z3bar found in
+
+// Undefined symbols are allowed with dynamic linking of device images.
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --sycl-allow-device-image-dependencies \
+// RUN:   --sycl-post-link-options=-allow-device-image-dependencies \
+// RUN:   --linker-path=/usr/bin/ld %t/unresolved.pack -o %t/deps.fatbin
+// RUN: llvm-objdump --offloading %t/deps.fatbin | FileCheck %s --check-prefix=DEPS
+// DEPS: producer sycl
+// RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --sycl-allow-device-image-dependencies --linker-path=/usr/bin/ld \
+// RUN:   %t/unresolved.pack -o %t/deps.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-ERRORS
+// NO-ERRORS-NOT: -undefined-symbols-are-errors
+
+// With per-kernel split, every uber-module holds the images of one kernel.
+// The stub ocloc concatenates its inputs.
+// RUN: llvm-offload-binary -o %t/split.pack \
+// RUN:   --image=file=%t/two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
+// RUN:   --image=file=%t/two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --sycl-post-link-options=-split=kernel --linker-path=/usr/bin/ld \
+// RUN:   %t/split.pack -o %t/split.fatbin 2>&1 | FileCheck %s --check-prefix=SPLIT
+// SPLIT-COUNT-2: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SPLIT-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/split.fatbin | FileCheck %s --check-prefix=SPLIT-CONTAINER
+// SPLIT-CONTAINER-COUNT-2: producer sycl
+// SPLIT-CONTAINER-NOT: OFFLOADING IMAGE
+
+// When the IGCA targets do not define the same kernels, the device images are
+// organized into vertical slices: the kernels defined by both targets are
+// concatenated into an uber-module, while the kernels defined only by
+// igca_30r are kept in their own image.
+// RUN: llvm-offload-binary -o %t/slices.pack \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
+// RUN:   --image=file=%t/resolved.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl \
+// RUN:   --image=file=%t/two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/slices.pack -o %t/slices.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SLICES
+// SLICES: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SLICES-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/slices.fatbin \
+// RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
+// SLICES-CONTAINER-COUNT-2: producer sycl
+// SLICES-CONTAINER-NOT: OFFLOADING IMAGE
+
+// When a module defines the kernels of several slices, sycl-post-link puts
+// them into different device images: kernel1, defined by both targets, is
+// concatenated into an uber-module, while kernel2, defined only by igca_20ca,
+// is kept in its own image.
+// RUN: llvm-offload-binary -o %t/split-slices.pack \
+// RUN:   --image=file=%t/two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
+// RUN:   --image=file=%t/one-of-two-kernels.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --wrapper-verbose --linker-path=/usr/bin/ld %t/split-slices.pack \
+// RUN:   -o %t/split-slices.fatbin 2>&1 | FileCheck %s --check-prefix=SPLIT-SLICES
+// SPLIT-SLICES-COUNT-2: sycl-post-link{{.*}} -igca-slices={{.*}}.txt
+// SPLIT-SLICES: ocloc-stub: concat {{.*}}.spv {{.*}}.spv -out {{.*}}.bin
+// SPLIT-SLICES-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/split-slices.fatbin \
+// RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --no-use-sycl-post-link-tool --linker-path=/usr/bin/ld \
+// RUN:   %t/split-slices.pack -o %t/split-slices-library.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SLICES
+// RUN: llvm-objdump --offloading %t/split-slices-library.fatbin \
+// RUN:   | FileCheck %s --check-prefix=SLICES-CONTAINER
+
+// The fallback and native bfloat16 device libraries are separate images which
+// define no kernels. They are kept next to the image with the kernel.
+// RUN: llvm-offload-binary -o %t/bf16.pack \
+// RUN:   --image=file=%t/bf16.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --sycl-device-library-location=%t/lib --linker-path=/usr/bin/ld \
+// RUN:   %t/bf16.pack -o %t/bf16.fatbin 2>&1 | FileCheck %s --allow-empty --check-prefix=BF16
+// BF16-NOT: ocloc-stub
+// RUN: llvm-objdump --offloading %t/bf16.fatbin \
+// RUN:   | FileCheck %s --check-prefix=BF16-CONTAINER
+// BF16-CONTAINER-COUNT-3: producer sycl
+// BF16-CONTAINER-NOT: OFFLOADING IMAGE
+
+//--- resolved.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel() {
+  ret void
+}
+
+//--- unresolved.ll
+target triple = "spir64-unknown-unknown"
+
+declare spir_func void @_Z3foov()
+declare spir_func i64 @_Z28__spirv_GlobalInvocationId_xv()
+declare void @llvm.assume(i1)
+
+@_Z3bar = external addrspace(1) global i32
+@__spirv_BuiltInGlobalInvocationId = external addrspace(1) constant <3 x i64>
+
+define spir_kernel void @kernel() {
+  call spir_func void @_Z3foov()
+  %id = call spir_func i64 @_Z28__spirv_GlobalInvocationId_xv()
+  call void @llvm.assume(i1 true)
+  %val = load i32, ptr addrspace(1) @_Z3bar
+  %gid = load <3 x i64>, ptr addrspace(1) @__spirv_BuiltInGlobalInvocationId
+  ret void
+}
+
+//--- two-kernels.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel1() #0 {
+  ret void
+}
+
+define spir_kernel void @kernel2() #0 {
+  ret void
+}
+
+attributes #0 = { "sycl-module-id"="two-kernels.cpp" }
+
+//--- one-of-two-kernels.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel1() #0 {
+  ret void
+}
+
+attributes #0 = { "sycl-module-id"="two-kernels.cpp" }
+
+//--- bf16.ll
+target triple = "spir64-unknown-unknown"
+
+declare spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4))
+
+define spir_kernel void @kernel(ptr addrspace(4) %p) {
+  %bf = call spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) %p)
+  ret void
+}
+
+//--- bf16-lib.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) %p) {
+  ret i16 0
+}
+
+//--- ocloc
+#!/bin/sh
+echo "ocloc-stub: $*" >&2
+shift
+inputs=""
+while [ "$1" != "-out" ]; do inputs="$inputs $1"; shift; done
+cat $inputs > "$2"
