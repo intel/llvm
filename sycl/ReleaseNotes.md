@@ -16,6 +16,8 @@
 
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
+- Fixed zero-size USM `memcpy`, `copy`, `memset` and `fill` operations, and
+  zero-area 2D USM operations. intel/llvm#24134
 
 ### Component A
 

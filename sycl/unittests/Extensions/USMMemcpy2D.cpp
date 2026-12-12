@@ -272,6 +272,14 @@ ur_result_t after_urEnqueueKernelLaunchWithArgsExp(void *pParams) {
   LastEnqueuedKernel = KernelIt->second;
   return UR_RESULT_SUCCESS;
 }
+
+ur_event_handle_t LastEventsWaitEvent = nullptr;
+
+ur_result_t after_urEnqueueEventsWait(void *pParams) {
+  auto params = *static_cast<ur_enqueue_events_wait_params_t *>(pParams);
+  LastEventsWaitEvent = *params.pphEvent ? **params.pphEvent : nullptr;
+  return UR_RESULT_SUCCESS;
+}
 } // namespace
 
 // Tests that the right APIs are called when they are reported as supported
@@ -589,5 +597,106 @@ TEST(USMMemcpy2DTest, NegativeUSM2DOps) {
     EXPECT_EQ(E.code(), sycl::make_error_code(sycl::errc::invalid))
         << "Unexpected error code for ext_oneapi_copy2d with invalid "
            "destination pitch.";
+  }
+}
+
+// Regression test for fallback for zero-area 2D operations.
+TEST(USMMemcpy2DTest, USMMemops2DZeroSizeFallback) {
+  sycl::unittest::UrMock<> Mock;
+  sycl::platform Plt = sycl::platform();
+
+  mock::getCallbacks().set_after_callback(
+      "urContextGetInfo", &after_urContextGetInfo<false, false, false>);
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &after_urDeviceGetInfo);
+  mock::getCallbacks().set_after_callback("urKernelCreate",
+                                          &after_urKernelCreate);
+  mock::getCallbacks().set_after_callback(
+      "urEnqueueKernelLaunchWithArgsExp",
+      &after_urEnqueueKernelLaunchWithArgsExp);
+  mock::getCallbacks().set_after_callback(
+      "urUSMGetMemAllocInfo", &after_urUSMGetMemAllocInfo<UR_USM_TYPE_DEVICE>);
+
+  sycl::queue Q{Plt.get_devices()[0]};
+  long *Ptr1 = sycl::malloc_device<long>(10, Q);
+  long *Ptr2 = sycl::malloc_device<long>(16, Q);
+
+  auto Check = [&](const char *Name, const char *Kernel, auto Op) {
+    SCOPED_TRACE(Name);
+    LastEnqueuedKernel.clear();
+    sycl::event E = Op();
+    EXPECT_EQ(LastEnqueuedKernel, Kernel);
+    EXPECT_NE(sycl::detail::getSyclObjImpl(E)->getHandle(), nullptr);
+  };
+
+  Check("fill2d", USMFillHelperKernelNameLong,
+        [&] { return Q.ext_oneapi_fill2d(Ptr1, 5, 42l, 0, 2); });
+  Check("memset2d", USMFillHelperKernelNameChar, [&] {
+    return Q.ext_oneapi_memset2d(Ptr1, 5 * sizeof(long), 123, 4 * sizeof(long),
+                                 0);
+  });
+  Check("memcpy2d", USMMemcpyHelperKernelNameChar, [&] {
+    return Q.ext_oneapi_memcpy2d(Ptr1, 5 * sizeof(long), Ptr2, 8 * sizeof(long),
+                                 0, 2);
+  });
+  Check("copy2d", USMMemcpyHelperKernelNameLong,
+        [&] { return Q.ext_oneapi_copy2d(Ptr1, 5, Ptr2, 8, 4, 0); });
+
+  sycl::free(Ptr1, Q);
+  sycl::free(Ptr2, Q);
+}
+
+// Regression test for zero-area 2D operations on the native path.
+TEST(USMMemcpy2DTest, USMMemops2DZeroSizeNative) {
+  sycl::unittest::UrMock<> Mock;
+  sycl::platform Plt = sycl::platform();
+
+  mock::getCallbacks().set_after_callback(
+      "urContextGetInfo", &after_urContextGetInfo<true, true, true>);
+  mock::getCallbacks().set_replace_callback("urEnqueueUSMFill2D",
+                                            &redefine_urEnqueueUSMFill2D);
+  mock::getCallbacks().set_replace_callback("urEnqueueUSMMemcpy2D",
+                                            &redefine_urEnqueueUSMMemcpy2D);
+  mock::getCallbacks().set_after_callback(
+      "urUSMGetMemAllocInfo", &after_urUSMGetMemAllocInfo<UR_USM_TYPE_DEVICE>);
+  mock::getCallbacks().set_after_callback("urEnqueueEventsWait",
+                                          &after_urEnqueueEventsWait);
+
+  for (bool InOrder : {false, true}) {
+    SCOPED_TRACE(InOrder ? "in-order queue" : "out-of-order queue");
+    sycl::queue Q = InOrder ? sycl::queue{Plt.get_devices()[0],
+                                          sycl::property::queue::in_order{}}
+                            : sycl::queue{Plt.get_devices()[0]};
+
+    long *Ptr1 = sycl::malloc_device<long>(10, Q);
+    long *Ptr2 = sycl::malloc_device<long>(16, Q);
+
+    auto Check = [&](const char *Name, auto Op) {
+      SCOPED_TRACE(Name);
+      LastFill2D = {};
+      LastMemcpy2D = {};
+      LastEventsWaitEvent = nullptr;
+      sycl::event E = Op();
+      EXPECT_EQ(LastFill2D.pMem, nullptr);
+      EXPECT_EQ(LastMemcpy2D.pDst, nullptr);
+      auto Handle = sycl::detail::getSyclObjImpl(E)->getHandle();
+      EXPECT_NE(Handle, nullptr);
+      EXPECT_EQ(Handle, LastEventsWaitEvent);
+    };
+
+    Check("fill2d", [&] { return Q.ext_oneapi_fill2d(Ptr1, 5, 42l, 0, 2); });
+    Check("memset2d", [&] {
+      return Q.ext_oneapi_memset2d(Ptr1, 5 * sizeof(long), 123,
+                                   4 * sizeof(long), 0);
+    });
+    Check("memcpy2d", [&] {
+      return Q.ext_oneapi_memcpy2d(Ptr1, 5 * sizeof(long), Ptr2,
+                                   8 * sizeof(long), 0, 2);
+    });
+    Check("copy2d",
+          [&] { return Q.ext_oneapi_copy2d(Ptr1, 5, Ptr2, 8, 4, 0); });
+
+    sycl::free(Ptr1, Q);
+    sycl::free(Ptr2, Q);
   }
 }
