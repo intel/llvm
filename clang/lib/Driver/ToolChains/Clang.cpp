@@ -11245,8 +11245,9 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
           Parts.emplace_back(C.getArgs().MakeArgString(Twine(Opt) + Split));
         }
       };
-      const ArgList &Args =
-          C.getArgsForToolChain(nullptr, BoundArch{}, Action::OFK_SYCL);
+      // Use the arguments of this device compile, so that the options given
+      // with -Xarch_<arch>, e.g. -Xarch_igca_20ca, apply to its image only.
+      const ArgList &Args = TCArgs;
       const ToolChain *HostTC = C.getSingleOffloadToolChain<Action::OFK_Host>();
       // NVPTX/AMDGCN reuse CudaToolChain/AMDGPUToolChain, not SYCLToolChain.
       std::unique_ptr<toolchains::SYCLToolChain> ScratchTC;
