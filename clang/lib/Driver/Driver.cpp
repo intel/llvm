@@ -8141,6 +8141,19 @@ static StringRef getCanonicalArchString(Compilation &C,
         << "IGCA" << ArchStr;
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
+             (Arch.isIntelGPUPhysicalDevice() ||
+              Arch.isIntelGPUVirtualArch()) &&
+             (C.getDriver().getSYCLBINLinkSeen() ||
+              Args.hasArgNoClaim(options::OPT_fsyclbin_EQ))) {
+    // SYCLBIN does not support IGCA targets yet, so an Intel GPU or IGCA
+    // target that builds for plain SPIR-V is rejected. Older names, e.g. "pvc",
+    // build for spir64_gen and still work.
+    const Arg *SYCLBINArg = Args.getLastArgNoClaim(options::OPT_fsyclbin_EQ);
+    C.getDriver().Diag(clang::diag::err_drv_argument_not_allowed_with)
+        << ("--offload-arch=" + ArchStr).str()
+        << (SYCLBINArg ? SYCLBINArg->getAsString(Args) : "-fsycl-link");
+    return StringRef();
+  } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
              !ArchStr.empty() && !Arch.isIntel() && !Arch.isGeneric()) {
     // A SYCL device on a plain SPIR-V target is an Intel GPU or CPU, an IGCA
     // target or "generic". Reject anything else, as for CUDA and HIP, rather

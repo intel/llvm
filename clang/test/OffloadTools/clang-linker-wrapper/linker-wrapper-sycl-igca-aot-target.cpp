@@ -47,10 +47,11 @@
 // SPEC-CONSTS-NOT: -generate-device-image-default-spec-consts
 // SPEC-CONSTS: ocloc
 
-/// A "generic" static library records the options for JIT. Linked with an IGCA
-/// target with Intel GPUs, the options of the IGCA target apply.
+/// A static library compiled without --offload-arch has arch=generic and
+/// records the options for JIT. Linked with an IGCA target with Intel GPUs, the
+/// options of the IGCA target apply.
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
-// RUN:   --offload-arch=generic --no-offloadlib \
+// RUN:   -fsycl-targets=spirv64-unknown-unknown --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-generic.o
 // RUN: rm -f %t-generic.a
 // RUN: llvm-ar rcs %t-generic.a %t-generic.o
@@ -62,7 +63,7 @@
 // GENERIC-LIB: ocloc{{.*}} -device mtl-u
 
 /// Without an Intel GPU, the IGCA target is kept as SPIR-V, also with the
-/// runtime target spirv64. "generic" is not an IGCA target and keeps spir64.
+/// runtime target spirv64. SPIR-V compiled without --offload-arch keeps spir64.
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
 // RUN:   --offload-arch=igca_30r --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-jit.o
@@ -117,23 +118,6 @@
 // RUN:   | FileCheck %s --check-prefix=BF16-JIT
 // BF16-JIT-NOT: bfloat16.bc
 // BF16-JIT: sycl-post-link" --device-lib-dir=
-
-/// In a SYCLBIN, an IGCA target with Intel GPUs is a native image, and without
-/// Intel GPUs it is SPIR-V, so it is an IR module. Both have the target
-/// spirv64-unknown-unknown (encoded as 4CAAAAAAAAwcwlmc2ZDNtUnbr52b35WL152au92duB).
-// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
-// RUN:   --ocloc-path=%t-ocloc --syclbin=executable --linker-path=/usr/bin/ld \
-// RUN:   -o %t-aot.syclbin %t-aot.o
-// RUN: llvm-strings %t-aot.syclbin | FileCheck %s --check-prefix=SYCLBIN-AOT
-// SYCLBIN-AOT: [SYCLBIN/native device code image metadata]
-// SYCLBIN-AOT: target=2|4CAAAAAAAAwcwlmc2ZDNtUnbr52b35WL152au92duB
-// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
-// RUN:   --syclbin=executable --linker-path=/usr/bin/ld \
-// RUN:   -o %t-jit.syclbin %t-jit.o
-// RUN: llvm-strings %t-jit.syclbin | FileCheck %s --check-prefix=SYCLBIN-JIT
-// SYCLBIN-JIT-NOT: native device code image
-// SYCLBIN-JIT: [SYCLBIN/ir module metadata]
-// SYCLBIN-JIT: target=2|4CAAAAAAAAwcwlmc2ZDNtUnbr52b35WL152au92duB
 
 template <typename KernelName, typename KernelType>
 __attribute__((sycl_kernel)) void kernel(const KernelType &F) {
