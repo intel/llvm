@@ -57,6 +57,19 @@
 // CHECK_AOT_CPU-SAME: "--syclbin=executable"
 // CHECK_AOT_CPU-SAME: "--syclbin-link-target=spir64_x86_64-unknown-unknown=corei7"
 
+/// SYCLBIN does not support IGCA targets yet, so linking SYCLBIN files for an
+/// Intel GPU or IGCA target that builds for plain SPIR-V is an error.
+// RUN: not %clangxx -fsycl-link --offload-arch=xe-pvc \
+// RUN:   --target=x86_64-unknown-linux-gnu \
+// RUN:   %t/a.syclbin %t/b.syclbin -### 2>&1 \
+// RUN: | FileCheck %s --check-prefix=CHECK_IGCA_GPU
+// CHECK_IGCA_GPU: error: invalid argument '--offload-arch=xe-pvc' not allowed with '-fsycl-link'
+// RUN: not %clangxx -fsycl-link --offload-arch=igca_20ca \
+// RUN:   --target=x86_64-unknown-linux-gnu \
+// RUN:   %t/a.syclbin %t/b.syclbin -### 2>&1 \
+// RUN: | FileCheck %s --check-prefix=CHECK_IGCA_TARGET
+// CHECK_IGCA_TARGET: error: invalid argument '--offload-arch=igca_20ca' not allowed with '-fsycl-link'
+
 /// Multiple architectures result in one link target each.
 // RUN: %clangxx -fsycl-link \
 // RUN:   --offload-arch=pvc,bmg_g21,corei7 \
