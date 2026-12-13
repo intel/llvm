@@ -3997,13 +3997,9 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         std::vector<module_split::SplitModule> &Modules = *ModulesOrErr;
         if (OutputSYCLBIN) {
           SYCLBIN::SYCLBINModuleDesc MD;
-          // SYCLBIN stores a module with an arch as native code, so SPIR-V,
-          // e.g. for an IGCA target alone or "generic", gets no arch.
-          if (!TargetTriple.isSPIROrSPIRV() || IsAOT)
-            MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
-          MD.TargetTriple = TargetTriple;
-          MD.TargetTriple.setArchName(
-              sycl::getSYCLRuntimeTarget(LinkerArgs, TargetTriple));
+          MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
+          MD.TargetTriple =
+              llvm::Triple{LinkerArgs.getLastArgValue(OPT_triple_EQ)};
           MD.SplitModules = std::move(Modules);
           std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
           SYCLBINModules.emplace_back(std::move(MD));
