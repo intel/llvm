@@ -356,6 +356,15 @@
 // CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: llvm-offload-binary{{.*}} "--image={{.*}}arch=gfx900,kind=sycl
 // CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: clang-linker-wrapper
 
+/// '--offload-arch' with an NVIDIA GPU and '-fsycl' also implies the new
+/// offloading driver.
+// RUN: %clangxx -### -fsycl --offload-arch=sm_80 -nogpulib --no-offloadlib \
+// RUN:          -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NVPTX %s
+// CHK-OFFLOAD-ARCH-NVPTX-NOT: error:
+// CHK-OFFLOAD-ARCH-NVPTX: "-cc1" "-triple" "nvptx64-nvidia-cuda"{{.*}} "--offload-new-driver"
+// CHK-OFFLOAD-ARCH-NVPTX: clang-linker-wrapper
+
 /// '--offload-arch' with '-fsycl' given after '-fno-sycl' implies the new
 /// offloading driver.
 // RUN: %clangxx -### -fno-sycl -fsycl --offload-arch=gfx900 -nogpulib \
@@ -380,10 +389,14 @@
 // RUN:          -nogpulib -fno-sycl-libspirv %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER %s
 // CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER: error: '--offload-arch' is not supported for SYCL with '--no-offload-new-driver'; remove '--no-offload-new-driver'
+// CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER-NOT: the legacy offloading driver has been removed
 
-/// '--offload-arch' with '-fsycl-device-only' and '--no-offload-new-driver'
-/// is an error.
+/// '--offload-arch' with '-fsycl-device-only' or '-fsyclbin=' and
+/// '--no-offload-new-driver' is an error.
 // RUN: not %clangxx -### -fsycl-device-only --no-offload-new-driver \
+// RUN:          --offload-arch=gfx900 -nogpulib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER %s
+// RUN: not %clangxx -### -fsyclbin=executable --no-offload-new-driver \
 // RUN:          --offload-arch=gfx900 -nogpulib -fno-sycl-libspirv %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER %s
 
@@ -392,8 +405,9 @@
 // RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl -fno-sycl \
 // RUN:          --offload-arch=gfx900 -nogpulib -c %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NO-SYCL %s
+// CHK-OFFLOAD-ARCH-NO-SYCL: warning: argument unused during compilation: '--offload-arch=gfx900'
 // CHK-OFFLOAD-ARCH-NO-SYCL-NOT: "--offload-new-driver"
-// CHK-OFFLOAD-ARCH-NO-SYCL: "-cc1" "-triple" "x86_64{{.*}}"
+// CHK-OFFLOAD-ARCH-NO-SYCL: "-cc1" "-triple" "x86_64-unknown-linux-gnu"
 // CHK-OFFLOAD-ARCH-NO-SYCL-NOT: "--offload-new-driver"
 
 /// '--offload-arch' with '-fsycl' needs no explicit '--offload-new-driver'

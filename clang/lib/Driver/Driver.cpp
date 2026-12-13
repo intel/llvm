@@ -1050,8 +1050,8 @@ static llvm::Triple getSYCLDefaultTriple(const llvm::Triple &HostTriple) {
                                                : llvm::Triple::spirv32);
 }
 
-/// Returns true if SYCL offloading is turned on by -fsycl (when given after
-/// -fno-sycl), -fsycl-device-only or -fsyclbin=.
+/// Returns true if SYCL offloading is turned on: by -fsycl (unless a later
+/// -fno-sycl turns it off), -fsycl-device-only or -fsyclbin=.
 static bool isSYCLEnabled(const ArgList &Args) {
   return Args.hasFlagNoClaim(options::OPT_fsycl, options::OPT_fno_sycl,
                              false) ||
@@ -7707,8 +7707,10 @@ void Driver::BuildActions(Compilation &C, DerivedArgList &Args,
 
   // The legacy LLVM offloading driver has been removed for non-SYCL
   // offloading. SYCL still supports the old offloading model through
-  // --no-offload-new-driver, so only warn when SYCL is not in use.
-  if (!C.isOffloadingHostKind(Action::OFK_SYCL))
+  // --no-offload-new-driver, so only warn when SYCL is not in use. Also check
+  // the SYCL options, because an error (e.g. -fsycl --offload-arch with
+  // --no-offload-new-driver) can stop the driver before SYCL actions exist.
+  if (!isSYCLEnabled(Args) && !C.isOffloadingHostKind(Action::OFK_SYCL))
     if (Arg *A = Args.getLastArg(options::OPT_no_offload_new_driver))
       Diag(clang::diag::warn_drv_deprecated_custom)
           << A->getAsString(Args)
