@@ -23,7 +23,7 @@ int foo() {
   return 1;
 }
 
-template <typename Name, typename... Ts>
+template <typename KernelInfo, typename... Ts>
 void sycl_kernel_launch(Ts...) {}
 
 template <typename Name, typename Func>
@@ -43,7 +43,7 @@ int main() {
 // CHECK: [[META0:![0-9]+]] = !{i32 1, !"sycl-device", i32 1}
 // CHECK: [[META1:![0-9]+]] = !{i32 1, i32 2}
 // CHECK: [[META2:![0-9]+]] = !{i32 4, i32 100000}
-// CHECK: [[META3:![0-9]+]] = !{i32 1401}
+// CHECK: [[META3:![0-9]+]] = !{i32 1407}
 // CHECK: [[META4]] = !{i32 857}
 // CHECK: [[META5]] = !{i32 1099}
 //.
