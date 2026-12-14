@@ -36,6 +36,10 @@ on:
 env:
   LLVM_VERSION: 24
   SPIRV_TOOLS_INSTALL: ${{ github.workspace }}/spirv-tools-install
+  # Latest SPIRV-Tools release at the time of the LLVM release.
+  # Set on release branches only; main uses the nightly SPIRV-Tools main build.
+  SPIRV_TOOLS_TAG: ''
+  TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
 
 jobs:
   build_and_test:
@@ -63,15 +67,42 @@ jobs:
           # Linux systems in GitHub Actions already have older versions of clang
           # pre-installed. Make sure to override these with the relevant version.
           sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-${{ env.LLVM_VERSION }} 1000
-      - name: Restore SPIRV-Tools cache
+      - name: Restore SPIRV-Tools main cache
         # The prebuild-spirv-tools workflow owns populating this cache.
         # The primary key never matches (no one saves it); restore-keys
         # pulls the most recent prebuild entry.
+        if: env.TARGET_BRANCH == 'main'
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.SPIRV_TOOLS_INSTALL }}
           key: spirv-tools-main-latest
           restore-keys: spirv-tools-main-
+      - name: Cache SPIRV-Tools ${{ env.SPIRV_TOOLS_TAG }}
+        if: env.TARGET_BRANCH != 'main'
+        id: spirv-tools-cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.SPIRV_TOOLS_INSTALL }}
+          key: spirv-tools-${{ env.SPIRV_TOOLS_TAG }}
+      - name: Build and install SPIRV-Tools ${{ env.SPIRV_TOOLS_TAG }}
+        if: env.TARGET_BRANCH != 'main' && steps.spirv-tools-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -z "${{ env.SPIRV_TOOLS_TAG }}" ]; then
+            echo "::error::Set SPIRV_TOOLS_TAG to a SPIRV-Tools release tag on ${{ env.TARGET_BRANCH }}"
+            exit 1
+          fi
+          git clone --depth=1 --branch ${{ env.SPIRV_TOOLS_TAG }} https://github.com/KhronosGroup/SPIRV-Tools SPIRV-Tools
+          python3 SPIRV-Tools/utils/git-sync-deps
+          cmake -S SPIRV-Tools -B SPIRV-Tools/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=${{ env.SPIRV_TOOLS_INSTALL }} \
+            -DSPIRV_SKIP_TESTS=ON \
+            -G "Unix Makefiles"
+          make -C SPIRV-Tools/build install -j$(nproc)
+      - name: Check SPIRV-Tools version
+        if: env.TARGET_BRANCH != 'main'
+        run: |
+          ${{ env.SPIRV_TOOLS_INSTALL }}/bin/spirv-val --version | grep "^SPIRV-Tools ${{ env.SPIRV_TOOLS_TAG }} "
       - name:  Checkout the translator sources
         uses: actions/checkout@v5
         with:
