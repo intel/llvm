@@ -430,6 +430,12 @@
 // RUN:          --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:          -fno-sycl-libspirv %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s
+/// The same with an Intel GPU given by '--offload-arch', which implies
+/// '--offload-new-driver'.
+// RUN: %clangxx -### -fsycl -fsycl-max-parallel-link-jobs=4 --offload-arch=pvc \
+// RUN:          -fsycl-device-code-split=per_kernel --no-offloadlib \
+// RUN:          -fno-sycl-instrument-device-code -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s
 // CHK-PARALLEL-JOBS-NOT: argument unused during compilation: '-fsycl-max-parallel-link-jobs=4'
 // CHK-PARALLEL-JOBS: clang-linker-wrapper{{.*}} "--wrapper-jobs=4"
 
