@@ -10,6 +10,7 @@
 :encoding: utf-8
 :lang: en
 :dpcpp: pass:[DPC++]
+:cpp: pass:[C++]
 :endnote: &#8212;{nbsp}end{nbsp}note
 
 // Set the default source code type in this document to C++,
@@ -53,7 +54,7 @@ specification.*
 == Overview
 
 While {dpcpp} has support for `std::complex` in device code, it limits the
-complex interface and operations to the existing C++ standard. This proposal
+complex interface and operations to the existing {cpp} standard. This proposal
 defines a SYCL complex extension based on but independent of the `std::complex`
 interface.
 
@@ -106,7 +107,7 @@ _Constraints_: The `T` template parameter must be one of the types `float`,
 `double`, or `sycl::half`.
 
 The extension is available from `<sycl/sycl.hpp>`, which does not include the
-C++ standard library header `<complex>`. Applications that use the conversions
+{cpp} standard library header `<complex>`. Applications that use the conversions
 between `complex` and `std::complex` must include `<complex>` themselves, either
 before or after `<sycl/sycl.hpp>`.
 
@@ -326,7 +327,7 @@ public:
 } // namespace sycl
 ```
 
-=== Scalar Mathematical operations
+=== Built-in math functions for the complex type
 
 This proposal extends the `sycl::ext::oneapi::experimental` namespace math
 functions to accept `complex<sycl::half>`, `complex<float>`, `complex<double>`
@@ -342,15 +343,15 @@ functions, which returns the real and imaginary component of a number,
 respectively.
 
 [_Note:_ The overloads of the functions `real(T)` and `imag(T)` match the
-behavior in ISO C++ where `T` would be treated as a complex number with a zero
+behavior in ISO {cpp} where `T` would be treated as a complex number with a zero
 imaginary component. This is subject to the constraint that `T` must be one of
 the types `float`, `double`, `sycl::half`, or evaluate to `true` for
-`std::is_integral`. As in ISO C++, the return type is `T` when `T` is `float`,
+`std::is_integral`. As in ISO {cpp}, the return type is `T` when `T` is `float`,
 `double`, or `sycl::half`, and `double` when `T` is an integral type.
 _{endnote}_]
 
 These functions are available in both host and device code, and each math
-function should follow the C++ standard for handling `NaN` and `Inf` values.
+function should follow the {cpp} standard for handling `NaN` and `Inf` values.
 
 Note: In the case of the `pow` function, additional overloads have been added
 for arguments of different types. These overloads are subject to the constraint
@@ -378,11 +379,11 @@ namespace sycl::ext::oneapi::experimental {
 /// Returns the real component of the complex number z.
 template <class T> constexpr T real(const complex<T> &);
 /// Returns the real component of the number y, treated as complex numbers with zero imaginary component.
-template <class T> constexpr /*T or double, see above*/ real(T);
+template <class T> constexpr __see_above__ real(T);
 /// Returns the imaginary component of the complex number z.
 template <class T> constexpr T imag(const complex<T> &);
 /// Returns the imaginary component of the number y, treated as complex numbers with zero imaginary component.
-template <class T> constexpr /*T or double, see above*/ imag(T);
+template <class T> constexpr __see_above__ imag(T);
 
 /// Compute the magnitude of complex number x.
 template <class T> T abs(const complex<T> &);
@@ -418,11 +419,11 @@ template <class T> complex<T> exp(const complex<T> &);
 /// Compute complex number z raised to the power of complex number y.
 template <class T> complex<T> pow(const complex<T> &, const complex<T> &);
 /// Compute complex number z raised to the power of complex number y.
-template <class T, class U> complex</*Promoted*/> pow(const complex<T> &, const complex<U> &);
+template <class T, class U> __see_above__ pow(const complex<T> &, const complex<U> &);
 /// Compute complex number z raised to the power of real number y.
-template <class T, class U> complex</*Promoted*/> pow(const complex<T> &, const U &);
+template <class T, class U> __see_above__ pow(const complex<T> &, const U &);
 /// Compute real number x raised to the power of complex number y.
-template <class T, class U> complex</*Promoted*/> pow(const T &, const complex<U> &);
+template <class T, class U> __see_above__ pow(const T &, const complex<U> &);
 
 /// Compute the inverse hyperbolic sine of complex number x.
 template <class T> complex<T> asinh(const complex<T> &);
@@ -452,7 +453,7 @@ template <class T> complex<T> tan(const complex<T> &);
 } // namespace sycl::ext::oneapi::experimental
 ```
 
-=== Element-Wise Mathematical operations
+=== Built-in math functions for marrays of the complex type
 
 In harmony with the `complex` scalar operations, this proposal extends
 furthermore the `sycl::ext::oneapi::experimental` namespace math functions
@@ -479,7 +480,7 @@ Moreover, this proposal includes overloads for mathematical functions between
 the entire `marray`, with the scalar value held constant.
 
 For consistency, these functions are available in both host and device code,
-and each math function should follow the C++ standard for handling `NaN` and
+and each math function should follow the {cpp} standard for handling `NaN` and
 `Inf` values.
 
 ```C++
@@ -581,8 +582,8 @@ be necessary for adding complex support with this extension.
 == Issues
 
 The motivation for adding this extension is to allow for complex support of
-`marray` and `vec`. This raises the issue of if this should be represented as
-an array of structs or a struct of arrays. The advantage of having an array
+`marray`. This raises the issue of if this should be represented as an array
+of structs or a struct of arrays. The advantage of having an array
 of structs is that this is the most intuitive format for the user. As the
 user is likely thinking about the problem as a vector of complex numbers.
 However, this would cause the real and imaginary vectors to be non-contiguous.
