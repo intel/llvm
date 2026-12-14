@@ -21,7 +21,7 @@ namespace sycl {
 inline namespace _V1 {
 namespace detail::enqueue_kernel_launch {
 
-void handleOutOfResources(const device_impl &DeviceImpl,
+void handleOutOfResources(ur_result_t Error, const device_impl &DeviceImpl,
                           ur_kernel_handle_t Kernel, const NDRDescT &NDRDesc) {
   sycl::platform Platform = DeviceImpl.get_platform();
   sycl::backend Backend = Platform.get_backend();
@@ -68,9 +68,10 @@ void handleOutOfResources(const device_impl &DeviceImpl,
     }
   }
   // Fallback
-  constexpr ur_result_t Error = UR_RESULT_ERROR_OUT_OF_RESOURCES;
-  throw sycl::exception(sycl::make_error_code(sycl::errc::runtime),
-                        __SYCL_UR_ERROR_REPORT(Backend) + codeToString(Error));
+  throw detail::set_ur_error(
+      sycl::exception(sycl::make_error_code(sycl::errc::runtime),
+                      __SYCL_UR_ERROR_REPORT(Backend) + codeToString(Error)),
+      Error);
 }
 
 void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
@@ -419,7 +420,7 @@ void handleErrorOrWarning(ur_result_t Error, const device_impl &DeviceImpl,
   switch (Error) {
   case UR_RESULT_ERROR_OUT_OF_DEVICE_MEMORY:
   case UR_RESULT_ERROR_OUT_OF_RESOURCES:
-    return handleOutOfResources(DeviceImpl, Kernel, NDRDesc);
+    return handleOutOfResources(Error, DeviceImpl, Kernel, NDRDesc);
 
   case UR_RESULT_ERROR_INVALID_WORK_GROUP_SIZE:
     return handleInvalidWorkGroupSize(DeviceImpl, Kernel, NDRDesc);
