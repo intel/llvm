@@ -17,6 +17,9 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/IPO/StripDeadPrototypes.h"
 
 #include <optional>
@@ -26,10 +29,11 @@ using namespace llvm::module_split;
 
 namespace {
 
-bool lowerSpecConstants(ModuleDesc &MD, SpecConstantsPass::HandlingMode Mode) {
+bool lowerSpecConstants(ModuleDesc &MD, SpecConstantsPass::HandlingMode Mode,
+                        const NativeSpecConstantIDMapTy *NativeIDs) {
   ModulePassManager RunSpecConst;
   ModuleAnalysisManager MAM;
-  SpecConstantsPass SCP(Mode);
+  SpecConstantsPass SCP(Mode, NativeIDs);
   // Register required analysis.
   MAM.registerPass([&] { return PassInstrumentationAnalysis(); });
   RunSpecConst.addPass(std::move(SCP));
@@ -75,7 +79,8 @@ bool llvm::sycl_post_link::handleSpecializationConstants(
     SmallVectorImpl<std::unique_ptr<ModuleDesc>> &MDs,
     std::optional<SpecConstantsPass::HandlingMode> Mode,
     SmallVectorImpl<std::unique_ptr<ModuleDesc>> &NewModuleDescs,
-    bool GenerateModuleDescWithDefaultSpecConsts) {
+    bool GenerateModuleDescWithDefaultSpecConsts,
+    const NativeSpecConstantIDMapTy *NativeIDs) {
   bool Modified = false;
   for (std::unique_ptr<ModuleDesc> &MD : MDs) {
     if (GenerateModuleDescWithDefaultSpecConsts)
@@ -84,8 +89,45 @@ bool llvm::sycl_post_link::handleSpecializationConstants(
         NewModuleDescs.push_back(std::move(*NewMD));
 
     if (Mode)
-      Modified |= lowerSpecConstants(*MD, *Mode);
+      Modified |= lowerSpecConstants(*MD, *Mode, NativeIDs);
   }
 
   return Modified;
+}
+
+Expected<NativeSpecConstantIDMapTy>
+llvm::sycl_post_link::readNativeSpecConstantIDs(StringRef File) {
+  ErrorOr<std::unique_ptr<MemoryBuffer>> BufferOrErr =
+      MemoryBuffer::getFile(File);
+  if (!BufferOrErr)
+    return createFileError(File, BufferOrErr.getError());
+
+  NativeSpecConstantIDMapTy IDs;
+  SmallVector<StringRef> Lines;
+  StringRef Buffer = (*BufferOrErr)->getBuffer();
+  Buffer.split(Lines, '\n', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
+  for (StringRef Line : Lines) {
+    auto [SymID, FirstID] = Line.rsplit(' ');
+    unsigned ID;
+    if (SymID.empty() || FirstID.getAsInteger(10, ID))
+      return createStringError("invalid specialization constant ID '" + Line +
+                               "' in '" + File + "'");
+    IDs[SymID] = ID;
+  }
+  return IDs;
+}
+
+Error llvm::sycl_post_link::writeNativeSpecConstantIDs(
+    StringRef File, const NativeSpecConstantIDMapTy &IDs) {
+  std::error_code EC;
+  raw_fd_ostream OS(File, EC, sys::fs::OF_Text);
+  if (EC)
+    return createFileError(File, EC);
+  // The specialization constants are sorted, so the file does not depend on
+  // the order of the map.
+  SmallVector<StringRef> SymIDs(IDs.keys());
+  llvm::sort(SymIDs);
+  for (StringRef SymID : SymIDs)
+    OS << SymID << ' ' << IDs.lookup(SymID) << '\n';
+  return Error::success();
 }
