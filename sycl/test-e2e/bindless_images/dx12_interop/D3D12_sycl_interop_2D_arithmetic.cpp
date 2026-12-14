@@ -1,12 +1,11 @@
 // REQUIRES: aspect-ext_oneapi_bindless_images
 // REQUIRES: aspect-ext_oneapi_external_memory_import
+// REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
 
 // DG2 accesses imported textures as if they were uncompressed.
 // XFAIL: windows && run-mode && gpu-intel-dg2
 // XFAIL-TRACKER: GSD-13691
-// XFAIL: windows && run-mode && cuda
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
 
 // RUN: %{build} -o %t.exe %link-directx
 // RUN: %{run} %t.exe --type float --channels 4 8x8
@@ -62,6 +61,9 @@
 // RUN: %{run} %t.exe --type int8 --channels 1 32x33
 // RUN: %{run} %t.exe --type int8 --channels 2 32x33
 // RUN: %{run} %t.exe --type int8 --channels 4 32x33
+// RUN: %{run} %t.exe --type unorm8 --channels 1 32x33
+// RUN: %{run} %t.exe --type unorm8 --channels 2 32x33
+// RUN: %{run} %t.exe --type unorm8 --channels 4 32x33
 // RUN: %{run} %t.exe --type float --channels 1 --sampled 32x33
 // RUN: %{run} %t.exe --type float --channels 2 --sampled 32x33
 // RUN: %{run} %t.exe --type float --channels 4 --sampled 32x33
@@ -86,6 +88,9 @@
 // RUN: %{run} %t.exe --type int8 --channels 1 --sampled 32x33
 // RUN: %{run} %t.exe --type int8 --channels 2 --sampled 32x33
 // RUN: %{run} %t.exe --type int8 --channels 4 --sampled 32x33
+// RUN: %{run} %t.exe --type unorm8 --channels 1 --sampled 32x33
+// RUN: %{run} %t.exe --type unorm8 --channels 2 --sampled 32x33
+// RUN: %{run} %t.exe --type unorm8 --channels 4 --sampled 32x33
 
 // Semaphore coverage tests
 
@@ -113,7 +118,6 @@
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/bindless_images.hpp>
 #include <sycl/ext/oneapi/bindless_images_interop.hpp>
-#include <sycl/properties/queue_properties.hpp>
 #include <vector>
 
 namespace syclexp = sycl::ext::oneapi::experimental;
@@ -388,7 +392,9 @@ int runTest(
                                ? fmtOverride
                                : getDXGIFormat<T>(channels);
 
-  D3D12Context ctx = createD3D12Context();
+  sycl::queue q = createInteropQueue(useSemaphores);
+
+  D3D12Context ctx = createD3D12Context(q.get_device());
   D3D12ImageResources imgA =
       createExportableImage(ctx, width, height, dxgiFormat);
   D3D12ImageResources imgB =
@@ -416,15 +422,6 @@ int runTest(
     signalExportableFence(ctx, extFenceB);
 
   try {
-    // External semaphore operations require an in-order queue. This test also
-    // uses immediate command lists for its existing configuration.
-    sycl::property_list qProps =
-        useSemaphores ? sycl::property_list{sycl::property::queue::in_order{},
-                                            sycl::ext::intel::property::queue::
-                                                immediate_command_list{}}
-                      : sycl::property_list{sycl::property::queue::in_order{}};
-    sycl::queue q{qProps};
-
     auto extMemA = syclexp::import_external_memory(
         syclexp::external_mem_descriptor<syclexp::resource_win32_handle>{
             imgA.sharedHandle,

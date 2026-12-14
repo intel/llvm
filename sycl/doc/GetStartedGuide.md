@@ -94,8 +94,18 @@ The easiest way to get started is to use the buildbot
 [configure](https://github.com/intel/llvm/blob/sycl/buildbot/configure.py) and
 [compile](https://github.com/intel/llvm/blob/sycl/buildbot/compile.py) scripts.
 
-In case you want to configure CMake manually the up-to-date reference for
-variables is in these files. Note that the CMake variables set by default by the [configure.py](../../buildbot/configure.py) script are the ones commonly used by
+In case you want to configure CMake manually, the default configuration is
+available as a CMake cache file
+[DPCPP.cmake](../cmake/caches/DPCPP.cmake), which is also used by
+`configure.py`:
+
+```bash
+cmake -G Ninja -C $DPCPP_HOME/llvm/sycl/cmake/caches/DPCPP.cmake \
+  -S $DPCPP_HOME/llvm/llvm -B $DPCPP_HOME/llvm/build
+```
+
+Any of the defaults can be overridden with `-D` options. The up-to-date
+reference for variables is in these files. Note that the CMake variables set by default by the [configure.py](../../buildbot/configure.py) script are the ones commonly used by
  DPC++ developers and might not necessarily suffice for your project-specific needs.
 
 **Linux**:
@@ -876,18 +886,6 @@ int CUDASelector(const sycl::device &Device) {
   significantly slower but matches the default precision used by `nvcc`, and
   this `clang++` flag is equivalent to the `nvcc` `-prec-sqrt` flag, except that
   it defaults to `false`.
-* No Opt (O0) uses the IPSCCP compiler pass by default, although the IPSCCP pass
-  can be switched off at O0 using the `-mllvm -use-ipsccp-nvptx-O0=false` flag at
-  the user's discretion.
-  The reason that the IPSCCP pass is used by default even at O0 is that there is
-  currently an unresolved issue with the nvvm-reflect compiler pass: This pass is
-  used to pick the correct branches depending on the SM version which can be
-  optionally specified by the `--cuda-gpu-arch` flag.
-  If the arch flag is not specified by the user, the default value, SM 50, is used.
-  Without the execution of the IPSCCP pass at -O0 when using a low SM version,
-  dead instructions which require a higher SM version can remain. Since
-  corresponding issues occur in other backends future work will aim for a
-  universal solution to these issues.
 
 ### HIP back-end limitations
 

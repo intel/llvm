@@ -195,6 +195,31 @@
 
 /// ###########################################################################
 
+/// Check that compiling an assembly file creates a bundle with a host and a
+/// SYCL entry (the device part is the unbundled device assembly) and that no
+/// device compilation is performed on the unbundled device assembly.
+// RUN: touch %t.s
+// RUN: %clang -target x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver -c %t.s -### 2>&1 \
+// RUN:  | FileCheck %s -check-prefix=CHK-ASM-INPUT
+// CHK-ASM-INPUT: clang-offload-bundler{{.*}} "-type=s" "-targets=host-x86_64-unknown-linux-gnu,sycl-spir64-unknown-unknown" "-input={{.*}}.s" "-output=[[HOSTASM:.+\.s]]" "-output=[[DEVASM:.+\.s]]" "-unbundle"
+// CHK-ASM-INPUT-NOT: clang{{.*}} "-triple" "spir64
+// CHK-ASM-INPUT: clang{{.*}} "-cc1as"{{.*}} "-o" "[[HOSTOBJ:.+\.o]]" "[[HOSTASM]]"
+// CHK-ASM-INPUT-NOT: clang{{.*}} "-triple" "spir64
+// CHK-ASM-INPUT: clang-offload-bundler{{.*}} "-type=o" "-targets=sycl-spir64-unknown-unknown,host-x86_64-unknown-linux-gnu" "-output={{.*}}" "-input=[[DEVASM]]" "-input=[[HOSTOBJ]]"
+
+/// Same as above, with multiple SYCL targets.  Each device entry should be
+/// a SYCL entry.
+// RUN: %clang -target x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver \
+// RUN:   -fsycl-targets=spir64,spir64_x86_64 -c %t.s -### 2>&1 \
+// RUN:  | FileCheck %s -check-prefix=CHK-ASM-INPUT-MULTI
+// CHK-ASM-INPUT-MULTI: clang-offload-bundler{{.*}} "-type=s" "-targets=host-x86_64-unknown-linux-gnu,sycl-spir64-unknown-unknown,sycl-spir64_x86_64-unknown-unknown" "-input={{.*}}.s" "-output=[[HOSTASM:.+\.s]]" "-output=[[DEVASM1:.+\.s]]" "-output=[[DEVASM2:.+\.s]]" "-unbundle"
+// CHK-ASM-INPUT-MULTI-NOT: clang{{.*}} "-triple" "spir64
+// CHK-ASM-INPUT-MULTI: clang{{.*}} "-cc1as"{{.*}} "-o" "[[HOSTOBJ:.+\.o]]" "[[HOSTASM]]"
+// CHK-ASM-INPUT-MULTI-NOT: clang{{.*}} "-triple" "spir64
+// CHK-ASM-INPUT-MULTI: clang-offload-bundler{{.*}} "-type=o" "-targets=sycl-spir64-unknown-unknown,sycl-spir64_x86_64-unknown-unknown,host-x86_64-unknown-linux-gnu" "-output={{.*}}" "-input=[[DEVASM1]]" "-input=[[DEVASM2]]" "-input=[[HOSTOBJ]]"
+
+/// ###########################################################################
+
 /// Check the phases also add a library to make sure it is treated as input by
 /// the device.
 // RUN:   %clang -ccc-print-phases -target x86_64-unknown-linux-gnu -lsomelib -fsycl --no-offload-new-driver -fsycl-targets=spir64-unknown-unknown -fno-sycl-instrument-device-code --no-offloadlib %s 2>&1 \

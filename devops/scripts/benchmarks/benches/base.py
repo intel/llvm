@@ -18,7 +18,7 @@ from utils.utils import download, run
 
 
 benchmark_tags = [
-    BenchmarkTag("SYCL", "Benchmark uses SYCL runtime"),
+    BenchmarkTag("SYCL", "Benchmark uses SYCL"),
     BenchmarkTag("UR", "Benchmark uses Unified Runtime API"),
     BenchmarkTag("L0", "Benchmark uses Level Zero API directly"),
     BenchmarkTag("OFFLOAD", "Benchmark uses the LLVM Offload API directly"),

@@ -17,6 +17,7 @@ from benches.llamacpp import *
 from benches.umf import *
 from benches.pytorch import PytorchBenchSuite
 from benches.benchdnn import OneDnnBench
+from benches.sycl_perf import SyclPerfSuite
 from options import Compare, options
 from output_markdown import generate_markdown
 from output_html import generate_html
@@ -288,6 +289,7 @@ def main(directory, additional_env_vars, compare_names, filter, execution_stats)
         PytorchBenchSuite(),
         GromacsBench(),
         OneDnnBench(),
+        SyclPerfSuite(),
     ]
 
     # Collect metadata from all benchmarks without setting them up

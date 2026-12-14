@@ -30,8 +30,10 @@ if(SYCL_TEST_E2E_STANDALONE)
     endif()
   endif()
 else()
-  if( NOT OpenCL_LIBRARY )
-    set(OpenCL_LIBRARY "${LLVM_BINARY_DIR}/lib")
+  if(WIN32)
+    # FetchOpenCL.cmake forces OpenCL_LIBRARY to the target name "OpenCL", but
+    # lit needs a path whose dirname is the ICD loader's directory.
+    set(OpenCL_LIBRARY "${LLVM_BINARY_DIR}/lib/OpenCL.lib")
   endif()
   set(LEVEL_ZERO_INCLUDE "${LLVM_BINARY_DIR}/_deps/level-zero-loader-src/include")
   set(LEVEL_ZERO_LIBS_DIR "${LLVM_BINARY_DIR}/lib")
@@ -71,7 +73,7 @@ if(NOT DEFINED CUDA_LIBS_DIR AND NOT DEFINED CUDA_INCLUDE)
 
   if(CUDAToolkit_FOUND)
     set(CUDA_LIBS_DIR "${CUDAToolkit_LIBRARY_DIR}")
-    set(CUDA_INCLUDE "${CUDAToolkit_INCLUDE_DIRS}")
+    list(GET CUDAToolkit_INCLUDE_DIRS 0 CUDA_INCLUDE)
   endif()
 endif()
 

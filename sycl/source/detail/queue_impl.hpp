@@ -399,6 +399,20 @@ public:
       sycl::span<const ext::oneapi::experimental::raw_kernel_arg> Args,
       const detail::code_location &CodeLoc, bool IsTopCodeLoc);
 
+  /// Submits a free function kernel with an explicit argument list, without
+  /// creating a handler or a command group object.
+  ///
+  /// \param RangeView is the execution range.
+  /// \param DeviceKernelInfo identifies the kernel to launch.
+  /// \param Args are the kernel arguments, as bytes plus their kind.
+  /// \param Props are the kernel launch properties.
+  void submit_free_function_direct_without_event(
+      const detail::nd_range_view &RangeView,
+      detail::DeviceKernelInfo *DeviceKernelInfo,
+      sycl::span<const sycl::detail::KernelArgView> Args,
+      const detail::KernelPropertyHolderStructTy &Props,
+      const detail::code_location &CodeLoc, bool IsTopCodeLoc);
+
   event submit_barrier_direct_with_event(sycl::span<const event> DepEvents,
                                          detail::CGType BarrierType,
                                          const detail::code_location &CodeLoc) {
@@ -478,8 +492,10 @@ public:
       detail::kernel_bundle_impl *KernelBundleImpPtr,
       const detail::code_location &CodeLoc, bool IsTopCodeLoc);
 
+  /// DepEvents may be adopted by the event. Callers must not rely on the list's
+  /// contents after this call, even on paths that do not move it.
   EventImplPtr
-  submit_barrier_scheduler_bypass(std::vector<detail::EventImplPtr> &DepEvents,
+  submit_barrier_scheduler_bypass(std::vector<detail::EventImplPtr> &&DepEvents,
                                   detail::CGType BarrierType, bool EventNeeded,
                                   const EventImplPtr &EventForReuse);
 
@@ -490,22 +506,24 @@ public:
   /// \param UREvent is the event of the enqueued allocation, if one was
   ///        requested.
   /// \param DepEvents is the list of event dependencies of the allocation.
+  ///        Its contents may be adopted by the event and must not be reused.
   /// \param EventNeeded should be true, if the resulting event is needed.
   ///
   /// \return a SYCL event representing the allocation or nullptr.
   EventImplPtr submit_async_alloc_scheduler_bypass(
-      ur_event_handle_t UREvent, std::vector<detail::EventImplPtr> &DepEvents,
+      ur_event_handle_t UREvent, std::vector<detail::EventImplPtr> &&DepEvents,
       bool EventNeeded);
 
   /// Submits an asynchronous free using the scheduler bypass fast path.
   ///
   /// \param Ptr is the pointer to be freed.
   /// \param DepEvents is the list of event dependencies of the free.
+  ///        Its contents may be adopted by the event and must not be reused.
   /// \param EventNeeded should be true, if the resulting event is needed.
   ///
   /// \return a SYCL event representing the free or nullptr.
   EventImplPtr submit_async_free_scheduler_bypass(
-      void *Ptr, std::vector<detail::EventImplPtr> &DepEvents,
+      void *Ptr, std::vector<detail::EventImplPtr> &&DepEvents,
       bool EventNeeded);
 
   /// Performs a blocking wait for the completion of all enqueued tasks in the
@@ -1091,6 +1109,14 @@ protected:
   submit_direct(bool CallerNeedsEvent, sycl::span<const event> DepEvents,
                 SubmitCommandFuncType &SubmitCommandFunc, detail::CGType Type,
                 bool InsertBarrierForInOrderCommand);
+
+  /// Binds Args to the kernel described by KData and submits it. KernelImpl is
+  /// null when the kernel is resolved by name rather than given as an object.
+  template <typename ArgT>
+  void submit_kernel_args_direct_impl(
+      KernelData &KData, const std::shared_ptr<detail::kernel_impl> &KernelImpl,
+      sycl::span<const ArgT> Args, const detail::code_location &CodeLoc,
+      bool IsTopCodeLoc);
 
   template <typename ArgT>
   void submit_kernel_obj_direct_impl(

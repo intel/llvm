@@ -94,6 +94,9 @@ def arch_EQ : Joined<["--"], "arch=">,
 def triple_EQ : Joined<["--"], "triple=">,
   Flags<[WrapperOnlyOption, DeviceOnlyOption, HelpHidden]>, MetaVarName<"<triple>">,
   HelpText<"The device target triple">;
+def code_EQ : Joined<["--"], "code=">,
+  Flags<[DeviceOnlyOption, HelpHidden]>, MetaVarName<"<device>">,
+  HelpText<"A real device to compile an image ahead of time for">;
 def whole_program : Flag<["--"], "whole-program">,
   Flags<[DeviceOnlyOption, HelpHidden]>,
   HelpText<"LTO has visibility of all input files">;
@@ -153,6 +156,13 @@ def r : Flag<["-"], "r">, Alias<relocatable>;
 def shared : Flag<["--", "-"], "shared">,
     HelpText<"Link device code to create a shared library">;
 
+// ld64-style linker options.
+def syslibroot : Separate<["-"], "syslibroot">, Flags<[HelpHidden]>;
+
+// ld64-style linker options, defined so they are not parsed as -l or -o.
+def lto_library : Separate<["-"], "lto_library">, Flags<[HelpHidden]>;
+def object_path_lto : Separate<["-"], "object_path_lto">, Flags<[HelpHidden]>;
+
 // link.exe-style linker options.
 def out : Joined<["/", "-", "/?", "-?"], "out:">, Flags<[HelpHidden]>;
 def libpath : Joined<["/", "-", "/?", "-?"], "libpath:">, Flags<[HelpHidden]>;
@@ -170,6 +180,10 @@ def sycl_post_link_options_EQ : Joined<["--", "-"], "sycl-post-link-options=">,
 def sycl_post_link_arg_EQ : Joined<["--", "-"], "sycl-post-link-arg=">,
   Flags<[DeviceOnlyOption, HelpHidden]>,
   HelpText<"An extra argument to be passed to sycl-post-link">;
+def sycl_host_compiler_arg_EQ : Joined<["--", "-"], "sycl-host-compiler-arg=">,
+  Flags<[WrapperOnlyOption, HelpHidden]>,
+  HelpText<"Extra argument for the clang command that compiles the SYCL "
+           "wrapper for the host">;
 
 def sycl_module_split_mode_EQ :
   Joined<["--", "-"], "sycl-module-split-mode=">,

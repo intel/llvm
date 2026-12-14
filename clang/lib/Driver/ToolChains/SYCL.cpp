@@ -878,6 +878,16 @@ static llvm::SmallVector<StringRef, 16> SYCLDeviceLibList{
     "fallback-bfloat16",
     "native-bfloat16"};
 
+static bool isInStdlibPath(const ToolChain &TC, StringRef FileName) {
+  std::optional<std::string> StdlibPath = TC.getStdlibPath();
+  if (!StdlibPath)
+    return false;
+  llvm::StringRef LibcDirPath = llvm::sys::path::parent_path(FileName);
+  bool IsSamePath = false;
+  auto EC = llvm::sys::fs::equivalent(LibcDirPath, *StdlibPath, IsSamePath);
+  return (!EC && IsSamePath);
+}
+
 const char *SYCL::Linker::constructLLVMLinkCommand(
     Compilation &C, const JobAction &JA, const InputInfo &Output,
     const ArgList &Args, StringRef SubArchName, StringRef OutputFilePrefix,
@@ -931,17 +941,8 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
         return true;
       if (InputFilename.starts_with("libclang_rt.builtins"))
         return true;
-      if (InputFilename == "libc.bc") {
-        std::optional<std::string> StdlibPath = getToolChain().getStdlibPath();
-        if (StdlibPath) {
-          llvm::StringRef LibcDirPath = llvm::sys::path::parent_path(FileName);
-          bool IsSamePath = false;
-          auto EC =
-              llvm::sys::fs::equivalent(LibcDirPath, *StdlibPath, IsSamePath);
-          return (!EC && IsSamePath);
-        }
-        return false;
-      }
+      if ((InputFilename == "libc.bc") || (InputFilename == "libm.bc"))
+        return isInStdlibPath(getToolChain(), FileName);
       StringRef LibSyclPrefix("libsycl-");
       if (!InputFilename.starts_with(LibSyclPrefix) ||
           !InputFilename.ends_with(LibPostfix))
@@ -1612,8 +1613,11 @@ void SYCLToolChain::addClangTargetOptions(
     return;
 
   llvm::SmallVector<BitCodeLibraryInfo, 12> BCLibs;
-  BCLibs.append(
-      SYCLToolChain::getDeviceLibs(DriverArgs, BA, DeviceOffloadingKind));
+  // Compilations that stop at or before the compile phase (e.g. -E,
+  // -fsyntax-only) emit no IR, so they need no device libraries.
+  if (getDriver().getFinalPhase(DriverArgs) > phases::Compile)
+    BCLibs.append(
+        SYCLToolChain::getDeviceLibs(DriverArgs, BA, DeviceOffloadingKind));
   for (const auto &BCFile : BCLibs) {
     CC1Args.push_back(BCFile.ShouldInternalize ? "-mlink-builtin-bitcode"
                                                : "-mlink-bitcode-file");
@@ -2126,22 +2130,52 @@ SYCLToolChain::getDeviceLibs(
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << DeviceLib.Path;
   }
 
-  bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
-                                          options::OPT_no_offloadlib, true);
-  // Link device libc for spirv64 target.
-  if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
-      !NoOffloadLib) {
-    bool LinkDeviceLibc = false;
-    if (std::optional<std::string> StdlibPath = getStdlibPath()) {
-      SmallString<128> FullLibcName(*StdlibPath);
-      llvm::sys::path::append(FullLibcName, "libc.bc");
-      if (getDriver().getVFS().exists(FullLibcName)) {
-        LinkDeviceLibc = true;
-        BCLibs.emplace_back(BitCodeLibraryInfo(FullLibcName, true));
+  // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc) for spirv64.
+  // The builtins are target infrastructure rather than SYCL runtime, so they
+  // are only suppressed by --no-offloadlib.
+  if (getTriple().getArch() == llvm::Triple::spirv64 &&
+      DriverArgs.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                         true)) {
+    bool BuiltinsFound = false;
+    // Per-target layout: lib/<triple>/libclang_rt.builtins.bc.
+    if (std::optional<std::string> RuntimeDir = getRuntimePath()) {
+      SmallString<128> BCPath(*RuntimeDir);
+      llvm::sys::path::append(BCPath, "libclang_rt.builtins.bc");
+      if (getVFS().exists(BCPath)) {
+        BCLibs.emplace_back(std::string(BCPath), /*ShouldInternalize=*/true);
+        BuiltinsFound = true;
       }
     }
-    if (!LinkDeviceLibc)
-      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << "libc.bc";
+    if (!BuiltinsFound) {
+      // Flat layout (LLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF):
+      // lib/<os>/libclang_rt.builtins-spirv64.bc.
+      SmallString<128> BCPath(HostTC.getCompilerRTPath());
+      llvm::sys::path::append(BCPath, "libclang_rt.builtins-spirv64.bc");
+      if (getVFS().exists(BCPath))
+        BCLibs.emplace_back(std::string(BCPath), /*ShouldInternalize=*/true);
+      // The builtins only exist if compiler-rt was built for spirv64, so a
+      // missing library is not an error, as with the OpenMP NVPTX and AMDGPU
+      // builtins.
+    }
+  }
+
+  bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
+                                          options::OPT_no_offloadlib, true);
+  // Link device libc and libm for spirv64 target.
+  if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
+      !NoOffloadLib) {
+    std::optional<std::string> StdlibPath = getStdlibPath();
+    for (StringRef LibName : {"libc.bc", "libm.bc"}) {
+      if (StdlibPath) {
+        SmallString<128> FullLibName(*StdlibPath);
+        llvm::sys::path::append(FullLibName, LibName);
+        if (getDriver().getVFS().exists(FullLibName)) {
+          BCLibs.emplace_back(BitCodeLibraryInfo(FullLibName, true));
+          continue;
+        }
+      }
+      getDriver().Diag(diag::err_drv_no_sycl_device_lib) << LibName;
+    }
   }
 
   return BCLibs;

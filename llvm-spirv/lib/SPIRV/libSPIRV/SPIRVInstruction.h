@@ -1085,10 +1085,12 @@ public:
     assert(WordCount == Pairs.size() + FixedWordCount);
     assert(OpCode == OC);
     assert(Pairs.size() % 2 == 0);
+#ifndef NDEBUG
     foreachPair([this](SPIRVValue *IncomingV, SPIRVBasicBlock *IncomingBB) {
       assert(IncomingV->isForward() || IncomingV->getType() == Type);
       assert(IncomingBB->isBasicBlock() || IncomingBB->isForward());
     });
+#endif
     SPIRVInstruction::validate();
   }
 
@@ -1363,9 +1365,11 @@ public:
     assert(WordCount == Pairs.size() + FixedWordCount);
     assert(OpCode == OC);
     assert(Pairs.size() % getPairSize() == 0);
+#ifndef NDEBUG
     foreachPair([=](LiteralTy Literals, SPIRVBasicBlock *BB) {
       assert(BB->isBasicBlock() || BB->isForward());
     });
+#endif
     SPIRVInstruction::validate();
   }
 
@@ -4879,6 +4883,20 @@ _SPIRV_OP_FTOF(ClampConvertFToF, true, 4, false)
 _SPIRV_OP_FTOF(StochasticRoundFToF, true, 5, true)
 _SPIRV_OP_FTOF(ClampStochasticRoundFToF, true, 5, true)
 #undef _SPIRV_OP_FTOF
+
+class SPIRVSubgroupBitcastShuffleINTELInst : public SPIRVInstTemplateBase {
+public:
+  std::optional<ExtensionID> getRequiredExtension() const override {
+    return ExtensionID::SPV_INTEL_subgroup_bitcast_shuffle;
+  }
+  SPIRVCapVec getRequiredCapability() const override {
+    return getVec(CapabilitySubgroupBitcastShuffleINTEL);
+  }
+};
+
+typedef SPIRVInstTemplate<SPIRVSubgroupBitcastShuffleINTELInst,
+                          OpSubgroupBitcastShuffleINTEL, true, 4>
+    SPIRVSubgroupBitcastShuffleINTEL;
 
 class SPIRVFPConversionFtoSINTELInstBase : public SPIRVInstTemplateBase {
 public:

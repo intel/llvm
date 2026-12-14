@@ -65,8 +65,8 @@ class ComputeBench(Suite):
         return "https://github.com/intel/compute-benchmarks.git"
 
     def git_hash(self) -> str:
-        # Oct 30, 2026
-        return "de729a5340ac5bfaae7ae75c12e5c8b5cf645c1a"
+        # Dec 07, 2026
+        return "ef38be9afac0ea1cd0a6d13690e19346ea86c092"
 
     def setup(self) -> None:
         if options.sycl is None:
@@ -219,9 +219,6 @@ class ComputeBench(Suite):
             ):
                 # old adapter doesn't support graph mode for SYCL
                 continue
-            if runtime in SYCL_RUNTIMES:
-                # TODO: this benchmark fails with SIGABRT on SYCL; fix and re-enable!
-                continue
             benches.append(
                 GraphApiSinKernelGraph(self, runtime, with_graphs, num_kernels)
             )
@@ -255,9 +252,6 @@ class ComputeBench(Suite):
             # SYCL only supports graph mode, UR & L0 support both emulated
             # and non-emulated graph APIs.
             if runtime in SYCL_RUNTIMES:
-                # TODO: SubmitGraph benchmarks fail on SYCL with SIGSEGV
-                # or a simple 'ERROR' in parsing; fix and re-enable!
-                continue
                 emulate_graphs = [0]
             else:  # level-zero and unified-runtime
                 # SubmitGraph with L0 / UR graph segfaults on PVC

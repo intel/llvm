@@ -3,8 +3,7 @@
 // REQUIRES: aspect-ext_oneapi_external_memory_import || (windows && level_zero && aspect-ext_oneapi_bindless_images)
 // REQUIRES: vulkan
 
-// Sporadic Linux failures until NEO build 39809; close the issue once CI runs.
-// https://github.com/intel/llvm/issues/22858
+// Sporadic Linux failures until NEO build 39809;
 // REQUIRES-INTEL-DRIVER: lin: 39809
 
 // Independent of the driver gate above: on Windows the writes land at the
