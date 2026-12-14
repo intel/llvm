@@ -10913,6 +10913,10 @@ static void
 addSYCLHostInputs(Compilation &C,
                   ArrayRef<std::pair<std::string, StringRef>> Targets,
                   ArgStringList &CmdArgs) {
+  // The wrapper also runs when compiling, e.g. with -c -fno-sycl-rdc. Host
+  // files are only passed when it is part of a link.
+  if (C.getDriver().getFinalPhase(C.getArgs()) != phases::Link)
+    return;
   llvm::SmallSetVector<StringRef, 4> Files;
   for (const Command &Cmd : C.getJobs()) {
     const Action &A = Cmd.getSource();

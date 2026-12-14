@@ -17,4 +17,11 @@
 // RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver -fsycl-link -fsycl-targets=intel_gpu_dg2,spir64 %t.fat.o 2>&1 | FileCheck %s --check-prefix=LINK
 // LINK: clang-offload-wrapper{{.*}} "-target=spir64_gen-unknown-unknown" "-arch=dg2" "-kind=host" "{{[^"]+}}.fat.o" "-target=spir64-unknown-unknown" "-kind=host" "{{[^"]+}}.fat.o"
 
+// The wrapper that runs when compiling doesn't get the host objects.
+// RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver -fno-sycl-rdc -fsycl-targets=intel_gpu_pvc -c %s %s 2>&1 | FileCheck %s --check-prefix=COMPILE
+// COMPILE:     clang-offload-wrapper
+// COMPILE-NOT: -kind=host
+// COMPILE:     clang-offload-wrapper
+// COMPILE-NOT: -kind=host
+
 void foo() {}
