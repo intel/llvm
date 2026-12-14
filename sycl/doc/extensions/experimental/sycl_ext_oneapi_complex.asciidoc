@@ -149,25 +149,25 @@ public:
 
   /// Assigns x to the real part of the complex number. Imaginary part is set to zero.
   complex<value_type> &operator=(value_type x);
-  /// Adds and assigns real number y to complex number z.
-  friend complex<value_type> &operator+=(complex<value_type> &z, value_type y);
-  /// Subtracts and assigns real number y to complex number z.
-  friend complex<value_type> &operator-=(complex<value_type> &z, value_type y);
-  /// Multiplies and assigns real number y to complex number z.
-  friend complex<value_type> &operator*=(complex<value_type> &z, value_type y);
-  /// Divides and assigns real number y to complex number z.
-  friend complex<value_type> &operator/=(complex<value_type> &z, value_type y);
+  /// Adds real number y to this complex number.
+  complex<value_type> &operator+=(value_type y);
+  /// Subtracts real number y from this complex number.
+  complex<value_type> &operator-=(value_type y);
+  /// Multiplies this complex number by real number y.
+  complex<value_type> &operator*=(value_type y);
+  /// Divides this complex number by real number y.
+  complex<value_type> &operator/=(value_type y);
 
   /// Assigns cx.real() and cx.imag() to the real and the imaginary parts of the complex number respectively.
   complex<value_type> &operator=(const complex<value_type> &cx);
-  /// Adds and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator+=(complex<value_type> &z, const complex<X> &w);
-  /// Subtracts and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator-=(complex<value_type> &z, const complex<X> &w);
-  /// Multiplies and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator*=(complex<value_type> &z, const complex<X> &w);
-  /// Divides and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator/=(complex<value_type> &z, const complex<X> &w);
+  /// Adds complex number w to this complex number.
+  template <class X> complex<value_type> &operator+=(const complex<X> &w);
+  /// Subtracts complex number w from this complex number.
+  template <class X> complex<value_type> &operator-=(const complex<X> &w);
+  /// Multiplies this complex number by complex number w.
+  template <class X> complex<value_type> &operator*=(const complex<X> &w);
+  /// Divides this complex number by complex number w.
+  template <class X> complex<value_type> &operator/=(const complex<X> &w);
 
   /// Adds complex numbers z and w and returns the value.
   friend complex<value_type> operator+(const complex<value_type> &z, const complex<value_type> &w);

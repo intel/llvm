@@ -75,27 +75,23 @@ public:
     __im_ = value_type();
     return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator+=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ += __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator+=(value_type __re) {
+    __re_ += __re;
+    return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator-=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ -= __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator-=(value_type __re) {
+    __re_ -= __re;
+    return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator*=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ *= __re;
-    __c.__im_ *= __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator*=(value_type __re) {
+    __re_ *= __re;
+    __im_ *= __re;
+    return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator/=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ /= __re;
-    __c.__im_ /= __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator/=(value_type __re) {
+    __re_ /= __re;
+    __im_ /= __re;
+    return *this;
   }
 
   template <class _Xp>
@@ -105,30 +101,30 @@ public:
     return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator+=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x.__re_ += __y.real();
-    __x.__im_ += __y.imag();
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator+=(const complex<_Xp> &__y) {
+    __re_ += __y.real();
+    __im_ += __y.imag();
+    return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator-=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x.__re_ -= __y.real();
-    __x.__im_ -= __y.imag();
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator-=(const complex<_Xp> &__y) {
+    __re_ -= __y.real();
+    __im_ -= __y.imag();
+    return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator*=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x = __x * complex(__y.real(), __y.imag());
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator*=(const complex<_Xp> &__y) {
+    *this = *this * complex(__y.real(), __y.imag());
+    return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator/=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x = __x / complex(__y.real(), __y.imag());
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator/=(const complex<_Xp> &__y) {
+    *this = *this / complex(__y.real(), __y.imag());
+    return *this;
   }
 
   _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex<value_type>
