@@ -11050,7 +11050,7 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
                       WrapperArgs);
 
     auto Cmd = std::make_unique<Command>(
-        JA, *this, ResponseFileSupport::None(),
+        JA, *this, ResponseFileSupport::AtFileUTF8(),
         TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
         WrapperArgs, ArrayRef<InputInfo>{});
     C.addCommand(std::move(Cmd));
@@ -11143,7 +11143,7 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   addSYCLHostInputs(C, SYCLTargets, CmdArgs);
 
   C.addCommand(std::make_unique<Command>(
-      JA, *this, ResponseFileSupport::None(),
+      JA, *this, ResponseFileSupport::AtFileUTF8(),
       TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
       CmdArgs, Inputs));
 }

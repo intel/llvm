@@ -1743,7 +1743,12 @@ public:
   ListArgsSequencer(size_t Sz, Tys &... Args)
       : Prevs(Args.end()...), Iters(Args.begin()...) {
     // make OptListIDs big enough to hold IDs of all options coming from the
-    // command line and initialize all IDs to default class -1
+    // command line and initialize all IDs to default class -1. With response
+    // files, the positions are in the expanded command line, so they can be
+    // past Sz.
+    ((Sz = std::max<size_t>(
+          Sz, Args.empty() ? 0 : Args.getPosition(Args.size() - 1) + 1)),
+     ...);
     OptListIDs.reset(new std::vector<int>(Sz, -1));
     // map command line positions where sequenced options occur to appropriate
     // class IDs
