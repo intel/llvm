@@ -81,7 +81,7 @@ public:
                     const std::vector<std::string> &ExportedSymbols,
                     const std::vector<std::string> &ImportedSymbols)
       : MMock(static_cast<uint8_t>(SYCL_DEVICE_BINARY_TYPE_NATIVE),
-              __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+              __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
               /*CompileOptions=*/"", /*LinkOptions=*/"",
               std::vector<unsigned char>{0xDE, 0xAD, 0xBE, 0xEF},
               unittest::makeEmptyKernels({KernelName}),

@@ -170,14 +170,14 @@ const char *getDeviceTargetSpecFromTriple(std::string_view Triple) {
   // Return the known targets to ensure null-terminated c-style strings.
   if (Target == __SYCL_DEVICE_BINARY_TARGET_UNKNOWN)
     return __SYCL_DEVICE_BINARY_TARGET_UNKNOWN;
-  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIRV32)
-    return __SYCL_DEVICE_BINARY_TARGET_SPIRV32;
-  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIRV64)
-    return __SYCL_DEVICE_BINARY_TARGET_SPIRV64;
-  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64)
-    return __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64;
-  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN)
-    return __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN;
+  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIR32)
+    return __SYCL_DEVICE_BINARY_TARGET_SPIR32;
+  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIR64)
+    return __SYCL_DEVICE_BINARY_TARGET_SPIR64;
+  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64)
+    return __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64;
+  if (Target == __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN)
+    return __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN;
   if (Target == __SYCL_DEVICE_BINARY_TARGET_NVPTX64)
     return __SYCL_DEVICE_BINARY_TARGET_NVPTX64;
   if (Target == __SYCL_DEVICE_BINARY_TARGET_AMDGCN)
@@ -223,7 +223,7 @@ getIRModuleFormatInfo(uint32_t RawIRModuleType) {
   switch (static_cast<SYCLBIN::IRModuleType>(RawIRModuleType)) {
   case SYCLBIN::IRModuleType::SPIRV:
     return IRModuleFormatInfo{SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                              __SYCL_DEVICE_BINARY_TARGET_SPIRV64};
+                              __SYCL_DEVICE_BINARY_TARGET_SPIR64};
   case SYCLBIN::IRModuleType::PTX:
   case SYCLBIN::IRModuleType::AMDGCN:
     break;
