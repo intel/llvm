@@ -1,7 +1,6 @@
 // RUN: %{build} -Wno-error=unused-command-line-argument -fsycl-instrument-device-code -o %t.out
 // RUN: %{run} %t.out
-// Memory orders are chosen at run time, so memory semantics of atomic
-// instructions aren't constants.
+// Memory orders are passed to the kernel as arguments.
 // RUN: %{build} -DRUNTIME_ORDER -Wno-error=unused-command-line-argument -fsycl-instrument-device-code -o %t.rt.out
 // RUN: %{run} %t.rt.out
 // Also check unoptimized code, where the annotations are inserted into SYCL
@@ -14,14 +13,12 @@
 
 using namespace sycl;
 
-int main(int argc, char **argv) {
+int main() {
   queue q{};
 
 #ifdef RUNTIME_ORDER
-  memory_order LoadOrder =
-      argc > 1 ? memory_order::relaxed : memory_order::acquire;
-  memory_order StoreOrder =
-      argc > 1 ? memory_order::relaxed : memory_order::release;
+  memory_order LoadOrder = memory_order::acquire;
+  memory_order StoreOrder = memory_order::release;
 #else
   constexpr memory_order LoadOrder = memory_order::relaxed;
   constexpr memory_order StoreOrder = memory_order::relaxed;
