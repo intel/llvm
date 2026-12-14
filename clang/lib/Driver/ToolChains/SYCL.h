@@ -152,11 +152,12 @@ public:
   /// Interpret compiler-owned options using the full target context. These
   /// arguments are serialized with device images. They retain the existing
   /// backend protocol, including the JIT runtime's frontend-option spellings.
-  llvm::opt::ArgStringList
-  getSPIRVCompilationOptions(const llvm::Triple &Triple,
-                             const llvm::opt::ArgList &Args,
-                             const JobAction &JA, const ToolChain &HostTC,
-                             StringRef Device = "") const;
+  /// \p AOTDevices are the Intel GPUs that an IGCA target is compiled for
+  /// ahead of time, which take the options of spir64_gen.
+  llvm::opt::ArgStringList getSPIRVCompilationOptions(
+      const llvm::Triple &Triple, const llvm::opt::ArgList &Args,
+      const JobAction &JA, const ToolChain &HostTC, StringRef Device = "",
+      ArrayRef<StringRef> AOTDevices = {}) const;
 
   /// Interpret only linker options. Do not process compiler options or
   /// generate compiler defaults during link orchestration.

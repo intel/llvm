@@ -1135,10 +1135,13 @@ static TripleSet inferOffloadToolchains(Compilation &C,
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
     // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
     // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise. Intel GPU and CPU architectures that OffloadArchToTriple
-    // already maps to a SPIR AOT triple (spir64_gen / spir64_x86_64) keep it.
+    // otherwise. The SYCL spellings of Intel GPUs and CPUs, e.g. pvc, that
+    // OffloadArchToTriple maps to a SPIR AOT triple (spir64_gen /
+    // spir64_x86_64) keep it. The other Intel GPUs, e.g. xe-pvc, are compiled
+    // for their IGCA target and ahead of time for the GPU.
+    bool IsIGCADevice = ID.isIntelGPU() && !ID.isIntelArchKind();
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
-        Triple.getArch() == llvm::Triple::UnknownArch)
+        (Triple.getArch() == llvm::Triple::UnknownArch || IsIGCADevice))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
       Triple.setEnvironment(llvm::Triple::LLVM);
