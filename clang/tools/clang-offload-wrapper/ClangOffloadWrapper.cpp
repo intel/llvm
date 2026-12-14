@@ -203,6 +203,7 @@ static cl::list<std::string> Targets("target", cl::ZeroOrMore,
                                      cl::cat(ClangOffloadWrapperCategory));
 
 /// Sets the offload target architecture (device) for the preceding -target.
+/// This is only used for -kind=host.
 static cl::list<std::string> Archs("arch", cl::ZeroOrMore,
                                    cl::desc("offload target architecture"),
                                    cl::cat(ClangOffloadWrapperCategory));
