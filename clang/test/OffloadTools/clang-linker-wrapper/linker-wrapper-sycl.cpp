@@ -426,6 +426,26 @@
 // CHECK-COMPILE-LINK-OPTS-AOT: ocloc{{.*}} -device pvc ccc ccc ddd ddd -output
 // CHECK-COMPILE-LINK-OPTS-AOT: offload-wrapper: {{.*}} compile-opts: , link-opts:
 
+// Check that several "-options" groups for ocloc (e.g. one from
+// -Xsycl-target-backend and one implied by the driver) are merged into a
+// single -options argument, and that top-level ocloc arguments from
+// compile-opts and link-opts are not absorbed into the -options value.
+// RUN: llvm-offload-binary -o %t.packaged_aot_ocloc_opts.fat "--image=file=%t.o,triple=spir64_gen-unknown-unknown,arch=pvc,kind=sycl,compile-opts=-revision_id 3 -options -cl-fast-relaxed-math -options -cl-uniform-work-group-size,link-opts=-link-top-opt -options -link-opt"
+// RUN: %clang -cc1 %s -triple=x86_64-unknown-linux-gnu -emit-obj -o %t.aot_ocloc_opts.o -fembed-offload-object=%t.packaged_aot_ocloc_opts.fat
+// RUN: clang-linker-wrapper --verbose --dry-run -host-triple=x86_64-unknown-linux-gnu \
+// RUN:                      --bitcode-library=spir64_gen-unknown-unknown=%t.devicelib.bc \
+// RUN:                      %t.aot_ocloc_opts.o -o %t.out 2>&1 --linker-path=/usr/bin/ld | FileCheck %s --check-prefix=CHECK-OCLOC-MERGE-OPTS
+// CHECK-OCLOC-MERGE-OPTS: ocloc{{.*}} -device pvc -revision_id 3 -link-top-opt -options -cl-fast-relaxed-math -cl-uniform-work-group-size -link-opt -output
+//
+// "-options" pairs passed as mapped CLI tokens are merged as well.
+// RUN: clang-linker-wrapper --verbose --dry-run -host-triple=x86_64-unknown-linux-gnu \
+// RUN:                      --bitcode-library=spir64_gen-unknown-unknown=%t.devicelib.bc \
+// RUN:                      --device-linker=sycl:spir64_gen-unknown-unknown=--ocloc-options=-options \
+// RUN:                      --device-linker=sycl:spir64_gen-unknown-unknown=--ocloc-options=-cli-opt \
+// RUN:                      --device-linker=sycl:spir64_gen-unknown-unknown=--ocloc-options=-cli-top-opt \
+// RUN:                      %t.aot_ocloc_opts.o -o %t.out 2>&1 --linker-path=/usr/bin/ld | FileCheck %s --check-prefix=CHECK-OCLOC-MERGE-CLI-OPTS
+// CHECK-OCLOC-MERGE-CLI-OPTS: ocloc{{.*}} -device pvc -revision_id 3 -link-top-opt -options -cl-fast-relaxed-math -cl-uniform-work-group-size -link-opt -cli-opt -cli-top-opt -output
+
 // TODO: The following check is turned off because clang-linker-wrapper doesn't support
 //       processing of different targets at the moment.
 // rUN: %clang -cc1 %s -triple=x86_64-unknown-linux-gnu -emit-obj -o %t.jit_and_aot.o -fembed-offload-object=%t.packaged_jit.fat -fembed-offload-object=%t.packaged_aot.fat

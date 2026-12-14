@@ -20,7 +20,7 @@ bool launch_throws_nd_range(queue &Q, range<Dims> Global, range<Dims> Local) {
       std::cout << "errc::nd_range: " << E.what() << std::endl;
       return true;
     }
-    std::cout << "Unexpected exception: " << E.what() << std::endl;
+    throw std::runtime_error(E.what());
   }
   return false;
 }
@@ -40,15 +40,15 @@ int main() {
         "uniform 1D launch must not throw");
 
   // CHECK: errc::nd_range:
-  // CHECK-SAME: Global work size {33, 1, 1} is not evenly divisible by local work-group size {8, 1, 1}. SYCL 2020 requires uniform work-groups: global size must be evenly divisible by local size in every dimension
+  // CHECK-SAME: Global work size {33} is not evenly divisible by local work-group size {8}. SYCL 2020 requires uniform work-groups: global size must be evenly divisible by local size in every dimension
   Check(launch_throws_nd_range(Q, range<1>{33}, range<1>{8}),
         "non-uniform 1D launch must throw errc::nd_range");
   // CHECK: errc::nd_range:
-  // CHECK-SAME: Global work size {17, 16, 1} is not evenly divisible by local work-group size {4, 4, 1}. SYCL 2020 requires uniform work-groups: global size must be evenly divisible by local size in every dimension
+  // CHECK-SAME: Global work size {16, 17} is not evenly divisible by local work-group size {4, 4}. SYCL 2020 requires uniform work-groups: global size must be evenly divisible by local size in every dimension
   Check(launch_throws_nd_range(Q, range<2>{16, 17}, range<2>{4, 4}),
         "non-uniform 2D launch must throw errc::nd_range");
   // CHECK: errc::nd_range:
-  // CHECK-SAME: Global work size {4, 4, 3} is not evenly divisible by local work-group size {2, 2, 2}. SYCL 2020 requires uniform work-groups: global size must be evenly divisible by local size in every dimension
+  // CHECK-SAME: Global work size {3, 4, 4} is not evenly divisible by local work-group size {2, 2, 2}. SYCL 2020 requires uniform work-groups: global size must be evenly divisible by local size in every dimension
   Check(launch_throws_nd_range(Q, range<3>{3, 4, 4}, range<3>{2, 2, 2}),
         "non-uniform 3D launch must throw errc::nd_range");
 
