@@ -152,17 +152,26 @@ public:
   /// Interpret compiler-owned options using the full target context. These
   /// arguments are serialized with device images. They retain the existing
   /// backend protocol, including the JIT runtime's frontend-option spellings.
-  llvm::opt::ArgStringList
-  getSPIRVCompilationOptions(const llvm::Triple &Triple,
-                             const llvm::opt::ArgList &Args,
-                             const JobAction &JA, const ToolChain &HostTC,
-                             StringRef Device = "") const;
+  /// \p AOTDevices are the Intel GPUs of an IGCA target. If not empty, the
+  /// spir64_gen options are used.
+  llvm::opt::ArgStringList getSPIRVCompilationOptions(
+      const llvm::Triple &Triple, const llvm::opt::ArgList &Args,
+      const JobAction &JA, const ToolChain &HostTC, StringRef Device = "",
+      ArrayRef<StringRef> AOTDevices = {}) const;
 
   /// Interpret only linker options. Do not process compiler options or
-  /// generate compiler defaults during link orchestration.
+  /// generate compiler defaults during link orchestration. If \p UseOcloc,
+  /// return the spir64_gen options, which ocloc also takes for an IGCA target
+  /// with Intel GPUs.
+  llvm::opt::ArgStringList getSPIRVLinkOptions(const llvm::Triple &Triple,
+                                               const llvm::opt::ArgList &Args,
+                                               bool UseOcloc = false) const;
+
+  /// Returns the -Xs and -Xsycl-target-backend values, keeping
+  /// -Xsycl-target-backend=<triple> values only for \p Triple.
   llvm::opt::ArgStringList
-  getSPIRVLinkOptions(const llvm::Triple &Triple,
-                      const llvm::opt::ArgList &Args) const;
+  getBackendArgsForTriple(const llvm::opt::ArgList &Args,
+                          const llvm::Triple &Triple) const;
 
   /// Append compilation options and any applicable linker options for the old
   /// offload driver, which does not split their ownership. Used by AOT backend
