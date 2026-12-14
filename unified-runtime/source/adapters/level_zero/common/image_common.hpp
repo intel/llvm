@@ -29,6 +29,11 @@ struct ur_bindless_mem_handle_t {
     width = zeImageDesc.width;
     height = zeImageDesc.height;
     depth = zeImageDesc.depth;
+    // The format does not carry sRGB, the chained ze_srgb_ext_desc_t does.
+    for (auto *Ext = static_cast<const ze_base_desc_t *>(zeImageDesc.pNext);
+         Ext; Ext = static_cast<const ze_base_desc_t *>(Ext->pNext))
+      if (Ext->stype == ZE_STRUCTURE_TYPE_SRGB_EXT_DESC)
+        srgb = reinterpret_cast<const ze_srgb_ext_desc_t *>(Ext)->sRGB;
   };
 
   ze_image_handle_t getZeImage() const { return zeImage.get(); }
@@ -37,6 +42,7 @@ struct ur_bindless_mem_handle_t {
   uint64_t getWidth() const { return width; }
   uint64_t getHeight() const { return height; }
   uint64_t getDepth() const { return depth; }
+  bool isSrgb() const { return srgb; }
 
 private:
   v2::raii::ze_image_handle_t zeImage;
@@ -44,6 +50,7 @@ private:
   uint64_t width;
   uint64_t height;
   uint64_t depth;
+  bool srgb = false;
 };
 
 /// Construct ZE image desc from UR image format and desc.

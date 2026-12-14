@@ -75,13 +75,13 @@ typedef struct _ur_ze_intel_xe_device_exp_properties_t {
 } ur_ze_intel_xe_device_exp_properties_t;
 
 ///////////////////////////////////////////////////////////////////////////////
-// ZE_extension_device_igca_target
+// ZE_extension_igca_target
 
 constexpr const char *UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME =
-    "ZE_extension_device_igca_target";
+    "ZE_extension_igca_target";
 
 constexpr ur_ze_structure_type_ext_t
-    UR_ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES = 0x00030036;
+    UR_ZE_STRUCTURE_TYPE_DEVICE_IGCA_TARGET_EXT_PROPERTIES = 0x0002005B;
 
 // Supported IGCA feature set flags
 typedef uint32_t ur_ze_igca_feature_set_ext_flags_t;
