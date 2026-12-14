@@ -18,6 +18,7 @@
 #include "llvm/Frontend/Offloading/OffloadWrapper.h"
 #include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
 #include "llvm/Object/IRObjectFile.h"
+#include "llvm/Object/ObjectFile.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include <cassert>
@@ -143,17 +144,25 @@ static bool mayHaveSYCLDeviceCode(CodeGenModule &CGM) {
     // opened again later when it is embedded, which reports the error.
     if (!BufferOrErr)
       return true;
-    // The symbol table check below only works on bitcode. Assume anything
-    // else (e.g. an offload binary, or textual IR with -S) has device code.
-    if (llvm::identify_magic((*BufferOrErr)->getBuffer()) !=
-        llvm::file_magic::bitcode)
-      return true;
-    // Only read the symbol table, which is much cheaper than loading the
-    // module. If it can't be read, assume there is device code.
-    auto SymtabOrErr =
-        llvm::object::readIRSymtab((*BufferOrErr)->getMemBufferRef());
-    return llvm::errorToBool(SymtabOrErr.takeError()) ||
-           !SymtabOrErr->TheReader.symbols().empty();
+    if (llvm::identify_magic((*BufferOrErr)->getBuffer()) ==
+        llvm::file_magic::bitcode) {
+      // Only read the symbol table, which is much cheaper than loading the
+      // module. If it can't be read, assume there is device code.
+      auto SymtabOrErr =
+          llvm::object::readIRSymtab((*BufferOrErr)->getMemBufferRef());
+      return llvm::errorToBool(SymtabOrErr.takeError()) ||
+             !SymtabOrErr->TheReader.symbols().empty();
+    } else {
+      auto ObjOrErr = llvm::object::SymbolicFile::createSymbolicFile(
+          (*BufferOrErr)->getMemBufferRef(), llvm::file_magic::unknown,
+          /*Context=*/nullptr);
+      if (!ObjOrErr)
+        return llvm::errorToBool(ObjOrErr.takeError());
+      auto ResOrErr = llvm::offloading::hasSYCLRegisterLibRefs(**ObjOrErr);
+      if (!ResOrErr)
+        return llvm::errorToBool(ResOrErr.takeError());
+      return *ResOrErr;
+    }
   });
 }
 

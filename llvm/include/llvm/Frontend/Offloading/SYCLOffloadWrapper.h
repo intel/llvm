@@ -129,6 +129,11 @@ void defineSYCLRegisterLibFunc(llvm::Module &M, llvm::StringRef Name);
 llvm::Expected<llvm::SmallVector<std::string>>
 getSYCLRegisterLibRefs(const llvm::object::SymbolicFile &Obj);
 
+/// Returns whether \p Obj has any undefined
+/// __sycl_registerlib_<unique_identifier> references.
+llvm::Expected<bool>
+hasSYCLRegisterLibRefs(const llvm::object::SymbolicFile &Obj);
+
 /// Returns the <triple>[-<arch>] targets of the SYCL device code bundled in
 /// \p Obj by the old offloading model, from its __CLANG_OFFLOAD_BUNDLE__sycl-
 /// sections.
