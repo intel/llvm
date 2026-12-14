@@ -78,13 +78,14 @@ jobs:
     if: >-
       github.repository == 'intel/llvm' &&
       github.event.issue.pull_request &&
-      contains(github.event.comment.body, '/merge')
+      startsWith(github.event.comment.body, '/merge')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.cmd.outputs.mode }}
       base: ${{ steps.auth.outputs.base }}
       head: ${{ steps.auth.outputs.head }}
+      # "true" only for an authorized /merge or /merge --ignore-checks.
       ok: ${{ steps.auth.outputs.ok }}
     env:
       GH_TOKEN: ${{ secrets.SYCL_MERGE_BOT_TOKEN }}
@@ -123,10 +124,28 @@ jobs:
         id: auth
         if: steps.cmd.outputs.mode != ''
         shell: bash
+        env:
+          MODE: ${{ steps.cmd.outputs.mode }}
         run: |
           set -uo pipefail
-          # Never fails: unauthorized (or unverifiable) requests only get a
-          # reaction, no comment or @mention, to avoid spam.
+          # Never fails. Outputs "result": merge (authorized /merge or
+          # /merge --ignore-checks; also sets ok=true), usage (authorized, but
+          # not a valid command) or reject (unauthorized or unverifiable; only
+          # gets a reaction, no comment or @mention, to avoid spam).
+          decide() {
+            if [[ "$1" != "true" ]]; then
+              result=reject
+            elif [[ "$MODE" == "usage" ]]; then
+              result=usage
+            else
+              result=merge
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+            fi
+            echo "result=$result"
+            echo "result=$result" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
           # The head at this point (seconds after the comment) is the one the
           # gatekeeper asked to merge; the merge job refuses if it changes.
           pr=$(gh pr view "$PR" -R "$REPO" --json baseRefName,headRefOid) || pr='{}'
@@ -138,15 +157,14 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           if [[ -z "$base" || -z "$head" ]]; then
             echo "Could not read the PR's base branch and head."
-            exit 0
+            decide false
           fi
 
           # 404 (not a member) and any API error both mean "not authorized".
           state=$(gh api "orgs/$ORG/teams/$TEAM/memberships/$COMMENTER" --jq .state 2>/dev/null || true)
           if [[ "$state" == "active" ]]; then
             echo "$COMMENTER is an active member of $TEAM"
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            decide true
           fi
 
           # Fallback: user is listed in the push restrictions of the base branch.
@@ -155,22 +173,22 @@ jobs:
           if users=$(gh api "repos/$REPO/branches/$base/protection/restrictions/users" --jq '.[].login' 2>&1); then
             if grep -qxF "$COMMENTER" <<< "$users"; then
               echo "$COMMENTER has push access to $base"
-              echo "ok=true" >> "$GITHUB_OUTPUT"
-              exit 0
+              decide true
             fi
           else
             echo "Push restrictions of $base not available: $users"
           fi
           echo "$COMMENTER is not in $ORG/$TEAM and has no merge right for $base."
+          decide false
 
       - name: Reject unauthorized request
-        if: steps.cmd.outputs.mode != '' && steps.auth.outputs.ok != 'true'
+        if: steps.auth.outputs.result == 'reject'
         run: |
           gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
             -f content=confused >/dev/null || true
 
       - name: Reply with usage
-        if: steps.cmd.outputs.mode == 'usage' && steps.auth.outputs.ok == 'true'
+        if: steps.auth.outputs.result == 'usage'
         shell: bash
         run: |
           gh pr comment "$PR" -R "$REPO" --body \
@@ -179,18 +197,14 @@ jobs:
             -f content=confused >/dev/null || true
 
       - name: Acknowledge comment
-        if: >-
-          steps.auth.outputs.ok == 'true' &&
-          (steps.cmd.outputs.mode == 'strict' || steps.cmd.outputs.mode == 'ignore-checks')
+        if: steps.auth.outputs.ok == 'true'
         run: |
           gh api --method POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" \
             -f content=eyes >/dev/null || true
 
   merge:
     needs: authorize
-    if: >-
-      needs.authorize.outputs.ok == 'true' &&
-      (needs.authorize.outputs.mode == 'strict' || needs.authorize.outputs.mode == 'ignore-checks')
+    if: needs.authorize.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Serialize authorized requests per PR. Note: even with
