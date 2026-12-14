@@ -2577,6 +2577,9 @@ public:
     case OpSubgroupImageBlockWriteINTEL:
       addUnsignedArg(2);
       break;
+    case OpPauseINTEL:
+      addUnsignedArg(0);
+      break;
     case OpSubgroupBlockReadINTEL:
       setArgAttr(0, SPIR::ATTR_CONST);
       addUnsignedArg(0);
