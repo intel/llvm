@@ -174,8 +174,11 @@ template <typename T, std::size_t N> void check_math() {
   CHECK_RET(MT, syclex::imag(m))
   CHECK_RET(MT, syclex::abs(m))
   CHECK_RET(MT, syclex::arg(m))
+  CHECK_RET(MT, syclex::arg(r))
   CHECK_RET(MT, syclex::norm(m))
+  CHECK_RET(MT, syclex::norm(r))
   CHECK_RET(M, syclex::conj(m))
+  CHECK_RET(M, syclex::conj(r))
   CHECK_RET(M, syclex::proj(m))
   CHECK_RET(M, syclex::proj(r))
 

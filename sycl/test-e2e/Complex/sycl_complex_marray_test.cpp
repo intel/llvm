@@ -183,8 +183,11 @@ template <typename T> int run_checks() {
   CHECK_EACH(syclex::imag(A), A[I].imag());
   CHECK_EACH(syclex::abs(A), syclex::abs(A[I]));
   CHECK_EACH(syclex::arg(A), syclex::arg(A[I]));
+  CHECK_EACH(syclex::arg(R), syclex::arg(R[I]));
   CHECK_EACH(syclex::norm(A), syclex::norm(A[I]));
+  CHECK_EACH(syclex::norm(R), syclex::norm(R[I]));
   CHECK_EACH(syclex::conj(A), syclex::conj(A[I]));
+  CHECK_EACH(syclex::conj(R), syclex::conj(R[I]));
   CHECK_EACH(syclex::proj(A), syclex::proj(A[I]));
   CHECK_EACH(syclex::proj(R), syclex::proj(R[I]));
 

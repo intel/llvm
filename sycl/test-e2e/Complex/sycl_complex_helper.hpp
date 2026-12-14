@@ -108,8 +108,12 @@ template <typename T> bool almost_equal_scalar(T x, T y, int ulp) {
   if (std::isnan(x) && std::isnan(y))
     return true;
 
-  if (std::isinf(x) && std::isinf(y))
-    return true;
+  // Infinities only match infinities of the same sign.
+  if (std::isinf(x) || std::isinf(y))
+    return x == y;
+
+  if (std::isnan(x) || std::isnan(y))
+    return false;
 
   return std::abs(x - y) <=
              std::numeric_limits<T>::epsilon() * std::abs(x + y) * ulp ||
@@ -124,42 +128,57 @@ template <typename T> T complex_magnitude(experimental::complex<T> a) {
   return std::sqrt(a.real() * a.real() + a.imag() * a.imag());
 }
 
-template <typename T, typename U> inline bool is_nan_or_inf(T x, U y) {
-  return (std::isnan(x.real()) && std::isnan(y.real())) ||
-         (std::isnan(x.imag()) && std::isnan(y.imag())) ||
-         (std::isinf(x.real()) && std::isinf(y.real())) ||
-         (std::isinf(x.imag()) && std::isinf(y.imag()));
+// True if either value has a NaN or Inf component.
+template <typename T, typename U> inline bool has_nan_or_inf(T x, U y) {
+  return !std::isfinite(x.real()) || !std::isfinite(x.imag()) ||
+         !std::isfinite(y.real()) || !std::isfinite(y.imag());
+}
+
+// Compares values that have a NaN or Inf component. Each component is compared
+// on its own: NaN matches NaN, Inf matches Inf of the same sign, and finite
+// values are compared with a tolerance.
+template <typename T, typename U> inline bool equal_nan_or_inf(T x, U y) {
+  return almost_equal_scalar(x.real(), y.real(), SYCL_CPLX_TOL_ULP) &&
+         almost_equal_scalar(x.imag(), y.imag(), SYCL_CPLX_TOL_ULP);
 }
 
 template <typename T>
 bool almost_equal_cplx(experimental::complex<T> x, experimental::complex<T> y,
                        int ulp) {
+  if (has_nan_or_inf(x, y))
+    return equal_nan_or_inf(x, y);
   auto diff = complex_magnitude(x - y);
   return diff <= std::numeric_limits<T>::epsilon() * std::abs(x + y) * ulp ||
-         diff < std::numeric_limits<T>::min() || is_nan_or_inf(x, y);
+         diff < std::numeric_limits<T>::min();
 }
 
 template <typename T>
 bool almost_equal_cplx(experimental::complex<T> x, std::complex<T> y, int ulp) {
+  if (has_nan_or_inf(x, y))
+    return equal_nan_or_inf(x, y);
   auto stdx = std::complex{x.real(), x.imag()};
   auto diff = complex_magnitude(stdx - y);
   return diff <= std::numeric_limits<T>::epsilon() * std::abs(stdx + y) * ulp ||
-         diff < std::numeric_limits<T>::min() || is_nan_or_inf(x, y);
+         diff < std::numeric_limits<T>::min();
 }
 
 template <typename T>
 bool almost_equal_cplx(std::complex<T> x, experimental::complex<T> y, int ulp) {
+  if (has_nan_or_inf(x, y))
+    return equal_nan_or_inf(x, y);
   auto stdy = std::complex{y.real(), y.imag()};
   auto diff = complex_magnitude(x - stdy);
   return diff <= std::numeric_limits<T>::epsilon() * std::abs(x + stdy) * ulp ||
-         diff < std::numeric_limits<T>::min() || is_nan_or_inf(x, y);
+         diff < std::numeric_limits<T>::min();
 }
 
 template <typename T>
 bool almost_equal_cplx(std::complex<T> x, std::complex<T> y, int ulp) {
+  if (has_nan_or_inf(x, y))
+    return equal_nan_or_inf(x, y);
   auto diff = complex_magnitude(x - y);
   return diff <= std::numeric_limits<T>::epsilon() * std::abs(x + y) * ulp ||
-         diff < std::numeric_limits<T>::min() || is_nan_or_inf(x, y);
+         diff < std::numeric_limits<T>::min();
 }
 
 // Helpers for testing half

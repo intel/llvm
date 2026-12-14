@@ -98,8 +98,11 @@ __SYCL_CPLX_MARRAY_FUNC_1(imag, _Tp, complex<_Tp>)
 
 __SYCL_CPLX_MARRAY_FUNC_1(abs, _Tp, complex<_Tp>)
 __SYCL_CPLX_MARRAY_FUNC_1(arg, _Tp, complex<_Tp>)
+__SYCL_CPLX_MARRAY_FUNC_1(arg, _Tp, _Tp)
 __SYCL_CPLX_MARRAY_FUNC_1(norm, _Tp, complex<_Tp>)
+__SYCL_CPLX_MARRAY_FUNC_1(norm, _Tp, _Tp)
 __SYCL_CPLX_MARRAY_FUNC_1(conj, complex<_Tp>, complex<_Tp>)
+__SYCL_CPLX_MARRAY_FUNC_1(conj, complex<_Tp>, _Tp)
 __SYCL_CPLX_MARRAY_FUNC_1(proj, complex<_Tp>, complex<_Tp>)
 __SYCL_CPLX_MARRAY_FUNC_1(proj, complex<_Tp>, _Tp)
 
