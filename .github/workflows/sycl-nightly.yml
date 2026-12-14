@@ -123,8 +123,8 @@ jobs:
       toolchain_artifact: sycl_linux_libcxx
       toolchain_artifact_filename: sycl_linux_libcxx.tar.zst
 
-  build_linux_debug_all_backends:
-    name: build_linux_debug_all_backends (static ${{ matrix.static }})
+  build_linux_debug_most_backends:
+    name: "Linux debug build (most backends) | UR loader + OpenCL/Level Zero adapters: ${{ matrix.static == 'ON' && 'static' || 'shared' }}"
     needs: get_date
     if: github.repository == 'intel/llvm'
     strategy:
@@ -150,6 +150,7 @@ jobs:
         -DSYCL_BUILD_INFO="Nightly ${{ needs.get_date.outputs.date }}"
       upload_artifact: false
       check_sycl_lit_opts: '--timeout=1800'
+      check_sycl_timeout_minutes: 60
 
   ubuntu2204_test_nvidia_gen12:
     needs: [ubuntu2204_build]

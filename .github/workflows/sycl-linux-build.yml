@@ -41,6 +41,10 @@ on:
         type: string
         required: false
         default: ''
+      check_sycl_timeout_minutes:
+        type: number
+        required: false
+        default: 10
 
       changes:
         type: string
@@ -149,6 +153,11 @@ on:
         type: choice
         options:
           - "sycl_linux_default"
+
+      check_sycl_timeout_minutes:
+        type: number
+        required: false
+        default: 10
 
 permissions: read-all
 
@@ -267,7 +276,7 @@ jobs:
         cmake --build $GITHUB_WORKSPACE/build --target check-clang
     - name: check-sycl
       if: ${{ !cancelled() && contains(inputs.changes, 'sycl') }}
-      timeout-minutes: 60
+      timeout-minutes: ${{ inputs.check_sycl_timeout_minutes }}
       env:
         LIT_OPTS: ${{ inputs.check_sycl_lit_opts }}
       run: |
