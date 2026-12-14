@@ -10,9 +10,9 @@
 
 #include <sycl/aliases.hpp>
 #include <sycl/bit_cast.hpp>
-#include <sycl/detail/fwd/bfloat16.hpp>
 #include <sycl/detail/defines_elementary.hpp>
 #include <sycl/detail/export.hpp>
+#include <sycl/detail/fwd/bfloat16.hpp>
 #include <sycl/half_type.hpp>
 
 #include <cstdint>
