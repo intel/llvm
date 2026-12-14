@@ -136,6 +136,10 @@ else()
   get_host_tool_path( clang CLANG clang_exe clang_target )
   set(SYCL_JIT_RESOURCE_CXX_FLAGS -O2 -Wno-c23-extensions -std=c++17 -fPIC -fvisibility=hidden)
 
+  if (CMAKE_CXX_FLAGS MATCHES "-fcf-protection=full")
+    list(APPEND SYCL_JIT_RESOURCE_CXX_FLAGS -fcf-protection=full)
+  endif()
+
   if (CMAKE_SYSTEM_NAME MATCHES "Darwin")
     # Hack based on the information at
     # https://cmake.org/cmake/help/latest/variable/CMAKE_OSX_SYSROOT.html

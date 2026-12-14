@@ -26,33 +26,58 @@ for end users. The list below is ordered from the newest to the oldest.
 
 Release branches are prefixed with `sycl-rel-`.
 
-### [Upcoming] `7.1.0` release
+### [Upcoming] `7.3.0` release
 
-This release will be made from the sycl-rel-7_1 branch approximately in the
-middle of Q3'2026.
+This release will be made from the sycl-rel-7_3 branch approximately at the
+beginning of Q1 2027.
 
-### **[Latest]** `7.0.0` release
+### **[Latest]** `7.2.0` release
 
-This release was made from the
+This release is made from the
+[`sycl-rel-7_2`](https://github.com/intel/llvm/tree/sycl-rel-7_2) branch and we
+have the following tags published:
+- [`v7.2.0`](https://github.com/intel/llvm/releases/tag/v7.2.0)
+
+### `7.1.X` releases
+
+These releases are made from the
+[`sycl-rel-7_1`](https://github.com/intel/llvm/tree/sycl-rel-7_1) branch and we
+have the following tags published:
+- [`v7.1.1`](https://github.com/intel/llvm/releases/tag/v7.1.1) -
+  7.1.1 bugfix release
+- [`v7.1.0`](https://github.com/intel/llvm/releases/tag/v7.1.0) -
+  7.1.0 release
+
+### `7.0.X` releases
+
+These releases are made from the
 [`sycl-rel-7_0`](https://github.com/intel/llvm/tree/sycl-rel-7_0) branch and we
 have the following tags published:
-- [`v7.0.0`](https://github.com/intel/llvm/releases/tag/v7.0.0)
+- [`v7.0.1`](https://github.com/intel/llvm/releases/tag/v7.0.1) -
+  7.0.1 bugfix release
+- [`v7.0.0`](https://github.com/intel/llvm/releases/tag/v7.0.0) -
+  7.0.0 release
 
 ### `6.3.0` release
 
-This release was made from the
+This release is made from the
 [`sycl-rel-6_3`](https://github.com/intel/llvm/tree/sycl-rel-6_3) branch and we
 have the following tags published:
 - [`v6.3.0`](https://github.com/intel/llvm/releases/tag/v6.3.0)
 - [`v6.3.0-rc1`](https://github.com/intel/llvm/releases/tag/v6.3.0-rc1) -
   release candidate 1 for 6.3.0 release
 
-### `6.2.0` release
+### `6.2.X` releases
 
-This release was made from
+These releases are made from
 the [`sycl-rel-6_2`](https://github.com/intel/llvm/tree/sycl-rel-6_2) branch and
 we have the following tags published:
-- [`v6.2.0`](https://github.com/intel/llvm/releases/tag/v6.2.0)
+- [`v6.2.2`](https://github.com/intel/llvm/releases/tag/v6.2.2) -
+  6.2.2 bugfix release
+- [`v6.2.1`](https://github.com/intel/llvm/releases/tag/v6.2.1) -
+  6.2.1 bugfix release
+- [`v6.2.0`](https://github.com/intel/llvm/releases/tag/v6.2.0) -
+  6.2.0 release
 - [`v6.2.0-rc1`](https://github.com/intel/llvm/releases/tag/v6.2.0-rc1) -
   release candidate 1 for 6.2.0 release
 
@@ -64,7 +89,7 @@ will be backported to them and no new tags will be made.
 
 #### `6.1.0` release
 
-This release was made from
+This release is made from
 the [`sycl-rel-6_1_0`](https://github.com/intel/llvm/tree/sycl-rel-6_1_0)
 branch and we have the following tags published:
 - [`v6.1.0`](https://github.com/intel/llvm/releases/tag/v6.1.0)

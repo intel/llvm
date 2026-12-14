@@ -3,7 +3,9 @@
 #include "graph_common.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <exception>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -47,27 +49,31 @@ struct RaceAttempt {
 
 /// Runs Attempt(RaceAttempt) Config.RaceAttempts times to widen the window for
 /// races. Attempts check their results with assert, labelling messages with
-/// RaceAttempt::label(). Exceptions are reported with the attempt and rethrown.
+/// RaceAttempt::label(). Exceptions are reported with the attempt and abort.
 template <typename AttemptT>
 void repeatRaceAttempts(const ThreadTestConfig &Config, AttemptT &&Attempt) {
   for (unsigned Index = 0; Index < Config.RaceAttempts; ++Index) {
     const RaceAttempt Current{Config, Index};
     try {
       Attempt(Current);
+    } catch (const std::exception &E) {
+      std::cerr << Current.label("Exception") << ": " << E.what() << std::endl;
+      std::abort();
     } catch (...) {
-      std::cerr << Current.label("Exception") << std::endl;
-      throw;
+      std::cerr << Current.label("Unknown exception") << std::endl;
+      std::abort();
     }
   }
 }
 
 /// Runs Func(ThreadIndex) on NumThreads threads which are released together by
-/// a barrier to maximize contention. Blocks until all threads have joined, then
-/// rethrows the first exception thrown by any thread.
+/// a barrier to maximize contention, and blocks until all threads have joined.
+/// Exceptions are reported with the thread index and abort, so other threads
+/// are not left blocked on a barrier.
 template <typename FuncT>
 void runConcurrently(unsigned NumThreads, FuncT &&Func) {
   Barrier SyncPoint{NumThreads};
-  std::vector<std::exception_ptr> Errors(NumThreads);
+  std::mutex ReportMutex;
   std::vector<std::thread> Threads;
   Threads.reserve(NumThreads);
 
@@ -76,16 +82,19 @@ void runConcurrently(unsigned NumThreads, FuncT &&Func) {
       SyncPoint.wait();
       try {
         Func(ThreadIndex);
+      } catch (const std::exception &E) {
+        std::lock_guard<std::mutex> Lock(ReportMutex);
+        std::cerr << "Exception in thread " << ThreadIndex << ": " << E.what()
+                  << std::endl;
+        std::abort();
       } catch (...) {
-        Errors[ThreadIndex] = std::current_exception();
+        std::lock_guard<std::mutex> Lock(ReportMutex);
+        std::cerr << "Unknown exception in thread " << ThreadIndex << std::endl;
+        std::abort();
       }
     });
   }
 
   for (std::thread &Thread : Threads)
     Thread.join();
-
-  for (std::exception_ptr &Error : Errors)
-    if (Error)
-      std::rethrow_exception(Error);
 }

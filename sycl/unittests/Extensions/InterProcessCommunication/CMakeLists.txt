@@ -1,4 +1,7 @@
 if("cxx_std_20" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+  # These tests use C++20 but no C++20 modules. Do not scan them for module
+  # dependencies, which needs a clang-scan-deps that the compiler may lack.
+  set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
   add_sycl_unittest(IPCTests OBJECT
     Event.cpp
     Memory.cpp

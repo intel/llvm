@@ -206,25 +206,110 @@ ur_result_t MsanShadowMemoryGPU::Setup() {
   // error when user uses multiple contexts. Therefore, we just create one
   // shadow memory here.
   static ur_result_t Result = [this]() {
-    const size_t ShadowSize = GetShadowSize();
-    // To reserve very large amount of GPU virtual memroy, the pStart param
-    // should be beyond the SVM range, so that GFX driver will automatically
-    // switch to reservation on the GPU heap.
-    const void *StartAddress = (void *)GetStartAddress();
-    // TODO: Protect Bad Zone
-    auto Result = getContext()->urDdiTable.VirtualMem.pfnReserve(
-        Context, StartAddress, ShadowSize, (void **)&ShadowBegin);
+    auto Result = ReserveShadow();
     if (Result != UR_RESULT_SUCCESS) {
-      UR_LOG_L(getContext()->logger, ERR,
-               "Shadow memory reserved failed with size {}: {}",
-               (void *)ShadowSize, Result);
+      FreeShadow();
       return Result;
     }
-    ShadowEnd = ShadowBegin + ShadowSize;
     // Retain the context which reserves shadow memory
     getContext()->urDdiTable.Context.pfnRetain(Context);
     return UR_RESULT_SUCCESS;
   }();
+  return Result;
+}
+
+ur_result_t MsanShadowMemoryGPU::ReserveShadow() {
+  const size_t ShadowSize = GetShadowSize();
+  // To reserve very large amount of GPU virtual memroy, the pStart param
+  // should be beyond the SVM range, so that GFX driver will automatically
+  // switch to reservation on the GPU heap.
+  const void *StartAddress = (void *)GetStartAddress();
+  // TODO: Protect Bad Zone
+  UR_CALL(Reserve(ShadowSize, StartAddress, ShadowBegin));
+  ShadowEnd = ShadowBegin + ShadowSize;
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t MsanShadowMemoryGPU::Reserve(size_t Size, const void *StartAddress,
+                                         uptr &Begin, bool MayFail) {
+  // See CheckHostRange()
+  assert(Size % MSAN_HOST_WINDOW_SIZE == 0);
+  auto Result = getContext()->urDdiTable.VirtualMem.pfnReserve(
+      Context, StartAddress, Size, (void **)&Begin);
+  if (Result != UR_RESULT_SUCCESS) {
+    if (MayFail) {
+      UR_LOG_L(getContext()->logger, DEBUG,
+               "Shadow memory reserved failed with size {}: {}", (void *)Size,
+               Result);
+    } else {
+      UR_LOG_L(getContext()->logger, ERR,
+               "Shadow memory reserved failed with size {}: {}", (void *)Size,
+               Result);
+    }
+    Begin = 0;
+    return Result;
+  }
+  Reservations.emplace_back(Begin, Begin + Size);
+  UR_LOG_L(getContext()->logger, INFO, "ShadowMemory(Reserved): {} - {}",
+           (void *)Begin, (void *)(Begin + Size));
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t MsanShadowMemoryGPU::SetupHostWindows(uptr Shadow, uptr Origin) {
+  auto Result = getContext()->urDdiTable.USM.pfnHostAlloc(
+      Context, nullptr, nullptr, MSAN_ORIGIN_GRANULARITY, (void **)&Anchor);
+  if (Result != UR_RESULT_SUCCESS) {
+    UR_LOG_L(getContext()->logger, ERR,
+             "Failed to allocate the anchor of shadow memory: {}", Result);
+    Anchor = 0;
+    return Result;
+  }
+  GlobalShadow.HostShadow = Shadow;
+  GlobalShadow.HostOrigin = Origin;
+  GlobalShadow.HostBias = MSAN_HOST_WINDOW_SIZE / 2 - Anchor;
+  UR_LOG_L(getContext()->logger, INFO, "ShadowMemory(Anchor): {}",
+           (void *)Anchor);
+  return UR_RESULT_SUCCESS;
+}
+
+const char *MsanShadowMemoryGPU::CheckHostRange(uptr Ptr, uptr Size) const {
+  constexpr int64_t HalfH = MSAN_HOST_WINDOW_SIZE / 2;
+  if (Size > (uptr)HalfH) {
+    return "range is larger than 1TB";
+  }
+  // Distance of Ptr from the anchor, not counting the reservations in between.
+  // Skipping a reservation doesn't change where Ptr folds to, as its size is a
+  // whole multiple of MSAN_HOST_WINDOW_SIZE
+  int64_t Distance = (int64_t)(Ptr - Anchor);
+  for (const auto &[Begin, End] : Reservations) {
+    if (Begin >= Anchor && End <= Ptr) {
+      Distance -= (int64_t)(End - Begin);
+    } else if (Begin >= Ptr + Size && End <= Anchor) {
+      Distance += (int64_t)(End - Begin);
+    }
+  }
+  if (Distance < -HalfH || Distance > HalfH - (int64_t)Size) {
+    return "host/shared USM is more than 1TB away from the anchor";
+  }
+  return nullptr;
+}
+
+ur_result_t MsanShadowMemoryGPU::FreeShadow() {
+  ur_result_t Result = UR_RESULT_SUCCESS;
+  if (Anchor != 0) {
+    Result = getContext()->urDdiTable.USM.pfnFree(Context, (void *)Anchor);
+    Anchor = 0;
+  }
+  for (const auto &[Begin, End] : Reservations) {
+    auto URes = getContext()->urDdiTable.VirtualMem.pfnFree(
+        Context, (const void *)Begin, End - Begin);
+    if (Result == UR_RESULT_SUCCESS) {
+      Result = URes;
+    }
+  }
+  Reservations.clear();
+  ShadowBegin = ShadowEnd = 0;
+  GlobalShadow = {};
   return Result;
 }
 
@@ -233,8 +318,7 @@ ur_result_t MsanShadowMemoryGPU::Destory() {
     return UR_RESULT_SUCCESS;
   }
   static ur_result_t Result = [this]() {
-    auto Result = getContext()->urDdiTable.VirtualMem.pfnFree(
-        Context, (const void *)ShadowBegin, GetShadowSize());
+    auto Result = FreeShadow();
 
     if (PrivateShadowOffset != 0) {
       UR_CALL(getContext()->urDdiTable.USM.pfnFree(
@@ -364,8 +448,12 @@ ur_result_t MsanShadowMemoryGPU::EnqueuePoisonShadowWithOrigin(
 
 ur_result_t
 MsanShadowMemoryGPU::ReleaseShadow(std::shared_ptr<MsanAllocInfo> AI) {
+  if (AI->AllocSize == 0) {
+    return UR_RESULT_SUCCESS;
+  }
+  // The end of the memory may fold to the start of a shadow window
   uptr ShadowBegin = MemToShadow(AI->AllocBegin);
-  uptr ShadowEnd = MemToShadow(AI->AllocBegin + AI->AllocSize);
+  uptr ShadowEnd = MemToShadow(AI->AllocBegin + AI->AllocSize - 1);
   assert(ShadowBegin <= ShadowEnd);
 
   static const size_t PageSize = GetVirtualMemGranularity(Context, Device);
@@ -529,21 +617,63 @@ uptr MsanShadowMemoryPVC::MemToOrigin(uptr Ptr) {
 }
 
 uptr MsanShadowMemoryDG2::MemToShadow(uptr Ptr) {
-  assert(MsanShadowMemoryDG2::IsDeviceUSM(Ptr) && "Ptr must be device USM");
-  if (Ptr < ShadowBegin) {
-    return Ptr + (ShadowBegin - 0xffff'8000'0000'0000ULL);
-  } else {
-    return Ptr - (0xffff'ffff'ffff'ffffULL - ShadowEnd + 1);
-  }
+  return MsanDG2MemToShadow(GlobalShadow.HostShadow, GlobalShadow.DeviceShadow,
+                            GlobalShadow.HostBias, Ptr);
 }
 
 uptr MsanShadowMemoryDG2::MemToOrigin(uptr Ptr) {
-  assert(MsanShadowMemoryDG2::IsDeviceUSM(Ptr) && "Ptr must be device USM");
-  if (Ptr < ShadowBegin) {
-    return Ptr + (ShadowBegin - 0xffff'8000'0000'0000ULL);
+  return MsanDG2MemToOrigin(GlobalShadow.HostOrigin, GlobalShadow.DeviceOrigin,
+                            GlobalShadow.HostBias, Ptr);
+}
+
+ur_result_t MsanShadowMemoryDG2::ReserveShadow() {
+  constexpr uptr D = MSAN_DG2_DEVICE_WINDOW_SIZE;
+  uptr Begin = 0;
+  if (Reserve(2 * D, nullptr, Begin, /*MayFail=*/true) == UR_RESULT_SUCCESS) {
+    GlobalShadow.DeviceShadow = Begin;
+    GlobalShadow.DeviceOrigin = Begin + D;
   } else {
-    return Ptr - (0xffff'ffff'ffff'ffffULL - ShadowEnd + 1);
+    UR_CALL(Reserve(D, nullptr, GlobalShadow.DeviceShadow));
+    UR_CALL(Reserve(D, nullptr, GlobalShadow.DeviceOrigin));
   }
+  UR_CALL(MsanShadowMemoryGPU::ReserveShadow());
+  return SetupHostWindows(ShadowBegin, ShadowBegin + MSAN_HOST_WINDOW_SIZE);
+}
+
+ur_result_t MsanShadowMemoryDG2::CheckShadowRange(uptr Ptr, uptr Size) {
+  // Only the range itself is checked: it must be in the VA range of its kind,
+  // and its shadow must be contiguous and not shared with other memory, see
+  // MsanDG2MemToShadow()
+  constexpr uptr D = MSAN_DG2_DEVICE_WINDOW_SIZE;
+  constexpr uptr DeviceUSMBegin = 0xffff'8000'0000'0000ULL;
+  constexpr uptr HostUSMEnd = 0x8000'0000'0000ULL;
+
+  if (Size == 0) {
+    return UR_RESULT_SUCCESS;
+  }
+
+  const char *Reason = nullptr;
+  if (MsanDG2IsDeviceUSM(Ptr)) {
+    if (Ptr < DeviceUSMBegin) {
+      Reason = "device USM is below 0xffff800000000000";
+    } else if (Size > D) {
+      Reason = "range is larger than 16TB";
+    } else if ((Ptr & (D - 1)) > D - Size) {
+      Reason = "range crosses a 16TB fold boundary";
+    }
+  } else if (Size > HostUSMEnd || Ptr > HostUSMEnd - Size) {
+    Reason = "host/shared USM is beyond 47 bits";
+  } else {
+    Reason = CheckHostRange(Ptr, Size);
+  }
+
+  if (Reason) {
+    UR_LOG_L(getContext()->logger, ERR,
+             "Memory {} - {} is not covered by the shadow memory layout: {}",
+             (void *)Ptr, (void *)(Ptr + Size), Reason);
+    return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+  }
+  return UR_RESULT_SUCCESS;
 }
 
 } // namespace msan
