@@ -1820,7 +1820,8 @@ getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
   StringRef GenDevice = Args.getLastArgValue(OPT_arch_EQ);
   // TODO: Old-model objects for different devices (e.g. pvc and skl) share
   // one link group, so only the first object's device is seen here. Link one
-  // image per device instead.
+  // image per device instead. See
+  // https://github.com/intel/llvm/issues/24160.
   if (GenDevice.empty())
     GenDevice = Triple.getEnvironmentName();
 
