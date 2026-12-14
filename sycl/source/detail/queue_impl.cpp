@@ -1687,20 +1687,23 @@ void queue_impl::doUnenqueuedCommandCleanup(
         &Graph) {
   auto tryToCleanup = [](DependencyTrackingItems &Deps) {
     if (Deps.LastBarrier && Deps.LastBarrier->isEnqueued()) {
-      Deps.LastBarrier = nullptr;
-      Deps.UnenqueuedCmdEvents.clear();
-    } else {
-      if (Deps.UnenqueuedCmdEvents.empty())
-        return;
-      Deps.UnenqueuedCmdEvents.erase(
-          std::remove_if(
-              Deps.UnenqueuedCmdEvents.begin(), Deps.UnenqueuedCmdEvents.end(),
-              [](const EventImplPtr &CommandEvent) {
-                return (CommandEvent->isHost() ? CommandEvent->isCompleted()
-                                               : CommandEvent->isEnqueued());
-              }),
-          Deps.UnenqueuedCmdEvents.end());
+      try {
+        if (Deps.LastBarrier->isCompleted())
+          Deps.LastBarrier = nullptr;
+      } catch (const sycl::exception &) {
+      }
     }
+
+    if (Deps.UnenqueuedCmdEvents.empty())
+      return;
+    Deps.UnenqueuedCmdEvents.erase(
+        std::remove_if(
+            Deps.UnenqueuedCmdEvents.begin(), Deps.UnenqueuedCmdEvents.end(),
+            [](const EventImplPtr &CommandEvent) {
+              return (CommandEvent->isHost() ? CommandEvent->isCompleted()
+                                             : CommandEvent->isEnqueued());
+            }),
+        Deps.UnenqueuedCmdEvents.end());
   };
   // Barrier enqueue could be significantly postponed due to host task
   // dependency if any. No guarantee that it will happen while same graph deps
