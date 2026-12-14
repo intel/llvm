@@ -88,15 +88,14 @@
 // CHK-EXTRACT-SAME: "--should-extract=igca_30r"
 // CHK-EXTRACT-NOT: --should-extract=
 
-/// Without --offload-targets, an IGCA target or "generic" picks SPIR-V of the
-/// host's width. On sycl-web, an Intel GPU (by name or numeric name) or an Intel
-/// CPU instead keeps the SPIR AOT triple from OffloadArchToTriple (spir64_gen /
+/// Without --offload-targets, an IGCA target picks SPIR-V of the host's width.
+/// On sycl-web, an Intel GPU (by name or numeric name) or an Intel CPU instead
+/// keeps the SPIR AOT triple from OffloadArchToTriple (spir64_gen /
 /// spir64_x86_64), and --offload-arch with -fsycl requires --offload-new-driver.
 // RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 --offload-arch=graniterapids \
-// RUN:   --offload-arch=generic --offload-arch=igca_20ca --offload-arch=xe_12.60.7 \
+// RUN:   --offload-arch=igca_20ca --offload-arch=xe_12.60.7 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NO-TARGETS %s
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:generic)"
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spir64_x86_64-unknown-unknown:graniterapids)"
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spir64_gen-unknown-unknown:xe-bmg-g21)"
@@ -133,9 +132,9 @@
 // CHK-CUDA: error: unsupported CUDA gpu architecture: xe-pvc
 // CHK-CUDA-NOT: note: valid Intel GPU names
 
-/// On a plain SPIR-V target, a SYCL device must be an Intel GPU or CPU, an IGCA
-/// target (e.g. igca_20ca) or "generic". A note lists the Intel GPU names, so
-/// the user can see what to type instead.
+/// On a plain SPIR-V target, a SYCL device must be an Intel GPU or an IGCA
+/// target (e.g. igca_20ca). A note lists the Intel GPU names, so the user can
+/// see what to type instead.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pcv -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH %s
@@ -235,8 +234,27 @@
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=graniterapids -DTRIPLE=spirv64-intel %s
 // CHK-NOT-PLAIN: error: the target architecture '[[ARCH]]' is not supported by the target '[[TRIPLE]]'
 
-/// An Intel CPU is accepted on a plain SPIR-V target.
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+/// --offload-arch supports only GPUs for SYCL, so "generic" and an Intel CPU
+/// are rejected on a plain SPIR-V target, and "generic" also without
+/// --offload-targets. -fsycl without --offload-arch builds generic SPIR-V.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=generic %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   --offload-arch=generic -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=generic %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=graniterapids \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-GOOD-ARCH %s
-// CHK-GOOD-ARCH: offload, "device-sycl (spirv64-unknown-unknown:graniterapids)"
+// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=graniterapids %s
+// CHK-NOT-GPU: error: unsupported SYCL gpu architecture: [[ARCH]]
+// CHK-NOT-GPU-NEXT: note: valid Intel GPU names are: {{.*}}xe-pvc
+// CHK-NOT-GPU-NOT: llvm-offload-binary
+
+/// On sycl-web, an Intel CPU without --offload-targets keeps the SPIR AOT
+/// triple spir64_x86_64 from OffloadArchToTriple, so it is accepted rather than
+/// rejected as upstream does.
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   --offload-arch=graniterapids -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-CPU-AOT %s
+// CHK-CPU-AOT-NOT: error:
+// CHK-CPU-AOT: offload, "device-sycl (spir64_x86_64-unknown-unknown:graniterapids)"

@@ -1133,10 +1133,11 @@ static TripleSet inferOffloadToolchains(Compilation &C,
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
-    // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
-    // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise. Intel GPU and CPU architectures that OffloadArchToTriple
-    // already maps to a SPIR AOT triple (spir64_gen / spir64_x86_64) keep it.
+    // For SYCL, use SPIR-V: spirv64-unknown-unknown on a 64-bit host,
+    // spirv32-unknown-unknown otherwise. Invalid values, e.g. "generic", get
+    // SPIR-V too, so that getCanonicalArchString reports them with the SYCL
+    // error. Intel GPU and CPU architectures that OffloadArchToTriple already
+    // maps to a SPIR AOT triple (spir64_gen / spir64_x86_64) keep it.
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
         Triple.getArch() == llvm::Triple::UnknownArch)
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
@@ -8154,10 +8155,12 @@ static StringRef getCanonicalArchString(Compilation &C,
         << "IGCA" << ArchStr;
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
-             !ArchStr.empty() && !Arch.isIntel() && !Arch.isGeneric()) {
-    // A SYCL device on a plain SPIR-V target is an Intel GPU or CPU, an IGCA
-    // target or "generic". Reject anything else, as for CUDA and HIP, rather
-    // than build for a device that does not exist.
+             !ArchStr.empty() && !Arch.isIntelGPUPhysicalDevice() &&
+             !Arch.isIntelGPUVirtualArch()) {
+    // A SYCL device on a plain SPIR-V target is an Intel GPU or an IGCA
+    // target. Reject anything else, as for CUDA and HIP. This includes
+    // "generic" and an Intel CPU: --offload-arch supports only GPUs for SYCL,
+    // and -fsycl without --offload-arch already builds generic SPIR-V.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "SYCL" << ArchStr;
     noteValidIntelGPUNames(C.getDriver());
