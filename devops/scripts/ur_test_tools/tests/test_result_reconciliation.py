@@ -415,7 +415,7 @@ class SummaryReporterTest(unittest.TestCase):
         self.assertIn("  Unsupported: 3", output)
         self.assertIn("Testing Time: 1.25s", output)
 
-    def test_step_summary_lists_every_status_in_full(self):
+    def test_step_summary_reports_counts_only_no_test_names(self):
         lines = [
             "Failed Tests (1):\n",
             "suite :: fail.cpp\n",
@@ -440,19 +440,21 @@ class SummaryReporterTest(unittest.TestCase):
             SummaryReporter(result).generate_github_step_summary()
 
         output = stdout.getvalue()
-        self.assertIn("Failed (1)", output)
-        self.assertIn("suite :: fail.cpp", output)
-        self.assertIn("Passed (2)", output)
-        self.assertIn("suite :: pass-1.cpp", output)
-        self.assertIn("suite :: pass-2.cpp", output)
-        self.assertIn("Unsupported (1)", output)
-        self.assertIn("suite :: unsupported.cpp", output)
+        # $GITHUB_STEP_SUMMARY has a 1MB cap, so only counts are reported,
+        # never the individual test names (those stay in the job log).
+        self.assertNotIn("suite :: fail.cpp", output)
+        self.assertNotIn("suite :: pass-1.cpp", output)
+        self.assertNotIn("suite :: pass-2.cpp", output)
+        self.assertNotIn("suite :: unsupported.cpp", output)
         self.assertIn("Testing Time: 1.50s", output)
         self.assertIn("Total Discovered Tests: 4", output)
+        self.assertIn("Failed", output)
+        self.assertIn("Passed", output)
+        self.assertIn("Unsupported", output)
         self.assertIn("(25.00%)", output)
         self.assertIn("(50.00%)", output)
 
-    def test_step_summary_does_not_truncate_long_lists(self):
+    def test_step_summary_stays_small_for_large_test_suites(self):
         lines = ["Failed Tests (60):\n"]
         lines.extend(f"suite :: fail-{i}.cpp\n" for i in range(60))
         lines.append("\n")
@@ -464,9 +466,9 @@ class SummaryReporterTest(unittest.TestCase):
             SummaryReporter(result).generate_github_step_summary()
 
         output = stdout.getvalue()
-        self.assertIn("suite :: fail-49.cpp", output)
-        self.assertIn("suite :: fail-59.cpp", output)
-        self.assertNotIn("more", output)
+        self.assertNotIn("suite :: fail-0.cpp", output)
+        self.assertNotIn("suite :: fail-59.cpp", output)
+        self.assertIn("Total Discovered Tests: 60", output)
 
 
 class PathValidatorTest(unittest.TestCase):
