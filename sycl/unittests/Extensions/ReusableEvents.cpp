@@ -151,6 +151,12 @@ ur_result_t after_urDeviceGetInfo(void *pParams) {
       *static_cast<ur_bool_t *>(*params.ppPropValue) =
           ur_bool_t{EventProfilingSupported};
     return UR_RESULT_SUCCESS;
+  case UR_DEVICE_INFO_TIMESTAMP_RECORDING_SUPPORT_EXP:
+    if (*params.ppPropSizeRet)
+      **params.ppPropSizeRet = sizeof(ur_bool_t);
+    if (*params.ppPropValue)
+      *static_cast<ur_bool_t *>(*params.ppPropValue) = ur_bool_t{true};
+    return UR_RESULT_SUCCESS;
   default:
     return UR_RESULT_SUCCESS;
   }
@@ -897,6 +903,27 @@ TEST_F(ReusableEventsTest, SignalOnNonProfilingQueueHasNoProfilingInfo) {
   sycl::queue Queue{Ctx, Dev};
 
   auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  try {
+    event.get_profiling_info<sycl::info::event_profiling::command_end>();
+    ADD_FAILURE() << "expected an exception";
+  } catch (const sycl::exception &e) {
+    EXPECT_EQ(e.code(), sycl::errc::invalid);
+  }
+}
+
+// A profiling tag event signaled again on a queue without profiling loses its
+// profiling information.
+TEST_F(ReusableEventsTest, ResignalProfilingTagOnNonProfilingQueue) {
+  CheckUrEventReleaseHandle = false;
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::in_order{}};
+
+  sycl::event event = syclex::submit_profiling_tag(Queue);
   syclex::enqueue_signal_event(Queue, event);
   event.wait();
 
