@@ -72,8 +72,7 @@ static bool supportsNonUniformWG(cl_device_id Dev) {
 #ifdef CL_DEVICE_NON_UNIFORM_WORK_GROUP_SUPPORT
   ::cl_bool Supported = CL_FALSE;
   if (clGetDeviceInfo(Dev, CL_DEVICE_NON_UNIFORM_WORK_GROUP_SUPPORT,
-                      sizeof(Supported), &Supported,
-                      nullptr) != CL_SUCCESS)
+                      sizeof(Supported), &Supported, nullptr) != CL_SUCCESS)
     return false;
   return Supported == CL_TRUE;
 #else
@@ -110,8 +109,8 @@ static void testOpenCLCProgram(cl_context CLCtx, cl_device_id CLDev,
   const std::string Desc = "OpenCL C program built with \"" + Options + "\"";
 
   cl_int Err;
-  cl_program Prog = clCreateProgramWithSource(CLCtx, 1, Sources,
-                                              &KernelSourceSize, &Err);
+  cl_program Prog =
+      clCreateProgramWithSource(CLCtx, 1, Sources, &KernelSourceSize, &Err);
   check(Err == CL_SUCCESS, Desc + ": clCreateProgramWithSource");
   Err = clBuildProgram(Prog, 1, &CLDev, Options.c_str(), nullptr, nullptr);
   check(Err == CL_SUCCESS, Desc + ": clBuildProgram");
@@ -119,14 +118,15 @@ static void testOpenCLCProgram(cl_context CLCtx, cl_device_id CLDev,
   check(Err == CL_SUCCESS, Desc + ": clCreateKernel");
 
   Err = enqueue(CLQueue, CLKernel, UniformGlobal);
-  check(Err == CL_SUCCESS, Desc + ": uniform launch must succeed, got " +
-                               std::to_string(Err));
+  check(Err == CL_SUCCESS,
+        Desc + ": uniform launch must succeed, got " + std::to_string(Err));
 
   Err = enqueue(CLQueue, CLKernel, NonUniformGlobal);
   if (UniformWGSize)
     check(Err == CL_INVALID_WORK_GROUP_SIZE,
-          Desc + ": non-uniform launch must return "
-                 "CL_INVALID_WORK_GROUP_SIZE, got " +
+          Desc +
+              ": non-uniform launch must return "
+              "CL_INVALID_WORK_GROUP_SIZE, got " +
               std::to_string(Err));
   else if (NonUniformSupported)
     check(Err == CL_SUCCESS, Desc + ": non-uniform launch must succeed, got " +
