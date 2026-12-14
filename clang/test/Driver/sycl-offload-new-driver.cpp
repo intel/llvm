@@ -163,9 +163,9 @@
 // RUN:   -fsycl --offload-new-driver -fsycl-targets=spir64,intel_gpu_pvc,spir64_x86_64 \
 // RUN:   -g -O0 -ftarget-register-alloc-mode=pvc:large -c -### %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=OBJECT_COMPILE
-// OBJECT_COMPILE: llvm-offload-binary{{.*}} "--image=file={{.*}},triple=spir64-unknown-unknown,arch=generic,kind=sycl,compile-opts=-g -ftarget-register-alloc-mode=pvc:-ze-opt-large-register-file"
-// OBJECT_COMPILE-SAME: "--image=file={{.*}},triple=spir64_gen-unknown-unknown,arch=pvc,kind=sycl,compile-opts=-device_options pvc -ze-opt-large-register-file -options -g -cl-opt-disable"
-// OBJECT_COMPILE-SAME: "--image=file={{.*}},triple=spir64_x86_64-unknown-unknown,arch=generic,kind=sycl,compile-opts=--bo=-g --bo=-cl-opt-disable"
+// OBJECT_COMPILE: llvm-offload-binary{{.*}} "--image=file={{.*}},triple=spir64-unknown-unknown,arch=generic,kind=sycl,compile-opts=-g -ftarget-register-alloc-mode=pvc:-ze-opt-large-register-file -cl-uniform-work-group-size"
+// OBJECT_COMPILE-SAME: "--image=file={{.*}},triple=spir64_gen-unknown-unknown,arch=pvc,kind=sycl,compile-opts=-device_options pvc -ze-opt-large-register-file -options -g -cl-opt-disable -cl-uniform-work-group-size"
+// OBJECT_COMPILE-SAME: "--image=file={{.*}},triple=spir64_x86_64-unknown-unknown,arch=generic,kind=sycl,compile-opts=--bo=-g --bo=-cl-opt-disable --bo=-cl-uniform-work-group-size"
 
 // Object-only links do not regenerate compiler options from link-time flags;
 // compilation options belong to the input images. Explicit linker options
@@ -277,14 +277,14 @@
 // MULTI_ARCH2-SAME: "--image=file={{.*}}triple=nvptx64-nvidia-cuda,arch=sm_86,kind=sycl,compile-opts=--offload-arch=sm_86,compile-opts=sm_87,compile-opts=sm_89"
 // MULTI_ARCH2-SAME: "--image=file={{.*}}triple=nvptx64-nvidia-cuda,arch=sm_87,kind=sycl,compile-opts=--offload-arch=sm_86,compile-opts=sm_87,compile-opts=sm_89"
 // MULTI_ARCH2-SAME: "--image=file={{.*}}triple=nvptx64-nvidia-cuda,arch=sm_89,kind=sycl,compile-opts=--offload-arch=sm_86,compile-opts=sm_87,compile-opts=sm_89"
-// MULTI_ARCH2-SAME: "--image=file={{.*}}triple=spir64_gen-unknown-unknown,arch=pvc,kind=sycl,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode -FOO a,compile-opts=b,link-opts=-DFOO,link-opts=BAR"
+// MULTI_ARCH2-SAME: "--image=file={{.*}}triple=spir64_gen-unknown-unknown,arch=pvc,kind=sycl,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode -options -cl-uniform-work-group-size -FOO a,compile-opts=b,link-opts=-DFOO,link-opts=BAR"
 
 // Verify that the driver correctly handles link-opt and compile-opt values with commas
 // RUN: %clangxx -fsycl -### -fsycl-targets=intel_gpu_bdw --offload-new-driver -ccc-install-dir %{clang_install_dir} \
 // RUN:   -Xsycl-target-backend "-FOO a,b" \
 // RUN:   -Xsycl-target-linker "-BAR x,y" %s 2>&1 \
 // RUN:   | FileCheck -check-prefix COMMA_OPTS %s
-// COMMA_OPTS: llvm-offload-binary{{.*}} "--image=file={{.*}}triple=spir64_gen-unknown-unknown,arch=bdw,kind=sycl,compile-opts=-FOO a,compile-opts=b,link-opts=-BAR x,link-opts=y"
+// COMMA_OPTS: llvm-offload-binary{{.*}} "--image=file={{.*}}triple=spir64_gen-unknown-unknown,arch=bdw,kind=sycl,compile-opts=-options -cl-uniform-work-group-size -FOO a,compile-opts=b,link-opts=-BAR x,link-opts=y"
 
 /// Verify that --cuda-path is passed to clang-linker-wrapper for SYCL offload
 // RUN: %clangxx -fsycl -### -fsycl-targets=nvptx64-nvidia-cuda -fno-sycl-libspirv \

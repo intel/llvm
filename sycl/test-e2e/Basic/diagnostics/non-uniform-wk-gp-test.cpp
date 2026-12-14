@@ -33,7 +33,8 @@ int test() {
   } catch (exception &E) {
     if (E.code() == errc::nd_range &&
         std::string(E.what()).find(
-            "Non-uniform work-groups are not supported by the target device") !=
+            "Local work-group size {16, 1, 1} is greater than global range "
+            "size {1, 1, 1}. SYCL 2020 requires uniform work-groups") !=
             std::string::npos) {
       std::cout << E.what() << std::endl;
       std::cout << "Test passed: caught the expected error." << std::endl;

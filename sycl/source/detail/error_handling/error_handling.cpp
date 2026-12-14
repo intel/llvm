@@ -80,7 +80,6 @@ void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
 
   // Some of the error handling below is special for particular OpenCL
   // versions.  If this is an OpenCL backend, get the version.
-  bool IsOpenCL = false;      // Backend is any OpenCL version
   bool IsOpenCLV1x = false;   // Backend is OpenCL 1.x
   bool IsOpenCLVGE20 = false; // Backend is Greater or Equal to OpenCL 2.0
   bool IsLevelZero = false;   // Backend is any OneAPI Level 0 version
@@ -88,7 +87,6 @@ void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
   if (Backend == sycl::backend::opencl) {
     std::string VersionString =
         DeviceImpl.get_info<info::device::version>().substr(7, 3);
-    IsOpenCL = true;
     IsOpenCLV1x = (VersionString.find("1.") == 0);
     IsOpenCLVGE20 =
         (VersionString.find("2.") == 0) || (VersionString.find("3.") == 0);
@@ -253,87 +251,37 @@ void handleInvalidWorkGroupSize(const device_impl &DeviceImpl,
          NDRDesc.GlobalSize[1] % NDRDesc.LocalSize[1] != 0) ||
         (NDRDesc.LocalSize[2] != 0 &&
          NDRDesc.GlobalSize[2] % NDRDesc.LocalSize[2] != 0);
-    // Is the local size of the workgroup greater than the global range size in
-    // any dimension?
-    if (IsOpenCL) {
+    // SYCL 2020 only supports uniform work-groups, so a global size that is
+    // not evenly divisible by the local size is reported the same way for
+    // every backend and regardless of the program build options.
+    if (NonUniformWGs) {
+      // Is the local size of the workgroup greater than the global range
+      // size in any dimension?
       const bool LocalExceedsGlobal =
-          NonUniformWGs && (NDRDesc.LocalSize[0] > NDRDesc.GlobalSize[0] ||
-                            NDRDesc.LocalSize[1] > NDRDesc.GlobalSize[1] ||
-                            NDRDesc.LocalSize[2] > NDRDesc.GlobalSize[2]);
-
-      if (NonUniformWGs) {
-        if (IsOpenCLV1x) {
-          // OpenCL 1.x:
-          // UR_RESULT_ERROR_INVALID_WORK_GROUP_SIZE if local_work_size is
-          // specified and number of workitems specified by global_work_size is
-          // not evenly divisible by size of work-group given by local_work_size
-          if (LocalExceedsGlobal)
-            throw sycl::exception(make_error_code(errc::nd_range),
-                                  "Local workgroup size cannot be greater than "
-                                  "global range in any dimension");
-          else
-            throw sycl::exception(make_error_code(errc::nd_range),
-                                  "Global_work_size must be evenly divisible "
-                                  "by local_work_size. Non-uniform work-groups "
-                                  "are not supported by the target device");
-        } else {
-          // OpenCL 2.x:
-          // UR_RESULT_ERROR_INVALID_WORK_GROUP_SIZE if the program was compiled
-          // with –cl-uniform-work-group-size and the number of work-items
-          // specified by global_work_size is not evenly divisible by size of
-          // work-group given by local_work_size
-
-          ur_program_handle_t Program = nullptr;
-          Adapter.call<UrApiKind::urKernelGetInfo>(
-              Kernel, UR_KERNEL_INFO_PROGRAM, sizeof(ur_program_handle_t),
-              &Program, nullptr);
-          size_t OptsSize = 0;
-          Adapter.call<UrApiKind::urProgramGetBuildInfo>(
-              Program, Device, UR_PROGRAM_BUILD_INFO_OPTIONS, 0, nullptr,
-              &OptsSize);
-          std::string Opts(OptsSize, '\0');
-          Adapter.call<UrApiKind::urProgramGetBuildInfo>(
-              Program, Device, UR_PROGRAM_BUILD_INFO_OPTIONS, OptsSize,
-              &Opts.front(), nullptr);
-          const bool HasStd20 = Opts.find("-cl-std=CL2.0") != std::string::npos;
-          const bool RequiresUniformWGSize =
-              Opts.find("-cl-uniform-work-group-size") != std::string::npos;
-          std::string LocalWGSize = std::to_string(NDRDesc.LocalSize[0]) +
-                                    ", " +
-                                    std::to_string(NDRDesc.LocalSize[1]) +
-                                    ", " + std::to_string(NDRDesc.LocalSize[2]);
-          std::string GlobalWGSize =
-              std::to_string(NDRDesc.GlobalSize[0]) + ", " +
-              std::to_string(NDRDesc.GlobalSize[1]) + ", " +
-              std::to_string(NDRDesc.GlobalSize[2]);
-          std::string message =
-              LocalExceedsGlobal
-                  ? "Local work-group size {" + LocalWGSize +
-                        "} is greater than global range size {" + GlobalWGSize +
-                        "}. "
-                  : "Global work size {" + GlobalWGSize +
-                        "} is not evenly divisible by local work-group size {" +
-                        LocalWGSize + "}. ";
-          if (!HasStd20)
-            throw sycl::exception(
-                make_error_code(errc::nd_range),
-                message.append("Non-uniform work-groups are not allowed by "
-                               "default. Underlying OpenCL 2.x implementation "
-                               "supports this feature and to enable it, build "
-                               "device program with -cl-std=CL2.0"));
-          else if (RequiresUniformWGSize)
-            throw sycl::exception(
-                make_error_code(errc::nd_range),
-                message.append("Non-uniform work-groups are not allowed when "
-                               "-cl-uniform-work-group-size flag is used. "
-                               "Underlying OpenCL 2.x implementation supports "
-                               "this feature, but it is being disabled by "
-                               "-cl-uniform-work-group-size build flag"));
-          // else unknown.  fallback (below)
-        }
-      }
-    } else {
-      // TODO: Decide what checks (if any) we need for the other backends
+          NDRDesc.LocalSize[0] > NDRDesc.GlobalSize[0] ||
+          NDRDesc.LocalSize[1] > NDRDesc.GlobalSize[1] ||
+          NDRDesc.LocalSize[2] > NDRDesc.GlobalSize[2];
+      const std::string LocalWGSize =
+          std::to_string(NDRDesc.LocalSize[0]) + ", " +
+          std::to_string(NDRDesc.LocalSize[1]) + ", " +
+          std::to_string(NDRDesc.LocalSize[2]);
+      const std::string GlobalWGSize =
+          std::to_string(NDRDesc.GlobalSize[0]) + ", " +
+          std::to_string(NDRDesc.GlobalSize[1]) + ", " +
+          std::to_string(NDRDesc.GlobalSize[2]);
+      std::string message =
+          LocalExceedsGlobal
+              ? "Local work-group size {" + LocalWGSize +
+                    "} is greater than global range size {" + GlobalWGSize +
+                    "}. "
+              : "Global work size {" + GlobalWGSize +
+                    "} is not evenly divisible by local work-group size {" +
+                    LocalWGSize + "}. ";
+      throw sycl::exception(
+          make_error_code(errc::nd_range),
+          message.append("SYCL 2020 requires uniform work-groups: global "
+                         "size must be evenly divisible by local size in "
+                         "every dimension"));
     }
 
     size_t result[3]{};

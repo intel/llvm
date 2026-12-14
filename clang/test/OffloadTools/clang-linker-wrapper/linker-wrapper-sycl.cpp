@@ -199,7 +199,7 @@
 // RUN: clang-linker-wrapper --device-compiler=spir64_x86_64-unknown-unknown=-flto=thin --device-linker=spir64_x86_64-unknown-unknown=--ocloc-options=-wrong-tool --device-linker=sycl:spir64_x86_64-unknown-unknown=--opencl-aot-options=--bo=-g --device-linker=sycl:spir64_x86_64-unknown-unknown=--opencl-aot-options=-cpu-opt --linker-path=/usr/bin/ld -o /dev/null %t_aot_cpu.o --dry-run 2>&1 | grep ' --device=cpu ' | FileCheck -check-prefix=CHK-MAPPED-CPU %s
 // CHK-MAPPED-CPU-NOT: -flto
 // CHK-MAPPED-CPU-NOT: -wrong-tool
-// CHK-MAPPED-CPU: opencl-aot{{.*}} --device=cpu --bo=-g -cpu-opt -o
+// CHK-MAPPED-CPU: opencl-aot{{.*}} --device=cpu --bo=-cl-uniform-work-group-size --bo=-g -cpu-opt -o
 // CHK-MAPPED-CPU-NOT: -flto
 // CHK-MAPPED-CPU-NOT: -wrong-tool
 
@@ -240,7 +240,7 @@
 // CHK-CMDS-AOT-CPU-NEXT: llvm-link{{.*}} --only-needed --suppress-warnings [[FIRSTLLVMLINKOUT]].bc {{.*}}.bc -o [[SECONDLLVMLINKOUT:.*]].bc
 // CHK-CMDS-AOT-CPU-NEXT: sycl-post-link"{{.*}} SYCL_POST_LINK_OPTIONS -o [[SYCLPOSTLINKOUT:.*]].table [[SECONDLLVMLINKOUT]].bc
 // CHK-CMDS-AOT-CPU-NEXT: llvm-spirv{{.*}} LLVM_SPIRV_OPTIONS -o {{.*}}
-// CHK-CMDS-AOT-CPU-NEXT: opencl-aot{{.*}} --device=cpu -o {{.*}}
+// CHK-CMDS-AOT-CPU-NEXT: opencl-aot{{.*}} --device=cpu --bo=-cl-uniform-work-group-size -o {{.*}}
 // CHK-CMDS-AOT-CPU-NEXT: offload-wrapper: output: [[WRAPPEROUT:.*]].bc, input: {{.*}}
 // CHK-CMDS-AOT-CPU-NEXT: clang{{.*}} -c -o [[LLCOUT:.*]].o [[WRAPPEROUT]].bc
 // CHK-CMDS-AOT-CPU-NEXT: "{{.*}}/ld" -- HOST_LINKER_FLAGS -dynamic-linker HOST_DYN_LIB -o /dev/null [[LLCOUT]].o HOST_LIB_PATH HOST_STAT_LIB {{.*}}.o
