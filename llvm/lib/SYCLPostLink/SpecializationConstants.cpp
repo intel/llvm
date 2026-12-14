@@ -16,6 +16,7 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
+#include "llvm/SYCLPostLink/ComputeModuleRuntimeInfo.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
 #include "llvm/Transforms/IPO/StripDeadPrototypes.h"
 
@@ -88,4 +89,16 @@ bool llvm::sycl_post_link::handleSpecializationConstants(
   }
 
   return Modified;
+}
+
+bool llvm::sycl_post_link::lowerNativeSpecConstantsWithIDs(
+    Module &M, const SpecConstantIDRangeMapTy &IDs,
+    util::PropertySetRegistry &Props) {
+  ModulePassManager MPM;
+  ModuleAnalysisManager MAM;
+  MAM.registerPass([&] { return PassInstrumentationAnalysis(); });
+  MPM.addPass(SpecConstantsPass(SpecConstantsPass::HandlingMode::native, &IDs));
+  PreservedAnalyses Res = MPM.run(M, MAM);
+  sycl::addSpecConstantProperties(M, Props);
+  return !Res.areAllPreserved();
 }

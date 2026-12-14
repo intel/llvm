@@ -52,6 +52,7 @@
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
 #include "llvm/SYCLPostLink/PerTargetProperties.h"
 #include "llvm/SYCLPostLink/SYCLPostLink.h"
+#include "llvm/SYCLPostLink/SpecializationConstants.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/FileSystem.h"
@@ -663,6 +664,13 @@ static bool isIGCATarget(const ArgList &LinkerArgs) {
       .isValid();
 }
 
+/// Returns true if the specialization constants of the IGCA target described by
+/// \p LinkerArgs are lowered after the post-link processing, with numeric IDs
+/// which are the same for all IGCA targets, see lowerIGCASpecConstants.
+static bool isIGCASpecConstLoweringDeferred(const ArgList &LinkerArgs) {
+  return isIGCATarget(LinkerArgs) && !OutputSYCLBIN;
+}
+
 /// Returns true if \p LinkerArgs is for an IGCA target with Intel GPUs in
 /// `--code`, which ocloc compiles ahead of time.
 static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
@@ -778,7 +786,9 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   // so check only the triple.
   bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
                               !Triple.isSPIRAOT() && !Triple.isNativeCPU());
-  if (SpecConstsSupported)
+  if (isIGCASpecConstLoweringDeferred(Args))
+    Settings.SpecConstMode = std::nullopt;
+  else if (SpecConstsSupported)
     Settings.SpecConstMode = SpecConstantsPass::HandlingMode::native;
   else
     Settings.SpecConstMode = SpecConstantsPass::HandlingMode::emulation;
@@ -851,7 +861,10 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
   // so check only the triple.
   bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
                               !Triple.isSPIRAOT() && !Triple.isNativeCPU());
-  if (SpecConstsSupported)
+  if (isIGCASpecConstLoweringDeferred(Args)) {
+    // The specialization constants are lowered after the post-link
+    // processing, see lowerIGCASpecConstants.
+  } else if (SpecConstsSupported)
     PostLinkArgs.push_back("-spec-const=native");
   else
     PostLinkArgs.push_back("-spec-const=emulation");
@@ -2586,9 +2599,47 @@ compileDeviceAndBundle(StringRef ModuleFilePath, const ArgList &LinkerArgs,
   return OutputOrErr;
 }
 
+/// Lowers the specialization constants of the device image \p Image of an IGCA
+/// target to native ones with the numeric IDs in \p SpecConstantIDs, and adds
+/// their properties to the image. The IDs are the same for all IGCA targets,
+/// so that the sub-modules of an uber-module agree on them.
+static Error
+lowerIGCASpecConstants(module_split::SplitModule &Image,
+                       const SpecConstantIDRangeMapTy &SpecConstantIDs) {
+  // The device images don't exist in a dry run.
+  if (DryRun)
+    return Error::success();
+
+  LLVMContext Context;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseIRFile(Image.ModuleFilePath, Err, Context);
+  if (!M)
+    return createStringError("failed to load module '" + Image.ModuleFilePath +
+                             "': " + Err.getMessage());
+  if (!checkModuleContainsSpecConsts(*M))
+    return Error::success();
+
+  sycl_post_link::lowerNativeSpecConstantsWithIDs(*M, SpecConstantIDs,
+                                                  Image.Properties);
+
+  Expected<StringRef> OutputFileOrErr = createOutputFile(
+      sys::path::stem(Image.ModuleFilePath) + ".specconst", "bc");
+  if (!OutputFileOrErr)
+    return OutputFileOrErr.takeError();
+  std::error_code EC;
+  raw_fd_ostream OS(*OutputFileOrErr, EC, sys::fs::OF_None);
+  if (EC)
+    return createFileError(*OutputFileOrErr, EC);
+  WriteBitcodeToFile(*M, OS);
+  Image.ModuleFilePath = *OutputFileOrErr;
+  return Error::success();
+}
+
 /// Function runs SYCL offloading processing for the linked module.
 /// Processing consists of steps:
 /// * Invoke sycl-post-link (module split, spec-const lowering, esimd lowering).
+/// * For an IGCA target, lower the specialization constants with the numeric
+///   IDs in \p IGCASpecConstantIDs, see lowerIGCASpecConstants.
 /// * Handle -fsycl-embed-ir case (early wrap + compile + transfer output to the
 ///   given \p WrappedOutputCallback).
 /// * Handle NativeCPU case (early transfer output to
@@ -2612,7 +2663,8 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     ArrayRef<std::string> AOTDeviceArgs, StringRef BackendOptions,
     bool IsDevicePassedWithSyclTargetBackend,
     function_ref<void(StringRef)> WrappedOutputCallback,
-    StringRef IGCASlicesFile) {
+    StringRef IGCASlicesFile,
+    const SpecConstantIDRangeMapTy *IGCASpecConstantIDs) {
   SmallVector<StringRef> InputFilesSYCL = {ModuleFilePath};
   Expected<std::vector<module_split::SplitModule>> SplitModulesOrErr =
       UseSYCLPostLinkTool
@@ -2664,8 +2716,20 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
                     M.LinkOptions = CompileLinkOptions.second;
                   });
 
+  const bool LowerIGCASpecConsts = isIGCASpecConstLoweringDeferred(LinkerArgs);
+  if (LowerIGCASpecConsts && !IGCASpecConstantIDs)
+    return createStringError(
+        "no numeric IDs are assigned to the specialization constants of the "
+        "IGCA target '" +
+        LinkerArgs.getLastArgValue(OPT_arch_EQ) + "'");
+
   SmallVector<StringRef> Outputs(SplitModules.size());
   auto CompileModule = [&](size_t I) -> Error {
+    if (LowerIGCASpecConsts)
+      if (Error Err =
+              lowerIGCASpecConstants(SplitModules[I], *IGCASpecConstantIDs))
+        return Err;
+
     Expected<StringRef> OutputOrErr =
         compileDeviceAndBundle(SplitModules[I].ModuleFilePath, LinkerArgs,
                                Triple, BackendOptions, AOTDeviceArgs);
@@ -2719,6 +2783,9 @@ struct IGCATarget {
   /// them.
   std::vector<StringRef> LinkedModules;
   std::vector<std::vector<std::string>> EntryPoints;
+  /// The specialization constants used in the linked modules, mapped to the
+  /// number of numeric IDs they take.
+  StringMap<unsigned> SpecConstantIDCounts;
 };
 
 /// A vertical slice of the device code: the entry points which are defined by
@@ -2743,15 +2810,26 @@ struct IGCASlices {
   std::vector<std::vector<module_split::SplitModule>> ImagesWithoutEntryPoints;
 };
 
-/// \returns The names of the entry points defined by the module in \p File.
-static Expected<std::vector<std::string>>
+/// The entry points defined by a linked module of an IGCA target.
+struct IGCAEntryPoints {
+  std::vector<std::string> Names;
+  /// The specialization constants used in the module, mapped to the number of
+  /// numeric IDs they take, see
+  /// SpecConstantsPass::collectNativeSpecConstantIDCounts.
+  StringMap<unsigned> SpecConstantIDCounts;
+};
+
+/// Collects the entry points defined by the module in \p File and the
+/// specialization constants it uses.
+static Expected<IGCAEntryPoints>
 collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
   // The linked modules don't exist in a dry run, so nothing is known about
   // their entry points.
   if (DryRun)
-    return std::vector<std::string>();
+    return IGCAEntryPoints();
 
-  // Only the function declarations are needed, so the bodies are not loaded.
+  // Only the function declarations are needed to find the entry points, so
+  // the bodies are loaded only if needed.
   LLVMContext Context;
   SMDiagnostic Err;
   std::unique_ptr<Module> M = getLazyIRFileModule(File, Err, Context);
@@ -2759,11 +2837,34 @@ collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
     return createStringError("failed to load module '" + File +
                              "': " + Err.getMessage());
 
-  std::vector<std::string> EntryPoints;
+  // The uses of specialization constants are in the function bodies.
+  if (checkModuleContainsSpecConsts(*M))
+    if (Error Err = M->materializeAll())
+      return std::move(Err);
+
+  IGCAEntryPoints EntryPoints;
   for (const Function &F : *M)
     if (module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints))
-      EntryPoints.push_back(F.getName().str());
+      EntryPoints.Names.push_back(F.getName().str());
+  SpecConstantsPass::collectNativeSpecConstantIDCounts(
+      *M, EntryPoints.SpecConstantIDCounts);
   return EntryPoints;
+}
+
+/// Adds the specialization constants in \p From to \p Into, which map them to
+/// the number of numeric IDs they take. A specialization constant must take
+/// the same number of IDs everywhere.
+static Error mergeSpecConstantIDCounts(StringMap<unsigned> &Into,
+                                       const StringMap<unsigned> &From) {
+  for (const auto &[SymID, Count] : From) {
+    auto [It, Inserted] = Into.try_emplace(SymID, Count);
+    if (!Inserted && It->second != Count)
+      return createStringError("the specialization constant '" + SymID +
+                               "' takes " + Twine(Count) + " and " +
+                               Twine(It->second) +
+                               " numeric IDs in different device images");
+  }
+  return Error::success();
 }
 
 /// Organizes the entry points of all IGCA targets in \p Targets into vertical
@@ -3021,7 +3122,8 @@ linkSYCLDeviceModules(ArrayRef<StringRef> InputModules,
 }
 
 /// Runs the post-link processing and the device backend compilation of the
-/// linked \p Modules.
+/// linked \p Modules. The specialization constants of an IGCA target are
+/// lowered with the numeric IDs in \p IGCASpecConstantIDs.
 ///
 /// \p WrappedOutputCallback allows to save output modules early for
 /// -fsycl-embed-ir case.
@@ -3035,7 +3137,8 @@ Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
     const std::pair<std::string, std::string> &CompileLinkOptions,
     ArrayRef<std::string> AOTDeviceArgs,
     function_ref<void(StringRef)> WrappedOutputCallback,
-    StringRef IGCASlicesFile = "") {
+    StringRef IGCASlicesFile = "",
+    const SpecConstantIDRangeMapTy *IGCASpecConstantIDs = nullptr) {
   const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
 
   // AOT tools (ocloc/opencl-aot) don't distinguish compile vs. link options,
@@ -3105,10 +3208,10 @@ Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
     // Note: sycl-post-link can produce more modules than incoming due to module
     // split.
     Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-        postLinkProcessModule(Module, LinkerArgs, Triple, CompileLinkOptions,
-                              AOTDeviceArgs, BackendOptions,
-                              IsDevicePassedWithSyclTargetBackend,
-                              WrappedOutputCallback, IGCASlicesFile);
+        postLinkProcessModule(
+            Module, LinkerArgs, Triple, CompileLinkOptions, AOTDeviceArgs,
+            BackendOptions, IsDevicePassedWithSyclTargetBackend,
+            WrappedOutputCallback, IGCASlicesFile, IGCASpecConstantIDs);
     if (!ModulesOrErr)
       return ModulesOrErr.takeError();
 
@@ -3976,12 +4079,16 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                 .EmitOnlyKernelsAsEntryPoints;
         Target.LinkedModules = std::move(*LinkedModulesOrErr);
         for (StringRef File : Target.LinkedModules) {
-          Expected<std::vector<std::string>> EntryPointsOrErr =
+          Expected<sycl::IGCAEntryPoints> EntryPointsOrErr =
               sycl::collectEntryPoints(File,
                                        Target.EmitOnlyKernelsAsEntryPoints);
           if (!EntryPointsOrErr)
             return EntryPointsOrErr.takeError();
-          Target.EntryPoints.push_back(std::move(*EntryPointsOrErr));
+          Target.EntryPoints.push_back(std::move(EntryPointsOrErr->Names));
+          if (Error Err = sycl::mergeSpecConstantIDCounts(
+                  Target.SpecConstantIDCounts,
+                  EntryPointsOrErr->SpecConstantIDCounts))
+            return Err;
         }
 
         std::scoped_lock<std::mutex> Guard(IGCATargetsMtx);
@@ -4138,6 +4245,17 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                });
     sycl::IGCASlices Slices = sycl::computeIGCASlices(IGCATargets);
 
+    // A specialization constant gets the same numeric IDs in the device images
+    // of all IGCA targets, whichever kernels use it, so that the sub-modules of
+    // every uber-module agree on them. The IDs are only read from here on.
+    StringMap<unsigned> SpecConstantIDCounts;
+    for (const sycl::IGCATarget &Target : IGCATargets)
+      if (Error Err = sycl::mergeSpecConstantIDCounts(
+              SpecConstantIDCounts, Target.SpecConstantIDCounts))
+        return std::move(Err);
+    const SpecConstantIDRangeMapTy SpecConstantIDs =
+        SpecConstantsPass::assignNativeSpecConstantIDs(SpecConstantIDCounts);
+
     // sycl-post-link puts the entry points of different slices into different
     // device images.
     StringRef SlicesFile;
@@ -4174,7 +4292,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                     std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
                     WrappedOutput.push_back(ImagePath);
                   },
-                  SlicesFile);
+                  SlicesFile, &SpecConstantIDs);
           if (!ImagesOrErr)
             return ImagesOrErr.takeError();
           return sycl::assignIGCASliceImages(std::move(*ImagesOrErr), I,
