@@ -39,8 +39,8 @@ protected:
   sycl::queue Q;
 };
 
-template <typename F> static void expectNDRangeError(F &&Launch,
-                                                     const std::string &What) {
+template <typename F>
+static void expectNDRangeError(F &&Launch, const std::string &What) {
   try {
     Launch();
     FAIL() << "Expected errc::nd_range exception";
@@ -89,9 +89,8 @@ TEST_F(NonUniformWorkGroupsTest, LocalGreaterThanGlobalThrows) {
   expectNDRangeError(
       [&] {
         Q.submit([&](sycl::handler &CGH) {
-          CGH.parallel_for<TestKernel>(
-              sycl::nd_range<3>{{1, 1, 1}, {1, 1, 16}},
-              [=](sycl::nd_item<3>) {});
+          CGH.parallel_for<TestKernel>(sycl::nd_range<3>{{1, 1, 1}, {1, 1, 16}},
+                                       [=](sycl::nd_item<3>) {});
         });
       },
       "Local work-group size {1, 1, 16} is greater than global range size "
