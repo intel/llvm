@@ -131,6 +131,14 @@ ur_result_t redefinedUrEventGetProfilingInfo(void *pParams) {
   return UR_RESULT_SUCCESS;
 }
 
+ur_result_t redefinedUrEventGetProfilingInfoDistinctStartEnd(void *pParams) {
+  auto params = *static_cast<ur_event_get_profiling_info_params_t *>(pParams);
+  if (*params.ppPropValue)
+    *static_cast<uint64_t *>(*params.ppPropValue) =
+        *params.ppropName == UR_PROFILING_INFO_COMMAND_START ? 1 : 2;
+  return UR_RESULT_SUCCESS;
+}
+
 bool ReusableEventsSupported = true;
 bool EventProfilingSupported = true;
 
@@ -912,6 +920,27 @@ TEST_F(ReusableEventsTest, SignalOnNonProfilingQueueHasNoProfilingInfo) {
   } catch (const sycl::exception &e) {
     EXPECT_EQ(e.code(), sycl::errc::invalid);
   }
+}
+
+// The start and end timestamps of a signal both represent its completion.
+TEST_F(ReusableEventsTest, SignalStartAndEndTimestampsAreEqual) {
+  mock::getCallbacks().set_replace_callback(
+      "urEventGetProfilingInfo",
+      &redefinedUrEventGetProfilingInfoDistinctStartEnd);
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::enable_profiling{}};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  auto Start =
+      event.get_profiling_info<sycl::info::event_profiling::command_start>();
+  auto End =
+      event.get_profiling_info<sycl::info::event_profiling::command_end>();
+  EXPECT_EQ(Start, End);
 }
 
 // A profiling tag event signaled again on a queue without profiling loses its
