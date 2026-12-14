@@ -455,11 +455,7 @@ int main() {
   // this, so for them the test passes char/short types as int and uses
   // %ld/%li/%lo/%lx/%lX/%lu with 64-bit operands for long, long long, intmax_t,
   // size_t and ptrdiff_t types. See the OpenCL SPIR-V environment spec, 2.11.
-  constexpr uint32_t qualcomm_vendor_id = 0x5143;
-  const bool is_qualcomm_opencl =
-      (q.get_backend() == backend::opencl &&
-       q.get_device().get_info<info::device::vendor_id>() ==
-           qualcomm_vendor_id);
+  const bool is_qualcomm_opencl = running_on_qualcomm_opencl(q);
 
   q.submit([&](handler &cgh) {
     cgh.single_task<IntTest>([=]() {

@@ -30,14 +30,6 @@
 
 using namespace sycl;
 
-// OpenCL printf expects the %s operand to be a string literal in the constant
-// address space; Qualcomm's implementation enforces this.
-#if defined(__SYCL_DEVICE_ONLY__)
-#define STRING_ARG(X) static const __attribute__((opencl_constant)) char X[]
-#else
-#define STRING_ARG(X) static const char X[]
-#endif
-
 void do_char_string_test(bool is_qualcomm_opencl) {
   {
     // %c format specifier, single character
@@ -92,11 +84,7 @@ int main() {
   // "printf_buffer_metadata corrupt!", so for it the test passes %c as int and
   // %s strings in the constant address space. See
   // https://github.com/intel/llvm/issues/23895.
-  constexpr uint32_t qualcomm_vendor_id = 0x5143;
-  const bool is_qualcomm_opencl =
-      (q.get_backend() == backend::opencl &&
-       q.get_device().get_info<info::device::vendor_id>() ==
-           qualcomm_vendor_id);
+  const bool is_qualcomm_opencl = running_on_qualcomm_opencl(q);
 
   q.submit([=](handler &cgh) {
     cgh.single_task<CharTest>(
