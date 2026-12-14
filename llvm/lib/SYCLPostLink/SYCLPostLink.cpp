@@ -187,7 +187,8 @@ llvm::sycl_post_link::performPostLinkProcessing(
     if (Settings.SpecConstMode)
       llvm::sycl_post_link::handleSpecializationConstants(
           Modules, *Settings.SpecConstMode, NewModules,
-          Settings.GenerateModuleDescWithDefaultSpecConsts);
+          Settings.GenerateModuleDescWithDefaultSpecConsts,
+          Settings.SpecConstIDs.empty() ? nullptr : &Settings.SpecConstIDs);
 
     for (std::unique_ptr<module_split::ModuleDesc> &MD : NewModules)
       Modules.push_back(std::move(MD));

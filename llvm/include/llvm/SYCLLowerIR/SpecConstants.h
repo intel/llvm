@@ -16,6 +16,7 @@
 #pragma once
 
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 
@@ -48,6 +49,11 @@ struct SpecConstantDescriptor {
 
 using SpecIDMapTy = MapVector<StringRef, std::vector<SpecConstantDescriptor>>;
 
+// Maps the symbolic ID of a native specialization constant to its first
+// numeric ID. The constant takes consecutive IDs from there, one for every
+// scalar element and for every undefined value used as its padding.
+using NativeSpecConstantIDMapTy = StringMap<unsigned>;
+
 class SpecConstantsPass : public OptionalPassInfoMixin<SpecConstantsPass> {
 public:
   // HandlingMode parameter controls spec constant handling:
@@ -59,7 +65,16 @@ public:
   enum class HandlingMode { default_values, emulation, native };
 
 public:
-  SpecConstantsPass(HandlingMode Mode = HandlingMode::emulation) : Mode(Mode) {}
+  // In native mode, \p NativeIDs gives the numeric IDs of the specialization
+  // constants, e.g. so that modules compiled for different devices agree on
+  // them. Every specialization constant of the module must be in it. If it is
+  // null, the IDs are assigned in the order of the uses in the module.
+  SpecConstantsPass(HandlingMode Mode = HandlingMode::emulation,
+                    const NativeSpecConstantIDMapTy *NativeIDs = nullptr)
+      : Mode(Mode), NativeIDs(NativeIDs) {
+    assert((!NativeIDs || Mode == HandlingMode::native) &&
+           "Numeric IDs are given only in native mode");
+  }
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 
   static StringRef convertHandlingModeToString(HandlingMode Mode);
@@ -74,6 +89,18 @@ public:
   collectSpecConstantDefaultValuesMetadata(const Module &M,
                                            std::vector<char> &DefaultValues);
 
+  // Adds the symbolic ID of every specialization constant used in \p M to
+  // \p Counts, mapped to the number of numeric IDs it takes in native mode.
+  // The specialization constants of \p M are lowered to native ones in the
+  // process, so \p M is meant to be discarded afterwards.
+  static void collectNativeSpecConstantIDCounts(Module &M,
+                                                StringMap<unsigned> &Counts);
+  // Assigns consecutive numeric IDs to the specialization constants in
+  // \p Counts, as many as each of them takes, in the order of their symbolic
+  // IDs, and returns the first ID of each.
+  static NativeSpecConstantIDMapTy
+  assignNativeSpecConstantIDs(const StringMap<unsigned> &Counts);
+
   // Name of the metadata which indicates this module was proccessed with the
   // default values handing mode.
   static constexpr char SPEC_CONST_DEFAULT_VAL_MODULE_MD_STRING[] =
@@ -81,6 +108,10 @@ public:
 
 private:
   HandlingMode Mode;
+  const NativeSpecConstantIDMapTy *NativeIDs;
+  // If set, receives the number of numeric IDs of every specialization
+  // constant, see collectNativeSpecConstantIDCounts.
+  StringMap<unsigned> *NativeIDCounts = nullptr;
 };
 
 bool checkModuleContainsSpecConsts(const Module &M);

@@ -71,6 +71,9 @@ struct PostLinkSettings {
 
   std::optional<SpecConstantsPass::HandlingMode> SpecConstMode;
   bool GenerateModuleDescWithDefaultSpecConsts = false;
+  // In native mode, the numeric IDs of the specialization constants, if not
+  // empty, see SpecConstantsPass.
+  NativeSpecConstantIDMapTy SpecConstIDs;
 
   bool EmitOnlyKernelsAsEntryPoints = false;
   bool EmitParamInfo = false;
