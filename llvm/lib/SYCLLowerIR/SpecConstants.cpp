@@ -23,6 +23,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/TargetParser/Triple.h"
 
+#include <numeric>
 #include <vector>
 
 #define DEBUG_TYPE "SpecConst"
@@ -711,6 +712,76 @@ Instruction *emitSpecConstantRecursive(Type *Ty, Instruction *InsertBefore,
                                        DefinedElements);
 }
 
+/// Returns the number of numeric IDs which emitSpecConstantRecursive assigns to
+/// a native specialization constant of type \p Ty, whose defined scalar
+/// elements are \p DefinedElements: one for every scalar element and one for
+/// every undefined element.
+unsigned countSpecConstantIDsRecursive(
+    Type *Ty, const DataLayout &DL, unsigned CurrentOffset,
+    const SmallVectorImpl<std::pair<uint64_t, Constant *>> &DefinedElements) {
+  if (!Ty->isArrayTy() && !Ty->isStructTy() && !Ty->isVectorTy()) // Scalar
+    return 1;
+
+  unsigned Count = 0;
+  auto LoopIteration = [&](Type *ElTy, unsigned LocalOffset) {
+    auto ElOffset = CurrentOffset + LocalOffset;
+    auto It = llvm::lower_bound(DefinedElements, ElOffset,
+                                [](const std::pair<uint64_t, Constant *> &LHS,
+                                   uint64_t RHS) { return LHS.first < RHS; });
+    // An undefined element takes a single ID, see
+    // emitSpecConstantRecursiveImpl.
+    if (It == DefinedElements.end() || It->first != ElOffset)
+      ++Count;
+    else
+      Count +=
+          countSpecConstantIDsRecursive(ElTy, DL, ElOffset, DefinedElements);
+  };
+
+  if (auto *ArrTy = dyn_cast<ArrayType>(Ty)) {
+    uint64_t ElSize = DL.getTypeAllocSize(ArrTy->getElementType());
+    for (size_t I = 0; I < ArrTy->getNumElements(); ++I)
+      LoopIteration(ArrTy->getElementType(), I * ElSize);
+  } else if (auto *StructTy = dyn_cast<StructType>(Ty)) {
+    const StructLayout *SL = DL.getStructLayout(StructTy);
+    for (auto [ElTy, Offset] :
+         zip_equal(StructTy->elements(), SL->getMemberOffsets()))
+      LoopIteration(ElTy, Offset);
+  } else if (auto *VecTy = dyn_cast<FixedVectorType>(Ty)) {
+    uint64_t ElSize = DL.getTypeAllocSize(VecTy->getElementType());
+    for (size_t I = 0; I < VecTy->getNumElements(); ++I)
+      LoopIteration(VecTy->getElementType(), I * ElSize);
+  } else {
+    llvm_unreachable("Unexpected spec constant type");
+  }
+  return Count;
+}
+
+/// Returns the type of the specialization constant whose value the call \p CI
+/// of a __sycl_get*SpecConstantValue intrinsic or of 'llvm.sycl.alloca'
+/// returns. \p DefaultValue is the default value of the specialization
+/// constant.
+Type *getSpecConstType(const CallInst *CI, const Constant *DefaultValue) {
+  const Function *Callee = CI->getCalledFunction();
+  if (Callee->hasStructRetAttr()) {
+    // Specialization constant type is given by the 'sret' parameter.
+    return Callee->getParamStructRetType(0);
+  }
+  if (Callee->getIntrinsicID() == Intrinsic::sycl_alloca) {
+    // 'llvm.sycl.alloca' returns a pointer, so we need to take the
+    // specialization constant type from the default value. At this stage,
+    // we will have lost the original scalar representation of the type, so
+    // we have to take the in-memory representation. This is only relevant
+    // when a 'bool' ('i1' scalar representation and 'i8' in-memory
+    // representation) specialization constant is used as size. In that
+    // case, for a value of 'true' (the only legal value), the default value
+    // will be 1 ('i8'), thus keeping the original semantics.
+    return DefaultValue->getType();
+  }
+  // Specialization constant type is the same as the one returned by the
+  // function in the general case.
+  return CI->getType();
+}
+
 /// Function creates load instruction from the given Buffer by the given Offset.
 /// Function returns the value of load instruction.
 Value *createLoadFromBuffer(CallInst *InsertBefore, Value *Buffer,
@@ -918,25 +989,7 @@ PreservedAnalyses SpecConstantsPass::run(Module &M,
       Value *Replacement = nullptr;
 
       Constant *DefaultValue = getSpecConstInitializerFromCI(CI, NameArgNo + 1);
-      Type *SCTy;
-      if (HasSretParameter) {
-        // Specialization constant type is given by the 'sret' parameter.
-        SCTy = Callee->getParamStructRetType(0);
-      } else if (IsSYCLAlloca) {
-        // 'llvm.sycl.alloca' returns a pointer, so we need to take the
-        // specialization constant type from the default value. At this stage,
-        // we will have lost the original scalar representation of the type, so
-        // we have to take the in-memory representation. This is only relevant
-        // when a 'bool' ('i1' scalar representation and 'i8' in-memory
-        // representation) specialization constant is used as size. In that
-        // case, for a value of 'true' (the only legal value), the default value
-        // will be 1 ('i8'), thus keeping the original semantics.
-        SCTy = DefaultValue->getType();
-      } else {
-        // Specialization constant type is the same as the one returned by the
-        // function in the general case.
-        SCTy = CI->getType();
-      }
+      Type *SCTy = getSpecConstType(CI, DefaultValue);
 
       bool IsNewSpecConstant = false;
       unsigned Padding = 0;
@@ -947,15 +1000,31 @@ PreservedAnalyses SpecConstantsPass::run(Module &M,
         auto Ins = IDMap.insert(std::make_pair(SymID, SmallVector<ID, 1>{}));
         IsNewSpecConstant = Ins.second;
         auto &IDs = Ins.first->second;
+        const SpecConstantIDRange *Range = nullptr;
         if (IsNewSpecConstant) {
           // For any spec constant type there will be always at least one ID
           // generated.
-          IDs.push_back(NextID);
+          if (NativeIDs) {
+            auto It = NativeIDs->find(SymID);
+            if (It == NativeIDs->end())
+              report_fatal_error("no numeric ID is assigned to the "
+                                 "specialization constant '" +
+                                 SymID + "'");
+            Range = &It->second;
+            IDs.push_back({Range->First, false});
+          } else {
+            IDs.push_back(NextID);
+          }
         }
 
         //  3. Transform to spirv intrinsic _Z*__spirv_SpecConstant* or
         //  _Z*__spirv_SpecConstantComposite
         Replacement = emitSpecConstantRecursive(SCTy, CI, IDs, DefaultValue);
+        if (Range && IDs.size() != Range->Count)
+          report_fatal_error("the specialization constant '" + SymID +
+                             "' takes " + Twine(IDs.size()) +
+                             " numeric IDs, but " + Twine(Range->Count) +
+                             " are assigned to it");
         if (IsNewSpecConstant) {
           // emitSpecConstantRecursive might emit more than one spec constant
           // (because of composite types) and therefore, we need to adjust
@@ -1070,15 +1139,35 @@ PreservedAnalyses SpecConstantsPass::run(Module &M,
   // The format is [Symbolic ID, list of triplets: numeric ID, offset, size]
   // For more infor about meaning of those triplets see comments about
   // SpecConstantDescriptor structure in SpecConstants.h
+  // With given numeric IDs, the specialization constants are listed in the
+  // order of their IDs rather than of their uses, so that modules which use
+  // the same specialization constants in a different order get the same
+  // metadata. In native mode there is a default value for every specialization
+  // constant, in the same order.
+  SmallVector<size_t> Order(SCMetadata.size());
+  std::iota(Order.begin(), Order.end(), 0);
+  if (NativeIDs && Mode == HandlingMode::native) {
+    assert(DefaultsMetadata.size() == SCMetadata.size() &&
+           "Expected a default value for every specialization constant");
+    llvm::sort(Order, [&](size_t A, size_t B) {
+      return NativeIDs->lookup(SCMetadata.begin()[A].first).First <
+             NativeIDs->lookup(SCMetadata.begin()[B].first).First;
+    });
+  }
+
   NamedMDNode *MD = M.getOrInsertNamedMetadata(SPEC_CONST_MD_STRING);
-  for (const auto &P : SCMetadata)
-    MD->addOperand(P.second);
+  for (size_t I : Order)
+    MD->addOperand(SCMetadata.begin()[I].second);
 
   // Emit default values metadata
   NamedMDNode *MDDefaults =
       M.getOrInsertNamedMetadata(SPEC_CONST_DEFAULT_VAL_MD_STRING);
-  for (const auto &P : DefaultsMetadata)
-    MDDefaults->addOperand(P);
+  if (NativeIDs && Mode == HandlingMode::native)
+    for (size_t I : Order)
+      MDDefaults->addOperand(DefaultsMetadata[I]);
+  else
+    for (const auto &P : DefaultsMetadata)
+      MDDefaults->addOperand(P);
 
   return IRModified ? PreservedAnalyses::none() : PreservedAnalyses::all();
 }
@@ -1138,6 +1227,53 @@ bool SpecConstantsPass::collectSpecConstantDefaultValuesMetadata(
   }
 
   return true;
+}
+
+void SpecConstantsPass::collectNativeSpecConstantIDCounts(
+    const Module &M, StringMap<unsigned> &Counts) {
+  for (const Function &F : M) {
+    if (!F.isDeclaration())
+      continue;
+    if (!F.getName().starts_with(SYCL_GET_SCALAR_2020_SPEC_CONST_VAL) &&
+        !F.getName().starts_with(SYCL_GET_COMPOSITE_2020_SPEC_CONST_VAL) &&
+        F.getIntrinsicID() != Intrinsic::sycl_alloca)
+      continue;
+
+    for (const User *U : F.users()) {
+      const auto *CI = dyn_cast<CallInst>(U);
+      if (!CI)
+        continue;
+      // Skip 'sret' parameter.
+      unsigned NameArgNo = F.hasStructRetAttr() ? 1 : 0;
+      // The instructions are not deleted, only the symbolic ID is needed.
+      SmallVector<Instruction *, 3> DelInsts;
+      StringRef SymID = getStringLiteralArg(CI, NameArgNo, DelInsts);
+      if (Counts.contains(SymID))
+        continue;
+      Constant *DefaultValue = getSpecConstInitializerFromCI(
+          const_cast<CallInst *>(CI), NameArgNo + 1);
+      SmallVector<std::pair<uint64_t, Constant *>, 32> DefinedElements;
+      collectDefinedElements(DefaultValue, M.getDataLayout(), DefinedElements,
+                             0);
+      Counts[SymID] =
+          countSpecConstantIDsRecursive(getSpecConstType(CI, DefaultValue),
+                                        M.getDataLayout(), 0, DefinedElements);
+    }
+  }
+}
+
+SpecConstantIDRangeMapTy SpecConstantsPass::assignNativeSpecConstantIDs(
+    const StringMap<unsigned> &Counts) {
+  SmallVector<StringRef> SymIDs(Counts.keys());
+  llvm::sort(SymIDs);
+  SpecConstantIDRangeMapTy IDs;
+  unsigned NextID = 0;
+  for (StringRef SymID : SymIDs) {
+    unsigned Count = Counts.lookup(SymID);
+    IDs[SymID] = {NextID, Count};
+    NextID += Count;
+  }
+  return IDs;
 }
 
 bool llvm::checkModuleContainsSpecConsts(const Module &M) {

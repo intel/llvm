@@ -38,12 +38,14 @@
 // OPTS-NOT: -wrong-tool
 
 /// Specialization constants stay native for an IGCA target, even when it is
-/// also compiled ahead of time, so no image with default values is made.
+/// also compiled ahead of time, so no image with default values is made. The
+/// linker wrapper lowers them after sycl-post-link to give them the same
+/// numeric IDs for all IGCA targets.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
 // RUN:   -sycl-add-default-spec-consts-image 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=SPEC-CONSTS
-// SPEC-CONSTS: sycl-post-link{{.*}} -spec-const=native
+// RUN:   | FileCheck %s --check-prefix=SPEC-CONSTS --implicit-check-not=-spec-const
+// SPEC-CONSTS: sycl-post-link
 // SPEC-CONSTS-NOT: -generate-device-image-default-spec-consts
 // SPEC-CONSTS: ocloc
 
