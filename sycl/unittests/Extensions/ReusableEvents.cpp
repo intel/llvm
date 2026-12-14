@@ -888,3 +888,22 @@ TEST_F(ReusableEventsTest, SignalOnProfilingQueueCreatesProfilingBackendEvent) {
   EXPECT_TRUE(LastCreateHadProfilingFlag);
   Queue.wait();
 }
+
+// Signaling on a queue without profiling gives no profiling information.
+TEST_F(ReusableEventsTest, SignalOnNonProfilingQueueHasNoProfilingInfo) {
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  try {
+    event.get_profiling_info<sycl::info::event_profiling::command_end>();
+    ADD_FAILURE() << "expected an exception";
+  } catch (const sycl::exception &e) {
+    EXPECT_EQ(e.code(), sycl::errc::invalid);
+  }
+}
