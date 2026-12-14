@@ -6,6 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <clc/synchronization/clc_sub_group_barrier.h>
+#include <clc/synchronization/clc_work_group_barrier.h>
+#include <libspirv/atomic/atomic_helper.h>
 #include <libspirv/spirv.h>
 #include <libspirv/spirv_types.h>
 
@@ -57,17 +60,35 @@ _CLC_OVERLOAD _CLC_DEF void __spirv_MemoryBarrier(int scope_memory,
   __mem_fence(scope_memory, semantics);
 }
 
+static _CLC_INLINE __CLC_MemorySemantics
+__spirv_get_clc_memory_semantics(int semantics) {
+  if ((semantics & 0x1F) == None)
+    return (__CLC_MemorySemantics)0;
+  int clc_semantics = 0;
+  if (semantics & WorkgroupMemory)
+    clc_semantics |= __CLC_MEMORY_LOCAL;
+  if (semantics & (CrossWorkgroupMemory | ImageMemory))
+    clc_semantics |= __CLC_MEMORY_GLOBAL;
+  // Internal libspirv callers pass a memory order without a storage class and
+  // rely on it fencing both local and global memory.
+  if (!clc_semantics)
+    clc_semantics = __CLC_MEMORY_LOCAL | __CLC_MEMORY_GLOBAL;
+  return (__CLC_MemorySemantics)clc_semantics;
+}
+
 _CLC_OVERLOAD _CLC_DEF _CLC_CONVERGENT void
 __spirv_ControlBarrier(int scope_execution, int scope_memory,
                        int semantics) {
-  if (semantics) {
-    __mem_fence(scope_memory, semantics);
-  }
   if (scope_execution == Subgroup) {
-    // A sub-group is a wavefront, whose work-items run in lockstep. s_barrier
-    // would instead wait for every wavefront of the work-group.
-    __builtin_amdgcn_wave_barrier();
+    __clc_sub_group_barrier(__spirv_get_clc_memory_semantics(semantics),
+                            __spirv_get_clang_memory_scope(scope_memory));
+  } else if (scope_execution == Workgroup) {
+    __clc_work_group_barrier(__spirv_get_clang_memory_scope(scope_memory),
+                             __spirv_get_clc_memory_semantics(semantics));
   } else {
+    if (semantics) {
+      __mem_fence(scope_memory, semantics);
+    }
     __builtin_amdgcn_s_barrier();
   }
 }
