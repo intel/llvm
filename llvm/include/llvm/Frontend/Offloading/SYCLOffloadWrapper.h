@@ -137,7 +137,7 @@ hasSYCLRegisterLibRefs(const llvm::object::SymbolicFile &Obj);
 /// Returns the <triple>[-<arch>] targets of the SYCL device code bundled in
 /// \p Obj by the old offloading model, from its __CLANG_OFFLOAD_BUNDLE__sycl-
 /// sections.
-llvm::Expected<llvm::SmallVector<llvm::StringRef>>
+llvm::Expected<llvm::SmallVector<std::string>>
 getSYCLBundleTargets(const llvm::object::ObjectFile &Obj);
 
 } // namespace offloading

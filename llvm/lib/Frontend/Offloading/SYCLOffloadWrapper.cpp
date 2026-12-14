@@ -941,15 +941,15 @@ llvm::offloading::hasSYCLRegisterLibRefs(const object::SymbolicFile &Obj) {
   return Found;
 }
 
-Expected<SmallVector<StringRef>>
+Expected<SmallVector<std::string>>
 llvm::offloading::getSYCLBundleTargets(const object::ObjectFile &Obj) {
-  SmallVector<StringRef> Targets;
+  SmallVector<std::string> Targets;
   for (const object::SectionRef &Sec : Obj.sections()) {
     Expected<StringRef> Name = Sec.getName();
     if (!Name)
       return Name.takeError();
     if (Name->consume_front("__CLANG_OFFLOAD_BUNDLE__sycl-"))
-      Targets.push_back(*Name);
+      Targets.push_back(Name->str());
   }
   return std::move(Targets);
 }
