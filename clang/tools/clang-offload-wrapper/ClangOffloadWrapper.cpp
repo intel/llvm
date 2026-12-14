@@ -1367,11 +1367,11 @@ public:
     }
   }
 
-  // Define the __sycl_registerlib_<unique_identifier> functions referenced by
-  // the host objects, unless they have no final device images and all their
-  // SYCL device code is for targets that aren't being wrapped.
-  // \p Tgts are the targets that the SYCL device code being wrapped was
-  // unbundled with.
+  /// Define the __sycl_registerlib_<unique_identifier> functions referenced by
+  /// the host objects, unless they have no final device images and all their
+  /// SYCL device code is for targets that aren't being wrapped.
+  /// \p Tgts are the targets that the SYCL device code being wrapped was
+  /// unbundled with.
   Error defineRegisterLibFuncs(MemoryBufferRef Buf,
                                ArrayRef<clang::OffloadTargetInfo> Tgts) {
     if (identify_magic(Buf.getBuffer()) == file_magic::archive) {

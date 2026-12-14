@@ -10675,8 +10675,8 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs, ArrayRef<InputInfo>(), Output));
 }
 
-// Returns the triple that the SYCL device code for TC and Arch is unbundled
-// with.
+/// Returns the triple that the SYCL device code for \p TC and \p Arch is
+/// unbundled with.
 static std::string getSYCLUnbundleTriple(Compilation &C, const ToolChain &TC,
                                          BoundArch Arch,
                                          const ArgList &TCArgs) {
@@ -10687,7 +10687,7 @@ static std::string getSYCLUnbundleTriple(Compilation &C, const ToolChain &TC,
   return llvm::Triple(TC.ComputeEffectiveClangTriple(TCArgs, Arch)).normalize();
 }
 
-// Returns the arch, if any, that device code for Arch is bundled with.
+/// Returns the arch, if any, that device code for \p Arch is bundled with.
 static StringRef getBundleArch(BoundArch Arch, const ArgList &TCArgs) {
   return TCArgs.hasArg(options::OPT_fno_bundle_offload_arch) ? ""
                                                              : Arch.ArchName;
@@ -10904,11 +10904,11 @@ static void addRunTimeWrapperOpts(Compilation &C,
   }
 }
 
-// Pass the host objects and archives so the wrapper can define the
-// __sycl_registerlib_<unique_identifier> functions they may reference. Each is
-// passed with the triples and archs the SYCL device code being wrapped was
-// unbundled with, so the wrapper only defines the functions of objects with
-// device code for them.
+/// Pass the host objects and archives so the wrapper can define the
+/// __sycl_registerlib_<unique_identifier> functions they may reference. Each is
+/// passed with the triples and archs in \p Targets that the SYCL device code
+/// being wrapped was unbundled with, so the wrapper only defines the functions
+/// of objects with device code for them.
 static void
 addSYCLHostInputs(Compilation &C,
                   ArrayRef<std::pair<std::string, StringRef>> Targets,
