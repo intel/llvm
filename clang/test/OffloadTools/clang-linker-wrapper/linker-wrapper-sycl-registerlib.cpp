@@ -2,8 +2,8 @@
 
 // Check that the SYCL wrapper object for a target defines the
 // __sycl_registerlib_<id> symbols referenced by the host objects whose device
-// code is for that target, including archive members found through -l and old
-// offload model objects.
+// code is for that target, including archive members found through -l, LTO
+// bitcode objects and old offload model objects.
 
 // RUN: %clang_cc1 -fsycl-is-device -disable-llvm-passes -triple=spir64-unknown-unknown %s -emit-llvm-bc -o %t.bc
 // RUN: llvm-offload-binary -o %t.fat --image=file=%t.bc,kind=sycl,triple=spir64-unknown-unknown
@@ -11,8 +11,9 @@
 // RUN: %clang_cc1 -DMAIN %s -triple=x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=main -emit-obj -fembed-offload-object=%t.fat -o %t.main.o
 // RUN: %clang_cc1 -DFN=lib_fn %s -triple=x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=lib -emit-obj -fembed-offload-object=%t.fat -o %t.lib.o
 // RUN: %clang_cc1 -DFN=gen_fn %s -triple=x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=gen -emit-obj -fembed-offload-object=%t.gen.fat -o %t.gen.o
+// RUN: %clang_cc1 -DFN=lto_fn %s -triple=x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=lto -flto=full -emit-llvm-bc -fembed-offload-object=%t.fat -o %t.lto.o
 // RUN: rm -rf %t.dir && mkdir -p %t.dir
-// RUN: llvm-ar rc %t.dir/libsyclreg.a %t.lib.o %t.gen.o
+// RUN: llvm-ar rc %t.dir/libsyclreg.a %t.lib.o %t.gen.o %t.lto.o
 // RUN: %clang_cc1 -DFN=old_fn %s -triple=x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fsycl-unique-prefix=old -emit-obj -fembed-offload-object=%t.bc -o %t.old.host.o
 // RUN: %clang_cc1 -DFN=oldgen_fn %s -triple=x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fsycl-unique-prefix=oldgen -emit-obj -fembed-offload-object=%t.bc -o %t.oldgen.host.o
 // RUN: clang-offload-bundler -type=o -targets=host-x86_64-unknown-linux-gnu,sycl-spir64-unknown-unknown -input=%t.old.host.o -input=%t.bc -output=%t.old.o
@@ -30,6 +31,7 @@
 // No spir64_gen device code is linked, so nothing defines that reference.
 // CHECK: define weak void @__sycl_registerlib_main()
 // CHECK: define weak void @__sycl_registerlib_lib()
+// CHECK: define weak void @__sycl_registerlib_lto()
 // CHECK: define weak void @__sycl_registerlib_old()
 
 template <typename t, typename Func>

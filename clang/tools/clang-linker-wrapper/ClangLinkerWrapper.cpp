@@ -3625,17 +3625,22 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     Targets.push_back({Binaries[Idx].getBinary()->getTriple().str(),
                        Binaries[Idx].getBinary()->getArch().str(),
                        Binaries[Idx].getBinary()->getString("code").str()});
-  if (Targets.empty()) {
+  LLVMContext Context;
+  Expected<std::unique_ptr<SymbolicFile>> ObjOrErr =
+      SymbolicFile::createSymbolicFile(Buffer, file_magic::unknown, &Context);
+  if (!ObjOrErr) {
+    // Not something we can read symbols from; ignore it.
+    consumeError(ObjOrErr.takeError());
+    return Error::success();
+  }
+  if (Targets.empty() && (*ObjOrErr)->isObject()) {
     // If there are no new offload model binaries, check whether this is an old
     // offload model object instead. Those have their device code in bundle
     // sections, use the same triple and arch as sycl::extractBundledObjects.
     // Only the section headers are read at first, which is cheaper than
     // reading the symbols.
-    Expected<std::unique_ptr<ObjectFile>> ObjOrErr =
-        ObjectFile::createObjectFile(Buffer);
-    if (errorToBool(ObjOrErr.takeError()))
-      return Error::success();
-    auto BundlesOrErr = offloading::getSYCLBundleTargets(**ObjOrErr);
+    auto BundlesOrErr =
+        offloading::getSYCLBundleTargets(cast<ObjectFile>(**ObjOrErr));
     if (!BundlesOrErr)
       return BundlesOrErr.takeError();
     for (StringRef TripleStr : *BundlesOrErr) {
@@ -3650,14 +3655,6 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
   // No need to process the symbols if the object contains no device code.
   if (Targets.empty())
     return Error::success();
-  LLVMContext Context;
-  Expected<std::unique_ptr<SymbolicFile>> ObjOrErr =
-      SymbolicFile::createSymbolicFile(Buffer, file_magic::unknown, &Context);
-  if (!ObjOrErr) {
-    // Not something we can read symbols from; ignore it.
-    consumeError(ObjOrErr.takeError());
-    return Error::success();
-  }
   auto FuncNamesOrErr = offloading::getSYCLRegisterLibRefs(**ObjOrErr);
   if (!FuncNamesOrErr)
     return FuncNamesOrErr.takeError();
