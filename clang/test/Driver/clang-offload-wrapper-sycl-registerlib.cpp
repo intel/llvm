@@ -23,6 +23,10 @@
 // Device code for another device of the same triple isn't linked.
 // RUN: clang-offload-wrapper -o %t.bmg.bc -host=x86_64-unknown-linux-gnu -kind=sycl -target=spir64_gen -batch %t.table -target=spir64_gen-unknown-unknown -arch=bmg_g21 -kind=host %t.a
 // RUN: llvm-dis %t.bmg.bc -o - | FileCheck %s --check-prefix=NONE
+// The archive is passed for both bmg_g21 and pvc. The pvc object's device code
+// is unbundled for pvc, so its function is defined.
+// RUN: clang-offload-wrapper -o %t.multi.bc -host=x86_64-unknown-linux-gnu -kind=sycl -target=spir64_gen -batch %t.table -target=spir64_gen-unknown-unknown -arch=bmg_g21 -kind=host %t.a -target=spir64_gen-unknown-unknown -arch=pvc -kind=host %t.a
+// RUN: llvm-dis %t.multi.bc -o - | FileCheck %s --check-prefix=GEN --implicit-check-not=__sycl_registerlib_jit
 
 // The functions are still defined if there are no device images, e.g. when
 // sycl-post-link produced no modules because the code has no kernels.

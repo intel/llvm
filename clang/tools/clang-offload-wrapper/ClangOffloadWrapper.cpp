@@ -18,6 +18,7 @@
 #include "clang/Basic/Version.h"
 #include "clang/Driver/OffloadBundler.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -1368,9 +1369,10 @@ public:
   // Define the __sycl_registerlib_<unique_identifier> functions referenced by
   // the host objects, unless they have no final device images and all their
   // SYCL device code is for targets that aren't being wrapped.
-  // \p Tgt is the target (<triple>[-<arch>]) that the SYCL device code being
-  // wrapped was unbundled with.
-  Error defineRegisterLibFuncs(MemoryBufferRef Buf, StringRef Tgt) {
+  // \p Tgts are the targets that the SYCL device code being wrapped was
+  // unbundled with.
+  Error defineRegisterLibFuncs(MemoryBufferRef Buf,
+                               ArrayRef<clang::OffloadTargetInfo> Tgts) {
     if (identify_magic(Buf.getBuffer()) == file_magic::archive) {
       Expected<std::unique_ptr<Archive>> ArOrErr = Archive::create(Buf);
       if (!ArOrErr)
@@ -1380,7 +1382,7 @@ public:
         Expected<MemoryBufferRef> ChildBuf = Child.getMemoryBufferRef();
         if (!ChildBuf)
           return ChildBuf.takeError();
-        if (Error E = defineRegisterLibFuncs(*ChildBuf, Tgt))
+        if (Error E = defineRegisterLibFuncs(*ChildBuf, Tgts))
           return E;
       }
       return Err;
@@ -1406,14 +1408,15 @@ public:
     // is, so nothing else defines their functions. Use the same check as the
     // unbundler, e.g. device code for intel_gpu_dg2 isn't linked for
     // intel_gpu_bmg_g21.
-    std::string TgtID = ("sycl-" + Tgt).str();
     if (!BundlesOrErr->empty() &&
         llvm::none_of(*BundlesOrErr, [&](StringRef Bundle) {
+          if (Bundle.split('-').first.ends_with("_image"))
+            return true;
           std::string ID = ("sycl-" + Bundle).str();
-          return Bundle.split('-').first.ends_with("_image") ||
-                 clang::isCodeObjectCompatible(
-                     clang::OffloadTargetInfo(ID, BundlerConfig),
-                     clang::OffloadTargetInfo(TgtID, BundlerConfig));
+          clang::OffloadTargetInfo CodeObject(ID, BundlerConfig);
+          return llvm::any_of(Tgts, [&](const clang::OffloadTargetInfo &Tgt) {
+            return clang::isCodeObjectCompatible(CodeObject, Tgt);
+          });
         }))
       return Error::success();
     auto NamesOrErr = offloading::getSYCLRegisterLibRefs(**ObjOrErr);
@@ -1429,11 +1432,19 @@ public:
       OldOffloadKind Kind = X.first;
       SameKindPack *Pack = X.second.get();
       if (Kind == OldOffloadKind::Host) {
-        for (const auto &Img : *Pack) {
-          auto BufOrErr = MemoryBuffer::getFile(Img->File);
+        // A host file is passed once per target, but only needs to be scanned
+        // once, for all of its targets.
+        MapVector<StringRef, SmallVector<std::string, 1>> FileTgtIDs;
+        for (const auto &Img : *Pack)
+          FileTgtIDs[Img->File].push_back("sycl-" + Img->Tgt);
+        for (const auto &[File, TgtIDs] : FileTgtIDs) {
+          auto BufOrErr = MemoryBuffer::getFile(File);
           if (!BufOrErr)
-            return createFileError(Img->File, BufOrErr.getError());
-          if (Error E = defineRegisterLibFuncs(**BufOrErr, Img->Tgt))
+            return createFileError(File, BufOrErr.getError());
+          SmallVector<clang::OffloadTargetInfo, 1> Tgts;
+          for (const std::string &TgtID : TgtIDs)
+            Tgts.emplace_back(TgtID, BundlerConfig);
+          if (Error E = defineRegisterLibFuncs(**BufOrErr, Tgts))
             return std::move(E);
         }
         continue;
