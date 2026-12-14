@@ -24,9 +24,10 @@ int main() {
 
   CUdevice cudaDevice = sycl::get_native<sycl::backend::ext_oneapi_cuda>(dev);
 
+  std::array<char, 8> luidCuda{};
   uint32_t nodeMaskCuda = 0;
 
-  cuDeviceGetLuid(nullptr, &nodeMaskCuda, cudaDevice);
+  cuDeviceGetLuid(luidCuda.data(), &nodeMaskCuda, cudaDevice);
 
   std::cout << "CUDA  : " << nodeMaskCuda << std::endl;
 
