@@ -134,13 +134,26 @@ template <typename T, typename U> inline bool has_nan_or_inf(T x, U y) {
          !std::isfinite(y.real()) || !std::isfinite(y.imag());
 }
 
-// Compares values that have a NaN or Inf component. Each component is compared
-// on its own: NaN matches NaN, Inf matches Inf of the same sign, and finite
-// values are compared with a tolerance.
+// Compares values that have a NaN or Inf component.
+#ifdef _MSVC_STL_VERSION
+// The reference values come from std::complex, and the Microsoft STL returns
+// NaN for many arguments with a NaN or Inf component where other standard
+// libraries return an infinity or a finite value. With it, only require that
+// one component is NaN, or infinite, in both values.
+template <typename T, typename U> inline bool equal_nan_or_inf(T x, U y) {
+  return (std::isnan(x.real()) && std::isnan(y.real())) ||
+         (std::isnan(x.imag()) && std::isnan(y.imag())) ||
+         (std::isinf(x.real()) && std::isinf(y.real())) ||
+         (std::isinf(x.imag()) && std::isinf(y.imag()));
+}
+#else
+// Each component is compared on its own: NaN matches NaN, Inf matches Inf of
+// the same sign, and finite values are compared with a tolerance.
 template <typename T, typename U> inline bool equal_nan_or_inf(T x, U y) {
   return almost_equal_scalar(x.real(), y.real(), SYCL_CPLX_TOL_ULP) &&
          almost_equal_scalar(x.imag(), y.imag(), SYCL_CPLX_TOL_ULP);
 }
+#endif
 
 template <typename T>
 bool almost_equal_cplx(experimental::complex<T> x, experimental::complex<T> y,
