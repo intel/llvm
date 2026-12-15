@@ -164,7 +164,7 @@ sycl::unittest::MockDeviceImage generateImage(const std::string &ImageId) {
       sycl::unittest::makeEmptyKernels(KernelNames);
 
   sycl::unittest::MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                                      __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                                      __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                                       "", // Compile options
                                       "", // Link options
                                       std::move(Bin),
@@ -186,7 +186,7 @@ generateImageKernelOnly(const std::string &ImageId) {
       sycl::unittest::makeEmptyKernels(KernelNames);
 
   sycl::unittest::MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                                      __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                                      __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                                       "", // Compile options
                                       "", // Link options
                                       std::move(Bin),

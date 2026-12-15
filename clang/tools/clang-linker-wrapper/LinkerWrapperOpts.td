@@ -174,6 +174,27 @@ def sycl_device_library_location_EQ : Joined<["--", "-"],
   "sycl-device-library-location=">, Flags<[WrapperOnlyOption]>,
   HelpText<"Location of SYCL device library files">;
 
+def sycl_compiler_rt_dir_EQ : Joined<["--", "-"],
+  "sycl-compiler-rt-dir=">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Location of libclang_rt.builtins.bc for SYCL SPIR/SPIR-V device "
+           "code">;
+
+def sycl_libc_dir_EQ : Joined<["--", "-"],
+  "sycl-libc-dir=">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Location of libc.bc for SYCL SPIR/SPIR-V device code">;
+
+// Options that select the default SYCL device libraries linked into
+// SPIR/SPIR-V device code that was not linked with them at compile time.
+def sycl_no_offloadlib : Flag<["--", "-"], "sycl-no-offloadlib">,
+  Flags<[WrapperOnlyOption]>,
+  HelpText<"Do not link the default SYCL device libraries">;
+def sycl_no_instrument_device_code : Flag<["--", "-"],
+  "sycl-no-instrument-device-code">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Do not link the SYCL ITT instrumentation device libraries">;
+def sycl_device_sanitizer_EQ : Joined<["--", "-"], "sycl-device-sanitizer=">,
+  Flags<[WrapperOnlyOption]>, MetaVarName<"<address|memory|thread>">,
+  HelpText<"Link the SYCL device library of the given sanitizer">;
+
 def sycl_post_link_options_EQ : Joined<["--", "-"], "sycl-post-link-options=">,
   Flags<[WrapperOnlyOption]>, MetaVarName<"[<kind>:][<triple>=]<value>">,
   HelpText<"Options that will control sycl-post-link step">;

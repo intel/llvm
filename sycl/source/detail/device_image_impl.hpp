@@ -431,8 +431,8 @@ public:
            "native_specialization_constant() called for unimplemented case");
 
     auto IsJITSPIRVTarget = [](const char *Target) {
-      return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0 ||
-              strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV32) == 0);
+      return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0 ||
+              strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR32) == 0);
     };
     return (MContext.get_backend() == backend::opencl ||
             MContext.get_backend() == backend::ext_oneapi_level_zero) &&

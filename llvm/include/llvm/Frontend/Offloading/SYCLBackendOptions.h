@@ -9,7 +9,11 @@
 #ifndef LLVM_FRONTEND_OFFLOADING_SYCLBACKENDOPTIONS_H
 #define LLVM_FRONTEND_OFFLOADING_SYCLBACKENDOPTIONS_H
 
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/TargetParser/Triple.h"
 
 namespace llvm::offloading {
@@ -31,6 +35,146 @@ inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
   if (TargetTriple.isSPIROrSPIRV())
     return IsLink ? "--jit-linker-options=" : "--jit-compiler-options=";
   return {};
+}
+
+// Intel GPU device names with native bfloat16 hardware support.
+inline constexpr StringLiteral SYCLGPUArchsWithNativeBF16[] = {
+    "pvc",   "acm_g10", "acm_g11", "acm_g12", "bmg_g21", "lnl_m", "ptl_h",
+    "ptl_u", "wcl",     "cri",     "nvl_s",   "nvl_u",   "nvl_p"};
+
+/// Whether \p Device, a device name resolved from -fsycl-targets=intel_gpu_*,
+/// has native bfloat16 support.
+inline bool isSYCLGenDeviceWithNativeBF16(StringRef Device) {
+  return is_contained(SYCLGPUArchsWithNativeBF16, Device);
+}
+
+/// Whether \p Device, one entry of an ocloc "-device" list, has native
+/// bfloat16 support.
+inline bool isSYCLOclocDeviceWithNativeBF16(StringRef Device) {
+  return Device.starts_with("pvc") || Device.starts_with("ats") ||
+         Device.starts_with("acm") || Device.starts_with("dg2") ||
+         Device.starts_with("bmg") || Device.starts_with("lnl") ||
+         Device.starts_with("ptl") || Device.starts_with("wcl") ||
+         Device.starts_with("cri") || Device.starts_with("nvl");
+}
+
+/// Whether \p Device, one entry of an ocloc "-device" list, is a PVC device.
+/// It can be a device name, a version or a device ID; \p MatchedByDeviceID
+/// reports the last form. Ranges and wildcards are not matched. Sources:
+/// https://github.com/intel/compute-runtime/blob/master/shared/source/dll/devices/devices_base.inl
+/// https://github.com/intel/compute-runtime/blob/master/shared/source/dll/devices/devices_additional.inl
+inline bool isSYCLPVCDevice(StringRef Device,
+                            bool *MatchedByDeviceID = nullptr) {
+  static constexpr StringLiteral Names[] = {"pvc-sdv", "pvc"};
+  static constexpr StringLiteral Versions[] = {"12.60.1", "12.60.7"};
+  static constexpr int DeviceIDs[] = {0x0BD0, 0x0BD5, 0x0BD6, 0x0BD7,
+                                      0x0BD8, 0x0BD9, 0x0BDA, 0x0BDB};
+  if (MatchedByDeviceID)
+    *MatchedByDeviceID = false;
+  auto Matches = [&](StringRef S) { return Device.equals_insensitive(S); };
+  if (any_of(Names, Matches) || any_of(Versions, Matches))
+    return true;
+  int ID = 0;
+  if (!Device.getAsInteger(0, ID) && is_contained(DeviceIDs, ID)) {
+    if (MatchedByDeviceID)
+      *MatchedByDeviceID = true;
+    return true;
+  }
+  // Shortened versions, e.g. 12.60.
+  return all_of(Device, [](char C) { return isDigit(C) || C == '.'; }) &&
+         any_of(Versions, [&](StringRef V) { return V.starts_with(Device); });
+}
+
+/// AOT device family that selects a device sanitizer library variant.
+enum class SYCLSanitizerAOTFamily { JIT, AOT_CPU, AOT_DG2, AOT_PVC };
+
+/// Sanitizer family for \p Device, a device name resolved from
+/// -fsycl-targets=intel_gpu_*.
+inline SYCLSanitizerAOTFamily
+getSYCLSanitizerAOTFamilyForGenDevice(StringRef Device) {
+  if (Device == "pvc")
+    return SYCLSanitizerAOTFamily::AOT_PVC;
+  if (Device == "dg2" || Device.starts_with("acm_g"))
+    return SYCLSanitizerAOTFamily::AOT_DG2;
+  return SYCLSanitizerAOTFamily::JIT;
+}
+
+/// Sanitizer family for \p Devices, the value of an ocloc "-device" option.
+/// Only a single device selects a device specific library.
+inline SYCLSanitizerAOTFamily
+getSYCLSanitizerAOTFamilyForOclocDevices(StringRef Devices) {
+  if (Devices.empty() || Devices.contains(','))
+    return SYCLSanitizerAOTFamily::JIT;
+  if (isSYCLPVCDevice(Devices))
+    return SYCLSanitizerAOTFamily::AOT_PVC;
+  if (Devices == "dg2")
+    return SYCLSanitizerAOTFamily::AOT_DG2;
+  return SYCLSanitizerAOTFamily::JIT;
+}
+
+/// Device sanitizer library for the sanitizer \p Kind ("address", "memory" or
+/// "thread"), or an empty string for any other kind.
+inline StringRef getSYCLDeviceSanitizerLib(StringRef Kind,
+                                           SYCLSanitizerAOTFamily Family) {
+  // Only PVC and CPU have AOT msan and tsan libraries; DG2 uses the JIT one.
+  // TODO: Use libsycl-tsan-dg2.bc when DG2 AOT support is added.
+  struct Libs {
+    StringLiteral JIT, CPU, DG2, PVC;
+  };
+  static constexpr Libs Asan = {"libsycl-asan.bc", "libsycl-asan-cpu.bc",
+                                "libsycl-asan-dg2.bc", "libsycl-asan-pvc.bc"};
+  static constexpr Libs Msan = {"libsycl-msan.bc", "libsycl-msan-cpu.bc",
+                                "libsycl-msan.bc", "libsycl-msan-pvc.bc"};
+  static constexpr Libs Tsan = {"libsycl-tsan.bc", "libsycl-tsan-cpu.bc",
+                                "libsycl-tsan.bc", "libsycl-tsan-pvc.bc"};
+  const Libs *L = Kind == "address"  ? &Asan
+                  : Kind == "memory" ? &Msan
+                  : Kind == "thread" ? &Tsan
+                                     : nullptr;
+  if (!L)
+    return {};
+  switch (Family) {
+  case SYCLSanitizerAOTFamily::JIT:
+    return L->JIT;
+  case SYCLSanitizerAOTFamily::AOT_CPU:
+    return L->CPU;
+  case SYCLSanitizerAOTFamily::AOT_DG2:
+    return L->DG2;
+  case SYCLSanitizerAOTFamily::AOT_PVC:
+    return L->PVC;
+  }
+  llvm_unreachable("unhandled SYCLSanitizerAOTFamily");
+}
+
+/// Selects the SYCL device libraries of a SPIR/SPIR-V target.
+struct SYCLSPIRDeviceLibOptions {
+  bool OffloadLib = true;
+  bool InstrumentDeviceCode = true;
+  bool IsWindowsMSVC = false;
+  bool NativeBFloat16 = false;
+};
+
+/// SYCL device libraries for the SPIR/SPIR-V \p TargetTriple, other than the
+/// device sanitizer, libc and compiler-rt builtins libraries.
+inline SmallVector<StringRef, 8>
+getSYCLSPIRDeviceLibs(const Triple &TargetTriple,
+                      const SYCLSPIRDeviceLibOptions &Opts) {
+  SmallVector<StringRef, 8> Libs;
+  if (Opts.OffloadLib) {
+    Libs.append({"libsycl-crt.bc", "libsycl-cmath.bc"});
+    if (Opts.IsWindowsMSVC)
+      Libs.push_back("libsycl-msvc-math.bc");
+    Libs.push_back("libsycl-imf.bc");
+  }
+  // ITT annotation libraries are linked whenever device code is instrumented.
+  if (Opts.InstrumentDeviceCode)
+    Libs.append({"libsycl-itt-user-wrappers.bc",
+                 "libsycl-itt-compiler-wrappers.bc", "libsycl-itt-stubs.bc"});
+  // JIT targets (no subarch) select the bfloat16 library at runtime.
+  if (Opts.OffloadLib && TargetTriple.getSubArch() != Triple::NoSubArch)
+    Libs.push_back(Opts.NativeBFloat16 ? "libsycl-native-bfloat16.bc"
+                                       : "libsycl-fallback-bfloat16.bc");
+  return Libs;
 }
 
 } // namespace llvm::offloading

@@ -529,14 +529,14 @@ static void emitBuiltProgramInfo(const ur_program_handle_t &Prog,
 static const char *getUrDeviceTarget(const char *URDeviceTarget) {
   if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_UNKNOWN) == 0)
     return UR_DEVICE_BINARY_TARGET_UNKNOWN;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV32) == 0)
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR32) == 0)
     return UR_DEVICE_BINARY_TARGET_SPIRV32;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0)
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0)
     return UR_DEVICE_BINARY_TARGET_SPIRV64;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64) ==
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64) ==
            0)
     return UR_DEVICE_BINARY_TARGET_SPIRV64_X86_64;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0)
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0)
     return UR_DEVICE_BINARY_TARGET_SPIRV64_GEN;
   else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_NVPTX64) == 0)
     return UR_DEVICE_BINARY_TARGET_NVPTX64;
@@ -659,10 +659,10 @@ static bool checkLinkingSupport(const device_impl &DeviceImpl,
                                 const RTDeviceBinaryImage &Img) {
   const char *Target = Img.getRawData().DeviceTargetSpec;
   // TODO replace with extension checks once implemented in UR.
-  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0) {
+  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0) {
     return true;
   }
-  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0) {
+  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0) {
     return DeviceImpl.is_gpu();
   }
   return false;
@@ -2134,9 +2134,9 @@ ProgramManager::getEliminatedKernelArgMask(ur_program_handle_t NativePrg,
 bool ProgramManager::isAOTBinaryTarget(const char *DeviceTargetSpec) {
   if (!DeviceTargetSpec)
     return false;
-  return strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64) ==
+  return strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64) ==
              0 ||
-         strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0;
+         strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0;
 }
 
 bundle_state
@@ -3634,21 +3634,21 @@ bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
                 strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_LLVM_AMDGCN) == 0);
       }
       if (PlatformName == "LEVEL_ZERO") {
-        return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0 ||
-                strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0);
+        return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0 ||
+                strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0);
       }
 
       assert(false && "Unhandled liboffload platform");
       return false;
     }
-    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0) {
+    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0) {
       return (BE == sycl::backend::opencl ||
               BE == sycl::backend::ext_oneapi_level_zero);
     }
-    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64) == 0) {
+    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64) == 0) {
       return DevImpl.is_cpu();
     }
-    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0) {
+    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0) {
       return DevImpl.is_gpu() && (BE == sycl::backend::opencl ||
                                   BE == sycl::backend::ext_oneapi_level_zero);
     }

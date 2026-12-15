@@ -30,22 +30,32 @@
 
 using namespace sycl;
 
-void do_char_string_test() {
+void do_char_string_test(bool is_qualcomm_opencl) {
   {
     // %c format specifier, single character
     FORMAT_STRING(fmt) = "c=%c\n"; // FIXME: lc is not tested
 
     char c = 'a';
 
-    ext::oneapi::experimental::printf(fmt, c);
+    if (is_qualcomm_opencl)
+      ext::oneapi::experimental::printf(fmt, (int)c);
+    else
+      ext::oneapi::experimental::printf(fmt, c);
   }
 
   {
     // %s format specifier, character string
     FORMAT_STRING(fmt1) = "literal strings: s=%s %s\n";
-    ext::oneapi::experimental::printf(fmt1, "Hello",
-                                      // World!
-                                      "\x57\x6F\x72\x6C\x64\x21");
+    if (is_qualcomm_opencl) {
+      STRING_ARG(hello) = "Hello";
+      // World!
+      STRING_ARG(world) = "\x57\x6F\x72\x6C\x64\x21";
+      ext::oneapi::experimental::printf(fmt1, hello, world);
+    } else {
+      ext::oneapi::experimental::printf(fmt1, "Hello",
+                                        // World!
+                                        "\x57\x6F\x72\x6C\x64\x21");
+    }
 
     // FIXME: lack of support for non-literal strings in %s is an OpenCL
     // limitation
@@ -68,8 +78,17 @@ class CharTest;
 int main() {
   queue q;
 
-  q.submit([](handler &cgh) {
-    cgh.single_task<CharTest>([]() { do_char_string_test(); });
+  // OpenCL printf follows OpenCL C rules: the operand of %c is a 32-bit integer
+  // and the operand of %s is a string in the constant address space. Qualcomm's
+  // implementation enforces this and otherwise reports
+  // "printf_buffer_metadata corrupt!", so for it the test passes %c as int and
+  // %s strings in the constant address space. See
+  // https://github.com/intel/llvm/issues/23895.
+  const bool is_qualcomm_opencl = running_on_qualcomm_opencl(q);
+
+  q.submit([=](handler &cgh) {
+    cgh.single_task<CharTest>(
+        [=]() { do_char_string_test(is_qualcomm_opencl); });
   });
   q.wait();
 
