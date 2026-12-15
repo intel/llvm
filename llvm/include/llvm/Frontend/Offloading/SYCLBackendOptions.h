@@ -111,6 +111,8 @@ getSYCLSanitizerAOTFamilyForOclocDevices(StringRef Devices) {
     return SYCLSanitizerAOTFamily::AOT_PVC;
   if (Devices == "dg2")
     return SYCLSanitizerAOTFamily::AOT_DG2;
+  if (Devices == "cri")
+    return SYCLSanitizerAOTFamily::AOT_CRI;
   return SYCLSanitizerAOTFamily::JIT;
 }
 
