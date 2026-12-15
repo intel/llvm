@@ -1,6 +1,7 @@
 // Checks that kernels in IGCA images, which have the "spirv64" target, are
 // launched on Level Zero GPUs only: an IL image is created from IL, a native
-// image from binary.
+// image from binary. Also checks that a device_image_scope device_global in an
+// IGCA image can be copied to before its program is built.
 
 #include <sycl/sycl.hpp>
 
@@ -16,13 +17,22 @@
 
 class Spirv64JITKernel;
 class Spirv64AOTKernel;
+class Spirv64DeviceGlobalKernel;
 MOCK_INTEGRATION_HEADER(Spirv64JITKernel)
 MOCK_INTEGRATION_HEADER(Spirv64AOTKernel)
+MOCK_INTEGRATION_HEADER(Spirv64DeviceGlobalKernel)
+
+sycl::ext::oneapi::experimental::device_global<
+    int, decltype(sycl::ext::oneapi::experimental::properties(
+             sycl::ext::oneapi::experimental::device_image_scope))>
+    Spirv64DeviceGlobal;
 
 namespace {
 
 constexpr unsigned char JITImageId = 0xA1;
 constexpr unsigned char AOTImageId = 0xA2;
+constexpr unsigned char DeviceGlobalImageId = 0xA3;
+constexpr const char *DeviceGlobalName = "Spirv64DeviceGlobal";
 
 sycl::unittest::MockPropertySet makeIgcaMetadata() {
   std::vector<char> Storage(sizeof(uint32_t), 0);
@@ -34,21 +44,37 @@ sycl::unittest::MockPropertySet makeIgcaMetadata() {
   return PropSet;
 }
 
-sycl::unittest::MockDeviceImage makeImage(const char *KernelName,
-                                          sycl_device_binary_type Format,
-                                          unsigned char ImageId) {
+sycl::unittest::MockDeviceImage
+makeImage(const char *KernelName, sycl_device_binary_type Format,
+          unsigned char ImageId,
+          sycl::unittest::MockPropertySet PropSet = makeIgcaMetadata()) {
   return {Format,
           __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
           /*CompileOptions=*/"",
           /*LinkOptions=*/"",
           std::vector<unsigned char>{ImageId},
           sycl::unittest::makeEmptyKernels({KernelName}),
-          makeIgcaMetadata()};
+          std::move(PropSet)};
+}
+
+sycl::unittest::MockDeviceImage makeDeviceGlobalImage() {
+  // Mimic the integration header.
+  sycl::detail::device_global_map::add(&Spirv64DeviceGlobal, DeviceGlobalName);
+
+  sycl::unittest::MockPropertySet PropSet = makeIgcaMetadata();
+  PropSet.insert(__SYCL_PROPERTY_SET_SYCL_DEVICE_GLOBALS,
+                 std::vector<sycl::unittest::MockProperty>{
+                     sycl::unittest::makeDeviceGlobalInfo(
+                         DeviceGlobalName, sizeof(int), /*IsDeviceImageScoped=*/
+                         1)});
+  return makeImage("Spirv64DeviceGlobalKernel", SYCL_DEVICE_BINARY_TYPE_SPIRV,
+                   DeviceGlobalImageId, std::move(PropSet));
 }
 
 sycl::unittest::MockDeviceImage Imgs[] = {
     makeImage("Spirv64JITKernel", SYCL_DEVICE_BINARY_TYPE_SPIRV, JITImageId),
-    makeImage("Spirv64AOTKernel", SYCL_DEVICE_BINARY_TYPE_NATIVE, AOTImageId)};
+    makeImage("Spirv64AOTKernel", SYCL_DEVICE_BINARY_TYPE_NATIVE, AOTImageId),
+    makeDeviceGlobalImage()};
 sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};
 
 int ILImage = -1;
@@ -111,6 +137,17 @@ TEST_F(Spirv64TargetTest, NativeImage) {
 
   EXPECT_EQ(BinaryImage, AOTImageId);
   EXPECT_EQ(ILImage, -1);
+}
+
+// The program for a device_image_scope device_global is selected from the
+// images that contain it, without urDeviceSelectBinary.
+TEST_F(Spirv64TargetTest, DeviceGlobalImgScopeCopyBeforeUse) {
+  sycl::queue Q;
+  int Val = 42;
+  Q.copy(&Val, Spirv64DeviceGlobal, 1).wait();
+
+  EXPECT_EQ(ILImage, DeviceGlobalImageId);
+  EXPECT_EQ(BinaryImage, -1);
 }
 
 TEST(Spirv64TargetOpenCL, NotCompatible) {

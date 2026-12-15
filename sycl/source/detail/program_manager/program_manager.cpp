@@ -1500,9 +1500,18 @@ const RTDeviceBinaryImage &ProgramManager::getDeviceImage(
   std::lock_guard<std::mutex> ImgMapsGuard(m_ImgMapsMutex);
   // Skip images built for another device architecture.
   std::vector<const RTDeviceBinaryImage *> Imgs;
-  for (const RTDeviceBinaryImage *Img : ImageSet)
-    if (doesCompileTargetMatchDevice(*Img, DeviceImpl))
-      Imgs.push_back(Img);
+  for (const RTDeviceBinaryImage *Img : ImageSet) {
+    if (!doesCompileTargetMatchDevice(*Img, DeviceImpl))
+      continue;
+    // urDeviceSelectBinary does not know the target of IGCA images. Prefer a
+    // matching IGCA image, as getBinImageFromMultiMap does.
+    if (Img->isIgcaImage()) {
+      if (doesImageTargetMatchDevice(*Img, DeviceImpl))
+        return *Img;
+      continue;
+    }
+    Imgs.push_back(Img);
+  }
   if (Imgs.empty())
     throw exception(make_error_code(errc::runtime),
                     "No device image is built for the selected device's "
