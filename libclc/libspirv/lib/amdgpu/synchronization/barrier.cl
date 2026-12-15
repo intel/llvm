@@ -61,8 +61,9 @@ _CLC_OVERLOAD _CLC_DEF void __spirv_MemoryBarrier(int scope_memory,
 }
 
 static _CLC_INLINE __CLC_MemorySemantics
-__spirv_get_clc_memory_semantics(int semantics) {
-  if ((semantics & 0x1F) == None)
+__spirv_get_clc_mem_semantics(int semantics) {
+  if ((semantics &
+       (SequentiallyConsistent | AcquireRelease | Release | Acquire)) == None)
     return (__CLC_MemorySemantics)0;
   int clc_semantics = 0;
   if (semantics & WorkgroupMemory)
@@ -80,11 +81,11 @@ _CLC_OVERLOAD _CLC_DEF _CLC_CONVERGENT void
 __spirv_ControlBarrier(int scope_execution, int scope_memory,
                        int semantics) {
   if (scope_execution == Subgroup) {
-    __clc_sub_group_barrier(__spirv_get_clc_memory_semantics(semantics),
+    __clc_sub_group_barrier(__spirv_get_clc_mem_semantics(semantics),
                             __spirv_get_clang_memory_scope(scope_memory));
   } else if (scope_execution == Workgroup) {
     __clc_work_group_barrier(__spirv_get_clang_memory_scope(scope_memory),
-                             __spirv_get_clc_memory_semantics(semantics));
+                             __spirv_get_clc_mem_semantics(semantics));
   } else {
     if (semantics) {
       __mem_fence(scope_memory, semantics);
