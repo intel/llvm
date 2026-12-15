@@ -33,7 +33,7 @@ sycl::unittest::MockDeviceImage makeImage() {
   std::vector<MockOffloadEntry> Entries =
       makeEmptyKernels({"SYCLBINOverridesKernelA", "SYCLBINOverridesKernelB"});
   return MockDeviceImage{SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64,
                          /*CompileOptions=*/"",
                          /*LinkOptions=*/"",
                          std::move(Bin),

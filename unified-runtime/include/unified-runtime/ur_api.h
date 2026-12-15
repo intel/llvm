@@ -2555,6 +2555,9 @@ typedef enum ur_device_info_t {
   /// [::ur_bool_t] returns true if the device supports sampled image
   /// gather.
   UR_DEVICE_INFO_BINDLESS_IMAGES_GATHER_SUPPORT_EXP = 0x201D,
+  /// [::ur_bool_t] returns true if the device supports decoding
+  /// sRGB-encoded images on read.
+  UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP = 0x201E,
   /// [::ur_bool_t] returns true if the device supports enqueueing of native
   /// work
   UR_DEVICE_INFO_ENQUEUE_NATIVE_COMMAND_SUPPORT_EXP = 0x2020,
@@ -14372,8 +14375,7 @@ typedef struct ur_exp_event_desc_t {
   /// ::UR_EXP_EVENT_FLAG_ENABLE_PROFILING is set, the event captures
   /// UR_PROFILING_INFO_COMMAND_START and UR_PROFILING_INFO_COMMAND_END
   /// timestamps when signalled. If it is not set, profiling info queries on
-  /// this event return ::UR_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE
-  /// unless the queue used to signal the event has profiling enabled.
+  /// this event return ::UR_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE.
   ur_exp_event_flags_t flags;
 
 } ur_exp_event_desc_t;

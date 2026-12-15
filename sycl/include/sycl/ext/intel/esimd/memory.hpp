@@ -7799,12 +7799,23 @@ slm_atomic_update_impl(simd<uint32_t, N> offsets, simd_mask<N> pred) {
   constexpr lsc_vector_size VS = to_lsc_vector_size<1>();
   constexpr lsc_data_order Transposed = lsc_data_order::nontranspose;
   using MsgT = typename lsc_expand_type<T>::type;
-  constexpr int IOp = lsc_to_internal_atomic_op<T, Op>();
-  simd<MsgT, N> Tmp =
-      __esimd_lsc_xatomic_slm_0<MsgT, IOp, cache_hint::none, cache_hint::none,
-                                AddressScale, ImmOffset, EDS, VS, Transposed,
-                                N>(pred.data(), offsets.data());
-  return lsc_format_ret<T>(Tmp);
+  if constexpr (Op == atomic_op::load) {
+    // LSC atomic load is not supported by HW, emulate it with bit_or of zero.
+    constexpr int IOp = lsc_to_internal_atomic_op<MsgT, atomic_op::bit_or>();
+    simd<MsgT, N> Zero = 0;
+    simd<MsgT, N> Tmp =
+        __esimd_lsc_xatomic_slm_1<MsgT, IOp, cache_hint::none, cache_hint::none,
+                                  AddressScale, ImmOffset, EDS, VS, Transposed,
+                                  N>(pred.data(), offsets.data(), Zero.data());
+    return lsc_format_ret<T>(Tmp);
+  } else {
+    constexpr int IOp = lsc_to_internal_atomic_op<T, Op>();
+    simd<MsgT, N> Tmp =
+        __esimd_lsc_xatomic_slm_0<MsgT, IOp, cache_hint::none, cache_hint::none,
+                                  AddressScale, ImmOffset, EDS, VS, Transposed,
+                                  N>(pred.data(), offsets.data());
+    return lsc_format_ret<T>(Tmp);
+  }
 }
 
 /// SLM atomic.
@@ -8746,14 +8757,25 @@ atomic_update_impl(T *p, simd<Toffset, N> offsets, simd_mask<N> pred) {
   constexpr lsc_vector_size VS = to_lsc_vector_size<1>();
   constexpr lsc_data_order Transposed = lsc_data_order::nontranspose;
   using MsgT = typename lsc_expand_type<T>::type;
-  constexpr int IOp = lsc_to_internal_atomic_op<T, Op>();
   simd<uintptr_t, N> addrs = reinterpret_cast<uintptr_t>(p);
   addrs += convert<uintptr_t>(offsets);
-  simd<MsgT, N> Tmp =
-      __esimd_lsc_xatomic_stateless_0<MsgT, IOp, L1H, L2H, AddressScale,
-                                      ImmOffset, EDS, VS, Transposed, N>(
-          pred.data(), addrs.data());
-  return lsc_format_ret<T>(Tmp);
+  if constexpr (Op == atomic_op::load) {
+    // LSC atomic load is not supported by HW, emulate it with bit_or of zero.
+    constexpr int IOp = lsc_to_internal_atomic_op<MsgT, atomic_op::bit_or>();
+    simd<MsgT, N> Zero = 0;
+    simd<MsgT, N> Tmp =
+        __esimd_lsc_xatomic_stateless_1<MsgT, IOp, L1H, L2H, AddressScale,
+                                        ImmOffset, EDS, VS, Transposed, N>(
+            pred.data(), addrs.data(), Zero.data());
+    return lsc_format_ret<T>(Tmp);
+  } else {
+    constexpr int IOp = lsc_to_internal_atomic_op<T, Op>();
+    simd<MsgT, N> Tmp =
+        __esimd_lsc_xatomic_stateless_0<MsgT, IOp, L1H, L2H, AddressScale,
+                                        ImmOffset, EDS, VS, Transposed, N>(
+            pred.data(), addrs.data());
+    return lsc_format_ret<T>(Tmp);
+  }
 }
 
 /// USM pointer atomic.
@@ -8899,13 +8921,24 @@ __ESIMD_API
   constexpr lsc_vector_size VS = to_lsc_vector_size<1>();
   constexpr lsc_data_order Transposed = lsc_data_order::nontranspose;
   using MsgT = typename lsc_expand_type<T>::type;
-  constexpr int IOp = lsc_to_internal_atomic_op<T, Op>();
   auto si = get_surface_index(acc);
-  simd<MsgT, N> Tmp =
-      __esimd_lsc_xatomic_bti_0<MsgT, IOp, L1H, L2H, AddressScale, ImmOffset,
-                                EDS, VS, Transposed, N>(
-          pred.data(), byte_offsets.data(), si);
-  return lsc_format_ret<T>(Tmp);
+  if constexpr (Op == atomic_op::load) {
+    // LSC atomic load is not supported by HW, emulate it with bit_or of zero.
+    constexpr int IOp = lsc_to_internal_atomic_op<MsgT, atomic_op::bit_or>();
+    simd<MsgT, N> Zero = 0;
+    simd<MsgT, N> Tmp =
+        __esimd_lsc_xatomic_bti_1<MsgT, IOp, L1H, L2H, AddressScale, ImmOffset,
+                                  EDS, VS, Transposed, N>(
+            pred.data(), byte_offsets.data(), Zero.data(), si);
+    return lsc_format_ret<T>(Tmp);
+  } else {
+    constexpr int IOp = lsc_to_internal_atomic_op<T, Op>();
+    simd<MsgT, N> Tmp =
+        __esimd_lsc_xatomic_bti_0<MsgT, IOp, L1H, L2H, AddressScale, ImmOffset,
+                                  EDS, VS, Transposed, N>(
+            pred.data(), byte_offsets.data(), si);
+    return lsc_format_ret<T>(Tmp);
+  }
 #endif
 }
 
