@@ -13033,7 +13033,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -13055,7 +13055,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -13077,7 +13077,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.221,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -13099,7 +13099,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.222,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -13121,7 +13121,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.074,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -13143,7 +13143,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -31491,7 +31491,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -31513,7 +31513,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -31535,7 +31535,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.22,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -31557,7 +31557,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.221,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -31579,7 +31579,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -31601,7 +31601,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -48311,7 +48311,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -48333,7 +48333,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -48355,7 +48355,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.229,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -48377,7 +48377,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.226,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -48399,7 +48399,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -48421,7 +48421,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.077,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -61200,7 +61200,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.244,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -61222,7 +61222,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -61244,7 +61244,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.5,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -61266,7 +61266,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.473,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -61288,7 +61288,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.119,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -61310,7 +61310,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.121,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -74664,7 +74664,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -74686,7 +74686,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -74708,7 +74708,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.229,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -74730,7 +74730,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.231,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -74752,7 +74752,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.072,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -74774,7 +74774,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.068,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -87553,7 +87553,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -87575,7 +87575,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -87597,7 +87597,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.492,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -87619,7 +87619,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.483,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -87641,7 +87641,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.118,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -87663,7 +87663,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.122,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -100459,7 +100459,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -100481,7 +100481,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -100503,7 +100503,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.544,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -100525,7 +100525,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.477,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -100547,7 +100547,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -100569,7 +100569,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -113923,7 +113923,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -113945,7 +113945,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -113967,7 +113967,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.23,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -113989,7 +113989,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.229,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -114011,7 +114011,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -114033,7 +114033,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.068,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -126812,7 +126812,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -126834,7 +126834,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -126856,7 +126856,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.537,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -126878,7 +126878,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.452,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -126900,7 +126900,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -126922,7 +126922,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -140624,7 +140624,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.133,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -140646,7 +140646,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -140668,7 +140668,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.229,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -140690,7 +140690,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.229,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -140712,7 +140712,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.065,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -140734,7 +140734,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.075,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -153513,7 +153513,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -153535,7 +153535,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -153557,7 +153557,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.517,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -153579,7 +153579,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.515,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -153601,7 +153601,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -153623,7 +153623,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.122,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -167325,7 +167325,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -167347,7 +167347,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -167369,7 +167369,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.227,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -167391,7 +167391,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.226,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -167413,7 +167413,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -167435,7 +167435,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -180772,7 +180772,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -180794,7 +180794,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -180816,7 +180816,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.228,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -180838,7 +180838,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.23,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -180860,7 +180860,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -180882,7 +180882,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.067,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -193661,7 +193661,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -193683,7 +193683,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.247,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -193705,7 +193705,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.504,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -193727,7 +193727,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.473,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -193749,7 +193749,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -193771,7 +193771,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -207125,7 +207125,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -207147,7 +207147,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -207169,7 +207169,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.229,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -207191,7 +207191,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.231,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -207213,7 +207213,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -207235,7 +207235,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.076,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -220014,7 +220014,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -220036,7 +220036,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -220058,7 +220058,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.555,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -220080,7 +220080,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.522,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -220102,7 +220102,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -220124,7 +220124,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.122,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -232920,7 +232920,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -232942,7 +232942,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.247,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -232964,7 +232964,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.474,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -232986,7 +232986,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.497,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -233008,7 +233008,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.121,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -233030,7 +233030,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.122,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -246732,7 +246732,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -246754,7 +246754,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -246776,7 +246776,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.227,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -246798,7 +246798,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.231,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -246820,7 +246820,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -246842,7 +246842,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.068,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -259621,7 +259621,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -259643,7 +259643,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -259665,7 +259665,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.462,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -259687,7 +259687,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.39,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -259709,7 +259709,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.121,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -259731,7 +259731,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.124,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -272527,7 +272527,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -272549,7 +272549,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.247,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -272571,7 +272571,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.425,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -272593,7 +272593,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.433,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -272615,7 +272615,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -272637,7 +272637,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -286339,7 +286339,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.133,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -286361,7 +286361,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -286383,7 +286383,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -286405,7 +286405,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.211,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -286427,7 +286427,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.074,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -286449,7 +286449,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.068,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -299228,7 +299228,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -299250,7 +299250,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -299272,7 +299272,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.507,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -299294,7 +299294,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.491,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -299316,7 +299316,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -299338,7 +299338,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -313040,7 +313040,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -313062,7 +313062,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -313084,7 +313084,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -313106,7 +313106,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -313128,7 +313128,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -313150,7 +313150,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -325929,7 +325929,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -325951,7 +325951,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.247,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -325973,7 +325973,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.445,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -325995,7 +325995,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.435,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -326017,7 +326017,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -326039,7 +326039,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -339393,7 +339393,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.189,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -339415,7 +339415,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.194,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -339437,7 +339437,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.213,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -339459,7 +339459,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.215,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -339481,7 +339481,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -339503,7 +339503,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.076,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -352282,7 +352282,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -352304,7 +352304,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.208,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -352326,7 +352326,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.452,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -352348,7 +352348,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.408,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -352370,7 +352370,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -352392,7 +352392,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -365746,7 +365746,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -365768,7 +365768,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -365790,7 +365790,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -365812,7 +365812,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.215,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -365834,7 +365834,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.065,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -365856,7 +365856,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.068,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -379541,7 +379541,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -379563,7 +379563,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -379585,7 +379585,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -379607,7 +379607,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.213,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -379629,7 +379629,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -379651,7 +379651,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -392430,7 +392430,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.249,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -392452,7 +392452,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.249,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -392474,7 +392474,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.487,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -392496,7 +392496,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.444,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -392518,7 +392518,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -392540,7 +392540,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.122,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -405894,7 +405894,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -405916,7 +405916,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.194,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -405938,7 +405938,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -405960,7 +405960,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -405982,7 +405982,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.066,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -406004,7 +406004,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -418783,7 +418783,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -418805,7 +418805,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.208,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -418827,7 +418827,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.413,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -418849,7 +418849,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.401,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -418871,7 +418871,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.12,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -418893,7 +418893,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.123,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -432595,7 +432595,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -432617,7 +432617,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -432639,7 +432639,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.214,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -432661,7 +432661,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.215,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -432683,7 +432683,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.073,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -432705,7 +432705,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.069,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -445484,7 +445484,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.25,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -445506,7 +445506,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.249,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -445528,7 +445528,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.43,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -445550,7 +445550,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_l0 UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 3.416,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_l0",
@@ -445572,7 +445572,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.119,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -445594,7 +445594,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.122,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ol",
@@ -458752,7 +458752,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -458773,7 +458773,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.189,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -471136,7 +471136,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -471157,7 +471157,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -483537,7 +483537,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -483558,7 +483558,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.249,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -496844,7 +496844,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.133,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -496865,7 +496865,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -509228,7 +509228,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -509249,7 +509249,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -522187,7 +522187,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -522208,7 +522208,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -535477,7 +535477,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -535498,7 +535498,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -547861,7 +547861,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -547882,7 +547882,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.247,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -560262,7 +560262,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -560283,7 +560283,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.248,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -573221,7 +573221,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -573242,7 +573242,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -585605,7 +585605,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -585626,7 +585626,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -598912,7 +598912,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -598933,7 +598933,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -611296,7 +611296,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -611317,7 +611317,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.248,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -624255,7 +624255,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -624276,7 +624276,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -637545,7 +637545,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -637566,7 +637566,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.137,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -649929,7 +649929,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -649950,7 +649950,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -662330,7 +662330,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -662351,7 +662351,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -675637,7 +675637,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -675658,7 +675658,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.137,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -688021,7 +688021,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.249,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -688042,7 +688042,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.249,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -700980,7 +700980,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -701001,7 +701001,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -713364,7 +713364,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -713385,7 +713385,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.248,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -725765,7 +725765,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -725786,7 +725786,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -739072,7 +739072,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.136,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -739093,7 +739093,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -752014,7 +752014,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -752035,7 +752035,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -764398,7 +764398,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -764419,7 +764419,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.248,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -777357,7 +777357,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -777378,7 +777378,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -789741,7 +789741,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -789762,7 +789762,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -803048,7 +803048,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -803069,7 +803069,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.137,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -816338,7 +816338,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.133,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -816359,7 +816359,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.138,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -828722,7 +828722,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.205,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -828743,7 +828743,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -841681,7 +841681,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.191,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -841702,7 +841702,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.194,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -854971,7 +854971,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -854992,7 +854992,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -867913,7 +867913,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.188,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -867934,7 +867934,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.194,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -880297,7 +880297,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.245,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -880318,7 +880318,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -892698,7 +892698,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -892719,7 +892719,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -906005,7 +906005,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.134,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -906026,7 +906026,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -918947,7 +918947,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.194,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -918968,7 +918968,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -931331,7 +931331,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -931352,7 +931352,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.207,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -943732,7 +943732,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -943753,7 +943753,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.247,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -957039,7 +957039,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.133,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -957060,7 +957060,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.135,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -969423,7 +969423,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -969444,7 +969444,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.246,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -982382,7 +982382,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.193,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -982403,7 +982403,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.192,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -994766,7 +994766,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.206,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
@@ -994787,7 +994787,7 @@
           "suite": "Compute Benchmarks"
         },
         {
-          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both",
+          "label": "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:262144 measureMode:Both strategy:Sync disableUsmAllocator:0",
           "value": 0.208,
           "command": [
             "/__w/llvm/llvm/llvm_test_workdir/compute-benchmarks-build/bin/api_overhead_benchmark_ur",
