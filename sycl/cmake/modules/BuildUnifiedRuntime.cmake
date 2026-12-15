@@ -254,8 +254,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
 
   # Files installed by the subbuild. These are declared as byproducts so that
   # the copy commands below can depend on them.
-  set(URD_INSTALL_BYPRODUCTS)
-  list(APPEND URD_INSTALL_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_loaderd.lib)
+  set(URD_INSTALL_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_loaderd.lib)
   # Static adapters that are linked into the static loader, and whether any of
   # them is a Level Zero adapter (which additionally needs ze_loader).
   set(_urd_static_adapters)
