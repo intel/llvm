@@ -239,9 +239,10 @@ TEST(IgcaSpecConstants, NotNativeOnOpenCL) {
   sycl::unittest::UrMock<sycl::backend::opencl> Mock;
   setupCallbacks();
 
-  submitWithSpecConst<IgcaAotKernel>(80);
+  // --offload-arch modules only match Level Zero GPUs.
+  sycl::queue Q;
+  EXPECT_FALSE(sycl::is_compatible<IgcaAotKernel>(Q.get_device()));
   EXPECT_FALSE(PassedValue.has_value());
-  EXPECT_FALSE(isNativeInExecutableBundle<IgcaAotKernel>());
 }
 
 TEST(IgcaSpecConstants, LegacyAotStaysEmulated) {

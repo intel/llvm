@@ -287,6 +287,9 @@ public:
   /// one or more IGCA target sub-modules.
   bool isIgcaModule() const { return IgcaMetadata.isAvailable(); }
 
+  /// Returns true for an image built with --offload-arch for an IGCA target.
+  bool isIgcaImage() const { return !IgcaMetadata.empty(); }
+
   /// A property set that holds values for a single IGCA target.
   struct PerTargetPropertySet {
     PerTargetSetName Name;

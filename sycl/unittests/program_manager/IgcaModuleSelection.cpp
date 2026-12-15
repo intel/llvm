@@ -143,7 +143,7 @@ protected:
                                             &afterDeviceSelectBinary);
   }
 
-  unittest::UrMock<> Mock;
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
 };
 
 struct SpirvGenTargetSpec {

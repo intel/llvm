@@ -22,6 +22,14 @@
 #define __SYCL_DEVICE_BINARY_TARGET_SPIRV32 "spir"
 /// SPIR-V 64-bit image <-> "spir64", 64-bit OpenCL device
 #define __SYCL_DEVICE_BINARY_TARGET_SPIRV64 "spir64"
+/// When compiling with --offload-arch for IGCA targets, all images get the
+/// "spirv64" target regardless of their format (SPIR-V, native, archive,
+/// etc.). The runtime finds these images by their [SYCL/igca metadata]
+/// property set, not by the target, and handles them differently from
+/// "spir64" and "spir64_gen" images: they only match Level Zero GPUs that
+/// support their IGCA target or native code, and they are passed to Level Zero
+/// as is, which picks the sub-module that fits the device.
+#define __SYCL_DEVICE_BINARY_TARGET_IGCA_SPIRV64 "spirv64"
 /// Device-specific binary images produced from SPIR-V 64-bit <->
 /// various "spir64_*" triples for specific 64-bit OpenCL devices
 #define __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64 "spir64_x86_64"

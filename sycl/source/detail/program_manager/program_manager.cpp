@@ -581,6 +581,10 @@ static bool compatibleWithDevice(const RTDeviceBinaryImage *BinImage,
   if (!doesCompileTargetMatchDevice(*BinImage, DeviceImpl))
     return false;
 
+  // urDeviceSelectBinary does not know the target of IGCA images.
+  if (BinImage->isIgcaImage())
+    return doesImageTargetMatchDevice(*BinImage, DeviceImpl);
+
   adapter_impl &Adapter = DeviceImpl.getAdapter();
 
   const ur_device_handle_t &URDeviceHandle = DeviceImpl.getHandleRef();
@@ -1490,9 +1494,18 @@ const RTDeviceBinaryImage &ProgramManager::getDeviceImage(
   std::lock_guard<std::mutex> ImgMapsGuard(m_ImgMapsMutex);
   // Skip images built for another device architecture.
   std::vector<const RTDeviceBinaryImage *> Imgs;
-  for (const RTDeviceBinaryImage *Img : ImageSet)
-    if (doesCompileTargetMatchDevice(*Img, DeviceImpl))
-      Imgs.push_back(Img);
+  for (const RTDeviceBinaryImage *Img : ImageSet) {
+    if (!doesCompileTargetMatchDevice(*Img, DeviceImpl))
+      continue;
+    // urDeviceSelectBinary does not know the target of IGCA images. Prefer a
+    // matching IGCA image, as getBinImageFromMultiMap does.
+    if (Img->isIgcaImage()) {
+      if (doesImageTargetMatchDevice(*Img, DeviceImpl))
+        return *Img;
+      continue;
+    }
+    Imgs.push_back(Img);
+  }
   if (Imgs.empty())
     throw exception(make_error_code(errc::runtime),
                     "No device image is built for the selected device's "
@@ -3620,6 +3633,17 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
 
 bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
                                 const device_impl &DevImpl) {
+  // TODO: Also check with zeModuleCheckCompatibility that the device supports
+  // the IGCA target and the native code of the image, once UR exposes it.
+  // Alternatively, the compiler could record properties of the image in
+  // [SYCL/igca metadata], e.g. the IGCA targets of its sub-modules and whether
+  // IL is embedded, for the runtime to compare with the device. That is
+  // worse than zeModuleCheckCompatibility, though: it duplicates the driver's
+  // own compatibility rules in the runtime, and they can get out of sync.
+  if (Img.isIgcaImage())
+    return DevImpl.is_gpu() &&
+           DevImpl.getBackend() == sycl::backend::ext_oneapi_level_zero;
+
   auto PropRange = Img.getDeviceRequirements();
   auto PropIt =
       std::find_if(PropRange.begin(), PropRange.end(), [&](const auto &Prop) {
