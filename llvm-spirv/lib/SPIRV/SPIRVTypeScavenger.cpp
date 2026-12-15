@@ -481,6 +481,17 @@ bool SPIRVTypeScavenger::typeIntrinsicCall(
       TypeRules.push_back(TypeRule::returnsPointerTo(Ty));
       return true;
     }
+    case OpAccessChain:
+    case OpInBoundsAccessChain:
+      // An access chain into a cooperative matrix of 4-bit components returns
+      // a pointer to a _BitInt(4). It is loaded and stored as a byte, so its
+      // uses would type it as a pointer to i8: take the pointee from the
+      // mangled return type instead.
+      if (Type *SubByteTy = getReturnPointeeSubByteIntType(TargetFn)) {
+        TypeRules.push_back(TypeRule::returnsPointerTo(SubByteTy));
+        return true;
+      }
+      break;
     default:
       // Do nothing
       break;
@@ -845,6 +856,27 @@ Type *SPIRVTypeScavenger::getTypeAfterRules(Value *V) {
   return KnownType;
 }
 
+Type *SPIRVTypeScavenger::getSubBytePointee(Value *Ptr, Type *AccessTy) {
+  auto *AccessIntTy = dyn_cast<IntegerType>(AccessTy);
+  if (!AccessIntTy)
+    return nullptr;
+  // Only look at a type that is already deduced: deducing it here would type
+  // the pointer out of order and change how other values unify. A pointer
+  // typed later, e.g. a function argument, keeps the type from its uses.
+  auto It = DeducedTypes.find(Ptr);
+  if (It == DeducedTypes.end())
+    return nullptr;
+  auto *PtrTy = dyn_cast<TypedPointerType>(substituteTypeVariables(It->second));
+  if (!PtrTy)
+    return nullptr;
+  auto *PointeeTy = dyn_cast<IntegerType>(PtrTy->getElementType());
+  if (!PointeeTy || PointeeTy->getBitWidth() == 1 ||
+      PointeeTy->getBitWidth() >= 8 ||
+      PointeeTy->getBitWidth() >= AccessIntTy->getBitWidth())
+    return nullptr;
+  return PointeeTy;
+}
+
 void SPIRVTypeScavenger::getTypeRules(Instruction &I,
                                       SmallVectorImpl<TypeRule> &TypeRules) {
   auto GetAssociatedTypeVariable = [&](Type *T) {
@@ -873,12 +905,22 @@ void SPIRVTypeScavenger::getTypeRules(Instruction &I,
     }
     TypeRules.push_back(TypeRule::pointsTo(I, 0, GepTy));
     TypeRules.push_back(TypeRule::returnsPointerTo(ReturnTy));
-  } else if (isa<LoadInst>(&I)) {
-    TypeRules.push_back(
-        TypeRule::pointsToReturn(I, LoadInst::getPointerOperandIndex()));
-  } else if (isa<StoreInst>(&I)) {
-    TypeRules.push_back(
-        TypeRule::pointsTo(I, StoreInst::getPointerOperandIndex(), 0U));
+  } else if (auto *LI = dyn_cast<LoadInst>(&I)) {
+    if (Type *SubByteTy =
+            getSubBytePointee(LI->getPointerOperand(), LI->getType()))
+      TypeRules.push_back(
+          TypeRule::pointsTo(I, LoadInst::getPointerOperandIndex(), SubByteTy));
+    else
+      TypeRules.push_back(
+          TypeRule::pointsToReturn(I, LoadInst::getPointerOperandIndex()));
+  } else if (auto *SI = dyn_cast<StoreInst>(&I)) {
+    if (Type *SubByteTy = getSubBytePointee(SI->getPointerOperand(),
+                                            SI->getValueOperand()->getType()))
+      TypeRules.push_back(TypeRule::pointsTo(
+          I, StoreInst::getPointerOperandIndex(), SubByteTy));
+    else
+      TypeRules.push_back(
+          TypeRule::pointsTo(I, StoreInst::getPointerOperandIndex(), 0U));
   } else if (auto *AI = dyn_cast<AtomicCmpXchgInst>(&I)) {
     TypeRules.push_back(
         TypeRule::pointsTo(I, AtomicCmpXchgInst::getPointerOperandIndex(), 1));

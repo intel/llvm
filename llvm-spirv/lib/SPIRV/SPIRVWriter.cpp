@@ -317,6 +317,26 @@ bool isUniformGroupOperation(Function *F) {
   return false;
 }
 
+// If Ptr points to an integer narrower than 8 bits, and AccessTy is a wider
+// integer, return the pointee. The access goes through the byte that holds the
+// integer in memory (see SPIRVTypeScavenger::getSubBytePointee). The pointee
+// comes from the scavenged type so that untyped pointers are covered as well.
+static IntegerType *getSubByteIntPointee(SPIRVTypeScavenger &Scavenger,
+                                         Value *Ptr, Type *AccessTy) {
+  auto *AccessIntTy = dyn_cast<IntegerType>(AccessTy);
+  if (!AccessIntTy)
+    return nullptr;
+  auto *PtrTy = dyn_cast<TypedPointerType>(Scavenger.getScavengedType(Ptr));
+  if (!PtrTy)
+    return nullptr;
+  auto *PointeeTy = dyn_cast<IntegerType>(PtrTy->getElementType());
+  if (!PointeeTy || PointeeTy->getBitWidth() == 1 ||
+      PointeeTy->getBitWidth() >= 8 ||
+      PointeeTy->getBitWidth() >= AccessIntTy->getBitWidth())
+    return nullptr;
+  return PointeeTy;
+}
+
 static bool recursiveType(const StructType *ST, const Type *Ty) {
   SmallPtrSet<const StructType *, 4> Seen;
 
@@ -2437,11 +2457,16 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
     if (MemoryAccess.front() == 0)
       MemoryAccess.clear();
 
-    return mapValue(V,
-                    BM->addStoreInst(transValue(ST->getPointerOperand(), BB),
-                                     transValue(ST->getValueOperand(), BB, true,
-                                                FuncTransMode::Pointer),
-                                     MemoryAccess, BB));
+    SPIRVValue *Ptr = transValue(ST->getPointerOperand(), BB);
+    SPIRVValue *Val =
+        transValue(ST->getValueOperand(), BB, true, FuncTransMode::Pointer);
+    // An integer narrower than 8 bits is stored from the byte that holds it
+    // in memory: narrow the byte to the pointee type.
+    if (IntegerType *SubByteTy =
+            getSubByteIntPointee(*Scavenger, ST->getPointerOperand(),
+                                 ST->getValueOperand()->getType()))
+      Val = BM->addUnaryInst(OpUConvert, transType(SubByteTy), Val, BB);
+    return mapValue(V, BM->addStoreInst(Ptr, Val, MemoryAccess, BB));
   }
 
   if (LoadInst *LD = dyn_cast<LoadInst>(V)) {
@@ -2465,19 +2490,28 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
                              MemoryAccessNoAliasINTELMaskMask);
     if (MemoryAccess.front() == 0)
       MemoryAccess.clear();
+    // An integer narrower than 8 bits is loaded into the byte that holds it in
+    // memory: load the pointee type and widen it to that byte.
+    IntegerType *SubByteTy = getSubByteIntPointee(
+        *Scavenger, LD->getPointerOperand(), LD->getType());
+    SPIRVValue *Source = transValue(LD->getPointerOperand(), BB);
+    SPIRVValue *Load = nullptr;
     if (BM->isAllowedToUseExtension(ExtensionID::SPV_KHR_untyped_pointers)) {
-      SPIRVValue *Source = transValue(LD->getPointerOperand(), BB);
       SPIRVType *PtrElTy = Source->getType()->getPointerElementType();
-      SPIRVType *LoadTy = transType(LD->getType());
+      SPIRVType *LoadTy =
+          transType(SubByteTy ? static_cast<Type *>(SubByteTy) : LD->getType());
       // For special types (images, pipes, etc.) do not use explicit load type,
       // but rather use the source type (calculated in SPIRVLoad constructor)
       if (LoadTy->isTypeUntypedPointerKHR() && PtrElTy->isSPIRVOpaqueType()) {
         LoadTy = nullptr;
       }
-      return mapValue(V, BM->addLoadInst(Source, MemoryAccess, BB, LoadTy));
+      Load = BM->addLoadInst(Source, MemoryAccess, BB, LoadTy);
+    } else {
+      Load = BM->addLoadInst(Source, MemoryAccess, BB);
     }
-    return mapValue(V, BM->addLoadInst(transValue(LD->getPointerOperand(), BB),
-                                       MemoryAccess, BB));
+    if (SubByteTy)
+      Load = BM->addUnaryInst(OpUConvert, transType(LD->getType()), Load, BB);
+    return mapValue(V, Load);
   }
 
   if (BinaryOperator *B = dyn_cast<BinaryOperator>(V)) {

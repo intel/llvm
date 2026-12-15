@@ -912,6 +912,12 @@ inline bool getParameterTypes(CallInst *CI, SmallVectorImpl<Type *> &ArgTys) {
   return getParameterTypes(CI->getCalledFunction(), ArgTys);
 }
 
+/// If F is a function template whose mangled return type is a pointer to a
+/// _BitInt narrower than 8 bits, return that integer type. Such an integer is
+/// held in a byte in memory, so a load or store through the returned pointer is
+/// a byte wide and does not tell its actual pointee type.
+Type *getReturnPointeeSubByteIntType(Function *F);
+
 enum class ParamSignedness { Signed = 0, Unsigned, Unknown };
 
 /// Extract signedness of return type and parameter types from a mangled
