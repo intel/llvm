@@ -86,8 +86,9 @@ __spirv_ControlBarrier(int scope_execution, int scope_memory,
   } else if (scope_execution == Workgroup) {
     __clc_work_group_barrier(__spirv_get_clang_memory_scope(scope_memory),
                              __spirv_get_clc_mem_semantics(semantics));
+  } else {
+    // TODO: Control barriers with any other execution scope (for example
+    // Device) are not implemented yet. s_barrier only synchronizes the
+    // work-group, so it must not be used for them.
   }
-  // TODO: Control barriers with any other execution scope (for example Device)
-  // are not implemented yet. s_barrier only synchronizes the work-group, so it
-  // must not be used for them.
 }
