@@ -56,13 +56,12 @@ specification.*
 
 This extension allows to query whether the device's platform guarantees that
 calls to "sycl::free(ptr)" block until all pending kernels that may access the
-USM buffer containing "ptr" have completed. If so, it is therefore safe to call
+USM allocation containing "ptr" have completed. If so, it is therefore safe to call
 "sycl::free" even without waiting for these kernels to complete. Calls to
 "sycl::free" may also block for other kernels (those that cannot access this USM
 buffer), and applications must beware of the potential deadlocks due to such
 blocking behavior. Calls to "sycl::free" are not guaranteed to block for any
-kernel submitted after the call to "sycl::free". All devices in the same platform
-return the same information for such query.
+kernel submitted after the call to "sycl::free".
 
 
 == Specification
