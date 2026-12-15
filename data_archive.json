@@ -995244,12 +995244,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995262,12 +995262,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995280,12 +995280,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995298,12 +995298,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995316,12 +995316,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995334,12 +995334,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995352,12 +995352,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995370,12 +995370,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995388,12 +995388,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995406,12 +995406,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995424,12 +995424,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995442,12 +995442,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995460,12 +995460,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995478,12 +995478,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995496,12 +995496,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995514,12 +995514,12 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995532,13 +995532,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995551,13 +995551,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995570,13 +995570,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995589,13 +995589,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995608,13 +995608,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995627,13 +995627,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995646,13 +995646,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995665,13 +995665,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995684,13 +995684,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995703,13 +995703,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995722,13 +995722,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995741,13 +995741,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995760,13 +995760,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995779,13 +995779,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995798,13 +995798,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995817,13 +995817,13 @@
       "notes": "Each layer builds on top of the previous layer, adding functionality and overhead.\nThe first layer is the Level Zero API, the second is the Unified Runtime API, and the third is the SYCL API.\nThe UR v2 adapter noticeably reduces UR layer overhead, also improving SYCL performance.\nWork is ongoing to reduce the overhead of the SYCL API\n",
       "unstable": null,
       "tags": [
-        "submit",
-        "OFFLOAD",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
-        "micro"
+        "submit",
+        "L0",
+        "micro",
+        "OFFLOAD",
+        "latency"
       ],
       "range_min": 0.0,
       "range_max": null,
@@ -995836,14 +995836,14 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
-        "memory",
         "UR",
         "SYCL",
+        "memory",
+        "submit",
+        "L0",
+        "proxy",
         "graph",
-        "latency",
-        "proxy"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -995856,14 +995856,14 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
-        "memory",
         "UR",
         "SYCL",
+        "memory",
+        "submit",
+        "L0",
+        "proxy",
         "graph",
-        "latency",
-        "proxy"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -995876,11 +995876,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "micro",
         "UR",
+        "micro",
         "SYCL",
         "latency",
+        "submit",
         "L0"
       ],
       "range_min": null,
@@ -995894,11 +995894,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "micro",
         "UR",
+        "micro",
         "SYCL",
         "latency",
+        "submit",
         "L0"
       ],
       "range_min": null,
@@ -995912,10 +995912,10 @@
       "notes": null,
       "unstable": null,
       "tags": [
+        "micro",
         "submit",
         "SYCL",
-        "latency",
-        "micro"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -995928,13 +995928,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -995947,13 +995947,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -995966,13 +995966,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -995985,13 +995985,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996004,13 +996004,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996023,13 +996023,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996042,13 +996042,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996061,13 +996061,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996080,13 +996080,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996099,13 +996099,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996118,13 +996118,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996137,13 +996137,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996156,13 +996156,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996175,13 +996175,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996194,13 +996194,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996213,13 +996213,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996232,13 +996232,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996251,13 +996251,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996270,13 +996270,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996289,13 +996289,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996308,13 +996308,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996327,13 +996327,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996346,13 +996346,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996365,13 +996365,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996384,13 +996384,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996403,13 +996403,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996422,13 +996422,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996441,13 +996441,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996460,13 +996460,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996479,13 +996479,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996498,13 +996498,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996517,13 +996517,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996536,13 +996536,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996555,13 +996555,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996574,13 +996574,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996593,13 +996593,13 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "submit",
-        "L0",
         "UR",
         "SYCL",
-        "latency",
+        "submit",
+        "L0",
         "micro",
-        "graph"
+        "graph",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996612,11 +996612,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "finalize",
-        "SYCL",
-        "latency",
         "micro",
-        "graph"
+        "SYCL",
+        "graph",
+        "latency",
+        "finalize"
       ],
       "range_min": null,
       "range_max": null,
@@ -996629,11 +996629,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "finalize",
-        "SYCL",
-        "latency",
         "micro",
-        "graph"
+        "SYCL",
+        "graph",
+        "latency",
+        "finalize"
       ],
       "range_min": null,
       "range_max": null,
@@ -996646,9 +996646,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "micro",
         "SYCL",
+        "memory",
         "OFFLOAD",
         "latency",
         "L0"
@@ -996664,9 +996664,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "micro",
         "SYCL",
+        "memory",
         "OFFLOAD",
         "latency",
         "L0"
@@ -996682,11 +996682,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
+        "micro",
         "SYCL",
+        "memory",
         "OFFLOAD",
-        "latency",
-        "micro"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996699,11 +996699,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
+        "micro",
         "SYCL",
+        "memory",
         "OFFLOAD",
-        "latency",
-        "micro"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996716,11 +996716,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
+        "micro",
         "SYCL",
+        "memory",
         "OFFLOAD",
-        "latency",
-        "micro"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996733,11 +996733,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
+        "micro",
         "SYCL",
+        "memory",
         "OFFLOAD",
-        "latency",
-        "micro"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -996789,9 +996789,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996804,9 +996804,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996819,9 +996819,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996834,9 +996834,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996849,9 +996849,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996864,9 +996864,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996879,9 +996879,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996894,9 +996894,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996909,9 +996909,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996924,9 +996924,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996939,9 +996939,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996954,9 +996954,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996969,9 +996969,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996984,9 +996984,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -996999,9 +996999,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997014,9 +997014,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997029,9 +997029,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997044,9 +997044,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997059,9 +997059,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997074,9 +997074,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997089,9 +997089,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997104,9 +997104,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997119,9 +997119,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997134,9 +997134,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997149,9 +997149,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997164,9 +997164,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997179,9 +997179,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997194,9 +997194,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997209,9 +997209,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997224,9 +997224,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997239,9 +997239,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997254,9 +997254,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997269,9 +997269,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997284,9 +997284,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997299,9 +997299,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997314,9 +997314,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997329,9 +997329,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997344,9 +997344,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997359,9 +997359,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997374,9 +997374,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997389,9 +997389,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997404,9 +997404,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997419,9 +997419,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997434,9 +997434,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997449,9 +997449,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997464,9 +997464,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997479,9 +997479,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997494,9 +997494,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997509,9 +997509,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997524,9 +997524,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997539,9 +997539,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997554,9 +997554,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997569,9 +997569,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997584,9 +997584,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997599,9 +997599,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997614,9 +997614,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997629,9 +997629,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997644,9 +997644,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
         "SYCL",
-        "L0"
+        "L0",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997659,8 +997659,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997673,8 +997673,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997687,8 +997687,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997701,8 +997701,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997715,8 +997715,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997729,8 +997729,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997743,8 +997743,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997757,8 +997757,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997771,8 +997771,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997785,8 +997785,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997799,8 +997799,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997813,8 +997813,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997827,8 +997827,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997841,8 +997841,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997855,8 +997855,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997869,8 +997869,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "pytorch",
-        "SYCL"
+        "SYCL",
+        "pytorch"
       ],
       "range_min": null,
       "range_max": null,
@@ -997883,11 +997883,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
+        "memory",
         "OFFLOAD",
-        "latency",
-        "micro"
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -997900,10 +997900,10 @@
       "notes": null,
       "unstable": null,
       "tags": [
+        "UR",
+        "micro",
         "SYCL",
         "memory",
-        "micro",
-        "UR",
         "OFFLOAD",
         "latency",
         "L0"
@@ -997919,10 +997919,10 @@
       "notes": null,
       "unstable": null,
       "tags": [
+        "UR",
+        "micro",
         "SYCL",
         "memory",
-        "micro",
-        "UR",
         "OFFLOAD",
         "latency",
         "L0"
@@ -997938,11 +997938,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
         "SYCL",
-        "latency",
-        "micro"
+        "memory",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -997955,11 +997955,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
         "SYCL",
-        "latency",
-        "micro"
+        "memory",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -997972,11 +997972,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
         "SYCL",
-        "latency",
-        "micro"
+        "memory",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -997989,11 +997989,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
         "SYCL",
-        "latency",
-        "micro"
+        "memory",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -998006,11 +998006,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
         "SYCL",
-        "latency",
-        "micro"
+        "memory",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -998023,11 +998023,11 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "UR",
+        "micro",
         "SYCL",
-        "latency",
-        "micro"
+        "memory",
+        "latency"
       ],
       "range_min": null,
       "range_max": null,
@@ -998040,8 +998040,8 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "memory",
         "micro",
+        "memory",
         "OFFLOAD",
         "latency",
         "L0"
@@ -998057,10 +998057,10 @@
       "notes": null,
       "unstable": null,
       "tags": [
-        "throughput",
-        "memory",
         "micro",
+        "memory",
         "OFFLOAD",
+        "throughput",
         "L0"
       ],
       "range_min": null,
@@ -998074,9 +998074,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
+        "micro",
         "SYCL",
         "memory",
-        "micro",
         "latency"
       ],
       "range_min": null,
@@ -998090,9 +998090,9 @@
       "notes": null,
       "unstable": null,
       "tags": [
+        "micro",
         "SYCL",
         "memory",
-        "micro",
         "latency"
       ],
       "range_min": null,
@@ -1008280,5 +1008280,7 @@
   "flamegraphData": {
     "runs": {}
   },
-  "defaultCompareNames": []
+  "defaultCompareNames": [
+    "Baseline_PVC_L0v2"
+  ]
 }
