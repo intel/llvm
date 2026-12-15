@@ -1,4 +1,4 @@
-= sycl_ext_oneapi_device_is_integrated_gpu
+= sycl_ext_oneapi_blocking_free
 
 :source-highlighter: coderay
 :coderay-linenums-mode: table
