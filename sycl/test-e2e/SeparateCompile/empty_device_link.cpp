@@ -39,7 +39,9 @@
 // RUN: %{host} %t.new.nordc.o -o %t.new.nordc.out
 // RUN: %{run-unfiltered-devices} %t.new.nordc.out
 // RUN: %{sycl} -fsycl-targets=%{gpu_aot_target} --no-offload-new-driver -fno-gpu-rdc -c %s -o %t.old.aot.nordc.o
-// RUN: %{host} %t.old.aot.nordc.o -o %t.old.aot.nordc.out
+// Old model required for below line due to
+// https://github.com/intel/llvm/issues/24182.
+// RUN: %{host} --no-offload-new-driver -Wno-deprecated %t.old.aot.nordc.o -o %t.old.aot.nordc.out
 // RUN: %{run-unfiltered-devices} %t.old.aot.nordc.out
 // RUN: %{sycl} -fsycl-targets=%{gpu_aot_target} --offload-new-driver -fno-gpu-rdc -c %s -o %t.new.aot.nordc.o
 // RUN: %{host} %t.new.aot.nordc.o -o %t.new.aot.nordc.out
