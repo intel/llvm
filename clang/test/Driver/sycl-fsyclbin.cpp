@@ -179,4 +179,4 @@
 // RUN:   --offload-arch=pvc -ccc-install-dir %{clang_install_dir} \
 // RUN:   %s -### 2>&1 \
 // RUN: | FileCheck %s --check-prefix=CHECK_OLD_NAME
-// CHECK_OLD_NAME: error: 'pvc' is not supported with '--offload-arch'; use '-fsycl-targets=intel_gpu_pvc'
+// CHECK_OLD_NAME: error: 'pvc' is not supported with '--offload-arch'; use '-fsycl-targets=intel_gpu_pvc' instead

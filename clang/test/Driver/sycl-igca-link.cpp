@@ -15,8 +15,8 @@
 
 /// xe-mtl-u and xe-mtl-h share igca_30r, so the SYCL device code of both
 /// objects is linked together.
-/// FIXME: sycl-web does not default -fsycl to the new offloading driver, and its
-/// clang-linker-wrapper links SYCL device code in-process (llvm-link,
+/// FIXME: intel/llvm does not default -fsycl to the new offloading driver, and
+/// its clang-linker-wrapper links SYCL device code in-process (llvm-link,
 /// sycl-post-link, llvm-spirv) instead of calling clang --sycl-link with
 /// -Xlinker --code=<device> as upstream #239010 does. The device list is
 /// checked in the names of the extracted device images and in the ocloc
@@ -30,7 +30,7 @@
 // SAME-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH_A]] [[UH_B]] -o
 // SAME-DEVICES-NEXT: sycl-post-link"{{.*}} -spec-const=native
 // SAME-DEVICES-NEXT: llvm-spirv"
-// SAME-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
+// SAME-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u
 // SAME-DEVICES-NEXT: offload-wrapper:
 // SAME-DEVICES-NOT:  spirv-to-ir-wrapper"
 // SAME-DEVICES-NOT:  llvm-link"
@@ -44,13 +44,13 @@
 // DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[U]] -o
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"
-// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-u {{.*}}
+// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-u
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
 // DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH:[^ ]*\.bc]]
 // DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH]] -o
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"
-// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
+// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
 
 /// --no-offload-embed-virtual-arch drops the SPIR-V from the ocloc output.
@@ -60,7 +60,16 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-u-no-embed.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NO-EMBED
-// NO-EMBED: ocloc" {{.*}}-device mtl-u -exclude_ir {{.*}}
+// NO-EMBED: ocloc" {{.*}}-device mtl-u -exclude_ir
+
+/// If only some objects use --no-offload-embed-virtual-arch, the SPIR-V is
+/// kept.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t-u-no-embed.o %t-u.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MIXED-EMBED \
+// RUN:       --implicit-check-not=-exclude_ir
+// MIXED-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
+// MIXED-EMBED: ocloc" {{.*}}-device mtl-u
 
 /// ocloc gets the IP version of a numeric name, e.g. 12.60.7 for xe_12.60.7.
 // RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \

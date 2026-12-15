@@ -172,12 +172,6 @@ public:
                                                const llvm::opt::ArgList &Args,
                                                bool UseOcloc = false) const;
 
-  /// Returns the -Xs and -Xsycl-target-backend values, keeping
-  /// -Xsycl-target-backend=<triple> values only for \p Triple.
-  llvm::opt::ArgStringList
-  getBackendArgsForTriple(const llvm::opt::ArgList &Args,
-                          const llvm::Triple &Triple) const;
-
   /// Append compilation options and any applicable linker options for the old
   /// offload driver, which does not split their ownership. Used by AOT backend
   /// jobs and the offload wrapper's JIT image metadata. Linker options

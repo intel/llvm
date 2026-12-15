@@ -463,6 +463,18 @@ static std::string getDeviceArg(const ArgStringList &CmdArgs) {
   return DeviceArg;
 }
 
+/// Returns true if \p CmdArgs has a -device option, e.g. "-device pvc", or
+/// "-device" and "pvc" given as two separate values.
+static bool hasDeviceOption(const ArgStringList &CmdArgs) {
+  for (StringRef Arg : CmdArgs) {
+    SmallVector<StringRef> SplitArgs;
+    Arg.split(SplitArgs, ' ');
+    if (llvm::is_contained(SplitArgs, "-device"))
+      return true;
+  }
+  return false;
+}
+
 static bool checkPVCDevice(std::string SingleArg, std::string &DevArg) {
   bool MatchedByDeviceID = false;
   if (!llvm::offloading::isSYCLPVCDevice(SingleArg, &MatchedByDeviceID))
@@ -1660,14 +1672,16 @@ void SYCLToolChain::TranslateTargetOpt(const llvm::Triple &Triple,
   }
 }
 
-ArgStringList
-SYCLToolChain::getBackendArgsForTriple(const llvm::opt::ArgList &Args,
-                                       const llvm::Triple &Triple) const {
+/// Returns the -Xs and -Xsycl-target-backend values, keeping
+/// -Xsycl-target-backend=<triple> values only for \p Triple.
+static ArgStringList getBackendArgsForTriple(const Driver &D,
+                                             const llvm::opt::ArgList &Args,
+                                             const llvm::Triple &Triple) {
   ArgStringList TargArgs;
   Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
   Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
   for (const Arg *A : Args.filtered(options::OPT_Xsycl_backend_EQ))
-    if (getDriver().getSYCLDeviceTriple(A->getValue()) == Triple)
+    if (D.getSYCLDeviceTriple(A->getValue()) == Triple)
       TargArgs.push_back(A->getValue(1));
   return TargArgs;
 }
@@ -1707,7 +1721,13 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
         BeArgs.push_back("-cl-opt-disable");
   StringRef RegAllocModeOptName = "-ftarget-register-alloc-mode=";
   // The options from -Xsycl-target-backend for this triple.
-  ArgStringList UserBackendArgs = getBackendArgsForTriple(Args, Triple);
+  ArgStringList UserBackendArgs =
+      getBackendArgsForTriple(getDriver(), Args, Triple);
+  // ocloc gets the GPUs of an IGCA target from --offload-arch, so a -device
+  // from the user would conflict. Name the GPUs as given in --offload-arch.
+  if (IsIGCAAOT && hasDeviceOption(UserBackendArgs))
+    getDriver().Diag(diag::err_drv_unsupported_opt_for_target)
+        << "-device" << llvm::join(AOTDevices, ",");
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
@@ -1745,7 +1765,8 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // provided by the user.
     // Check for any -device settings.
     std::string DevArg;
-    // AOTDevices may be spelled e.g. "xe-pvc" or "xe_12.60.7".
+    // AOTDevices may be spelled e.g. "xe-pvc" or "xe_12.60.7". Only PVC gets
+    // the default, as for intel_gpu_pvc; e.g. xe-pvc-sdv does not.
     auto IsPVC = [](StringRef AOTDevice) {
       return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
     };
@@ -1765,11 +1786,6 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
                                             ":" + BackendOptName));
     }
   }
-  // ocloc gets the GPUs of an IGCA target from --offload-arch, so a -device
-  // from the user would conflict. Name the GPUs as given in --offload-arch.
-  if (IsIGCAAOT && !getDeviceArg(UserBackendArgs).empty())
-    getDriver().Diag(diag::err_drv_unsupported_opt_for_target)
-        << "-device" << llvm::join(AOTDevices, ",");
   if (IsGen) {
     // For GEN (spir64_gen) we have implied -device settings given usage
     // of intel_gpu_ as a target.  Handle those here, and also check that no

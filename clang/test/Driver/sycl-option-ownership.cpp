@@ -131,12 +131,13 @@
 // RUN: %clangxx --target=x86_64-unknown-linux-gnu -ccc-install-dir %{clang_install_dir} \
 // RUN:   --offload-new-driver -fsycl --offload-arch=igca_30r,xe-pvc \
 // RUN:   -ftarget-export-symbols -### %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA
+// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA \
+// RUN:       --implicit-check-not="argument unused"
 // RUN: %clangxx --target=x86_64-unknown-linux-gnu -ccc-install-dir %{clang_install_dir} \
 // RUN:   --offload-new-driver -fsycl -fsycl-targets=spirv64-unknown-unknown \
 // RUN:   -ftarget-export-symbols -### %S/Inputs/SYCL/objlin64.o 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA
-// EXPORT-IGCA-NOT: argument unused
+// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA \
+// RUN:       --implicit-check-not="argument unused"
 // EXPORT-IGCA: clang-linker-wrapper
 // EXPORT-IGCA-SAME: "--device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-options"
 // EXPORT-IGCA-SAME: "--device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-library-compilation"

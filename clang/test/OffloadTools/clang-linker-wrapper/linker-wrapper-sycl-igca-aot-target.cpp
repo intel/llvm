@@ -30,26 +30,26 @@
 // RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
 // RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
 // RUN:   --device-linker=sycl:spirv64-unknown-unknown=--opencl-aot-options=-wrong-tool \
-// RUN:   2>&1 | FileCheck %s --check-prefix=OPTS
+// RUN:   2>&1 | FileCheck %s --check-prefix=OPTS --implicit-check-not=-wrong-tool
 // OPTS: ocloc{{.*}} -device mtl-u
 // OPTS-SAME: -from-jit-compile
 // OPTS-SAME: -from-ocloc
 // OPTS-SAME: -from-jit-link
-// OPTS-NOT: -wrong-tool
 
 /// Specialization constants stay native for an IGCA target, even when it is
 /// also compiled ahead of time, so no image with default values is made.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
 // RUN:   -sycl-add-default-spec-consts-image 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=SPEC-CONSTS
+// RUN:   | FileCheck %s --check-prefix=SPEC-CONSTS \
+// RUN:       --implicit-check-not=-generate-device-image-default-spec-consts
 // SPEC-CONSTS: sycl-post-link{{.*}} -spec-const=native
-// SPEC-CONSTS-NOT: -generate-device-image-default-spec-consts
 // SPEC-CONSTS: ocloc
 
 /// A static library compiled without --offload-arch has arch=generic and
-/// records the options for JIT. Linked with an IGCA target with Intel GPUs, the
-/// options of the IGCA target apply.
+/// records the options for JIT, e.g. the PVC large register file default.
+/// Linked with an IGCA target with Intel GPUs, the options of the IGCA target
+/// apply, so ocloc does not get the JIT options.
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
 // RUN:   -fsycl-targets=spirv64-unknown-unknown --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-generic.o
@@ -57,8 +57,8 @@
 // RUN: llvm-ar rcs %t-generic.a %t-generic.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o %t-generic.a --dry-run \
-// RUN:   2>&1 | FileCheck %s --check-prefix=GENERIC-LIB
-// GENERIC-LIB-NOT: error:
+// RUN:   2>&1 | FileCheck %s --check-prefix=GENERIC-LIB \
+// RUN:       --implicit-check-not=error: --implicit-check-not=auto-large-GRF
 // GENERIC-LIB: llvm-link
 // GENERIC-LIB: ocloc{{.*}} -device mtl-u
 

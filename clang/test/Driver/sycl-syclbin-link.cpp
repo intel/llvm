@@ -63,7 +63,7 @@
 // RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   %t/a.syclbin %t/b.syclbin -### 2>&1 \
 // RUN: | FileCheck %s --check-prefix=CHECK_OLD_NAME
-// CHECK_OLD_NAME: error: 'pvc' is not supported with '--offload-arch'; use '-fsycl-targets=intel_gpu_pvc'
+// CHECK_OLD_NAME: error: 'pvc' is not supported with '--offload-arch'; use '-fsycl-targets=intel_gpu_pvc' instead
 
 /// SYCLBIN does not support IGCA targets yet, so linking SYCLBIN files for an
 /// Intel GPU or IGCA target that builds for plain SPIR-V is an error.
@@ -78,15 +78,18 @@
 // RUN: | FileCheck %s --check-prefix=CHECK_IGCA_TARGET
 // CHECK_IGCA_TARGET: error: invalid argument '--offload-arch=igca_20ca' not allowed with '-fsycl-link'
 
-/// Multiple targets result in one link target each.
+/// Multiple targets, GPUs and a CPU, result in one link target each. An Intel
+/// CPU name such as corei7 can't be given with -fsycl-targets, so spir64_x86_64
+/// links for the CPU without one.
 // RUN: %clangxx -fsycl-link \
-// RUN:   -fsycl-targets=intel_gpu_pvc,intel_gpu_bmg_g21 \
+// RUN:   -fsycl-targets=intel_gpu_pvc,intel_gpu_bmg_g21,spir64_x86_64 \
 // RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   %t/a.syclbin %t/b.syclbin -### 2>&1 \
 // RUN: | FileCheck %s --check-prefix=CHECK_AOT_MULTI
 // CHECK_AOT_MULTI: clang-linker-wrapper
 // CHECK_AOT_MULTI-DAG: "--syclbin-link-target=spir64_gen-unknown-unknown=pvc"
 // CHECK_AOT_MULTI-DAG: "--syclbin-link-target=spir64_gen-unknown-unknown=bmg_g21"
+// CHECK_AOT_MULTI-DAG: "--syclbin-link-target=spir64_x86_64-unknown-unknown"
 
 /// Only the link step is performed.
 // RUN: %clangxx -fsycl-link \

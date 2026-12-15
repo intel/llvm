@@ -24,12 +24,11 @@
 // RUN: not %clangxx -### -fsycl --offload-targets=spirv64-unknown-unknown \
 // RUN:   --offload-arch=pvc %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=OLD-NAME -DNAME=pvc -DUSE=--offload-arch=xe-pvc
-// OLD-NAME: error: '[[NAME]]' is not supported with '--offload-arch'; use '[[USE]]'
+// OLD-NAME: error: '[[NAME]]' is not supported with '--offload-arch'; use '[[USE]]' instead
 
 /// Intel CPU names are not affected.
 // RUN: %clangxx -### -fsycl --offload-arch=corei7 --no-offloadlib %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=CPU-NAME
-// CPU-NAME-NOT: error:
+// RUN:   | FileCheck %s --check-prefix=CPU-NAME --implicit-check-not=error:
 // CPU-NAME: "-triple" "spir64_x86_64-unknown-unknown"
 
 // SYCL AOT compilation to Intel GPUs using -fsycl-targets=intel_gpu_<name>.

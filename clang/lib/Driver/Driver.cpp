@@ -1060,12 +1060,20 @@ static bool isSYCLEnabled(const ArgList &Args) {
                             options::OPT_fsyclbin_EQ);
 }
 
+/// Returns true if SYCLBIN is built (-fsyclbin) or linked (-fsycl-link of
+/// .syclbin files).
+static bool isSYCLBINRequested(const Compilation &C,
+                               const llvm::opt::ArgList &Args) {
+  return C.getDriver().getSYCLBINLinkSeen() ||
+         Args.hasArgNoClaim(options::OPT_fsyclbin_EQ);
+}
+
 /// For SYCL, --offload-arch takes Intel GPU names such as xe-pvc, not the old
-/// Intel GPU names such as pvc. Diagnose \p ArchStr if it is an old Intel GPU
-/// name, which \p Arch was parsed from, and return true. The error suggests
-/// the Intel GPU name if there is one, e.g. xe-bmg-g21 for bmg_g21. Otherwise,
-/// or for SYCLBIN, which does not support Intel GPU names yet, it suggests
-/// -fsycl-targets=intel_gpu_<name>.
+/// Intel GPU names such as pvc. If \p ArchStr is an old Intel GPU name, report
+/// an error and return true. \p Arch is the parsed \p ArchStr.
+/// The error suggests the Intel GPU name if there is one, e.g. xe-bmg-g21 for
+/// bmg_g21. Otherwise, or for SYCLBIN, which does not support Intel GPU names
+/// yet, it suggests -fsycl-targets=intel_gpu_<name>.
 static bool diagnoseSYCLGPUNameInOffloadArch(Compilation &C,
                                              const llvm::opt::ArgList &Args,
                                              StringRef ArchStr,
@@ -1074,10 +1082,8 @@ static bool diagnoseSYCLGPUNameInOffloadArch(Compilation &C,
     return false;
   std::string GPUName = ("xe-" + ArchStr).str();
   llvm::replace(GPUName, '_', '-');
-  bool IsSYCLBIN = C.getDriver().getSYCLBINLinkSeen() ||
-                   Args.hasArgNoClaim(options::OPT_fsyclbin_EQ);
   std::string Use;
-  if (!IsSYCLBIN &&
+  if (!isSYCLBINRequested(C, Args) &&
       llvm::IntelGPU::parseArch(GPUName) != llvm::IntelGPU::GK_NONE)
     Use = "--offload-arch=" + GPUName;
   else
@@ -8184,8 +8190,7 @@ static StringRef getCanonicalArchString(Compilation &C,
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
              (Arch.isIntelGPUPhysicalDevice() ||
               Arch.isIntelGPUVirtualArch()) &&
-             (C.getDriver().getSYCLBINLinkSeen() ||
-              Args.hasArgNoClaim(options::OPT_fsyclbin_EQ))) {
+             isSYCLBINRequested(C, Args)) {
     // SYCLBIN does not support IGCA targets yet, so an Intel GPU or IGCA
     // target that builds for plain SPIR-V is rejected.
     const Arg *SYCLBINArg = Args.getLastArgNoClaim(options::OPT_fsyclbin_EQ);
@@ -8471,9 +8476,11 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
     llvm::DenseSet<StringRef> Targets;
     for (StringRef Arch : Archs) {
       // The device job for an Intel GPU is named after its IGCA target; other
-      // values are kept as given.
+      // values are kept as given. An old Intel GPU name, e.g. pvc from
+      // -march=pvc, has no IGCA target.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice = ID.isIntelGPUPhysicalDevice();
+      bool IsIGCADevice =
+          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);

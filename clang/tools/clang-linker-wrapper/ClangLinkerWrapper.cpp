@@ -675,6 +675,15 @@ static StringRef getIntelGPUName(StringRef Code) {
   return getOclocDeviceName(Name.empty() ? Code : Name);
 }
 
+/// Returns true if \p IsSupported is true for the name of every Intel GPU in
+/// --code, e.g. "pvc" for "xe-pvc" or "xe_12.60.7".
+static bool allIntelGPUsInCode(const ArgList &Args,
+                               function_ref<bool(StringRef)> IsSupported) {
+  return llvm::all_of(Args.filtered(OPT_code_EQ), [&](const Arg *A) {
+    return IsSupported(getIntelGPUName(A->getValue()));
+  });
+}
+
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
 /// CPU or GPU: for a SPIR AOT \p Triple, or for an IGCA target with Intel GPUs.
 static bool isSPIRAOTImage(const ArgList &LinkerArgs,
@@ -1068,16 +1077,13 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   // For an IGCA target, ocloc compiles for the Intel GPUs in --code, so every
-  // one of them must support the bfloat16 extensions.
+  // one of them must support the bfloat16 extensions. Only CRI does, while
+  // more GPUs get the native bfloat16 library in linkDevice(), as for
+  // spir64_gen.
   bool BFloat16 =
       isIGCATargetAOT(Args)
-          ? llvm::all_of(Args.filtered(OPT_code_EQ),
-                         [](const Arg *A) {
-                           return llvm::offloading::supportsBFloat16(
-                               getIntelGPUName(A->getValue()));
-                         })
-          : llvm::offloading::supportsBFloat16(
-                Args.getLastArgValue(OPT_arch_EQ));
+          ? allIntelGPUsInCode(Args, offloading::supportsBFloat16)
+          : offloading::supportsBFloat16(Args.getLastArgValue(OPT_arch_EQ));
   getTripleBasedSPIRVTransOpts(CmdArgs, Triple, BFloat16);
   for (const Arg *A : Args.filtered(OPT_llvm_spirv_arg_EQ))
     CmdArgs.push_back(A->getValue());
@@ -2041,17 +2047,16 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
   // library now, native only if every GPU supports it. For SPIR-V images the
   // SYCL runtime picks one instead. Device code compiled with the old
   // offloading model already gets one from DefaultDeviceLibs.
-  if (isIGCATargetAOT(Args) && !Args.hasArg(OPT_sycl_no_offloadlib) &&
+  StringRef DeviceLibDir =
+      Args.getLastArgValue(OPT_sycl_device_library_location_EQ);
+  if (!DeviceLibDir.empty() && isIGCATargetAOT(Args) &&
+      !Args.hasArg(OPT_sycl_no_offloadlib) &&
       llvm::none_of(DefaultDeviceLibs, [](StringRef Lib) {
         return sys::path::filename(Lib).contains("bfloat16");
       })) {
     bool NativeBF16 =
-        llvm::all_of(Args.filtered(OPT_code_EQ), [](const Arg *A) {
-          return offloading::isSYCLOclocDeviceWithNativeBF16(
-              getIntelGPUName(A->getValue()));
-        });
-    SmallString<128> BF16Lib(
-        Args.getLastArgValue(OPT_sycl_device_library_location_EQ));
+        allIntelGPUsInCode(Args, offloading::isSYCLOclocDeviceWithNativeBF16);
+    SmallString<128> BF16Lib(DeviceLibDir);
     sys::path::append(BF16Lib, NativeBF16 ? "libsycl-native-bfloat16.bc"
                                           : "libsycl-fallback-bfloat16.bc");
     if (sys::fs::exists(BF16Lib))
@@ -2646,7 +2651,8 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // options for this triple go into AOTDeviceArgs (token vector) or get
   // folded into CompileLinkOptions (flat string). Nothing enforces
   // agreement between the two.
-  if (isSPIRAOTImage(LinkerArgs, Triple)) {
+  const bool IsAOT = isSPIRAOTImage(LinkerArgs, Triple);
+  if (IsAOT) {
     AOTOptions = CompileLinkOptions.first;
     if (!CompileLinkOptions.second.empty()) {
       if (!AOTOptions.empty())
@@ -2654,9 +2660,8 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
       AOTOptions += CompileLinkOptions.second;
     }
   }
-  StringRef BackendOptions = isSPIRAOTImage(LinkerArgs, Triple)
-                                 ? StringRef(AOTOptions)
-                                 : StringRef(CompileLinkOptions.first);
+  StringRef BackendOptions =
+      IsAOT ? StringRef(AOTOptions) : StringRef(CompileLinkOptions.first);
 
   // Detect whether the user already specified "-device <arch>" via
   // -Xsycl-target-backend, either embedded in the image string above or

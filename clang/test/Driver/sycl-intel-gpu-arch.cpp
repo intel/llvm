@@ -2,7 +2,7 @@
 
 /// A device job is named after the IGCA target of an Intel GPU, e.g. igca_40r
 /// for xe-bmg-g21.
-// RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-bmg-g21 \
 // RUN:   --offload-arch=xe-dg2 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-SYCL %s
@@ -13,7 +13,7 @@
 /// device image for its IGCA target, with all names kept as given. The image is
 /// compiled ahead of time for these Intel GPUs, so it gets the compile-opts of
 /// spir64_gen, which has none for them.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   --offload-arch=xe-arl-u --offload-arch=xe_12.70.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-AS-GIVEN %s
@@ -21,51 +21,52 @@
 
 /// The devices are sorted, so that objects compiled for the same devices in any
 /// order have the same list.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-h,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-SORTED %s
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-SORTED %s
 // CHK-SORTED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-h,code=xe-mtl-u"{{$}}
 
 /// An IGCA target given directly together with one of its Intel GPUs gives one
 /// device compile, which lists that GPU.
-// RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED-PHASES %s
 // CHK-MIXED-PHASES: offload, "device-sycl (spirv64-unknown-unknown:igca_30r)"
 // CHK-MIXED-PHASES-NOT: device-sycl (spirv
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED %s
 // CHK-MIXED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u"{{$}}
 
 /// The compile-opts of an image compiled ahead of time for xe-pvc are those of
 /// spir64_gen for pvc, which ocloc takes as given.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PVC-OPTS %s
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc -O0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PVC-OPTS-O0 %s
 // CHK-PVC-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
 // CHK-PVC-OPTS-O0: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode -options -cl-opt-disable"{{$}}
 /// The numeric name of xe-pvc gets the same compile-opts.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60.7 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PVC-NUMERIC-OPTS %s
 // CHK-PVC-NUMERIC-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe_12.60.7,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
 
 /// -fsycl-fp64-conv-emu is kept for an IGCA target with Intel GPUs, which is
 /// compiled ahead of time, and ignored with a warning for an IGCA target alone.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -fsycl-fp64-conv-emu -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-FP64-AOT %s
-// CHK-FP64-AOT-NOT: warning: '-fsycl-fp64-conv-emu'
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-AOT %s \
+// RUN:       --implicit-check-not="warning: '-fsycl-fp64-conv-emu'"
 // CHK-FP64-AOT: "-fsycl-is-device"{{.*}} "-fsycl-fp64-conv-emu"
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// CHK-FP64-AOT: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,compile-opts=-options -ze-fp64-gen-conv-emu"{{$}}
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r \
 // RUN:   -fsycl-fp64-conv-emu -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-FP64-JIT %s
@@ -74,31 +75,36 @@
 
 /// ocloc gets the GPUs from --offload-arch, so a -device from the user is an
 /// error.
-// RUN: not %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -Xsycl-target-backend "-device pvc" -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
-// RUN: not %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -Xsycl-target-backend=spirv64-unknown-unknown "-device pvc" -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
 // CHK-USER-DEVICE: error: unsupported option '-device' for target 'xe-mtl-u'
-// RUN: not %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h \
 // RUN:   -Xsycl-target-backend "-device pvc" -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE-TWO %s
 // CHK-USER-DEVICE-TWO: error: unsupported option '-device' for target 'xe-mtl-h,xe-mtl-u'
+/// The same with "-device" and its value given as two separate values.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
+// RUN:   -Xsycl-target-backend -device -Xsycl-target-backend pvc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
 
 /// An IGCA target given directly lists no devices, and its SPIR-V image gets
 /// the JIT compile-opts for the default GRF mode.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-IGCA-ONLY %s
 // CHK-IGCA-ONLY: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,compile-opts=
 
 /// -Xarch_ names the IGCA target of the device compile, not an Intel GPU, as
 /// one device compile can be for several Intel GPUs.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc -Xarch_igca_20ca -DFOO -Xarch_xe-pvc -DBAR \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-XARCH %s
 // CHK-XARCH: warning: argument unused during compilation: '-Xarch_xe-pvc -DBAR'
@@ -108,7 +114,7 @@
 
 /// Static libraries are searched for the IGCA target of an Intel GPU, once for
 /// Intel GPUs that share it.
-// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-EXTRACT %s
 // CHK-EXTRACT: clang-linker-wrapper"
@@ -117,32 +123,39 @@
 
 /// Without --offload-targets, an Intel GPU (by name or numeric name), an IGCA
 /// target or "generic" picks SPIR-V of the host's width, and the Intel GPUs that
-/// share an IGCA target give one device job. On sycl-web, an Intel CPU instead
-/// keeps the SPIR AOT triple from OffloadArchToTriple (spir64_x86_64), and
-/// --offload-arch with -fsycl requires --offload-new-driver.
-// RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
+/// share an IGCA target give one device job. An Intel CPU instead keeps the
+/// SPIR AOT triple from OffloadArchToTriple (spir64_x86_64).
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 --offload-arch=graniterapids \
 // RUN:   --offload-arch=generic --offload-arch=igca_20ca --offload-arch=xe_12.60.7 \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NO-TARGETS %s
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:generic)"
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spir64_x86_64-unknown-unknown:graniterapids)"
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)"
-// CHK-NO-TARGETS-NOT: device-sycl (spir64_gen
-// RUN: %clang --offload-new-driver -ccc-print-phases --target=i386-unknown-linux-gnu -fsycl \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NO-TARGETS %s \
+// RUN:       --implicit-check-not="device-sycl (spir64_gen"
+// CHK-NO-TARGETS: offload, "device-sycl (spir64_x86_64-unknown-unknown:graniterapids)"
+// CHK-NO-TARGETS: offload, "device-sycl (spirv64-unknown-unknown:generic)"
+// CHK-NO-TARGETS: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
+// CHK-NO-TARGETS: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)"
+// CHK-NO-TARGETS: assembler, {{.*}}, object, (host-sycl)
+// RUN: %clang -ccc-print-phases --target=i386-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=igca_20ca -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-32 %s
+// RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-32 %s \
+// RUN:       --implicit-check-not="device-sycl (spir64"
 // CHK-NO-TARGETS-32: offload, "device-sycl (spirv32-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-32-NOT: device-sycl (spir
 /// Two aliases of one device make one device job, and --no-offload-arch
 /// removes a name.
-// RUN: %clang --offload-new-driver -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u --offload-arch=xe-arl-u --offload-arch=xe-pvc \
 // RUN:   --no-offload-arch=xe-pvc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-AS-GIVEN %s
-// CHK-NO-TARGETS-AS-GIVEN-NOT: igca_20ca
+// RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-AS-GIVEN %s \
+// RUN:       --implicit-check-not=igca_20ca --implicit-check-not="device-sycl (spir64"
 // CHK-NO-TARGETS-AS-GIVEN: offload, "device-sycl (spirv64-unknown-unknown:igca_30r)"
-// CHK-NO-TARGETS-AS-GIVEN-NOT: device-sycl (spir
+
+/// An old Intel GPU name from the legacy -march option has no IGCA target, so
+/// it is kept as given.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   --offload-targets=spirv64-unknown-unknown -Xarch_device -march=pvc \
+// RUN:   --no-offloadlib -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-MARCH-OLD-NAME %s
+// CHK-MARCH-OLD-NAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=pvc,kind=sycl
 
 /// As for CUDA and HIP, -foffload-via-llvm gives the inferred target the LLVM
 /// environment.
@@ -159,89 +172,83 @@
 
 /// On a plain SPIR-V target, a SYCL device must be an Intel GPU or CPU, an IGCA
 /// target (e.g. igca_20ca) or "generic".
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pcv -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH %s
 // CHK-BAD-ARCH: error: unsupported SYCL gpu architecture: xe-pcv
-/// An old Intel GPU name (e.g. bmg_g21) is rejected in favor of the Intel GPU
-/// name.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=bmg_g21 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-SPELLING %s
-// CHK-SYCL-SPELLING: error: 'bmg_g21' is not supported with '--offload-arch'; use '--offload-arch=xe-bmg-g21'
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60. -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-NUM %s
 // CHK-BAD-ARCH-NUM: error: unsupported SYCL gpu architecture: xe_12.60.
 
 /// A GPU from another vendor is not a SYCL device on a plain SPIR-V target.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=sm_80 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-OTHER-VENDOR -DARCH=sm_80 %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=gfx906 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-OTHER-VENDOR -DARCH=gfx906 %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=gfx90a:xnack+ -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-OTHER-VENDOR -DARCH=gfx90a:xnack+ %s
 // CHK-OTHER-VENDOR: error: unsupported SYCL gpu architecture: [[ARCH]]
 // CHK-OTHER-VENDOR-NOT: llvm-offload-binary
 
 /// A numeric name names no device unless the list has its GPU IP version.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_40.11.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-UNLISTED %s
 // CHK-BAD-ARCH-UNLISTED: error: unsupported SYCL gpu architecture: xe_40.11.0
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe_40.11.0 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-UNLISTED-INFER %s
 // CHK-BAD-ARCH-UNLISTED-INFER: error: unsupported offload gpu architecture: xe_40.11.0
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc:garbage -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-SUFFIX %s
 // CHK-BAD-ARCH-SUFFIX: error: unsupported SYCL gpu architecture: xe-pvc:garbage
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic:foo -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-GENERIC %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=generic:foo -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-GENERIC %s
 // CHK-BAD-GENERIC: error: unsupported SYCL gpu architecture: generic:foo
 
 /// As for CUDA and HIP, --no-offload-arch is checked too when the target is
 /// given.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc \
 // RUN:   --no-offload-arch=foo -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-NO-ARCH %s
 // CHK-BAD-NO-ARCH: error: unsupported SYCL gpu architecture: foo
 
 /// Only a plain SPIR-V target is checked.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-intel --offload-arch=foo -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-CHECKED %s
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-amdhsa --offload-arch=foo -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-CHECKED %s
 // CHK-NOT-CHECKED-NOT: error:
 
 /// An Intel name needs a plain SPIR-V target.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-intel --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-intel %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-amd-amdhsa --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-amd-amdhsa %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-amdhsa --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-unknown-amdhsa %s
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-intel --offload-arch=graniterapids -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=graniterapids -DTRIPLE=spirv64-intel %s
 // CHK-NOT-PLAIN: error: the target architecture '[[ARCH]]' is not supported by the target '[[TRIPLE]]'
 
 /// An Intel CPU is accepted on a plain SPIR-V target.
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=graniterapids \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-GOOD-ARCH %s
 // CHK-GOOD-ARCH: offload, "device-sycl (spirv64-unknown-unknown:graniterapids)"
