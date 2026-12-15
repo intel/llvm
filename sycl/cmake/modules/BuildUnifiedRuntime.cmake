@@ -254,14 +254,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
 
   # Files installed by the subbuild. These are declared as byproducts so that
   # the copy commands below can depend on them.
-  set(URD_BYPRODUCTS)
-  list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_loaderd.lib)
+  set(URD_INSTALL_BYPRODUCTS)
+  list(APPEND URD_INSTALL_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_loaderd.lib)
   # Static adapters that are linked into the static loader, and whether any of
   # them is a Level Zero adapter (which additionally needs ze_loader).
   set(_urd_static_adapters)
   set(_urd_static_l0 FALSE)
   if(UR_STATIC_LOADER)
-    list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_commond.lib)
+    list(APPEND URD_INSTALL_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ur_commond.lib)
     foreach(adapter ${_urd_adapters})
       ur_adapter_is_static(${adapter} adapter_is_static)
       # The Level Zero adapters use the abbreviated build flags
@@ -283,32 +283,33 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
       endif()
     endforeach()
     if(_urd_static_l0)
-      list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ze_loader.lib)
+      list(APPEND URD_INSTALL_BYPRODUCTS ${URD_INSTALL_DIR}/lib/ze_loader.lib)
     endif()
   endif()
   # A static UMF and its private helper archives aren't installed, but are
   # copied from the subbuild's lib directory.
+  set(URD_BUILD_BYPRODUCTS)
   if(NOT UMF_BUILD_SHARED_LIBRARY)
     foreach(_umf_lib umf umf_ba umf_utils umf_coarse)
-      list(APPEND URD_BYPRODUCTS ${URD_BINARY_DIR}/lib/${_umf_lib}.lib)
+      list(APPEND URD_BUILD_BYPRODUCTS ${URD_BINARY_DIR}/lib/${_umf_lib}.lib)
     endforeach()
   endif()
   if(NOT UR_STATIC_LOADER)
-    list(APPEND URD_BYPRODUCTS ${URD_INSTALL_DIR}/bin/ur_loaderd.dll)
+    list(APPEND URD_INSTALL_BYPRODUCTS ${URD_INSTALL_DIR}/bin/ur_loaderd.dll)
   endif()
   # The .lib is the static archive of a static adapter or the import library of
   # a shared one; only shared adapters have a DLL.
   foreach(adapter ${_urd_adapters})
-    list(APPEND URD_BYPRODUCTS
+    list(APPEND URD_INSTALL_BYPRODUCTS
       ${URD_INSTALL_DIR}/lib/ur_adapter_${adapter}d.lib)
     ur_adapter_is_static(${adapter} adapter_is_static)
     if(NOT adapter_is_static)
-      list(APPEND URD_BYPRODUCTS
+      list(APPEND URD_INSTALL_BYPRODUCTS
         ${URD_INSTALL_DIR}/bin/ur_adapter_${adapter}d.dll)
     endif()
   endforeach()
   if(UMF_BUILD_SHARED_LIBRARY)
-    list(APPEND URD_BYPRODUCTS
+    list(APPEND URD_INSTALL_BYPRODUCTS
       ${URD_INSTALL_DIR}/bin/umfd.dll
       ${URD_INSTALL_DIR}/lib/umfd.lib)
   endif()
@@ -318,10 +319,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
   # install-unified-runtime-libraries target to install the UR runtime
   # libraries. The full build is required because the install target does not
   # depend on everything it installs, e.g. umfd.lib.
-  #
-  # Both steps are part of the build step, rather than the install step, so
-  # that the installed files can be declared with BUILD_BYPRODUCTS
-  # (INSTALL_BYPRODUCTS requires CMake 3.26).
   #
   # BUILD_ALWAYS makes the subbuild run on every build, so that it checks
   # whether its own sources are out of date. Without it, the build step only
@@ -333,12 +330,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL Windows)
     BINARY_DIR ${URD_BINARY_DIR}
     INSTALL_DIR ${URD_INSTALL_DIR}
     BUILD_ALWAYS ON
-    BUILD_BYPRODUCTS ${URD_BYPRODUCTS}
     BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Debug
-    COMMAND ${CMAKE_COMMAND}
+    BUILD_BYPRODUCTS ${URD_BUILD_BYPRODUCTS}
+    INSTALL_COMMAND ${CMAKE_COMMAND}
       --build <BINARY_DIR> --config Debug
       --target install-unified-runtime-libraries
-    INSTALL_COMMAND ""
+    INSTALL_BYPRODUCTS ${URD_INSTALL_BYPRODUCTS}
     CMAKE_CACHE_ARGS
       -DCMAKE_BUILD_TYPE:STRING=Debug
       -DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDebugDLL
