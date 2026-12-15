@@ -1,7 +1,6 @@
 // The LSC typed-surface "quad" messages are supported on Xe2 and later.
 // REQUIRES: aspect-ext_intel_legacy_image
-// UNSUPPORTED: gpu-intel-gen12 || gpu-intel-dg2
-// UNSUPPORTED-INTENDED: The LSC typed-surface messages require Xe2 or later.
+// REQUIRES: arch-intel_gpu_bmg_g21 || arch-intel_gpu_bmg_g31 || arch-intel_gpu_lnl_m || arch-intel_gpu_ptl_u || arch-intel_gpu_ptl_h || arch-intel_gpu_wcl || arch-intel_gpu_nvl_u || arch-intel_gpu_nvl_s || arch-intel_gpu_nvl_p || arch-intel_gpu_cri
 // REQUIRES: windows, vulkan, level_zero, level_zero_dev_kit
 
 // RUN: %{build} %level_zero_options %link-vulkan -o %t.out
