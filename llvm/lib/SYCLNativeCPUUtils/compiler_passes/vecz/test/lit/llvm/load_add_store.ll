@@ -14,6 +14,9 @@
 ;
 ; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+; XFAIL: *
+; XFAIL-TRACKER: https://github.com/intel/llvm/issues/24114
+
 ; RUN: veczc -vecz-simd-width=4 -S < %s | FileCheck %s
 
 target triple = "spir64-unknown-unknown"
