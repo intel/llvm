@@ -668,6 +668,13 @@ static StringRef getOclocDeviceName(StringRef Code) {
   return Code;
 }
 
+/// Returns the name of the Intel GPU \p Code from --code without the "xe-"
+/// prefix, so that a numeric name also matches, e.g. "xe_12.60.7" -> "pvc".
+static StringRef getIntelGPUName(StringRef Code) {
+  StringRef Name = llvm::IntelGPU::getArchName(llvm::IntelGPU::parseArch(Code));
+  return getOclocDeviceName(Name.empty() ? Code : Name);
+}
+
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
 /// CPU or GPU: for a SPIR AOT \p Triple, or for an IGCA target with Intel GPUs.
 static bool isSPIRAOTImage(const ArgList &LinkerArgs,
@@ -988,12 +995,12 @@ runSYCLPostLinkLibrary(ArrayRef<StringRef> InputFiles, const ArgList &Args,
 }
 
 /// Add any llvm-spirv option that relies on a specific Triple in addition
-/// to user supplied options.
+/// to user supplied options. \p BFloat16 enables the bfloat16 extensions.
 /// NOTE: Any changes made here should be reflected in the similarly named
 /// function in clang/lib/Driver/ToolChains/Clang.cpp.
 static void
 getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
-                             const llvm::Triple Triple, StringRef Arch) {
+                             const llvm::Triple Triple, bool BFloat16) {
   bool IsCPU = Triple.isSPIR() &&
                Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64;
   TranslatorArgs.push_back("-spirv-debug-info-version=nonsemantic-shader-200");
@@ -1042,8 +1049,7 @@ getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
   // StringRefs stored in TranslatorArgs.
   static const std::string CRIExtArg =
       BaseExtArg + ",+SPV_KHR_bfloat16,+SPV_INTEL_16bit_atomics";
-  TranslatorArgs.push_back(
-      llvm::offloading::supportsBFloat16(Arch) ? CRIExtArg : BaseExtArg);
+  TranslatorArgs.push_back(BFloat16 ? CRIExtArg : BaseExtArg);
 }
 
 /// Run LLVM to SPIR-V translation.
@@ -1061,8 +1067,18 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
-  getTripleBasedSPIRVTransOpts(CmdArgs, Triple,
-                               Args.getLastArgValue(OPT_arch_EQ));
+  // For an IGCA target, ocloc compiles for the Intel GPUs in --code, so every
+  // one of them must support the bfloat16 extensions.
+  bool BFloat16 =
+      isIGCATargetAOT(Args)
+          ? llvm::all_of(Args.filtered(OPT_code_EQ),
+                         [](const Arg *A) {
+                           return llvm::offloading::supportsBFloat16(
+                               getIntelGPUName(A->getValue()));
+                         })
+          : llvm::offloading::supportsBFloat16(
+                Args.getLastArgValue(OPT_arch_EQ));
+  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, BFloat16);
   for (const Arg *A : Args.filtered(OPT_llvm_spirv_arg_EQ))
     CmdArgs.push_back(A->getValue());
   CmdArgs.push_back("-o");
@@ -2029,13 +2045,10 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
       llvm::none_of(DefaultDeviceLibs, [](StringRef Lib) {
         return sys::path::filename(Lib).contains("bfloat16");
       })) {
-    // Look at the GPU name, so that "xe_12.60.7" counts as "xe-pvc".
     bool NativeBF16 =
         llvm::all_of(Args.filtered(OPT_code_EQ), [](const Arg *A) {
-          StringRef Name = llvm::IntelGPU::getArchName(
-              llvm::IntelGPU::parseArch(A->getValue()));
           return offloading::isSYCLOclocDeviceWithNativeBF16(
-              getOclocDeviceName(Name.empty() ? A->getValue() : Name));
+              getIntelGPUName(A->getValue()));
         });
     SmallString<128> BF16Lib(
         Args.getLastArgValue(OPT_sycl_device_library_location_EQ));

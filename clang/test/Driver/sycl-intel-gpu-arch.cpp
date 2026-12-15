@@ -82,7 +82,12 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -Xsycl-target-backend=spirv64-unknown-unknown "-device pvc" -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
-// CHK-USER-DEVICE: error: unsupported option '-device' for target 'igca_30r'
+// CHK-USER-DEVICE: error: unsupported option '-device' for target 'xe-mtl-u'
+// RUN: not %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h \
+// RUN:   -Xsycl-target-backend "-device pvc" -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE-TWO %s
+// CHK-USER-DEVICE-TWO: error: unsupported option '-device' for target 'xe-mtl-h,xe-mtl-u'
 
 /// An IGCA target given directly lists no devices, and its SPIR-V image gets
 /// the JIT compile-opts for the default GRF mode.

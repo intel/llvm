@@ -121,6 +121,27 @@
 // RUN:   | FileCheck %s --check-prefix=BF16-NATIVE-NUMERIC
 // BF16-NATIVE-NUMERIC: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
 // BF16-NATIVE-NUMERIC: ocloc{{.*}} -device 12.60.7
+
+/// llvm-spirv enables the bfloat16 extensions only if every Intel GPU for the
+/// IGCA target supports them, also for a numeric name.
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe-cri --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-cri.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-cri.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SPV-BF16
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe_35.11.0 --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-cri-numeric.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-cri-numeric.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SPV-BF16
+// SPV-BF16: llvm-spirv{{.*}},+SPV_KHR_bfloat16,+SPV_INTEL_16bit_atomics
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SPV-NO-BF16
+// SPV-NO-BF16: llvm-spirv
+// SPV-NO-BF16-NOT: SPV_KHR_bfloat16
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \

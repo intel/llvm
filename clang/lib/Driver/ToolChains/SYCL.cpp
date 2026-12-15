@@ -1706,6 +1706,8 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       if (A->getOption().matches(options::OPT_O0))
         BeArgs.push_back("-cl-opt-disable");
   StringRef RegAllocModeOptName = "-ftarget-register-alloc-mode=";
+  // The options from -Xsycl-target-backend for this triple.
+  ArgStringList UserBackendArgs = getBackendArgsForTriple(Args, Triple);
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
@@ -1741,7 +1743,6 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // If -ftarget-register-alloc-mode is not specified, the default is
     // pvc:default on Windows and and pvc:auto otherwise when -device pvc is
     // provided by the user.
-    ArgStringList TargArgs = getBackendArgsForTriple(Args, Triple);
     // Check for any -device settings.
     std::string DevArg;
     // AOTDevices may be spelled e.g. "xe-pvc" or "xe_12.60.7".
@@ -1749,7 +1750,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
     };
     if (IsJIT || Device == "pvc" || llvm::any_of(AOTDevices, IsPVC) ||
-        hasPVCDevice(TargArgs, DevArg)) {
+        hasPVCDevice(UserBackendArgs, DevArg)) {
       // The -device option passed in by the user may not be 'pvc'. Use the
       // value provided by the user if it was specified.
       StringRef DeviceName = "pvc";
@@ -1765,10 +1766,10 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     }
   }
   // ocloc gets the GPUs of an IGCA target from --offload-arch, so a -device
-  // from the user would conflict.
-  if (IsIGCAAOT && !getDeviceArg(getBackendArgsForTriple(Args, Triple)).empty())
+  // from the user would conflict. Name the GPUs as given in --offload-arch.
+  if (IsIGCAAOT && !getDeviceArg(UserBackendArgs).empty())
     getDriver().Diag(diag::err_drv_unsupported_opt_for_target)
-        << "-device" << Device;
+        << "-device" << llvm::join(AOTDevices, ",");
   if (IsGen) {
     // For GEN (spir64_gen) we have implied -device settings given usage
     // of intel_gpu_ as a target.  Handle those here, and also check that no
