@@ -668,8 +668,9 @@ static StringRef getOclocDeviceName(StringRef Code) {
   return Code;
 }
 
-/// Returns the name of the Intel GPU \p Code from --code without the "xe-"
-/// prefix, so that a numeric name also matches, e.g. "xe_12.60.7" -> "pvc".
+/// Returns the name of the Intel GPU \p Code from --code without the "xe-" or
+/// "xe_" prefix, so that a numeric name also matches, e.g. "xe_12.60.7" ->
+/// "pvc".
 static StringRef getIntelGPUName(StringRef Code) {
   StringRef Name = llvm::IntelGPU::getArchName(llvm::IntelGPU::parseArch(Code));
   return getOclocDeviceName(Name.empty() ? Code : Name);
@@ -728,6 +729,14 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
   return *TempFileOrErr;
 }
 
+/// Returns true if SYCL device code for \p Triple keeps native specialization
+/// constants. IGCA targets keep them, also with Intel GPUs, so only the triple
+/// is checked.
+static bool supportsNativeSpecConsts(const llvm::Triple &Triple) {
+  return !Triple.isNVPTX() && !Triple.isAMDGCN() && !Triple.isSPIRAOT() &&
+         !Triple.isNativeCPU();
+}
+
 /// \brief Creates and configures PostLinkSettings for SYCL post-link
 /// processing.
 ///
@@ -744,10 +753,7 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
 static sycl_post_link::PostLinkSettings
 getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   sycl_post_link::PostLinkSettings Settings;
-  // IGCA targets keep native specialization constants, also with Intel GPUs,
-  // so check only the triple.
-  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
-                              !Triple.isSPIRAOT() && !Triple.isNativeCPU());
+  bool SpecConstsSupported = supportsNativeSpecConsts(Triple);
   if (SpecConstsSupported)
     Settings.SpecConstMode = SpecConstantsPass::HandlingMode::native;
   else
@@ -811,10 +817,7 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
                                SmallVector<StringRef, 8> &PostLinkArgs,
                                const llvm::Triple Triple) {
   const llvm::Triple HostTriple(Args.getLastArgValue(OPT_host_triple_EQ));
-  // IGCA targets keep native specialization constants, also with Intel GPUs,
-  // so check only the triple.
-  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
-                              !Triple.isSPIRAOT() && !Triple.isNativeCPU());
+  bool SpecConstsSupported = supportsNativeSpecConsts(Triple);
   if (SpecConstsSupported)
     PostLinkArgs.push_back("-spec-const=native");
   else
@@ -2696,6 +2699,13 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
               std::next(DeviceTok) != CompileArgsSplit.end()
           ? *std::next(DeviceTok)
           : StringRef();
+  // ocloc compiles an IGCA target for the Intel GPUs in --code, so a -device
+  // in the options would give ocloc a second device list.
+  if (IsDevicePassedWithSyclTargetBackend && isIGCATargetAOT(LinkerArgs))
+    return createStringError(
+        "'-device' is not supported for '%s' with code '%s'",
+        LinkerArgs.getLastArgValue(OPT_arch_EQ).str().c_str(),
+        llvm::join(LinkerArgs.getAllArgValues(OPT_code_EQ), ",").c_str());
 
   // Only device code compiled with the old offloading model still needs the
   // default device libraries. Find them once for all modules.

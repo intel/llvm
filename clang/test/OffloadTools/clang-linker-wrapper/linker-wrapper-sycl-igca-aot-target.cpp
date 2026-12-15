@@ -36,6 +36,14 @@
 // OPTS-SAME: -from-ocloc
 // OPTS-SAME: -from-jit-link
 
+/// ocloc gets the Intel GPUs from --code, so a -device in the options is an
+/// error.
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   "--device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device bmg" \
+// RUN:   2>&1 | FileCheck %s --check-prefix=USER-DEVICE --implicit-check-not=ocloc
+// USER-DEVICE: error: '-device' is not supported for 'igca_30r' with code 'xe-mtl-u'
+
 /// Specialization constants stay native for an IGCA target, even when it is
 /// also compiled ahead of time, so no image with default values is made.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -109,8 +117,8 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc.o --dry-run \
 // RUN:   --sycl-device-library-location=%t-libs --sycl-no-offloadlib 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=BF16-NO-OFFLOADLIB
-// BF16-NO-OFFLOADLIB-NOT: bfloat16.bc
+// RUN:   | FileCheck %s --check-prefix=BF16-NO-OFFLOADLIB \
+// RUN:       --implicit-check-not=bfloat16.bc
 // BF16-NO-OFFLOADLIB: ocloc{{.*}} -device pvc
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe_12.60.7 --no-offloadlib \
@@ -148,11 +156,30 @@
 // RUN:   | FileCheck %s --check-prefix=BF16-FALLBACK
 // BF16-FALLBACK: llvm-link" --only-needed {{.*}}libsycl-fallback-bfloat16.bc
 // BF16-FALLBACK: ocloc{{.*}} -device mtl-u
+
+/// Both rules look at every Intel GPU in the code list. xe-cri supports the
+/// bfloat16 extensions and native bfloat16, but xe-mtl-u supports neither, so
+/// the image gets the fallback library and no extensions.
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe-cri --no-offloadlib -fsycl-device-only \
+// RUN:   -fno-sycl-instrument-device-code -o %t-cri-dev.bc
+// RUN: llvm-offload-binary -o %t-mixed.out \
+// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_60,kind=sycl,code=xe-cri,code=xe-mtl-u
+// RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-mixed.o \
+// RUN:   -fembed-offload-object=%t-mixed.out -x c /dev/null
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-mixed.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-MIXED \
+// RUN:       --implicit-check-not=SPV_KHR_bfloat16 \
+// RUN:       --implicit-check-not=libsycl-native-bfloat16.bc
+// BF16-MIXED: llvm-link" --only-needed {{.*}}libsycl-fallback-bfloat16.bc
+// BF16-MIXED: llvm-spirv
+// BF16-MIXED: ocloc{{.*}} -device cri,mtl-u
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=BF16-JIT
-// BF16-JIT-NOT: bfloat16.bc
+// RUN:   | FileCheck %s --check-prefix=BF16-JIT --implicit-check-not=bfloat16.bc
 // BF16-JIT: sycl-post-link" --device-lib-dir=
 
 template <typename KernelName, typename KernelType>

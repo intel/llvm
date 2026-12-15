@@ -882,6 +882,11 @@ private:
   /// error is emitted only once per driver invocation.
   mutable bool OffloadBundlerNotFoundDiagnosed = false;
 
+  /// Set once -fsycl-fp64-conv-emu has been reported as ignored for a SPIR-V
+  /// device compile, so that the warning is emitted only once per driver
+  /// invocation.
+  mutable bool SYCLFP64ConvEmuIgnoredDiagnosed = false;
+
   /// Offload sections reported by clang-offload-bundler -list for each input
   /// file, so that each file is inspected only once per driver invocation.
   mutable llvm::StringMap<llvm::SmallVector<std::string, 4>>

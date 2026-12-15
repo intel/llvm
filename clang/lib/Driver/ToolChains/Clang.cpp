@@ -6194,8 +6194,6 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
           !C.getIGCADevices(&getToolChain(), JA.getOffloadingArch().ArchName)
                .empty())
         A->render(Args, CmdArgs);
-      else if (Triple.isSPIRV())
-        D.Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
     }
 
     // Add the Unique ID prefix
@@ -11176,7 +11174,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
     // Ask to drop the virtual architecture code only for device code that is
     // compiled ahead of time, and keep it if the user also gave the IGCA
     // target itself in --offload-arch. The option is read only after the
-    // other checks, so it is reported as unused where it has no effect.
+    // other checks, so on spirv64 it is reported as unused where it has no
+    // effect, e.g. for igca_30r alone.
     bool DropVirtualArch =
         !Devices.empty() && !C.isRequestedIGCATarget(TC, Arch.ArchName) &&
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
@@ -12372,8 +12371,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // driver rejects it in --offload-arch but still builds the jobs.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL && !TC->getTriple().isSPIRAOT())
-          if (OffloadArch ID = StringToOffloadArch(Name);
-              ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind())
+          if (OffloadArch ID = StringToOffloadArch(Name); ID.hasIGCATarget())
             Name = OffloadArchToVirtualArchString(ID);
         // Intel GPUs that share an IGCA target ask for it once.
         if (ShouldExtract.insert(Name).second)

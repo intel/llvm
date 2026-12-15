@@ -95,6 +95,16 @@ TEST(OffloadArchTest, VirtualArch) {
   EXPECT_STREQ(OffloadArchToVirtualArchString(parse("sm_70")), "compute_70");
 }
 
+TEST(OffloadArchTest, HasIGCATarget) {
+  // An Intel GPU name or IP version has an IGCA target; an old Intel GPU name,
+  // an IGCA target itself and other GPUs do not.
+  EXPECT_TRUE(parse("xe-pvc").hasIGCATarget());
+  EXPECT_TRUE(parse("xe_12.60.7").hasIGCATarget());
+  EXPECT_FALSE(parse("pvc").hasIGCATarget());
+  EXPECT_FALSE(parse("igca_30r").hasIGCATarget());
+  EXPECT_FALSE(parse("sm_70").hasIGCATarget());
+}
+
 TEST(OffloadArchTest, Defaults) {
   EXPECT_STREQ(OffloadArchToString(OffloadArch::CudaDefault()), "sm_75");
   EXPECT_STREQ(OffloadArchToString(OffloadArch::HIPDefault()), "gfx906");

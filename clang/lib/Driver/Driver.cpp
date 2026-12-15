@@ -1596,8 +1596,8 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     for (Action::OffloadKind Kind : Kinds) {
       llvm::Triple TT =
           Kind == Action::OFK_SYCL ? getSYCLDeviceTriple(Target.str()) : Target;
-      // On SPIR-V, only an IGCA target with Intel GPUs supports it, which is
-      // known per device compile, so the SYCL device compile checks it.
+      // On SPIR-V, only Intel GPUs support it, which getOffloadArchs()
+      // checks.
       if (C.getInputArgs().hasArg(options::OPT_fsycl_fp64_conv_emu) &&
           !TT.isSPIRV() &&
           !(TT.isSPIRAOT() &&
@@ -8476,11 +8476,9 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
     llvm::DenseSet<StringRef> Targets;
     for (StringRef Arch : Archs) {
       // The device job for an Intel GPU is named after its IGCA target; other
-      // values are kept as given. An old Intel GPU name, e.g. pvc from
-      // -march=pvc, has no IGCA target.
+      // values, e.g. pvc from -march=pvc, are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice =
-          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
+      bool IsIGCADevice = ID.hasIGCATarget();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);
@@ -8488,6 +8486,15 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
         C.addIGCADevice(&TC, Target, Arch);
       else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
+      // On SPIR-V, only the device code for Intel GPUs is compiled ahead of
+      // time, so -fsycl-fp64-conv-emu is ignored for other values, e.g.
+      // generic or igca_30r.
+      if (!IsIGCADevice && TC.getTriple().isSPIRV() &&
+          !SYCLFP64ConvEmuIgnoredDiagnosed &&
+          Args.hasArg(options::OPT_fsycl_fp64_conv_emu)) {
+        Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
+        SYCLFP64ConvEmuIgnoredDiagnosed = true;
+      }
     }
     Archs = std::move(Targets);
   }

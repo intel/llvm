@@ -72,6 +72,14 @@
 // RUN:   | FileCheck -check-prefixes=CHK-FP64-JIT %s
 // CHK-FP64-JIT: warning: '-fsycl-fp64-conv-emu' option is supported only for AOT compilation of Intel GPUs
 // CHK-FP64-JIT-NOT: "-fsycl-fp64-conv-emu"
+/// The warning is given once, also for several values that ignore the option.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown \
+// RUN:   --offload-arch=igca_30r,igca_40r,generic,xe-mtl-u \
+// RUN:   -fsycl-fp64-conv-emu -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-ONCE %s
+// CHK-FP64-ONCE-COUNT-1: warning: '-fsycl-fp64-conv-emu' option is supported only for AOT compilation of Intel GPUs
+// CHK-FP64-ONCE-NOT: warning: '-fsycl-fp64-conv-emu'
 
 /// ocloc gets the GPUs from --offload-arch, so a -device from the user is an
 /// error.
@@ -83,17 +91,30 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -Xsycl-target-backend=spirv64-unknown-unknown "-device pvc" -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
-// CHK-USER-DEVICE: error: unsupported option '-device' for target 'xe-mtl-u'
+// CHK-USER-DEVICE: error: '-device' is not supported with '--offload-arch=xe-mtl-u'
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h \
 // RUN:   -Xsycl-target-backend "-device pvc" -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE-TWO %s
-// CHK-USER-DEVICE-TWO: error: unsupported option '-device' for target 'xe-mtl-h,xe-mtl-u'
+// CHK-USER-DEVICE-TWO: error: '-device' is not supported with '--offload-arch=xe-mtl-h,xe-mtl-u'
 /// The same with "-device" and its value given as two separate values.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -Xsycl-target-backend -device -Xsycl-target-backend pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
+/// The same with "-device=pvc". Other options that start with -device, e.g.
+/// -device_options, are not an error.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
+// RUN:   -Xsycl-target-backend -device=pvc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
+// RUN:   -Xsycl-target-backend "-device_options mtl-u -ze-opt-large-register-file" \
+// RUN:   -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-DEVICE-OPTIONS %s \
+// RUN:       --implicit-check-not=error:
+// CHK-DEVICE-OPTIONS: compile-opts={{.*}}-device_options mtl-u -ze-opt-large-register-file
 
 /// An IGCA target given directly lists no devices, and its SPIR-V image gets
 /// the JIT compile-opts for the default GRF mode.

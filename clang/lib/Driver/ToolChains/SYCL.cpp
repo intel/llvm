@@ -463,13 +463,17 @@ static std::string getDeviceArg(const ArgStringList &CmdArgs) {
   return DeviceArg;
 }
 
-/// Returns true if \p CmdArgs has a -device option, e.g. "-device pvc", or
-/// "-device" and "pvc" given as two separate values.
+/// Returns true if \p CmdArgs has a -device option: "-device pvc",
+/// "-device=pvc", or "-device" and "pvc" given as two separate values.
+/// Other options that start with -device, e.g. -device_options, are not
+/// matched.
 static bool hasDeviceOption(const ArgStringList &CmdArgs) {
   for (StringRef Arg : CmdArgs) {
     SmallVector<StringRef> SplitArgs;
     Arg.split(SplitArgs, ' ');
-    if (llvm::is_contained(SplitArgs, "-device"))
+    if (llvm::any_of(SplitArgs, [](StringRef SplitArg) {
+          return SplitArg == "-device" || SplitArg.starts_with("-device=");
+        }))
       return true;
   }
   return false;
@@ -1726,8 +1730,8 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   // ocloc gets the GPUs of an IGCA target from --offload-arch, so a -device
   // from the user would conflict. Name the GPUs as given in --offload-arch.
   if (IsIGCAAOT && hasDeviceOption(UserBackendArgs))
-    getDriver().Diag(diag::err_drv_unsupported_opt_for_target)
-        << "-device" << llvm::join(AOTDevices, ",");
+    getDriver().Diag(diag::err_drv_sycl_device_with_offload_arch)
+        << llvm::join(AOTDevices, ",");
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
