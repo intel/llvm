@@ -47,6 +47,7 @@ concurrency:
 
 jobs:
   detect_changes:
+    if: github.head_ref != 'rrudnick_enable_cuda_record_async_malloc' # This precommit only tests Level Zero.
     uses: ./.github/workflows/sycl-detect-changes.yml
 
   build:

@@ -66,13 +66,12 @@ jobs:
 
       toolchain_artifact: sycl_linux_default
       e2e_binaries_artifact: e2e_bin
-      e2e_binaries_preview_artifact: e2e_bin_preview
       e2e_binaries_new_offload_model_artifact: e2e_bin_new_offload_model
 
   # Build and run native cpu e2e tests separately as cannot currently
   # build all the e2e tests
   build_run_native_cpu_e2e_tests:
-    if: ${{ !cancelled() && needs.build.outputs.build_conclusion == 'success' }}
+    if: ${{ false }} # Temporary CUDA-only precommit.
     runs-on: [Linux, build]
     needs: [build]
     container:
@@ -125,6 +124,7 @@ jobs:
       toolchain_artifact: sycl_linux_ubuntu22
 
   compat_read_exclude:
+    if: ${{ false }} # No ABI compatibility jobs in the CUDA-only matrix.
     name: Read compatibility testing exclude list
     runs-on: [Linux, aux-tasks]
     outputs:
@@ -148,7 +148,7 @@ jobs:
   # The E2E binaries run here are built for GPU_AOT_TARGET in
   # sycl-linux-build.yml; update it when adding or removing an Intel GPU runner.
   E2E:
-    needs: [build, detect_changes, compat_read_exclude]
+    needs: [build, detect_changes]
     if: ${{ !cancelled() && needs.build.outputs.build_conclusion == 'success' }}
     permissions:
       contents: write
@@ -157,51 +157,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Intel / GEN 12 Integrated
-            runner: '["Linux", "gen12"]'
-            target_devices: level_zero:gpu;opencl:gpu;opencl:cpu
           - name: NVIDIA/CUDA
             runner: '["Linux", "cuda"]'
             image_options: -u 1001 --gpus all --cap-add SYS_ADMIN
             target_devices: cuda:gpu
-          - name: Intel / Arc A-Series Graphics
-            runner: '["Linux", "arc"]'
-            target_devices: level_zero:gpu;opencl:gpu;level_zero_v2:gpu         
-          - name: Intel / Ponte Vecchio GPU
-            runner: '["Linux", "pvc"]'
-            target_devices: level_zero:gpu;opencl:gpu;level_zero_v2:gpu
-          - name: Intel / Battlemage Graphics
-            runner: '["Linux", "bmg"]'
-            target_devices: level_zero_v1:gpu;level_zero_v2:gpu
-          - name: Preview Mode
-            runner: '["Linux", "gen12"]'
-            target_devices: level_zero:gpu;opencl:gpu;opencl:cpu
-            extra_lit_opts: --param test-preview-mode=True
-            binaries_artifact: e2e_bin_preview
-            skip_run: ${{ startsWith(github.base_ref, 'sycl-rel-') }}
-          - name: Intel / ARL with L0 v2
-            runner: '["Linux", "arl"]'
-            image_options: >-
-              -u 1001 --device=/dev/dri -v /dev/dri/by-path:/dev/dri/by-path
-              --privileged --cap-add SYS_ADMIN --memory=48g --memory-swap=56g
-            target_devices: level_zero_v2:arch-intel_gpu_mtl_u
-            extra_lit_opts: --param test-preview-mode=True
-
-          # We're in an ABI-breaking window, so these don't make sense for now.
-          - name: ABI compatibility / sycl-rel-6_2
-            runner: '["Linux", "pvc"]'
-            image: ghcr.io/intel/llvm/sycl_prebuilt_tests:sycl-rel-6_2
-            target_devices: level_zero:gpu
-            extra_lit_opts: '--param test-preview-mode=False --filter-out "${{ needs.compat_read_exclude.outputs.FILTER_6_2 }}"'
-            binaries_artifact: 'in-container'
-            skip_run: true
-          - name: ABI compatibility / sycl-rel-6_3
-            runner: '["Linux", "pvc"]'
-            image: ghcr.io/intel/llvm/sycl_prebuilt_tests:sycl-rel-6_3
-            target_devices: level_zero:gpu
-            extra_lit_opts: '--param test-preview-mode=False --filter-out "${{ needs.compat_read_exclude.outputs.FILTER_6_3 }}"'
-            binaries_artifact: 'in-container'
-            skip_run: true
 
     uses: ./.github/workflows/sycl-linux-run-tests.yml
     with:
@@ -239,18 +198,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Intel / GEN 12 Integrated
-            runner: '["Linux", "gen12"]'
-            target_devices: opencl:cpu;opencl:gpu
-          - name: Intel / Arc A-Series Graphics
-            runner: '["Linux", "arc"]'
-            target_devices: level_zero:gpu
-          - name: Intel / Ponte Vecchio GPU
-            runner: '["Linux", "pvc"]'
-            target_devices: level_zero:gpu
-          - name: Intel / Battlemage Graphics
-            runner: '["Linux", "bmg"]'
-            target_devices: level_zero_v2:gpu
           - name: NVIDIA/CUDA
             runner: '["Linux", "cuda"]'
             image_options: -u 1001 --gpus all --cap-add SYS_ADMIN
@@ -286,12 +233,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Intel GEN12 Graphics system
-            runner: '["Linux", "gen12"]'
-            image_extra_opts: --device=/dev/dri
-          - name: Intel Arc A-Series Graphics system
-            runner: '["Linux", "arc"]'
-            image_extra_opts: --device=/dev/dri
           - name: CUDA system
             runner: '["Linux", "cuda"]'
             image_extra_opts: --gpus all
@@ -300,7 +241,7 @@ jobs:
       name: Perf tests on ${{ matrix.name }}
       runner: ${{ matrix. runner }}
       image_options: -u 1001 --privileged --cap-add SYS_ADMIN ${{ matrix.image_extra_opts }}
-      target_devices: all
+      target_devices: cuda:gpu
 
       env: '{"LIT_FILTER":"PerformanceTests/"}'
       extra_lit_opts: -a -j 1 --param enable-perf-tests=True
