@@ -343,20 +343,84 @@
 // CHK-OPENMP-SYCL-PHASES: [[#SYCL_DEV+3]]: backend, {[[#SYCL_DEV+2]]}, ir, (device-sycl)
 // CHK-OPENMP-SYCL-PHASES: offload, "device-sycl (spir64-unknown-unknown)" {[[#SYCL_DEV+3]]}, ir
 
-/// '--offload-arch' with '-fsycl' still requires the new offloading driver
-/// when no other offload kind implicitly enables it.
-// RUN: not %clangxx -### -fsycl --offload-arch=gfx900 -nogpulib \
+/// '--offload-arch' with '-fsycl' implies the new offloading driver.
+// RUN: %clangxx -### -fsycl --offload-arch=gfx900 -nogpulib \
+// RUN:          --no-offloadlib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER \
+// RUN:      --implicit-check-not=error: %s
+/// An explicit '--offload-new-driver' gives the same output.
+// RUN: %clangxx -### -fsycl --offload-new-driver --offload-arch=gfx900 \
+// RUN:          -nogpulib --no-offloadlib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER \
+// RUN:      --implicit-check-not=error: %s
+// CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: "-cc1" "-triple" "amdgpu{{[^"]*}}"{{.*}} "--offload-new-driver"
+// CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: llvm-offload-binary{{.*}} "--image={{.*}}arch=gfx900,kind=sycl
+// CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER: clang-linker-wrapper
+
+/// '--offload-arch' with an NVIDIA GPU and '-fsycl' also implies the new
+/// offloading driver.
+// RUN: %clangxx -### -fsycl --offload-arch=sm_80 -nogpulib --no-offloadlib \
 // RUN:          -fno-sycl-libspirv %s 2>&1 \
-// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER %s
-// CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER: error: '--offload-arch' is supported when '-fsycl' is set with '--offload-new-driver'
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NVPTX \
+// RUN:      --implicit-check-not=error: %s
+// CHK-OFFLOAD-ARCH-NVPTX: "-cc1" "-triple" "nvptx64-nvidia-cuda"{{.*}} "--offload-new-driver"
+// CHK-OFFLOAD-ARCH-NVPTX: clang-linker-wrapper
+
+/// '--offload-arch' with '-fsycl' given after '-fno-sycl' implies the new
+/// offloading driver.
+// RUN: %clangxx -### -fno-sycl -fsycl --offload-arch=gfx900 -nogpulib \
+// RUN:          --no-offloadlib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-IMPLIES-NEW-DRIVER \
+// RUN:      --implicit-check-not=error: %s
+
+/// '--offload-arch' with '-fsycl-device-only' or '-fsyclbin=' (without
+/// '-fsycl') also implies the new offloading driver.
+// RUN: %clangxx -### -fsycl-device-only --offload-arch=gfx900 -nogpulib \
+// RUN:          --no-offloadlib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-DEVICE-ONLY \
+// RUN:      --implicit-check-not=error: %s
+// CHK-OFFLOAD-ARCH-DEVICE-ONLY: "-cc1" "-triple" "amdgpu{{[^"]*}}"{{.*}} "--offload-new-driver"
+// RUN: %clangxx -### -fsyclbin=executable --offload-arch=gfx900 -nogpulib \
+// RUN:          --no-offloadlib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-SYCLBIN \
+// RUN:      --implicit-check-not=error: %s
+// CHK-OFFLOAD-ARCH-SYCLBIN: "-cc1" "-triple" "amdgpu{{[^"]*}}"{{.*}} "--offload-new-driver"
+
+/// '--offload-arch' with '-fsycl' and '--no-offload-new-driver' is an error.
+// RUN: not %clangxx -### -fsycl --no-offload-new-driver --offload-arch=gfx900 \
+// RUN:          -nogpulib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER \
+// RUN:      --implicit-check-not='legacy offloading driver' %s
+// CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER: error: '--offload-arch' is not supported for SYCL with '--no-offload-new-driver'
+
+/// '--offload-arch' with '-fsycl-device-only' or '-fsyclbin=' and
+/// '--no-offload-new-driver' is an error.
+// RUN: not %clangxx -### -fsycl-device-only --no-offload-new-driver \
+// RUN:          --offload-arch=gfx900 -nogpulib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER \
+// RUN:      --implicit-check-not='legacy offloading driver' %s
+// RUN: not %clangxx -### -fsyclbin=executable --no-offload-new-driver \
+// RUN:          --offload-arch=gfx900 -nogpulib -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NEEDS-NEW-DRIVER \
+// RUN:      --implicit-check-not='legacy offloading driver' %s
+
+/// '--offload-arch' with '-fno-sycl' given last does not imply the new
+/// offloading driver.
+// RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl -fno-sycl \
+// RUN:          --offload-arch=gfx900 -nogpulib -c %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-NO-SYCL %s
+// CHK-OFFLOAD-ARCH-NO-SYCL: warning: argument unused during compilation: '--offload-arch=gfx900'
+// CHK-OFFLOAD-ARCH-NO-SYCL-NOT: "--offload-new-driver"
+// CHK-OFFLOAD-ARCH-NO-SYCL: "-cc1" "-triple" "x86_64-unknown-linux-gnu"
+// CHK-OFFLOAD-ARCH-NO-SYCL-NOT: "--offload-new-driver"
 
 /// '--offload-arch' with '-fsycl' needs no explicit '--offload-new-driver'
 /// when OpenMP in the same invocation already enables it implicitly.
 // RUN: %clangxx -### -fsycl --offload-arch=gfx900 -nogpulib \
 // RUN:          --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:          -fno-sycl-libspirv -fopenmp -fopenmp-targets=spir64 %s 2>&1 \
-// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT %s
-// CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT-NOT: error: '--offload-arch' is supported when '-fsycl' is set with '--offload-new-driver'
+// RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT \
+// RUN:      --implicit-check-not=error: %s
 // CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT: llvm-offload-binary{{.*}} "--image={{.*}}triple=spir64-unknown-unknown,arch=gfx900,kind=sycl
 
 /// -fsycl-max-parallel-link-jobs is passed to clang-linker-wrapper as
@@ -365,6 +429,12 @@
 // RUN:          -fsycl-targets=intel_gpu_pvc -fsycl-device-code-split=per_kernel \
 // RUN:          --no-offloadlib -fno-sycl-instrument-device-code \
 // RUN:          -fno-sycl-libspirv %s 2>&1 \
+// RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s
+/// The same with an Intel GPU given by '--offload-arch', which implies
+/// '--offload-new-driver'.
+// RUN: %clangxx -### -fsycl -fsycl-max-parallel-link-jobs=4 --offload-arch=pvc \
+// RUN:          -fsycl-device-code-split=per_kernel --no-offloadlib \
+// RUN:          -fno-sycl-instrument-device-code -fno-sycl-libspirv %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s
 // CHK-PARALLEL-JOBS-NOT: argument unused during compilation: '-fsycl-max-parallel-link-jobs=4'
 // CHK-PARALLEL-JOBS: clang-linker-wrapper{{.*}} "--wrapper-jobs=4"

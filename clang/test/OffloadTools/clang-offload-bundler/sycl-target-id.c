@@ -40,6 +40,37 @@
 // RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-pvc
 // RUN: diff %t.tgt2 %t.res
 
+// Early AOT device images, as produced for -fsycl-targets=intel_gpu_* with
+// -fno-sycl-rdc -c, are bundled as spir64_gen_image entries with one image per
+// target ID. The last component is the target ID even for Intel GPUs that are
+// not known as an offload arch, so each target gets its own image when
+// unbundling; otherwise they would all get the image of the first of them.
+// RUN: echo 'ptl_h' > %t.ptl_h
+// RUN: echo 'ptl_u' > %t.ptl_u
+// RUN: echo 'wcl' > %t.wcl
+// RUN: echo 'nvl_p' > %t.nvl_p
+// RUN: clang-offload-bundler -type=o -input=%t.o -input=%t.ptl_h -input=%t.ptl_u -input=%t.wcl -input=%t.nvl_p -input=%t.tgt2 -output=%t.bundle.aot.o \
+// RUN:   -targets=host-x86_64-unknown-linux-gnu,sycl-spir64_gen_image-unknown-unknown-ptl_h,sycl-spir64_gen_image-unknown-unknown-ptl_u,sycl-spir64_gen_image-unknown-unknown-wcl,sycl-spir64_gen_image-unknown-unknown-nvl_p,sycl-spir64_gen_image-unknown-unknown-pvc
+// RUN: clang-offload-bundler -type=o -input=%t.bundle.aot.o -output=%t.res -unbundle \
+// RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-ptl_h
+// RUN: diff %t.ptl_h %t.res
+// RUN: clang-offload-bundler -type=o -input=%t.bundle.aot.o -output=%t.res -unbundle \
+// RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-ptl_u
+// RUN: diff %t.ptl_u %t.res
+// RUN: clang-offload-bundler -type=o -input=%t.bundle.aot.o -output=%t.res -unbundle \
+// RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-wcl
+// RUN: diff %t.wcl %t.res
+// RUN: clang-offload-bundler -type=o -input=%t.bundle.aot.o -output=%t.res -unbundle \
+// RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-nvl_p
+// RUN: diff %t.nvl_p %t.res
+// RUN: clang-offload-bundler -type=o -input=%t.bundle.aot.o -output=%t.res -unbundle \
+// RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-pvc
+// RUN: diff %t.tgt2 %t.res
+// A target ID with no image in the bundle is not given another target's image.
+// RUN: not clang-offload-bundler -type=o -input=%t.bundle.aot.o -output=%t.res -unbundle \
+// RUN:   -targets=sycl-spir64_gen_image-unknown-unknown-nvl_s 2>&1 | FileCheck %s --check-prefix=IMAGE-MISMATCH
+// IMAGE-MISMATCH: error: Can't find bundles for sycl-spir64_gen_image-unknown-unknown-nvl_s
+
 // A SYCL code object without a target ID is still compatible with any target
 // ID of the same triple, and vice versa.
 // RUN: clang-offload-bundler -type=ii -input=%t.host -input=%t.tgt1 -output=%t.bundle.noid.ii \

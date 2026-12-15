@@ -18,35 +18,73 @@
 #define MULTI_LLVM_MULTI_INSTRUCTIONS_H_INCLUDED
 
 #include <llvm/IR/Instructions.h>
-#include <multi_llvm/llvm_version.h>
+
+#include <optional>
 
 namespace multi_llvm {
 
 namespace detail {
 
-template <typename T = llvm::AtomicRMWInst::BinOp, typename = void>
-struct BinOpHelper;
+#define BINOPS()                                                               \
+  BINOP(Xchg, "xchg")                                                          \
+  BINOP(Add, "add")                                                            \
+  BINOP(Sub, "sub")                                                            \
+  BINOP(And, "and")                                                            \
+  BINOP(Nand, "nand")                                                          \
+  BINOP(Or, "or")                                                              \
+  BINOP(Xor, "xor")                                                            \
+  BINOP(Max, "max")                                                            \
+  BINOP(Min, "min")                                                            \
+  BINOP(UMax, "umax")                                                          \
+  BINOP(UMin, "umin")                                                          \
+  BINOP(FAdd, "fadd")                                                          \
+  BINOP(FSub, "fsub")                                                          \
+  BINOP(FMax, "fmax")                                                          \
+  BINOP(FMin, "fmin")                                                          \
+  BINOP(FMaximum, "fmaximum")                                                  \
+  BINOP(FMinimum, "fminimum")                                                  \
+  BINOP(FMaximumNum, "fmaximumnum")                                            \
+  BINOP(FMinimumNum, "fminimumnum")                                            \
+  BINOP(UIncWrap, "uincwrap")                                                  \
+  BINOP(UDecWrap, "udecwrap")                                                  \
+  BINOP(USubCond, "usubcond")                                                  \
+  BINOP(USubSat, "usubsat")
 
-// TODO Make this entirely version-based once we no longer have to account for
-// older LLVM 21 snapshots that use the LLVM 20 definition of
-// llvm::AtomicRMWInst::BinOp.
-#define LLVM 21
-#include <multi_llvm/instructions.inc>
-#undef LLVM
-#define LLVM 20
-#include <multi_llvm/instructions.inc>
-#undef LLVM
+inline std::optional<llvm::AtomicRMWInst::BinOp>
+consume_front_with_underscore(llvm::StringRef &String) {
+#define BINOP(BINOP, STR)                                                      \
+  if (String.consume_front(STR "_")) {                                         \
+    return llvm::AtomicRMWInst::BINOP;                                         \
+  }
+  BINOPS()
+#undef BINOP
+  return std::nullopt;
+}
+
+inline llvm::StringRef to_string(llvm::AtomicRMWInst::BinOp BinOp) {
+  switch (BinOp) {
+#define BINOP(BINOP, STR)                                                      \
+  case llvm::AtomicRMWInst::BINOP:                                             \
+    return STR;
+    BINOPS()
+#undef BINOP
+  case llvm::AtomicRMWInst::BAD_BINOP:
+    break;
+  }
+  llvm_unreachable("Unexpected BinOp");
+}
+
+#undef BINOPS
 
 } // namespace detail
 
 static std::optional<llvm::AtomicRMWInst::BinOp>
 consume_binop_with_underscore(llvm::StringRef &String) {
-  return multi_llvm::detail::BinOpHelper<>::consume_front_with_underscore(
-      String);
+  return multi_llvm::detail::consume_front_with_underscore(String);
 }
 
 static llvm::StringRef to_string(llvm::AtomicRMWInst::BinOp BinOp) {
-  return multi_llvm::detail::BinOpHelper<>::to_string(BinOp);
+  return multi_llvm::detail::to_string(BinOp);
 }
 
 } // namespace multi_llvm
