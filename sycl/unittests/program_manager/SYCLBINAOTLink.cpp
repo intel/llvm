@@ -85,7 +85,7 @@ private:
                      makeSymbolProps(ImportedSymbols));
     return sycl::unittest::MockDeviceImage{
         SYCL_DEVICE_BINARY_TYPE_NATIVE,
-        __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+        __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
         /*CompileOptions=*/"",
         /*LinkOptions=*/"",
         std::vector<unsigned char>{Magic},

@@ -11,7 +11,9 @@
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/Driver.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/Frontend/Offloading/SYCLBackendOptions.h"
 #include "llvm/SYCLLowerIR/DeviceConfigFile.hpp"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -347,9 +349,6 @@ bool SYCL::shouldDoPerObjectFileLinking(const Compilation &C) {
 static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
                              const llvm::Triple &Triple, const ToolChain &TC,
                              bool &UseNative) {
-  static llvm::SmallSet<StringRef, 8> GPUArchsWithNBF16{
-      "pvc",   "acm_g10", "acm_g11", "acm_g12", "bmg_g21", "lnl_m", "ptl_h",
-      "ptl_u", "wcl",     "cri",     "nvl_s",   "nvl_u",   "nvl_p"};
   bool NeedLibs = false;
 
   // spir64 target is actually JIT compilation, so we defer selection of
@@ -377,14 +376,6 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
       Params += Arg;
     }
 
-    auto checkBF = [](StringRef Device) {
-      return Device.starts_with("pvc") || Device.starts_with("ats") ||
-             Device.starts_with("acm") || Device.starts_with("dg2") ||
-             Device.starts_with("bmg") || Device.starts_with("lnl") ||
-             Device.starts_with("ptl") || Device.starts_with("wcl") ||
-             Device.starts_with("cri") || Device.starts_with("nvl");
-    };
-
     auto checkSpirvJIT = [](StringRef Target) {
       return Target.starts_with("spir64-") || Target.starts_with("spirv64-") ||
              (Target == "spir64") || (Target == "spirv64");
@@ -396,7 +387,7 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
       StringRef IntelGPUDevice = SYCL::gen::resolveGenDevice(Target);
       if (IntelGPUDevice.empty())
         return false;
-      return GPUArchsWithNBF16.contains(IntelGPUDevice);
+      return llvm::offloading::isSYCLGenDeviceWithNativeBF16(IntelGPUDevice);
     };
 
     size_t DevicesPos = Params.find("-device ");
@@ -406,7 +397,7 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
       UseNative = true;
       std::istringstream Devices(Params.substr(DevicesPos + 8));
       for (std::string S; std::getline(Devices, S, ',');)
-        UseNative &= checkBF(S);
+        UseNative &= llvm::offloading::isSYCLOclocDeviceWithNativeBF16(S);
 
       // When "-device XXX" is applied to specify GPU type, user can still
       // add -fsycl-targets=intel_gpu_pvc..., native bfloat16 devicelib can
@@ -448,25 +439,6 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
   return NeedLibs;
 }
 
-struct OclocInfo {
-  const char *DeviceName;
-  const char *PackageName;
-  const char *Version;
-  SmallVector<int, 8> HexValues;
-};
-
-// The PVCDevices data structure is organized by device name, with the
-// corresponding ocloc split release, version and possible Hex representations
-// of various PVC devices.  This information is gathered from the following:
-// https://github.com/intel/compute-runtime/blob/master/shared/source/dll/devices/devices_base.inl
-// https://github.com/intel/compute-runtime/blob/master/shared/source/dll/devices/devices_additional.inl
-static OclocInfo PVCDevices[] = {
-    {"pvc-sdv", "gen12+", "12.60.1", {}},
-    {"pvc",
-     "gen12+",
-     "12.60.7",
-     {0x0BD0, 0x0BD5, 0x0BD6, 0x0BD7, 0x0BD8, 0x0BD9, 0x0BDA, 0x0BDB}}};
-
 static std::string getDeviceArg(const ArgStringList &CmdArgs) {
   bool DeviceSeen = false;
   std::string DeviceArg;
@@ -491,98 +463,80 @@ static std::string getDeviceArg(const ArgStringList &CmdArgs) {
 }
 
 static bool checkPVCDevice(std::string SingleArg, std::string &DevArg) {
-  // Handle shortened versions.
-  bool CheckShortVersion = true;
-  for (auto Char : SingleArg) {
-    if (!std::isdigit(Char) && Char != '.') {
-      CheckShortVersion = false;
-      break;
-    }
-  }
-  // Check for device, version or hex (literal values)
-  for (unsigned int I = 0; I < std::size(PVCDevices); I++) {
-    if (StringRef(SingleArg).equals_insensitive(PVCDevices[I].DeviceName) ||
-        StringRef(SingleArg).equals_insensitive(PVCDevices[I].Version)) {
-      DevArg = SingleArg;
-      return true;
-    }
+  bool MatchedByDeviceID = false;
+  if (!llvm::offloading::isSYCLPVCDevice(SingleArg, &MatchedByDeviceID))
+    return false;
+  // TODO: Pass back the hex string to use for -device_options when
+  // IGC is updated to allow.  Currently -device_options only accepts
+  // the device ID (i.e. pvc) or the version (12.60.7).
+  if (!MatchedByDeviceID)
+    DevArg = SingleArg;
+  return true;
+}
 
-    for (int HexVal : PVCDevices[I].HexValues) {
-      int Value = 0;
-      if (!StringRef(SingleArg).getAsInteger(0, Value) && Value == HexVal) {
-        // TODO: Pass back the hex string to use for -device_options when
-        // IGC is updated to allow.  Currently -device_options only accepts
-        // the device ID (i.e. pvc) or the version (12.60.7).
-        return true;
-      }
-    }
-    if (CheckShortVersion &&
-        StringRef(PVCDevices[I].Version).starts_with(SingleArg)) {
-      DevArg = SingleArg;
-      return true;
-    }
+StringRef SYCL::getDeviceSanitizerKind(const llvm::opt::ArgList &Args) {
+  if (Arg *A = Args.getLastArg(options::OPT_fsanitize_EQ,
+                               options::OPT_fno_sanitize_EQ)) {
+    if (A->getOption().matches(options::OPT_fsanitize_EQ) &&
+        A->getValues().size() == 1)
+      for (StringRef Kind : {"address", "memory", "thread"})
+        if (Kind == A->getValue())
+          return Kind;
+    return {};
   }
 
-  return false;
+  // User can pass -fsanitize=address to device compiler via
+  // -Xsycl-target-frontend, sanitize device library must be
+  // linked with user's device image if so.
+  // NOTE: "-fsanitize=" applies to all device targets
+  std::vector<std::string> ArgVals =
+      Args.getAllArgValues(options::OPT_Xsycl_frontend);
+  llvm::append_range(ArgVals,
+                     Args.getAllArgValues(options::OPT_Xsycl_frontend_EQ));
+  llvm::append_range(ArgVals, Args.getAllArgValues(options::OPT_Xarch_device));
+
+  // Driver will report error if more than one of address sanitizer, memory
+  // sanitizer or thread sanitizer is enabled, so we only need to check first
+  // one here.
+  for (StringRef ArgVal : ArgVals)
+    for (StringRef Flag :
+         {"-fsanitize=address", "-fsanitize=memory", "-fsanitize=thread"})
+      if (ArgVal.contains(Flag))
+        return Flag.substr(strlen("-fsanitize="));
+  return {};
 }
 
 #if !defined(_WIN32)
 static void addSYCLDeviceSanitizerLibs(
     const llvm::opt::ArgList &Args,
     SmallVector<ToolChain::BitCodeLibraryInfo, 8> &LibraryList) {
-  enum { JIT = 0, AOT_CPU, AOT_DG2, AOT_PVC };
+  using llvm::offloading::SYCLSanitizerAOTFamily;
   // TODO: Device code linking during the compilation phase provides the
   // opportunity to link in the specific arch related sanitizer libraries
   // without having to default to the fallback device sanitizer library when
   // compiling for multiple targets.
 
-  // Default internalization to 'false' for these libraries, as they are
-  // expected to link with -mlink-bitcode-file, which does not link with
-  // only-needed.
-  auto addSingleLibrary = [&](StringRef DeviceLibName,
-                              bool Internalize = false) {
-    std::string FullLibName(Args.MakeArgString(DeviceLibName + ".bc"));
-    ToolChain::BitCodeLibraryInfo BitCodeLibrary({FullLibName, Internalize});
-    LibraryList.push_back(BitCodeLibrary);
-  };
-
-  // This function is used to check whether there is only one GPU device
-  // (PVC or DG2) specified in AOT compilation mode. If yes, we can use
+  // This function is used to check whether there is only one device (CPU,
+  // PVC or DG2) specified in AOT compilation mode. If yes, we can use
   // corresponding libsycl-asan-* to improve device sanitizer performance,
   // otherwise stick to fallback device sanitizer library used in  JIT mode.
-  auto getSpecificGPUTarget = [](const ArgStringList &CmdArgs) -> size_t {
-    std::string DeviceArg = getDeviceArg(CmdArgs);
-    if ((DeviceArg.empty()) || (DeviceArg.find(",") != std::string::npos))
-      return JIT;
-
-    std::string Temp;
-    if (checkPVCDevice(DeviceArg, Temp))
-      return AOT_PVC;
-
-    if (DeviceArg == "dg2")
-      return AOT_DG2;
-
-    return JIT;
-  };
-
-  auto getSingleBuildTarget = [&]() -> size_t {
+  auto getSingleBuildTarget = [&]() {
     llvm::opt::Arg *SYCLTarget =
         Args.getLastArg(options::OPT_offload_targets_EQ);
     if (!SYCLTarget || (SYCLTarget->getValues().size() != 1))
-      return JIT;
+      return SYCLSanitizerAOTFamily::JIT;
 
     StringRef SYCLTargetStr = SYCLTarget->getValue();
     if (SYCLTargetStr.starts_with("spir64_x86_64"))
-      return AOT_CPU;
+      return SYCLSanitizerAOTFamily::AOT_CPU;
 
     // Resolve intel_gpu_* so that every alias of a device (e.g.
     // intel_gpu_12_60_7 for pvc) selects the same library.
-    StringRef GenDevice = SYCL::gen::resolveGenDevice(SYCLTargetStr);
-    if (GenDevice == "pvc")
-      return AOT_PVC;
-
-    if (GenDevice == "dg2" || GenDevice.starts_with("acm_g"))
-      return AOT_DG2;
+    SYCLSanitizerAOTFamily Family =
+        llvm::offloading::getSYCLSanitizerAOTFamilyForGenDevice(
+            SYCL::gen::resolveGenDevice(SYCLTargetStr));
+    if (Family != SYCLSanitizerAOTFamily::JIT)
+      return Family;
 
     if (SYCLTargetStr.starts_with("spir64_gen")) {
       ArgStringList TargArgs;
@@ -593,79 +547,21 @@ static void addSYCLDeviceSanitizerLibs(
           StringRef(A->getValue()).starts_with("spir64_gen"))
         TargArgs.push_back(A->getValue(1));
 
-      return getSpecificGPUTarget(TargArgs);
+      return llvm::offloading::getSYCLSanitizerAOTFamilyForOclocDevices(
+          getDeviceArg(TargArgs));
     }
 
-    return JIT;
+    return SYCLSanitizerAOTFamily::JIT;
   };
 
-  std::string SanitizeVal;
-  size_t sanitizer_lib_idx = getSingleBuildTarget();
-  if (Arg *A = Args.getLastArg(options::OPT_fsanitize_EQ,
-                               options::OPT_fno_sanitize_EQ)) {
-    if (A->getOption().matches(options::OPT_fsanitize_EQ) &&
-        A->getValues().size() == 1) {
-      SanitizeVal = A->getValue();
-    }
-  } else {
-    // User can pass -fsanitize=address to device compiler via
-    // -Xsycl-target-frontend, sanitize device library must be
-    // linked with user's device image if so.
-    std::vector<std::string> EnabledDeviceSanitizers;
-
-    // NOTE: "-fsanitize=" applies to all device targets
-    auto SyclFEArgVals = Args.getAllArgValues(options::OPT_Xsycl_frontend);
-    auto SyclFEEQArgVals = Args.getAllArgValues(options::OPT_Xsycl_frontend_EQ);
-    auto ArchDeviceVals = Args.getAllArgValues(options::OPT_Xarch_device);
-
-    std::vector<std::string> ArgVals(
-        SyclFEArgVals.size() + SyclFEEQArgVals.size() + ArchDeviceVals.size());
-    ArgVals.insert(ArgVals.end(), SyclFEArgVals.begin(), SyclFEArgVals.end());
-    ArgVals.insert(ArgVals.end(), SyclFEEQArgVals.begin(),
-                   SyclFEEQArgVals.end());
-    ArgVals.insert(ArgVals.end(), ArchDeviceVals.begin(), ArchDeviceVals.end());
-
-    // Driver will report error if more than one of address sanitizer, memory
-    // sanitizer or thread sanitizer is enabled, so we only need to check first
-    // one here.
-    for (const std::string &Arg : ArgVals) {
-      if (Arg.find("-fsanitize=address") != std::string::npos) {
-        SanitizeVal = "address";
-        break;
-      }
-      if (Arg.find("-fsanitize=memory") != std::string::npos) {
-        SanitizeVal = "memory";
-        break;
-      }
-      if (Arg.find("-fsanitize=thread") != std::string::npos) {
-        SanitizeVal = "thread";
-        break;
-      }
-    }
-  }
-
-  const SmallVector<StringRef, 5> SYCLDeviceAsanLibs = {
-      "libsycl-asan", "libsycl-asan-cpu", "libsycl-asan-dg2",
-      "libsycl-asan-pvc"};
-  const SmallVector<StringRef, 5> SYCLDeviceMsanLibs = {
-      "libsycl-msan", "libsycl-msan-cpu",
-      // Currently, we only provide aot msan libdevice for PVC and CPU.
-      // For DG2, we just use libsycl-msan as placeholder.
-      "libsycl-msan", "libsycl-msan-pvc"};
-  const SmallVector<StringRef, 5> SYCLDeviceTsanLibs = {
-      "libsycl-tsan", "libsycl-tsan-cpu",
-      // Currently, we only provide aot tsan libdevice for PVC and CPU.
-      // For DG2, we just use libsycl-tsan as placeholder.
-      // TODO: replace "libsycl-tsan" with "libsycl-tsan-dg2" when DG2
-      // AOT support is added.
-      "libsycl-tsan", "libsycl-tsan-pvc"};
-
-  if (SanitizeVal == "address")
-    addSingleLibrary(SYCLDeviceAsanLibs[sanitizer_lib_idx]);
-  else if (SanitizeVal == "memory")
-    addSingleLibrary(SYCLDeviceMsanLibs[sanitizer_lib_idx]);
-  else if (SanitizeVal == "thread")
-    addSingleLibrary(SYCLDeviceTsanLibs[sanitizer_lib_idx]);
+  // Default internalization to 'false' for these libraries, as they are
+  // expected to link with -mlink-bitcode-file, which does not link with
+  // only-needed.
+  StringRef SanitizerLib = llvm::offloading::getSYCLDeviceSanitizerLib(
+      SYCL::getDeviceSanitizerKind(Args), getSingleBuildTarget());
+  if (!SanitizerLib.empty())
+    LibraryList.push_back(
+        ToolChain::BitCodeLibraryInfo({SanitizerLib.str(), false}));
 }
 #endif
 
@@ -703,43 +599,18 @@ SYCLToolChain::getDeviceLibNames(const Driver &D,
     return LibraryList;
   }
 
-  using SYCLDeviceLibsList = SmallVector<StringRef>;
-  const SYCLDeviceLibsList SYCLDeviceLibs = {"libsycl-crt", "libsycl-cmath",
+  llvm::offloading::SYCLSPIRDeviceLibOptions LibOpts;
+  LibOpts.OffloadLib = !NoOffloadLib;
+  LibOpts.InstrumentDeviceCode =
+      Args.hasFlag(options::OPT_fsycl_instrument_device_code,
+                   options::OPT_fno_sycl_instrument_device_code, true);
 #if defined(_WIN32)
-                                             "libsycl-msvc-math",
+  LibOpts.IsWindowsMSVC = true;
 #endif
-                                             "libsycl-imf"};
-  auto addLibraries = [&](const SYCLDeviceLibsList &LibsList) {
-    for (const StringRef &Lib : LibsList)
-      addLibToList(Args.MakeArgString(Lib + ".bc"));
-  };
-
-  if (!NoOffloadLib)
-    addLibraries(SYCLDeviceLibs);
-
-  // ITT annotation libraries are linked in separately whenever the device
-  // code instrumentation is enabled.
-  const SYCLDeviceLibsList SYCLDeviceAnnotationLibs = {
-      "libsycl-itt-user-wrappers", "libsycl-itt-compiler-wrappers",
-      "libsycl-itt-stubs"};
-  if (Args.hasFlag(options::OPT_fsycl_instrument_device_code,
-                   options::OPT_fno_sycl_instrument_device_code, true))
-    addLibraries(SYCLDeviceAnnotationLibs);
-
-  const SYCLDeviceLibsList SYCLDeviceBfloat16FallbackLib = {
-      "libsycl-fallback-bfloat16"};
-  const SYCLDeviceLibsList SYCLDeviceBfloat16NativeLib = {
-      "libsycl-native-bfloat16"};
-  bool NativeBfloatLibs;
-  bool NeedBfloatLibs =
-      selectBfloatLibs(Args, TargetTriple, *this, NativeBfloatLibs);
-  if (NeedBfloatLibs && !NoOffloadLib) {
-    // Add native or fallback bfloat16 library.
-    if (NativeBfloatLibs)
-      addLibraries(SYCLDeviceBfloat16NativeLib);
-    else
-      addLibraries(SYCLDeviceBfloat16FallbackLib);
-  }
+  selectBfloatLibs(Args, TargetTriple, *this, LibOpts.NativeBFloat16);
+  for (StringRef Lib :
+       llvm::offloading::getSYCLSPIRDeviceLibs(TargetTriple, LibOpts))
+    addLibToList(Lib);
 
   // Currently, device sanitizer support is required by some developers on
   // Linux platform only, so compiler only provides device sanitizer libraries

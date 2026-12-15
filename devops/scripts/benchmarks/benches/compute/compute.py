@@ -20,6 +20,7 @@ from .compute_enums import (
     PROFILERS,
     RUNTIMES,
     SYCL_AND_LEVEL_ZERO_RUNTIMES,
+    SYCL_AND_UR_RUNTIMES,
     SYCL_RUNTIMES,
     TORCH_BENCHMARK_RUNTIMES,
     runtime_to_tag_name,
@@ -151,6 +152,8 @@ class ComputeBench(Suite):
             List of all possible benchmark instances
         """
         benches = []
+        device_arch = getattr(options, "device_architecture", "")
+        is_pvc = "pvc" in device_arch
 
         # hand-picked value so that total execution time of the benchmark is
         # similar on all architectures
@@ -213,11 +216,11 @@ class ComputeBench(Suite):
         )
         for runtime, with_graphs, num_kernels in sin_kernel_graph_params:
             if (
-                (options.ur_adapter != "level_zero_v2")
-                and runtime in SYCL_RUNTIMES
-                and (with_graphs == 1)
+                runtime in SYCL_RUNTIMES
+                and with_graphs
+                and (options.ur_adapter != "level_zero_v2" or is_pvc)
             ):
-                # old adapter doesn't support graph mode for SYCL
+                # SYCL uses native recording here, unsupported on PVC and the old adapter.
                 continue
             benches.append(
                 GraphApiSinKernelGraph(self, runtime, with_graphs, num_kernels)
@@ -252,17 +255,17 @@ class ComputeBench(Suite):
             # SYCL only supports graph mode, UR & L0 support both emulated
             # and non-emulated graph APIs.
             if runtime in SYCL_RUNTIMES:
+                # Only in-order SYCL queues use native recording.
+                if is_pvc and in_order_queue:
+                    continue
                 emulate_graphs = [0]
             else:  # level-zero and unified-runtime
                 # SubmitGraph with L0 / UR graph segfaults on PVC
-                device_arch = getattr(options, "device_architecture", "")
                 # UR currently only supports EmulateGraphs=0 with in-order queue and Level-Zero V2 Adapter
                 skip_ur_native_graph = runtime == RUNTIMES.UR and (
                     in_order_queue == 0 or options.ur_adapter != "level_zero_v2"
                 )
-                emulate_graphs = (
-                    [1] if "pvc" in device_arch or skip_ur_native_graph else [0, 1]
-                )
+                emulate_graphs = [1] if is_pvc or skip_ur_native_graph else [0, 1]
             for emulate_graph in emulate_graphs:
                 benches.append(
                     GraphApiSubmitGraph(
@@ -753,12 +756,7 @@ class ComputeBench(Suite):
         # MemcpyExecute(self, RUNTIMES.UR, 4096, 4, 1024, 10, 0, 1, 0, 1, 0),
         # MemcpyExecute(self, RUNTIMES.UR, 4096, 4, 1024, 10, 0, 1, 0, 1, 1),
 
-        # Add USM allocation benchmarks
-        for runtime in [RUNTIMES.UR, RUNTIMES.LEVEL_ZERO, RUNTIMES.OFFLOAD]:
-            benches += [
-                UsmMemoryAllocation(self, runtime, "Device", 256, "Both"),
-                UsmMemoryAllocation(self, runtime, "Device", 256 * 1024, "Both"),
-            ]
+        # Add USM batch allocation benchmarks
         for runtime in [RUNTIMES.UR, RUNTIMES.OFFLOAD]:
             benches += [
                 UsmBatchMemoryAllocation(self, runtime, "Device", 128, 256, "Both"),
@@ -769,6 +767,50 @@ class ComputeBench(Suite):
                     self, runtime, "Device", 128, 128 * 1024, "Both"
                 ),
             ]
+        # Offload currently supports only synchronous USM allocations.
+        # Run L0 with the same scenarios, for comparison.
+        for runtime in [RUNTIMES.LEVEL_ZERO, RUNTIMES.OFFLOAD]:
+            benches += [
+                UsmMemoryAllocation(self, runtime, "Device", 256, "Both", "Sync", 0),
+                UsmMemoryAllocation(
+                    self, runtime, "Device", 256 * 1024, "Both", "Sync", 0
+                ),
+            ]
+
+        # Compare sync and async USM allocations in UR and both SYCL runtimes.
+        usm_alloc_params = product(
+            SYCL_AND_UR_RUNTIMES,
+            [256, 256 * 1024],  # size
+            ["Sync", "Async"],  # strategy
+            ["Both", "Allocate"],  # measure mode
+            [0, 1],  # disable L0 USM pool allocator
+        )
+        for (
+            runtime,
+            size,
+            strategy,
+            measure_mode,
+            disable_usm_allocator,
+        ) in usm_alloc_params:
+            # TODO: Async free through the disabled L0 proxy pool requires
+            # usable-size support (it's not supported in UMF at this time).
+            if (
+                runtime in [RUNTIMES.UR, *SYCL_RUNTIMES]
+                and disable_usm_allocator == 1
+                and strategy == "Async"
+            ):
+                continue
+            benches.append(
+                UsmMemoryAllocation(
+                    self,
+                    runtime,
+                    "Device",
+                    size,
+                    measure_mode,
+                    strategy,
+                    disable_usm_allocator,
+                )
+            )
 
         # Add UsmFillImmediate benchmarks. L0 only supports power-of-two
         # patterns; the 3-byte pattern takes liboffload's replicating fill path.
@@ -1595,11 +1637,20 @@ class UllsKernelSwitch(ComputeBenchmark):
 
 class UsmMemoryAllocation(ComputeBenchmark):
     def __init__(
-        self, bench, runtime: RUNTIMES, usm_memory_placement, size, measure_mode
+        self,
+        bench,
+        runtime: RUNTIMES,
+        usm_memory_placement,
+        size,
+        measure_mode,
+        strategy,
+        disable_usm_allocator=0,
     ):
         self._usm_memory_placement = usm_memory_placement
         self._size = size
         self._measure_mode = measure_mode
+        self._strategy = strategy
+        self._disable_usm_allocator = disable_usm_allocator
         # iterations per bin_args: --iterations=10000
         self._iterations_regular = 10000
         self._iterations_trace = 10
@@ -1612,21 +1663,29 @@ class UsmMemoryAllocation(ComputeBenchmark):
 
     def name(self):
         return (
-            f"api_overhead_benchmark_{self._runtime.value} UsmMemoryAllocation "
-            f"usmMemoryPlacement:{self._usm_memory_placement} size:{self._size} measureMode:{self._measure_mode}"
+            f"api_overhead_benchmark_{self._runtime.value} UsmMemoryAllocation usmMemoryPlacement:{self._usm_memory_placement} "
+            f"size:{self._size} measureMode:{self._measure_mode} strategy:{self._strategy} "
+            f"disableUsmAllocator:{self._disable_usm_allocator}"
         )
 
     def display_name(self) -> str:
         return (
-            f"{self._runtime.value.upper()} UsmMemoryAllocation, "
-            f"usmMemoryPlacement {self._usm_memory_placement}, size {self._size}, measureMode {self._measure_mode}"
+            f"{self._runtime.value.upper()} UsmMemoryAllocation, usmMemoryPlacement {self._usm_memory_placement}, "
+            f"size {self._size}, measureMode {self._measure_mode}, strategy {self._strategy}, "
+            f"L0 pool allocator {'disabled' if self._disable_usm_allocator else 'enabled'}"
         )
 
     def explicit_group(self):
-        return f"UsmMemoryAllocation"
+        return (
+            f"UsmMemoryAllocation, measureMode {self._measure_mode}, usmMemoryPlacement {self._usm_memory_placement}, "
+            f"size {self._size}, disableUsmAllocator {self._disable_usm_allocator}"
+        )
 
     def _supported_runtimes(self) -> list[RUNTIMES]:
-        return with_offload(super()._supported_runtimes())
+        return [
+            RUNTIMES.SYCL_PREVIEW,
+            *with_offload(super()._supported_runtimes()),
+        ]
 
     def description(self) -> str:
         what_is_measured = "Both memory allocation and memory free are timed"
@@ -1636,12 +1695,15 @@ class UsmMemoryAllocation(ComputeBenchmark):
             what_is_measured = "Only memory free is timed"
         return (
             f"Measures memory allocation overhead by allocating {self._size} bytes of "
-            f"usm {self._usm_memory_placement} memory and free'ing it immediately. "
-            f"{what_is_measured}. "
+            f"usm {self._usm_memory_placement} memory and free'ing it immediately, "
+            f"using strategy {self._strategy}. {what_is_measured}."
         )
 
     def get_tags(self):
         return [runtime_to_tag_name(self._runtime), "micro", "latency", "memory"]
+
+    def _extra_env_vars(self) -> dict:
+        return {"UR_L0_DISABLE_USM_ALLOCATOR": str(self._disable_usm_allocator)}
 
     def _bin_args(self, flamegraph_enabled: bool = False) -> list[str]:
         iters = self._get_iters(flamegraph_enabled)
@@ -1650,7 +1712,7 @@ class UsmMemoryAllocation(ComputeBenchmark):
             f"--type={self._usm_memory_placement}",
             f"--size={self._size}",
             f"--measureMode={self._measure_mode}",
-            "--strategy=sync",
+            f"--strategy={self._strategy}",
         ]
 
 
