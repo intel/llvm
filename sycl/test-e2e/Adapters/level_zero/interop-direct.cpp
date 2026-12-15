@@ -37,7 +37,7 @@ int main() {
   platform SyclSelectedPlatform = SyclSelectedDevice.get_platform();
   ze_driver_handle_t ZeDriver =
       get_native<backend::ext_oneapi_level_zero>(SyclSelectedPlatform);
-  ze_device_handle_t ZeDevice0 =
+  ze_device_handle_t ZeSelectedDevice =
       get_native<backend::ext_oneapi_level_zero>(SyclSelectedDevice);
   std::cout << "Using SYCL-selected driver and device\n";
 
@@ -80,7 +80,7 @@ int main() {
 
 #ifndef TEST_LEVEL_ZERO_V2_NATIVE_INTEROP
   ze_command_queue_handle_t ZeCommand_queue = nullptr;
-  result = zeCommandQueueCreate(ZeContext, ZeDevice0, &Qdescriptor,
+  result = zeCommandQueueCreate(ZeContext, ZeSelectedDevice, &Qdescriptor,
                                 &ZeCommand_queue);
   if (result != ZE_RESULT_SUCCESS) {
     std::cout << "zeCommandQueueCreate failed\n";
@@ -92,8 +92,8 @@ int main() {
 
   // Create Command List
   ze_command_list_handle_t ZeCommand_list = nullptr;
-  result = zeCommandListCreateImmediate(ZeContext, ZeDevice0, &Qdescriptor,
-                                        &ZeCommand_list);
+  result = zeCommandListCreateImmediate(ZeContext, ZeSelectedDevice,
+                                        &Qdescriptor, &ZeCommand_list);
   if (result != ZE_RESULT_SUCCESS) {
     std::cout << "zeCommandListCreate failed\n";
     return 1;
@@ -102,9 +102,6 @@ int main() {
   std::cout << "Commandlist created: " << ZeCommand_list << std::endl;
 
   // Interop object creation
-  backend_traits<backend::ext_oneapi_level_zero>::return_type<device> ZeDevice;
-  ZeDevice = ZeDevice0;
-
   backend_input_t<backend::ext_oneapi_level_zero, platform>
       InteropPlatformInput{ZeDriver};
   platform InteropPlatform =
@@ -112,7 +109,7 @@ int main() {
   std::cout << "Made platform\n";
 
   backend_input_t<backend::ext_oneapi_level_zero, device> InteropDeviceInput{
-      ZeDevice};
+      ZeSelectedDevice};
   device InteropDevice =
       make_device<backend::ext_oneapi_level_zero>(InteropDeviceInput);
   std::cout << "Made device\n";
