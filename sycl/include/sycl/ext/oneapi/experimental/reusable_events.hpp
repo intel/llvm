@@ -104,7 +104,7 @@ uint32_t getMakeEventFlags(const PropertyListT &props) {
 }
 
 enum enqueue_event_flags : uint32_t {
-  enqueue_event_flag_graph_external = 1u << 0,
+  enqueue_event_flag_graph_external = 1u,
 };
 
 __SYCL_EXPORT void enqueue_wait_event(sycl::queue q, const event &evt,

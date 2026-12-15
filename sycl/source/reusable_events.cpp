@@ -89,12 +89,11 @@ __SYCL_EXPORT void enqueue_wait_event(sycl::queue q, const event &evt,
     QueueImpl.submit_barrier_graph_external_direct(
         sycl::span<const event>(&evt, 1),
         /*SignalEvent*/ nullptr);
-    return;
+  } else {
+    QueueImpl.submit_barrier_direct_without_event(
+        sycl::span<const event>(&evt, 1), detail::CGType::BarrierWaitlist,
+        detail::code_location::current());
   }
-
-  QueueImpl.submit_barrier_direct_without_event(
-      sycl::span<const event>(&evt, 1), detail::CGType::BarrierWaitlist,
-      detail::code_location::current());
 }
 
 __SYCL_EXPORT void enqueue_wait_events(sycl::queue q,
@@ -112,11 +111,11 @@ __SYCL_EXPORT void enqueue_wait_events(sycl::queue q,
   if (IsGraphExternal) {
     QueueImpl.submit_barrier_graph_external_direct(evts,
                                                    /*SignalEvent*/ nullptr);
-    return;
+  } else {
+    QueueImpl.submit_barrier_direct_without_event(
+        evts, detail::CGType::BarrierWaitlist,
+        detail::code_location::current());
   }
-
-  QueueImpl.submit_barrier_direct_without_event(
-      evts, detail::CGType::BarrierWaitlist, detail::code_location::current());
 }
 
 __SYCL_EXPORT void enqueue_signal_event(sycl::queue q, event &evt,
@@ -162,12 +161,11 @@ __SYCL_EXPORT void enqueue_signal_event(sycl::queue q, event &evt,
   if (IsGraphExternal) {
     QueueImpl.submit_barrier_graph_external_direct(
         /*WaitEvents*/ {}, sycl::detail::getSyclObjImpl(evt));
-    return;
+  } else {
+    QueueImpl.submit_barrier_direct_without_event(
+        {}, detail::CGType::Barrier, detail::code_location::current(),
+        sycl::detail::getSyclObjImpl(evt));
   }
-
-  QueueImpl.submit_barrier_direct_without_event(
-      {}, detail::CGType::Barrier, detail::code_location::current(),
-      sycl::detail::getSyclObjImpl(evt));
 }
 
 } // namespace detail
