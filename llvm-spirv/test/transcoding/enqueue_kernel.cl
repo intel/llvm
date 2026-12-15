@@ -31,10 +31,10 @@
 
 // CHECK-SPIRV: TypeInt [[Int32Ty:[0-9]+]] 32
 // CHECK-SPIRV: TypeInt [[Int8Ty:[0-9]+]] 8
-// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt12:[0-9]+]] 12{{ *$}}
-// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt4:[0-9]+]] 4{{ *$}}
-// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt0:[0-9]+]] 0{{ *$}}
-// CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt21:[0-9]+]] 21{{ *$}}
+// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt12:[0-9]+]] 12
+// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt4:[0-9]+]] 4
+// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt0:[0-9]+]] 0
+// CHECK-SPIRV: Constant [[Int32Ty]] [[ConstInt21:[0-9]+]] 21
 // CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt2:[0-9]+]] 2{{ *$}}
 // CHECK-SPIRV-DAG: Constant [[Int32Ty]] [[ConstInt24:[0-9]+]] 24{{ *$}}
 
