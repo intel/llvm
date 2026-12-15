@@ -224,19 +224,20 @@ Value *emitITTMemOrder(Module &M, CallInst *AtomicFun) {
     // If MemSemantics is a variable, translate it at run time using a lookup
     // table:
     //   MemOrder = (OrderTable >> (MemSemantics & OrderBitMask)) & 0b11
-
-    // Memory Semantics of SPIR-V atomic instructions is a 32-bit integer.
-    if (!MemSemantics->getType()->isIntegerTy(32))
+    if (!MemSemantics->getType()->isIntegerTy())
       return nullptr;
     // Acquire (0x2), Release (0x4) and AcquireRelease (0x8) are bits 1 - 3 of
     // MemSemantics, MemSemantics & 0xE (0b1110) extracts them.
     constexpr uint32_t OrderBitMask = 0xE;
     // Compute MemOrder in advance and pack it into OrderTable.
     constexpr uint32_t OrderTable = buildITTMemOrderTable(OrderBitMask);
-    static_assert(OrderTable == 26468,
+    static_assert(OrderTable == 0x6764,
                   "Unexpected ITT memory ordering lookup table");
     IRBuilder<> Builder(AtomicFun);
-    Value *Offset = Builder.CreateAnd(MemSemantics, OrderBitMask);
+    // Memory Semantics of SPIR-V atomic instructions is a 32-bit integer.
+    // Convert other integer types to i32, as the constant path does.
+    Value *Convert = Builder.CreateZExtOrTrunc(MemSemantics, Int32Ty);
+    Value *Offset = Builder.CreateAnd(Convert, OrderBitMask);
     Value *Table = Builder.CreateLShr(Builder.getInt32(OrderTable), Offset);
     // Keep the lowest 2 bits (0b11), which hold the ordering.
     MemOrder = Builder.CreateAnd(Table, 3);
