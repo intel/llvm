@@ -1730,10 +1730,12 @@ public:
           .value_or(0);
     }
     CASE(ext_oneapi_blocking_free) {
-      auto L0BlockingFree =
-          get_info_impl<UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP>();
-      return ((this->getBackend() == backend::ext_oneapi_level_zero) &&
-              L0BlockingFree) ||
+      bool L0BlockingFree = false;
+      if (this->getBackend() == backend::ext_oneapi_level_zero) {
+        L0BlockingFree =
+            get_info_impl<UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP>();
+      }
+      return L0BlockingFree ||
              (this->getBackend() == backend::ext_oneapi_hip) ||
              (this->getBackend() == backend::ext_oneapi_cuda);
     }
