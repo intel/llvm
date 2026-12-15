@@ -107,6 +107,21 @@
 // BF16-NATIVE: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
 // BF16-NATIVE: ocloc{{.*}} -device pvc
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs --sycl-no-offloadlib 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-NO-OFFLOADLIB
+// BF16-NO-OFFLOADLIB-NOT: bfloat16.bc
+// BF16-NO-OFFLOADLIB: ocloc{{.*}} -device pvc
+// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN:   --offload-arch=xe_12.60.7 --no-offloadlib \
+// RUN:   -fno-sycl-instrument-device-code -c -o %t-pvc-numeric.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc-numeric.o --dry-run \
+// RUN:   --sycl-device-library-location=%t-libs 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-NATIVE-NUMERIC
+// BF16-NATIVE-NUMERIC: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
+// BF16-NATIVE-NUMERIC: ocloc{{.*}} -device 12.60.7
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=BF16-FALLBACK

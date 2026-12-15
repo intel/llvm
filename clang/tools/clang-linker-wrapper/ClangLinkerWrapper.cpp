@@ -659,29 +659,13 @@ static StringRef getSYCLRuntimeTarget(const ArgList &LinkerArgs,
   return Arch == "spirv64" && !isIGCATarget(LinkerArgs) ? "spir64" : Arch;
 }
 
-/// Returns true if every Intel GPU in \p Devices converts bfloat16 natively.
-/// Keep in sync with GPUArchsWithNBF16 in clang/lib/Driver/ToolChains/SYCL.cpp.
-static bool haveNativeBF16(ArrayRef<std::string> Devices) {
-  return llvm::all_of(Devices, [](StringRef Device) {
-    switch (llvm::IntelGPU::parseArch(Device)) {
-    case llvm::IntelGPU::GK_XE_PVC:
-    case llvm::IntelGPU::GK_XE_ACM_G10:
-    case llvm::IntelGPU::GK_XE_ACM_G11:
-    case llvm::IntelGPU::GK_XE_ACM_G12:
-    case llvm::IntelGPU::GK_XE_BMG_G21:
-    case llvm::IntelGPU::GK_XE_LNL_M:
-    case llvm::IntelGPU::GK_XE_PTL_H:
-    case llvm::IntelGPU::GK_XE_PTL_U:
-    case llvm::IntelGPU::GK_XE_WCL:
-    case llvm::IntelGPU::GK_XE_CRI:
-    case llvm::IntelGPU::GK_XE_NVL_S:
-    case llvm::IntelGPU::GK_XE_NVL_U:
-    case llvm::IntelGPU::GK_XE_NVL_P:
-      return true;
-    default:
-      return false;
-    }
-  });
+/// Returns the ocloc name of the Intel GPU \p Code from --code.
+/// TODO: Pass the names as given once ocloc accepts "xe-" and "xe_". Until
+/// then drop the prefix, e.g. "xe-mtl-u" -> "mtl-u", "xe_12.70.4" -> "12.70.4".
+static StringRef getOclocDeviceName(StringRef Code) {
+  if (!Code.consume_front("xe-"))
+    Code.consume_front("xe_");
+  return Code;
 }
 
 /// Returns true if the SYCL device image is compiled ahead of time for an Intel
@@ -1238,16 +1222,9 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
   CmdArgs.push_back("-output_no_suffix");
   CmdArgs.push_back("-spirv_input");
   // Compile for the Intel GPUs in --code if any, otherwise for --arch.
-  // TODO: Pass the names as given once ocloc accepts "xe-" and "xe_". Until
-  // then drop the prefix, e.g. "xe-mtl-u" -> "mtl-u", "xe_12.70.4" ->
-  // "12.70.4".
-  std::vector<std::string> CodeValues = Args.getAllArgValues(OPT_code_EQ);
   SmallVector<StringRef> Devices;
-  for (StringRef Device : CodeValues) {
-    if (!Device.consume_front("xe-"))
-      Device.consume_front("xe_");
-    Devices.push_back(Device);
-  }
+  for (const Arg *A : Args.filtered(OPT_code_EQ))
+    Devices.push_back(getOclocDeviceName(A->getValue()));
   std::string DeviceList =
       Devices.empty() ? Arch.str() : llvm::join(Devices, ",");
   if (!DeviceList.empty()) {
@@ -2048,15 +2025,22 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
   // library now, native only if every GPU supports it. For SPIR-V images the
   // SYCL runtime picks one instead. Device code compiled with the old
   // offloading model already gets one from DefaultDeviceLibs.
-  if (isIGCATargetAOT(Args) &&
+  if (isIGCATargetAOT(Args) && !Args.hasArg(OPT_sycl_no_offloadlib) &&
       llvm::none_of(DefaultDeviceLibs, [](StringRef Lib) {
         return sys::path::filename(Lib).contains("bfloat16");
       })) {
+    // Look at the GPU name, so that "xe_12.60.7" counts as "xe-pvc".
+    bool NativeBF16 =
+        llvm::all_of(Args.filtered(OPT_code_EQ), [](const Arg *A) {
+          StringRef Name = llvm::IntelGPU::getArchName(
+              llvm::IntelGPU::parseArch(A->getValue()));
+          return offloading::isSYCLOclocDeviceWithNativeBF16(
+              getOclocDeviceName(Name.empty() ? A->getValue() : Name));
+        });
     SmallString<128> BF16Lib(
         Args.getLastArgValue(OPT_sycl_device_library_location_EQ));
-    sys::path::append(BF16Lib, haveNativeBF16(Args.getAllArgValues(OPT_code_EQ))
-                                   ? "libsycl-native-bfloat16.bc"
-                                   : "libsycl-fallback-bfloat16.bc");
+    sys::path::append(BF16Lib, NativeBF16 ? "libsycl-native-bfloat16.bc"
+                                          : "libsycl-fallback-bfloat16.bc");
     if (sys::fs::exists(BF16Lib))
       DeviceLibFiles.emplace_back(BF16Lib.str());
   }
