@@ -12368,7 +12368,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
             getCanonicalTargetID(TC->getTriple(), Arg);
         StringRef Name = TargetID ? StringRef(*TargetID) : Arg;
         // A SYCL device image for an Intel GPU is labeled with the GPU's IGCA
-        // target.
+        // target. The old Intel GPU names, e.g. pvc, have no IGCA target.
+        // The driver rejects them in --offload-arch but still builds the jobs.
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL && !TC->getTriple().isSPIRAOT())
           if (OffloadArch ID = StringToOffloadArch(Name);

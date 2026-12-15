@@ -112,6 +112,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include <cassert>
 #include <cstdlib> // ::getenv
@@ -1059,6 +1060,33 @@ static bool isSYCLEnabled(const ArgList &Args) {
                             options::OPT_fsyclbin_EQ);
 }
 
+/// For SYCL, --offload-arch takes Intel GPU names such as xe-pvc, not the old
+/// Intel GPU names such as pvc. Diagnose \p ArchStr if it is an old Intel GPU
+/// name, which \p Arch was parsed from, and return true. The error suggests
+/// the Intel GPU name if there is one, e.g. xe-bmg-g21 for bmg_g21. Otherwise,
+/// or for SYCLBIN, which does not support Intel GPU names yet, it suggests
+/// -fsycl-targets=intel_gpu_<name>.
+static bool diagnoseSYCLGPUNameInOffloadArch(Compilation &C,
+                                             const llvm::opt::ArgList &Args,
+                                             StringRef ArchStr,
+                                             OffloadArch Arch) {
+  if (!Arch.isIntelGPUPhysicalDevice() || !Arch.isIntelArchKind())
+    return false;
+  std::string GPUName = ("xe-" + ArchStr).str();
+  llvm::replace(GPUName, '_', '-');
+  bool IsSYCLBIN = C.getDriver().getSYCLBINLinkSeen() ||
+                   Args.hasArgNoClaim(options::OPT_fsyclbin_EQ);
+  std::string Use;
+  if (!IsSYCLBIN &&
+      llvm::IntelGPU::parseArch(GPUName) != llvm::IntelGPU::GK_NONE)
+    Use = "--offload-arch=" + GPUName;
+  else
+    Use = ("-fsycl-targets=intel_gpu_" + ArchStr).str();
+  C.getDriver().Diag(clang::diag::err_drv_sycl_offload_arch_old_gpu_name)
+      << ArchStr << Use;
+  return true;
+}
+
 // Attempts to infer the correct offloading toolchain triple by looking at the
 // requested offloading kind and architectures.
 static TripleSet inferOffloadToolchains(Compilation &C,
@@ -1125,17 +1153,19 @@ static TripleSet inferOffloadToolchains(Compilation &C,
           << "offload" << Arch;
       return {};
     }
+    if (Kind == Action::OFK_SYCL &&
+        diagnoseSYCLGPUNameInOffloadArch(C, C.getInputArgs(), Arch, ID))
+      return {};
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
     // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
     // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
     // otherwise. An Intel GPU name such as xe-pvc is compiled for its IGCA
-    // target. A SYCL spelling such as pvc keeps the SPIR AOT triple from
-    // OffloadArchToTriple.
-    bool HasIGCATarget = ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
+    // target.
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
-        (Triple.getArch() == llvm::Triple::UnknownArch || HasIGCATarget))
+        (Triple.getArch() == llvm::Triple::UnknownArch ||
+         ID.isIntelGPUPhysicalDevice()))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
       Triple.setEnvironment(llvm::Triple::LLVM);
@@ -8129,6 +8159,9 @@ static StringRef getCanonicalArchString(Compilation &C,
         return StringRef();
       }
     }
+  } else if (Kind == Action::OFK_SYCL &&
+             diagnoseSYCLGPUNameInOffloadArch(C, Args, ArchStr, Arch)) {
+    return StringRef();
   } else if (Triple.isSPIRAOT() &&
              Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen &&
              (Arch.isUnknown() || !Arch.isIntelGPUPhysicalDevice())) {
@@ -8154,8 +8187,7 @@ static StringRef getCanonicalArchString(Compilation &C,
              (C.getDriver().getSYCLBINLinkSeen() ||
               Args.hasArgNoClaim(options::OPT_fsyclbin_EQ))) {
     // SYCLBIN does not support IGCA targets yet, so an Intel GPU or IGCA
-    // target that builds for plain SPIR-V is rejected. Older names, e.g. "pvc",
-    // build for spir64_gen and still work.
+    // target that builds for plain SPIR-V is rejected.
     const Arg *SYCLBINArg = Args.getLastArgNoClaim(options::OPT_fsyclbin_EQ);
     C.getDriver().Diag(clang::diag::err_drv_argument_not_allowed_with)
         << ("--offload-arch=" + ArchStr).str()
@@ -8433,17 +8465,15 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
   // TODO: Do this for other offload kinds too. Their SPIR-V device link
   // (spirv-link or llvm-lto) doesn't run ocloc for the "code" list yet; only
   // the SYCL device link (clang-sycl-linker) does.
-  // A SPIR AOT target passes the Intel GPU to ocloc with -device, and a SYCL
-  // spelling of an Intel GPU, e.g. pvc, has no IGCA target, so both keep the
-  // name as given.
+  // A SPIR AOT target passes the Intel GPU to ocloc with -device, so it keeps
+  // the name as given.
   if (Kind == Action::OFK_SYCL && !TC.getTriple().isSPIRAOT()) {
     llvm::DenseSet<StringRef> Targets;
     for (StringRef Arch : Archs) {
       // The device job for an Intel GPU is named after its IGCA target; other
       // values are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice =
-          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
+      bool IsIGCADevice = ID.isIntelGPUPhysicalDevice();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);

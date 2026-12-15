@@ -252,10 +252,10 @@ not have to be passed.
 When all inputs are `.syclbin` files, the driver passes them directly to the
 clang-linker-wrapper together with `--syclbin=executable` and one
 `--syclbin-link-target=<triple>[=<arch>]` flag for each device target. The
-targets are selected with `--offload-arch` (for example `--offload-arch=pvc` or
-`--offload-arch=corei7` to compile the linked device code ahead of time).
-Without `--offload-arch`, the device code is linked for the JIT `spir64`
-target. The output file is named with `-o`, and defaults to `a.syclbin`. The
+targets are selected with `-fsycl-targets` or `--offload-arch` (for example
+`-fsycl-targets=intel_gpu_pvc` or `--offload-arch=corei7` to compile the linked
+device code ahead of time). Without either, the device code is linked for the
+JIT `spir64` target. The output file is named with `-o`, and defaults to `a.syclbin`. The
 following are diagnosed as errors:
 
 * mixing `.syclbin` files with other inputs;

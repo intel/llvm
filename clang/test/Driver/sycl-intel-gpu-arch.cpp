@@ -163,13 +163,12 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pcv -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH %s
 // CHK-BAD-ARCH: error: unsupported SYCL gpu architecture: xe-pcv
-/// On sycl-web, a SYCL spelling of an Intel GPU (e.g. bmg_g21) is still a valid
-/// Intel name, so it is accepted rather than rejected as upstream does.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+/// An old Intel GPU name (e.g. bmg_g21) is rejected in favor of the Intel GPU
+/// name.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=bmg_g21 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-SYCL-SPELLING %s
-// CHK-SYCL-SPELLING-NOT: error:
-// CHK-SYCL-SPELLING: llvm-offload-binary{{.*}}arch=bmg_g21
+// CHK-SYCL-SPELLING: error: 'bmg_g21' is not supported with '--offload-arch'; use '--offload-arch=xe-bmg-g21'
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60. -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-BAD-ARCH-NUM %s
