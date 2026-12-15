@@ -98,8 +98,33 @@ entry:
   ret void
 }
 
-;; Memory Semantics of SPIR-V atomic instructions is a 32-bit integer. A call
-;; with other Memory Semantics type is not annotated.
+;; Memory Semantics of an integer type other than i32 is converted to i32, the
+;; same way for constant and non-constant masks.
+define spir_func void @i64_sem(ptr addrspace(1) %ptr, i64 %sem) {
+; CHECK-LABEL: define spir_func void @i64_sem(
+; CHECK-NEXT: entry:
+; CHECK-NEXT: [[ARG_ASCAST:%[0-9a-zA-Z._]+]] = addrspacecast ptr addrspace(1) %ptr to ptr addrspace(4)
+; CHECK-NEXT: call spir_func void @__itt_offload_atomic_op_start(ptr addrspace(4) [[ARG_ASCAST]], i32 0, i32 1)
+; CHECK-NEXT: %res1 = call spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iil(ptr addrspace(1) %ptr, i32 1, i64 898)
+; CHECK-NEXT: [[ARG_ASCAST:%[0-9a-zA-Z._]+]] = addrspacecast ptr addrspace(1) %ptr to ptr addrspace(4)
+; CHECK-NEXT: call spir_func void @__itt_offload_atomic_op_finish(ptr addrspace(4) [[ARG_ASCAST]], i32 0, i32 1)
+; CHECK-NEXT: [[SEM:%[0-9a-zA-Z._]+]] = trunc i64 %sem to i32
+; CHECK-NEXT: [[OFFSET:%[0-9a-zA-Z._]+]] = and i32 [[SEM]], 14
+; CHECK-NEXT: [[TABLE:%[0-9a-zA-Z._]+]] = lshr i32 26468, [[OFFSET]]
+; CHECK-NEXT: [[ORDER:%[0-9a-zA-Z._]+]] = and i32 [[TABLE]], 3
+; CHECK-NEXT: [[ARG_ASCAST:%[0-9a-zA-Z._]+]] = addrspacecast ptr addrspace(1) %ptr to ptr addrspace(4)
+; CHECK-NEXT: call spir_func void @__itt_offload_atomic_op_start(ptr addrspace(4) [[ARG_ASCAST]], i32 0, i32 [[ORDER]])
+; CHECK-NEXT: %res2 = call spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iil(ptr addrspace(1) %ptr, i32 1, i64 %sem)
+; CHECK-NEXT: [[ARG_ASCAST:%[0-9a-zA-Z._]+]] = addrspacecast ptr addrspace(1) %ptr to ptr addrspace(4)
+; CHECK-NEXT: call spir_func void @__itt_offload_atomic_op_finish(ptr addrspace(4) [[ARG_ASCAST]], i32 0, i32 [[ORDER]])
+; CHECK-NEXT: ret void
+entry:
+  %res1 = call spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iil(ptr addrspace(1) %ptr, i32 1, i64 898)
+  %res2 = call spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iil(ptr addrspace(1) %ptr, i32 1, i64 %sem)
+  ret void
+}
+
+;; A call with Memory Semantics, which isn't an integer, is not annotated.
 define spir_func i32 @non_integer_sem(ptr addrspace(1) %ptr, float %sem) {
 ; CHECK-LABEL: define spir_func i32 @non_integer_sem(
 ; CHECK-NEXT: entry:
@@ -113,6 +138,7 @@ entry:
 declare spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iii(ptr addrspace(1), i32, i32)
 declare spir_func void @_Z19__spirv_AtomicStorePU3AS1iiii(ptr addrspace(1), i32, i32, i32)
 declare spir_func i32 @_Z29__spirv_AtomicCompareExchangePU3AS1iiiiii(ptr addrspace(1), i32, i32, i32, i32, i32)
+declare spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iil(ptr addrspace(1), i32, i64)
 declare spir_func i32 @_Z18__spirv_AtomicLoadPU3AS1iif(ptr addrspace(1), i32, float)
 
 ; CHECK: declare spir_func void @__itt_offload_atomic_op_start(ptr addrspace(4), i32, i32)

@@ -8,6 +8,10 @@
 // RUN: %{build} -O0 -DRUNTIME_ORDER -Wno-error=unused-command-line-argument -fsycl-instrument-device-code -o %t.rt.O0.out
 // RUN: %{run} %t.rt.O0.out
 
+// This test checks that the instrumented program runs correctly. The annotation
+// output is checked by:
+// llvm/test/Transforms/SPIRITTAnnotations/itt_atomic_mem_order.ll.
+
 #include "sycl/atomic_ref.hpp"
 #include "sycl/detail/core.hpp"
 
