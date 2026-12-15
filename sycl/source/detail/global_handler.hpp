@@ -94,6 +94,12 @@ public:
   ThreadPool &getHostTaskThreadPool();
   static void registerStaticVarShutdownHandler();
 
+  /// Returns true once shutdown_early() has begun tearing the runtime down.
+  /// From then on the backends may already be destroying their own static
+  /// state, so new commands must not be submitted. Safe to call at any time,
+  /// including after the GlobalHandler itself has been destroyed.
+  static bool isShutdownStarted() noexcept;
+
   bool isOkToDefer() const;
   void endDeferredRelease();
   void unloadAdapters();
@@ -152,6 +158,7 @@ private:
 #endif
   friend class ObjectUsageCounter;
   static SpinLock MSyclGlobalHandlerProtector;
+  static std::atomic<bool> MShutdownStarted;
 
   template <typename T> struct InstWithLock {
     std::unique_ptr<T> Inst;

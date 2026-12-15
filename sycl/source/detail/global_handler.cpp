@@ -38,6 +38,7 @@ namespace detail {
 
 using LockGuard = std::lock_guard<SpinLock>;
 SpinLock GlobalHandler::MSyclGlobalHandlerProtector{};
+std::atomic<bool> GlobalHandler::MShutdownStarted{false};
 std::atomic<Scheduler *> GlobalHandler::MSchedulerPtr{nullptr};
 std::atomic<uint64_t> GlobalHandler::MSchedulerAccessState{0};
 #ifdef _WIN32
@@ -320,6 +321,10 @@ void GlobalHandler::registerStaticVarShutdownHandler() {
   static StaticVarShutdownHandler handler{};
 }
 
+bool GlobalHandler::isShutdownStarted() noexcept {
+  return MShutdownStarted.load(std::memory_order_acquire);
+}
+
 bool GlobalHandler::isOkToDefer() const { return OkToDefer; }
 
 void GlobalHandler::endDeferredRelease() { OkToDefer = false; }
@@ -409,6 +414,11 @@ void shutdown_early(bool CanJoinThreads = true) {
   if (!GlobalHandler::RTGlobalObjHandler)
     return;
 
+  // From here on new commands are refused, see
+  // queue_impl::throwIfShutdownStarted(). Commands that were submitted before
+  // this point are still allowed to finish.
+  GlobalHandler::MShutdownStarted.store(true, std::memory_order_release);
+
 #ifdef _WIN32
   // Threads are terminated without unwinding during process shutdown, so
   // scheduler-access guards held by those threads cannot be released.
@@ -444,10 +454,25 @@ void shutdown_early(bool CanJoinThreads = true) {
     GlobalHandler::RTGlobalObjHandler->MHostTaskThreadPool.Inst.reset(nullptr);
   }
 
-  // Note: the default contexts and their in-memory kernel/program caches are
-  // deliberately NOT released here. User objects with static storage duration
-  // may still be destroyed after this point and are allowed to use SYCL from
-  // their destructors. That release happens in shutdown_late().
+  // Reset in-memory cache before releasing default contexts.
+  {
+    // Keeping the default context for platforms in the global cache to avoid
+    // shared_ptr based circular dependency between platform and context classes
+    std::lock_guard<std::mutex> Lock{
+        GlobalHandler::RTGlobalObjHandler
+            ->getPlatformToDefaultContextCacheMutex()};
+
+    auto &PlatformToDefaultContextCache =
+        GlobalHandler::RTGlobalObjHandler->getPlatformToDefaultContextCache();
+
+    for (auto &Pair : PlatformToDefaultContextCache) {
+      Pair.second->getKernelProgramCache().reset();
+    }
+  }
+
+  // This releases OUR reference to the default context, but
+  // other may yet have refs
+  GlobalHandler::RTGlobalObjHandler->releaseDefaultContexts();
 }
 
 #ifdef _WIN32
@@ -470,26 +495,6 @@ void shutdown_late() {
   if (GlobalHandler::winEarlyExitCheck())
     return;
 #endif
-
-  // Reset in-memory cache before releasing default contexts.
-  {
-    // Keeping the default context for platforms in the global cache to avoid
-    // shared_ptr based circular dependency between platform and context classes
-    std::lock_guard<std::mutex> Lock{
-        GlobalHandler::RTGlobalObjHandler
-            ->getPlatformToDefaultContextCacheMutex()};
-
-    auto &PlatformToDefaultContextCache =
-        GlobalHandler::RTGlobalObjHandler->getPlatformToDefaultContextCache();
-
-    for (auto &Pair : PlatformToDefaultContextCache) {
-      Pair.second->getKernelProgramCache().reset();
-    }
-  }
-
-  // This releases OUR reference to the default context, but
-  // other may yet have refs
-  GlobalHandler::RTGlobalObjHandler->releaseDefaultContexts();
 
   // First, release resources, that may access adapters.
   bool WaitForSchedulerAccess = true;
