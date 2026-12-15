@@ -3871,11 +3871,20 @@ StmtResult SemaOpenMP::ActOnOpenMPAssumeDirective(ArrayRef<OMPClause *> Clauses,
 
 StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
     SourceLocation StartLoc, SourceLocation EndLoc,
-    ArrayRef<OMPTraitInfo *> TraitInfos, ArrayRef<Stmt *> Variants) {
+    ArrayRef<OMPTraitInfo *> TraitInfos, ArrayRef<Stmt *> Variants,
+    Stmt *SharedStmt) {
   // Without an 'otherwise' clause, the last variant is the implicit one.
   bool HasImplicitOtherwise = Variants.size() == TraitInfos.size() + 1;
   assert((HasImplicitOtherwise || Variants.size() == TraitInfos.size()) &&
          "Expected one variant per metadirective clause");
+  [[maybe_unused]] auto TakesStmt = [](const Stmt *V) {
+    const auto *D = dyn_cast<OMPExecutableDirective>(V);
+    return D && !D->isStandaloneDirective();
+  };
+  assert((SharedStmt ? !llvm::all_of(Variants, TakesStmt)
+                     : llvm::all_of(Variants, TakesStmt) ||
+                           llvm::none_of(Variants, TakesStmt)) &&
+         "Expected a shared statement only for variants that do not take one");
   SmallVector<OMPTraitInfo *, 4> AllTraitInfos(TraitInfos);
   if (HasImplicitOtherwise)
     AllTraitInfos.push_back(&getASTContext().getNewOMPTraitInfo());
@@ -3896,9 +3905,9 @@ StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
     }
     Conditions.push_back(Cond);
   }
-  return OMPMetaDirective::Create(getASTContext(), StartLoc, EndLoc, Variants,
-                                  Conditions, AllTraitInfos,
-                                  HasImplicitOtherwise);
+  return OMPMetaDirective::Create(
+      getASTContext(), StartLoc, EndLoc, Variants, Conditions, AllTraitInfos,
+      HasImplicitOtherwise, getConstructTraits(), SharedStmt);
 }
 
 OMPRequiresDecl *
@@ -19353,6 +19362,10 @@ void SemaOpenMP::setOpenMPDeviceNum(int Num) { DeviceNum = Num; }
 void SemaOpenMP::setOpenMPDeviceNumID(StringRef ID) { DeviceNumID = ID; }
 
 int SemaOpenMP::getOpenMPDeviceNum() const { return DeviceNum; }
+
+ArrayRef<llvm::omp::TraitProperty> SemaOpenMP::getConstructTraits() {
+  return DSAStack->getConstructTraits();
+}
 
 void SemaOpenMP::ActOnOpenMPDeviceNum(Expr *DeviceNumExpr) {
   llvm::APSInt Result;

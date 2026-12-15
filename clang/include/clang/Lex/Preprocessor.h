@@ -1895,10 +1895,7 @@ public:
     return FirstPPTokenLoc;
   }
 
-  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks,
-                             bool StopUntilEOD = false);
-  bool CollectPPImportSuffixAndEnterStream(SmallVectorImpl<Token> &Toks,
-                                           bool StopUntilEOD = false);
+  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks);
 
   void makeModuleVisible(Module *M, SourceLocation Loc,
                          bool IncludeExports = true);

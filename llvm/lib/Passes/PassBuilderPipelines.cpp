@@ -463,7 +463,8 @@ PassBuilder::buildO1FunctionSimplificationPipeline(OptimizationLevel Level,
     LPM2.addPass(LoopFullUnrollPass(
         LoopFullUnrollOptions(static_cast<int>(Level),
                               /* OnlyWhenForced= */ !PTO.LoopUnrolling,
-                              *PTO.ForgetAllSCEVInLoopUnroll)));
+                              *PTO.ForgetAllSCEVInLoopUnroll)
+            .setPrepareForLTO(isLTOPreLink(Phase))));
 
     FPM.addPass(createFunctionToLoopPassAdaptor(std::move(LPM1),
                                                 /*UseMemorySSA=*/true));
@@ -650,7 +651,8 @@ PassBuilder::buildFunctionSimplificationPipeline(OptimizationLevel Level,
     LPM2.addPass(LoopFullUnrollPass(
         LoopFullUnrollOptions(static_cast<int>(Level),
                               /* OnlyWhenForced= */ !PTO.LoopUnrolling,
-                              *PTO.ForgetAllSCEVInLoopUnroll)));
+                              *PTO.ForgetAllSCEVInLoopUnroll)
+            .setPrepareForLTO(isLTOPreLink(Phase))));
 
     invokeLoopOptimizerEndEPCallbacks(LPM2, Level);
 
@@ -1398,7 +1400,8 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
     }
     FPM.addPass(LoopUnrollPass(LoopUnrollOptions(
         static_cast<int>(Level), /*OnlyWhenForced=*/!PTO.LoopUnrolling,
-        *PTO.ForgetAllSCEVInLoopUnroll)));
+        *PTO.ForgetAllSCEVInLoopUnroll,
+        /*PrepareForLTO=*/isLTOPreLink(LTOPhase))));
     FPM.addPass(WarnMissedTransformationsPass());
     // Now that we are done with loop unrolling, be it either by LoopVectorizer,
     // or LoopUnroll passes, some variable-offset GEP's into alloca's could have
