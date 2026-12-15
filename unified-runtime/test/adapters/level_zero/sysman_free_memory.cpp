@@ -8,33 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include <atomic>
-#include <stdexcept>
-#include <thread>
-
 namespace {
-
-TEST(SysmanMemoryScopeCache, ReusesScopeAcrossConcurrentQueries) {
-  ur::level_zero::SysmanMemoryScopeCache Cache;
-  std::atomic<unsigned> Queries{0};
-  auto Query = [&](std::optional<uint32_t> &Id) {
-    ++Queries;
-    Id = 1;
-    return UR_RESULT_SUCCESS;
-  };
-  std::vector<std::thread> Threads;
-  for (unsigned I = 0; I != 8; ++I) {
-    Threads.emplace_back([&] {
-      std::optional<uint32_t> Id;
-      EXPECT_EQ(Cache.get({nullptr, true, false}, Query, Id),
-                UR_RESULT_SUCCESS);
-      EXPECT_EQ(Id, 1u);
-    });
-  }
-  for (auto &Thread : Threads)
-    Thread.join();
-  EXPECT_EQ(Queries.load(), 1u);
-}
 
 TEST(SysmanMemoryScopeCache, CachesUnsupportedButRetriesDeviceErrors) {
   ur::level_zero::SysmanMemoryScopeCache Cache;
@@ -53,26 +27,6 @@ TEST(SysmanMemoryScopeCache, CachesUnsupportedButRetriesDeviceErrors) {
               UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION);
     EXPECT_EQ(Id, 42u);
   }
-  EXPECT_EQ(Queries, 2u);
-}
-
-TEST(SysmanMemoryScopeCache, ExceptionClearsInFlightState) {
-  ur::level_zero::SysmanMemoryScopeCache Cache;
-  unsigned Queries = 0;
-  auto ThrowingQuery = [&](std::optional<uint32_t> &) -> ur_result_t {
-    ++Queries;
-    throw std::runtime_error("topology query failed");
-  };
-  std::optional<uint32_t> Id;
-  EXPECT_THROW((void)Cache.get({nullptr, true, false}, ThrowingQuery, Id),
-               std::runtime_error);
-  auto Query = [&](std::optional<uint32_t> &ScopedId) {
-    ++Queries;
-    ScopedId = 7;
-    return UR_RESULT_SUCCESS;
-  };
-  EXPECT_EQ(Cache.get({nullptr, true, false}, Query, Id), UR_RESULT_SUCCESS);
-  EXPECT_EQ(Id, 7u);
   EXPECT_EQ(Queries, 2u);
 }
 

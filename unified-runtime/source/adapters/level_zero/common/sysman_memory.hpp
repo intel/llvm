@@ -7,7 +7,6 @@
 #include <unified-runtime/ur_api.h>
 #include <zes_api.h>
 
-#include <condition_variable>
 #include <mutex>
 #include <optional>
 #include <tuple>
@@ -22,48 +21,23 @@ public:
   template <typename Query>
   ur_result_t get(const Key &KeyValue, Query QueryScope,
                   std::optional<uint32_t> &SubdeviceId) {
-    std::unique_lock<std::mutex> Lock(Mutex);
-    for (;;) {
-      if (CachedKey && *CachedKey == KeyValue && !InProgress) {
-        if (CachedResult == UR_RESULT_SUCCESS)
-          SubdeviceId = CachedId;
-        return CachedResult;
-      }
-      // Wait for any in-flight query so expensive Level Zero work is not
-      // duplicated for the same single-slot cache.
-      if (InProgress) {
-        Ready.wait(Lock);
-        continue;
-      }
-      InProgress = true;
-      break;
+    std::lock_guard<std::mutex> Lock(Mutex);
+    if (CachedKey && *CachedKey == KeyValue) {
+      if (CachedResult == UR_RESULT_SUCCESS)
+        SubdeviceId = CachedId;
+      return CachedResult;
     }
-    Lock.unlock();
 
     std::optional<uint32_t> Id;
-    ur_result_t Result = UR_RESULT_SUCCESS;
-    try {
-      Result = QueryScope(Id);
-    } catch (...) {
-      // Clear the in-flight flag so waiters are not stranded forever.
-      Lock.lock();
-      InProgress = false;
-      Ready.notify_all();
-      throw;
-    }
-
-    Lock.lock();
-    InProgress = false;
+    ur_result_t Result = QueryScope(Id);
     // Device errors are not permanent topology decisions.
     if (Result != UR_RESULT_SUCCESS &&
-        Result != UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION) {
-      Ready.notify_all();
+        Result != UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION)
       return Result;
-    }
+
     CachedKey = KeyValue;
     CachedResult = Result;
     CachedId = Id;
-    Ready.notify_all();
     if (CachedResult == UR_RESULT_SUCCESS)
       SubdeviceId = CachedId;
     return CachedResult;
@@ -71,8 +45,6 @@ public:
 
 private:
   std::mutex Mutex;
-  std::condition_variable Ready;
-  bool InProgress = false;
   // Sysman handle, legacy initialization mode, and presence of an affinity
   // mask.
   std::optional<Key> CachedKey;
