@@ -55,6 +55,15 @@ std::optional<IRSplitMode> convertStringToSplitMode(StringRef S);
 
 StringRef convertSplitModeToString(IRSplitMode Mode);
 
+// What to do with the functions and global variables which a device image uses
+// but does not define.
+enum class UndefinedSymbolPolicy { Ignore, Warn, Error };
+
+std::optional<UndefinedSymbolPolicy>
+convertStringToUndefinedSymbolPolicy(StringRef S);
+
+StringRef convertUndefinedSymbolPolicyToString(UndefinedSymbolPolicy Policy);
+
 // A vector that contains all entry point functions in a split module.
 using EntryPointSet = SetVector<Function *>;
 
@@ -257,7 +266,6 @@ protected:
   std::unique_ptr<ModuleDesc> Input;
   EntryPointGroupVec Groups;
   bool AllowDeviceImageDependencies;
-  bool SuppressUndefinedFuncWarnings;
 
 protected:
   EntryPointGroup nextGroup() {
@@ -276,11 +284,9 @@ protected:
 public:
   ModuleSplitterBase(std::unique_ptr<ModuleDesc> MD,
                      EntryPointGroupVec &&GroupVec,
-                     bool AllowDeviceImageDependencies,
-                     bool SuppressUndefinedFuncWarnings)
+                     bool AllowDeviceImageDependencies)
       : Input(std::move(MD)), Groups(std::move(GroupVec)),
-        AllowDeviceImageDependencies(AllowDeviceImageDependencies),
-        SuppressUndefinedFuncWarnings(SuppressUndefinedFuncWarnings) {
+        AllowDeviceImageDependencies(AllowDeviceImageDependencies) {
     assert(!Groups.empty() && "Entry points groups collection is empty!");
   }
 
@@ -306,14 +312,12 @@ public:
 
 SmallVector<std::unique_ptr<ModuleDesc>, 2>
 splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
-             bool AllowDeviceImageDependencies,
-             bool SuppressUndefinedFuncWarnings);
+             bool AllowDeviceImageDependencies);
 
 std::unique_ptr<ModuleSplitterBase>
 getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
                       bool IROutputOnly, bool EmitOnlyKernelsAsEntryPoints,
-                      bool AllowDeviceImageDependencies,
-                      bool SuppressUndefinedFuncWarnings);
+                      bool AllowDeviceImageDependencies);
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 LLVM_DUMP_METHOD void dumpEntryPoints(const EntryPointSet &C,
@@ -347,7 +351,7 @@ struct SplitModule {
 struct ModuleSplitterSettings {
   IRSplitMode Mode;
   bool AllowDeviceImageDependencies = false;
-  bool SuppressUndefinedFuncWarnings = false;
+  UndefinedSymbolPolicy UndefinedSymbols = UndefinedSymbolPolicy::Warn;
 };
 
 /// PreSplitProcessingPipeline maintains correctness.
@@ -363,15 +367,18 @@ Error splitSYCLModule(
 
 bool isESIMDFunction(const Function &F);
 
-/// Returns true if \p F is used but neither defined in its module nor an
-/// intrinsic or builtin which is resolved by the device backend.
-bool isCallToUndefinedFunction(const Function &F);
+/// Reports the functions and global variables which the device image \p MD
+/// uses but does not define, together with the entry points which use them.
+/// Symbols resolved by the device backend and virtual functions, which are
+/// defined in other device images, are not reported. With
+/// UndefinedSymbolPolicy::Warn, they are reported as warnings. With
+/// UndefinedSymbolPolicy::Error, the returned error lists them. Nothing is
+/// reported with UndefinedSymbolPolicy::Ignore or
+/// \p AllowDeviceImageDependencies.
+Error diagnoseUndefinedSymbols(const ModuleDesc &MD,
+                               UndefinedSymbolPolicy Policy,
+                               bool AllowDeviceImageDependencies);
 
-/// Returns an error listing the symbols which are used but not defined in
-/// \p M, if there are any. These are the functions for which
-/// isCallToUndefinedFunction() is true and the global variables other than
-/// SPIR-V built-in variables.
-Error diagnoseUndefinedSymbols(const Module &M);
 bool canBeImportedFunction(const Function &F,
                            bool AllowDeviceImageDependencies);
 

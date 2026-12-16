@@ -1038,9 +1038,11 @@ jit_compiler::performPostLink(ModuleUPtr Module,
       options::OPT_fsycl_allow_device_image_dependencies,
       options::OPT_fno_sycl_allow_device_image_dependencies, false);
 
-  const bool SuppressUndefinedFuncWarnings =
-      !UserArgList.hasFlag(options::OPT_Wsycl_undefined_func_in_image,
-                           options::OPT_Wno_sycl_undefined_func_in_image, true);
+  const UndefinedSymbolPolicy UndefinedSymbols =
+      UserArgList.hasFlag(options::OPT_Wsycl_undefined_func_in_image,
+                          options::OPT_Wno_sycl_undefined_func_in_image, true)
+          ? UndefinedSymbolPolicy::Warn
+          : UndefinedSymbolPolicy::Ignore;
 
   const int MaxIdRange = getSYCLIdMaxRange(UserArgList);
 
@@ -1084,7 +1086,7 @@ jit_compiler::performPostLink(ModuleUPtr Module,
   std::unique_ptr<ModuleSplitterBase> Splitter = getDeviceCodeSplitter(
       std::make_unique<ModuleDesc>(std::move(Module)), SplitMode,
       /*IROutputOnly=*/false, EmitOnlyKernelsAsEntryPoints,
-      AllowDeviceImageDependencies, SuppressUndefinedFuncWarnings);
+      AllowDeviceImageDependencies);
   assert(Splitter->hasMoreSplits());
 
   if (auto Err = Splitter->verifyNoCrossModuleDeviceGlobalUsage()) {
@@ -1102,13 +1104,17 @@ jit_compiler::performPostLink(ModuleUPtr Module,
   bool IsBF16DeviceLibUsed = false;
   while (Splitter->hasMoreSplits()) {
     std::unique_ptr<ModuleDesc> MDesc = Splitter->nextSplit();
+    if (auto Err = diagnoseUndefinedSymbols(*MDesc, UndefinedSymbols,
+                                            AllowDeviceImageDependencies)) {
+      return std::move(Err);
+    }
 
     // TODO: Call `MDesc.fixupLinkageOfDirectInvokeSimdTargets()` when
     //       `invoke_simd` is supported.
 
-    SmallVector<std::unique_ptr<ModuleDesc>, 2> ESIMDSplits = splitByESIMD(
-        std::move(MDesc), EmitOnlyKernelsAsEntryPoints,
-        AllowDeviceImageDependencies, SuppressUndefinedFuncWarnings);
+    SmallVector<std::unique_ptr<ModuleDesc>, 2> ESIMDSplits =
+        splitByESIMD(std::move(MDesc), EmitOnlyKernelsAsEntryPoints,
+                     AllowDeviceImageDependencies);
     for (auto &ES : ESIMDSplits) {
       MDesc = std::move(ES);
 
