@@ -1876,8 +1876,6 @@ template <> struct NDRangeReduction<reduction::strategy::range_basic> {
     identity_container_type IdentityContainer = Redu.getIdentityContainer();
     binary_operation BOp = Redu.getBinaryOperation();
 
-    using Name =
-        __sycl_reduction_kernel<reduction::MainKrn, KernelName, Strategy, Dims>;
 
     using RedName = get_reduction_kernel_name_t<
         reduction::MainKrn, KernelName, Dims, KernelType, Strategy, Reduction,
@@ -3448,7 +3446,7 @@ template <> struct NDRangeReduction<reduction::strategy::auto_select> {
   template <typename Reduction>
   static bool has_num_work_groups_tag(handler &CGH, Reduction &) {
     auto Delegate = [&](auto Impl) {
-      return Impl.template has_num_work_groups_tag();
+      return Impl.has_num_work_groups_tag();
     };
 
     return delegate_strategy<Reduction>(CGH, Delegate);

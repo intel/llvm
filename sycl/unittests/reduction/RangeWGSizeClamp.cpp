@@ -188,7 +188,7 @@ protected:
     mock::getCallbacks().set_replace_callback("urKernelCreate",
                                               &redefinedKernelCreate);
     // After, so the value written here is not overwritten by the mock default.
-    mock::getCallbacks().set_after_callback("urKernelGetGroupInfo",
+    mock::getCallbacks().set_replace_callback ("urKernelGetGroupInfo",
                                             &redefinedKernelGetGroupInfo);
     mock::getCallbacks().set_before_callback(
         "urEnqueueKernelLaunchWithArgsExp", &redefinedKernelLaunch);
