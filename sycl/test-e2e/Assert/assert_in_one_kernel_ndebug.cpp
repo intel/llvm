@@ -12,8 +12,8 @@
 /// "The test ended." before termination.
 ///
 //===----------------------------------------------------------------------===//
-// RUN: %{build} -DNDEBUG  %S/assert_in_one_kernel.cpp -o %t.out
-// RUN: %{run} %t.out | FileCheck %s
+// RUN: %{build} -DNDEBUG %S/assert_in_one_kernel.cpp -o %t.out
+// RUN: %{run} %t.out 2>&1 | FileCheck %s
 //
 // CHECK-NOT: from assert statement
 // CHECK: The test ended.

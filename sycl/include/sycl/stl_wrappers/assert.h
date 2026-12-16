@@ -24,8 +24,11 @@ extern "C++" {
 // around the STL assertion headers cassert and assert.h where we redefine
 // the assert macro to call __devicelib_assert_fail directly and bypass
 // _wassert. NVPTX and AMDGCN provide their own native assertion paths.
-#if defined(_WIN32) && defined(assert) && !defined(__NVPTX__) &&               \
-    !defined(__AMDGCN__)
+// Native CPU uses the same wrapper on all host platforms so that device
+// assertions reach its __devicelib_assert_fail implementation.
+#if defined(assert) &&                                                         \
+    ((defined(_WIN32) && !defined(__NVPTX__) && !defined(__AMDGCN__)) ||       \
+     defined(__SYCL_NATIVE_CPU__))
 extern "C" __DPCPP_SYCL_EXTERNAL void
 __devicelib_assert_fail(const char *, const char *, int32_t, const char *,
                         uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
@@ -36,7 +39,7 @@ __devicelib_assert_fail(const char *, const char *, int32_t, const char *,
 #else
 #define assert(e)                                                              \
   ((e) ? void(0)                                                               \
-       : __devicelib_assert_fail(#e, __FILE__, __LINE__, nullptr,              \
+       : __devicelib_assert_fail(#e, __FILE__, __LINE__, __PRETTY_FUNCTION__,  \
                                  __spirv_BuiltInGlobalInvocationId(0),         \
                                  __spirv_BuiltInGlobalInvocationId(1),         \
                                  __spirv_BuiltInGlobalInvocationId(2),         \

@@ -42,8 +42,8 @@ template <class kernel_name> void assertTest(queue *Q, std::latch *Sync) {
 }
 
 void runTestForTid(queue *Q, size_t Tid) {
-  // Passed to kernel functions to have better chance
-  // of running them simultaneously.
+  // Synchronize host threads before submitting their kernels to increase the
+  // chance that the kernels run simultaneously.
   static std::latch Sync(NUM_THREADS);
 
   // Select a distinct kernel name for each host thread to test
@@ -69,8 +69,8 @@ void runTestForTid(queue *Q, size_t Tid) {
 }
 
 int main() {
-  // On windows stderr output becomes messed up if several thread
-  // output simultaneously. Hence, setting explicit line buffering here.
+  // On Windows, concurrent stderr output can be interleaved. Use line buffering
+  // so FileCheck can match complete diagnostics.
 #ifndef __SYCL_DEVICE_ONLY__
   if (setvbuf(stderr, nullptr, _IOLBF, BUFSIZ)) {
     std::cerr << "Can't set line-buffering mode for stderr\n";

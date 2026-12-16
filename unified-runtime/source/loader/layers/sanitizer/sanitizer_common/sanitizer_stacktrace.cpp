@@ -28,24 +28,6 @@ bool Contains(const std::string &s, const char *p) {
 }
 
 #ifdef UR_HAVE_SYMBOLIZER
-// Parse back trace information in the following formats:
-//   <module_name>([function_name]+function_offset) [offset]
-void ParseBacktraceInfo(const BacktraceInfo &BI, std::string &ModuleName,
-                        uptr &Offset) {
-  // Parse module name
-  size_t End = BI.find_first_of('(');
-  assert(End != std::string::npos);
-  ModuleName = BI.substr(0, End);
-  // Parse offset
-  size_t Start = BI.find_first_of('[');
-  assert(Start != std::string::npos);
-  Start = BI.substr(Start + 1, 2) == "0x" ? Start + 3 : Start + 1;
-  End = BI.find_first_of(']');
-  assert(End != std::string::npos);
-  Offset = std::stoull(BI.substr(Start, End), nullptr, 16);
-  return;
-}
-
 // Parse symbolizer output in the following formats:
 //   <function_name>
 //   <file_name>:<line_number>[:<column_number>]
@@ -100,28 +82,28 @@ void StackTrace::print() const {
     }
 
 #ifdef UR_HAVE_SYMBOLIZER
-    {
-      std::string Result;
-      std::string ModuleName;
-      uptr Offset;
-      ParseBacktraceInfo(BI, ModuleName, Offset);
+    std::string ModuleName;
+    uptr ModuleOffset = 0;
+    if (GetModuleNameAndOffset((uptr)stack[i], ModuleName, ModuleOffset)) {
+      SourceInfo SrcInfo;
       size_t ResultSize = 0;
-      SymbolizeCode(ModuleName.c_str(), Offset, nullptr, 0, &ResultSize);
+      SymbolizeCode(ModuleName.c_str(), ModuleOffset, nullptr, 0, &ResultSize);
       if (ResultSize) {
         std::vector<char> ResultVector(ResultSize);
-        SymbolizeCode(ModuleName.c_str(), Offset, ResultVector.data(),
+        SymbolizeCode(ModuleName.c_str(), ModuleOffset, ResultVector.data(),
                       ResultSize, nullptr);
-        std::string Result((char *)ResultVector.data());
-        SourceInfo SrcInfo = ParseSymbolizerOutput(Result);
-        if (SrcInfo.file != "??") {
-          UR_LOG_L(getContext()->logger, QUIET, " #{} in {} {}:{}:{}", index,
-                   SrcInfo.function, SrcInfo.file, SrcInfo.line,
-                   SrcInfo.column);
-        } else {
-          UR_LOG_L(getContext()->logger, QUIET, " #{} in {} ({}+{})", index,
-                   SrcInfo.function, ModuleName, (void *)Offset);
-        }
+        SrcInfo = ParseSymbolizerOutput(ResultVector.data());
       }
+      if (!SrcInfo.file.empty() && SrcInfo.file != "??") {
+        UR_LOG_L(getContext()->logger, QUIET, " #{} in {} {}:{}:{}", index,
+                 SrcInfo.function, SrcInfo.file, SrcInfo.line, SrcInfo.column);
+      } else {
+        UR_LOG_L(getContext()->logger, QUIET, " #{} in {} ({}+{})", index,
+                 SrcInfo.function.empty() ? "??" : SrcInfo.function, ModuleName,
+                 (void *)ModuleOffset);
+      }
+    } else {
+      UR_LOG_L(getContext()->logger, QUIET, " #{} {}", index, BI);
     }
 #else
     UR_LOG_L(getContext()->logger, QUIET, "  #{} {}", index, BI);

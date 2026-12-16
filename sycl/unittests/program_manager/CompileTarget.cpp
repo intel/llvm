@@ -34,8 +34,8 @@ generateImageWithCompileTarget(std::string KernelName,
   std::vector<MockOffloadEntry> Entries = makeEmptyKernels({KernelName});
 
   auto DeviceTargetSpec = CompileTarget == "spir64_x86_64"
-                              ? __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64
-                              : __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN;
+                              ? __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64
+                              : __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN;
 
   MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_NATIVE, // Format
                       DeviceTargetSpec,               // DeviceTargetSpec

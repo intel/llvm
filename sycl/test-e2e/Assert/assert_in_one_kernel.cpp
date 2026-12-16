@@ -20,11 +20,12 @@
 
 // RUN: %{build} -o %t.out
 // RUN: %{run} %t.out &> %t.txt ; \
-// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if !native_cpu %{,NONNATIVE%}
+// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if cuda %{,CUDA%} %else %{,NONCUDA%}
 
 // CHECK:      {{.*}}assert_in_one_kernel.hpp:25: void kernelFunc(int *, int):
-// NONNATIVE-SAME: {{.*}} [{{[0-3]}},0,0]
-// CHECK-SAME: Assertion `Buf[wiID] != 0 && "from assert statement"{{[`']}} failed
+// NONCUDA-SAME: global id: [{{[0-3]}},0,0]
+// CUDA-SAME: block: [0,0,0], thread: [{{[0-3]}},0,0]
+// CHECK-SAME: Assertion `Buf[wiID] != 0 && "from assert statement"` failed
 // CHECK-NOT:  The test ended.
 
 #include "assert_in_one_kernel.hpp"
