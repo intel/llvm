@@ -100,6 +100,11 @@ public:
   /// including after the GlobalHandler itself has been destroyed.
   static bool isShutdownStarted() noexcept;
 
+  /// Throws a sycl::exception with the errc::runtime error code if
+  /// isShutdownStarted(). Used to refuse the creation of contexts and queues
+  /// and the submission of commands while the runtime is shutting down.
+  static void throwIfShutdownStarted();
+
   bool isOkToDefer() const;
   void endDeferredRelease();
   void unloadAdapters();
