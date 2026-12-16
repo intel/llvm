@@ -246,10 +246,6 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
 }
 
 /// Create an extra user-specified \p OffloadFile and append it to \p Binaries.
-/// The file is appended directly instead of being returned as an
-/// Expected<OffloadFile>: GCC at -O3 miscompiles moving the value out of that
-/// Expected (it keeps a stale copy of the moved-from pointer for the
-/// destructor), which frees the binary while \p Binaries still refers to it.
 /// TODO: We should find a way to wrap these as libraries instead.
 Error addInputBitcodeLibrary(StringRef Input,
                              SmallVectorImpl<OffloadFile> &Binaries) {
