@@ -1876,7 +1876,6 @@ template <> struct NDRangeReduction<reduction::strategy::range_basic> {
     identity_container_type IdentityContainer = Redu.getIdentityContainer();
     binary_operation BOp = Redu.getBinaryOperation();
 
-
     using RedName = get_reduction_kernel_name_t<
         reduction::MainKrn, KernelName, Dims, KernelType, Strategy, Reduction,
         decltype(Out), decltype(PartialSums), decltype(NWorkGroupsFinished)>;
@@ -3445,9 +3444,7 @@ template <> struct NDRangeReduction<reduction::strategy::auto_select> {
 
   template <typename Reduction>
   static bool has_num_work_groups_tag(handler &CGH, Reduction &) {
-    auto Delegate = [&](auto Impl) {
-      return Impl.has_num_work_groups_tag();
-    };
+    auto Delegate = [&](auto Impl) { return Impl.has_num_work_groups_tag(); };
 
     return delegate_strategy<Reduction>(CGH, Delegate);
   }
@@ -3759,7 +3756,7 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
           return reduction_kernel_get_info<
               info::kernel_device_specific::work_group_size, KernelName,
               NDRDims, StrategyToUse>(CGH, QueryForAuxKernel, Tag, Redu,
-                                     UpdatedKernelFunc);
+                                      UpdatedKernelFunc);
         });
 
     reduction_parallel_for<KernelName, StrategyToUse>(CGH, NDRange, Properties,

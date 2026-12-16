@@ -1,4 +1,5 @@
-//==--- RangeWGSizeClamp.cpp --- range reduction work-group size clamp test -==//
+//==--- RangeWGSizeClamp.cpp --- range reduction work-group size clamp test
+//-==//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -52,32 +53,32 @@ constexpr auto Strategy = reduction::strategy::basic;
 constexpr auto Dims = 1;
 
 template <>
-struct KernelInfo<reduction::KernelEntryPoint<
-    RangeClampName, Strategy, Dims, false, KernelOneWGTag>>
+struct KernelInfo<reduction::KernelEntryPoint<RangeClampName, Strategy, Dims,
+                                              false, KernelOneWGTag>>
     : public unittest::MockKernelInfoBase {
   static constexpr const char *getName() { return MainKernelName_OneWG; }
   static constexpr int64_t getKernelSize() { return MainKrnSize; }
 };
 
 template <>
-struct KernelInfo<reduction::KernelEntryPoint<
-    RangeClampName, Strategy, Dims, false, KernelMultipleWGTag>>
+struct KernelInfo<reduction::KernelEntryPoint<RangeClampName, Strategy, Dims,
+                                              false, KernelMultipleWGTag>>
     : public unittest::MockKernelInfoBase {
   static constexpr const char *getName() { return MainKernelName_MultiWG; }
   static constexpr int64_t getKernelSize() { return MainKrnSize; }
 };
 
 template <>
-struct KernelInfo<reduction::KernelEntryPoint<
-    RangeClampName, Strategy, Dims, true, KernelOneWGTag>>
+struct KernelInfo<reduction::KernelEntryPoint<RangeClampName, Strategy, Dims,
+                                              true, KernelOneWGTag>>
     : public unittest::MockKernelInfoBase {
   static constexpr const char *getName() { return AuxKernelName_OneWG; }
   static constexpr int64_t getKernelSize() { return AuxKrnSize; }
 };
 
 template <>
-struct KernelInfo<reduction::KernelEntryPoint<
-    RangeClampName, Strategy, Dims, true, KernelMultipleWGTag>>
+struct KernelInfo<reduction::KernelEntryPoint<RangeClampName, Strategy, Dims,
+                                              true, KernelMultipleWGTag>>
     : public unittest::MockKernelInfoBase {
   static constexpr const char *getName() { return AuxKernelName_MultiWG; }
   static constexpr int64_t getKernelSize() { return AuxKrnSize; }
@@ -89,10 +90,9 @@ struct KernelInfo<reduction::KernelEntryPoint<
 // The image makes the names above known to the program manager, so
 // get_kernel_id and the executable kernel bundle resolve them.
 static sycl::unittest::MockDeviceImage RangeClampImgs[] = {
-    sycl::unittest::generateDefaultImage({MainKernelName_OneWG,
-                                          MainKernelName_MultiWG,
-                                          AuxKernelName_OneWG,
-                                          AuxKernelName_MultiWG})};
+    sycl::unittest::generateDefaultImage(
+        {MainKernelName_OneWG, MainKernelName_MultiWG, AuxKernelName_OneWG,
+         AuxKernelName_MultiWG})};
 static sycl::unittest::MockDeviceImageArray<1> RangeClampImgArray{
     RangeClampImgs};
 
@@ -168,10 +168,10 @@ ur_result_t redefinedKernelGetGroupInfo(void *pParams) {
 // The clamp's result is the nd_range of the launch. Reductions are launched
 // through urEnqueueKernelLaunchWithArgsExp, not urEnqueueKernelLaunch.
 ur_result_t redefinedKernelLaunch(void *pParams) {
-  auto &P = *reinterpret_cast<ur_enqueue_kernel_launch_with_args_exp_params_t *>(
-      pParams);
-  Launches.push_back({KernelNames[*P.phKernel],
-                      (*P.ppGlobalWorkSize)[0],
+  auto &P =
+      *reinterpret_cast<ur_enqueue_kernel_launch_with_args_exp_params_t *>(
+          pParams);
+  Launches.push_back({KernelNames[*P.phKernel], (*P.ppGlobalWorkSize)[0],
                       (*P.ppLocalWorkSize)[0]});
   return UR_RESULT_SUCCESS;
 }
@@ -188,10 +188,10 @@ protected:
     mock::getCallbacks().set_replace_callback("urKernelCreate",
                                               &redefinedKernelCreate);
     // After, so the value written here is not overwritten by the mock default.
-    mock::getCallbacks().set_replace_callback ("urKernelGetGroupInfo",
-                                            &redefinedKernelGetGroupInfo);
-    mock::getCallbacks().set_before_callback(
-        "urEnqueueKernelLaunchWithArgsExp", &redefinedKernelLaunch);
+    mock::getCallbacks().set_replace_callback("urKernelGetGroupInfo",
+                                              &redefinedKernelGetGroupInfo);
+    mock::getCallbacks().set_before_callback("urEnqueueKernelLaunchWithArgsExp",
+                                             &redefinedKernelLaunch);
   }
 
   // Eight work-items, one reduction. The initial work-group size is 8 (one
