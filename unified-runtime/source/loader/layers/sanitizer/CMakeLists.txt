@@ -74,6 +74,15 @@ if(UR_ENABLE_SYMBOLIZER)
     target_include_directories(ur_sanitizer_layer PRIVATE ${LLVM_INCLUDE_DIRS})
     target_link_libraries(ur_sanitizer_layer PRIVATE LLVMSupport LLVMSymbolize)
 
+    # Match LLVM's RTTI setting: LLVM's inline error-handling code can emit
+    # a reference to typeinfo for llvm::ErrorInfoBase. This typeinfo is absent
+    # when LLVM is built without RTTI, causing a linker error.
+    if(NOT LLVM_ENABLE_RTTI)
+        set_property(SOURCE 
+            ${CMAKE_CURRENT_SOURCE_DIR}/sanitizer_common/linux/symbolizer.cpp
+            APPEND PROPERTY COMPILE_OPTIONS -fno-rtti)
+    endif()
+
     # The symbolizer dependencies may emit calls to
     # _intel_fast_memcpy/_intel_fast_memset, normally provided by libirc, which
     # this library doesn't link. The stubs forward to plain memcpy/memset.
