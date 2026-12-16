@@ -1,8 +1,6 @@
 ; A call to a function declaration normally forces ContractionOff on the
 ; calling kernel, because the callee body is not visible. Some DPC++ device-library
-; functions should be exempt from this rule since they have no FP code inside:
-; - __devicelib_assert_fail
-; - __devicelib_exit
+; functions should be exempt from this rule since they have no FP code inside.
 ; Calls to other device functions still force ContractionOff.
 
 ; RUN: llvm-as %s -o %t.bc
@@ -10,7 +8,7 @@
 ; RUN: llvm-spirv %t.spv -to-text -o - | FileCheck %s
 ; RUN: spirv-val %t.spv
 
-; Execution mode 31 means ContractionOFF
+; Execution mode 31 means ContractionOff
 ; CHECK-DAG: EntryPoint 6 [[#ASSERT:]] "kernel_assert"
 ; CHECK-DAG: EntryPoint 6 [[#EXIT:]] "kernel_exit"
 ; CHECK-DAG: EntryPoint 6 [[#OTHER:]] "kernel_other_decl"

@@ -6296,9 +6296,15 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
     // These device-library functions, whose bodies are supplied by the
     // backend/driver, contain no FP code. Calling them must not disable
     // contraction for the whole kernel.
-    static const StringSet<> NoFPDeclarations = {"__devicelib_assert_fail",
-                                                 "__devicelib_exit"};
-    if (!NoFPDeclarations.contains(Callee->getName())) {
+    bool IsFPFreeDecl =
+        StringSwitch<bool>(Callee->getName())
+            .Cases({"__devicelib_assert_fail", "__devicelib_exit"}, true)
+            .Default(false);
+    if (IsFPFreeDecl) {
+      SPIRVDBG(dbgs() << "[fp-contract] unchanged for " << F->getName().str()
+                      << ": call to an FP-free device-library function " << *CI
+                      << '\n');
+    } else {
       SPIRVDBG(dbgs() << "[fp-contract] disabled for " << F->getName().str()
                       << ": call to an undefined function " << *CI << '\n');
       joinFPContract(CI->getFunction(), FPContract::DISABLED);
