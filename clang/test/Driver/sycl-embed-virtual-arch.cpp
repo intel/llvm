@@ -1,8 +1,8 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// FIXME: sycl-web does not default -fsycl to the new offloading driver, and
+/// FIXME: intel/llvm does not default -fsycl to the new offloading driver, and
 /// without an explicit SYCL target it maps --offload-arch=xe-mtl-u to
-/// spir64_gen instead of an IGCA target. sycl-web also appends a
+/// spir64_gen instead of an IGCA target. intel/llvm also appends a
 /// compile-opts=... entry to every SYCL device image, so the image strings
 /// allow for it. The SYCL device libraries come from Inputs, so the test
 /// does not need them installed.
