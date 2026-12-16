@@ -991,3 +991,31 @@ TEST_F(ReusableEventsTest, SignalOnProfilingThenNonProfilingQueue) {
     EXPECT_EQ(e.code(), sycl::errc::invalid);
   }
 }
+
+// A signal on a profiling queue has profiling information even if an earlier
+// signal on a non-profiling queue did not.
+TEST_F(ReusableEventsTest, SignalOnNonProfilingThenProfilingQueue) {
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev};
+  sycl::queue ProfilingQueue{Ctx, Dev,
+                             sycl::property::queue::enable_profiling{}};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  try {
+    event.get_profiling_info<sycl::info::event_profiling::command_end>();
+    ADD_FAILURE() << "expected an exception";
+  } catch (const sycl::exception &e) {
+    EXPECT_EQ(e.code(), sycl::errc::invalid);
+  }
+
+  syclex::enqueue_signal_event(ProfilingQueue, event);
+  event.wait();
+
+  EXPECT_NO_THROW(
+      event.get_profiling_info<sycl::info::event_profiling::command_end>());
+}
