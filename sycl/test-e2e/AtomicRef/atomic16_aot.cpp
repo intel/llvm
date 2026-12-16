@@ -1,23 +1,21 @@
 // REQUIRES: arch-intel_gpu_cri, ocloc, target-spir, linux
-// RUN: mkdir -p %t.dir
-// RUN: %{build} -fsycl-targets=intel_gpu_cri,intel_gpu_bmg_g31,intel_gpu_pvc -fsycl-device-code-split=per_kernel -save-temps=obj -o %t.dir/atomic16.out
-// RUN: FileCheck %s --check-prefix=CRI --input-file=%t.dir/atomic16_aot-sycl-spir64_gen-unknown-unknown-cri.table
-// RUN: FileCheck %s --check-prefix=OTHER --input-file=%t.dir/atomic16_aot-sycl-spir64_gen-unknown-unknown-bmg_g31.table
-// RUN: FileCheck %s --check-prefix=OTHER --input-file=%t.dir/atomic16_aot-sycl-spir64_gen-unknown-unknown-pvc.table
+// RUN: rm -rf %t.dir && mkdir -p %t.dir/device
+// RUN: %clangxx -fsycl \
+// RUN:   -fsycl-targets=intel_gpu_cri,intel_gpu_bmg_g31,intel_gpu_pvc \
+// RUN:   %if spirv-backend %{ -fsycl-use-spirv-backend-for-spirv-gen %} \
+// RUN:   -fsycl-device-code-split=per_kernel -save-offload-code=%t.dir/device \
+// RUN:   %s -o %t.dir/atomic16.out
+// RUN: ls %t.dir/device | FileCheck %s --check-prefix=IMAGES
 // RUN: %{run} %t.dir/atomic16.out
 
-// XFAIL: new-offload-model
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23870
-
 // Native atomic16 kernels must survive CRI AOT filtering, but not appear in
-// BMG/PVC images. No spir64 image is provided to hide a missing CRI image.
-// CRI: [Code|Properties|Symbols]
-// CRI-NEXT: {{.*}}.sym
-// CRI-EMPTY:
-// CRI-NOT: {{.}}
-// OTHER: [Code|Properties|Symbols]
-// OTHER-EMPTY:
-// OTHER-NOT: {{.}}
+// BMG/PVC images, so exactly one device image is saved. No spir64 image is
+// provided to hide a missing CRI image, so the run on CRI also checks that the
+// saved image is the CRI one. %clangxx is used instead of %{build} so that no
+// default SYCL target is added: with the new offload model, repeated
+// -fsycl-targets options are combined.
+// IMAGES: {{.+}}
+// IMAGES-NOT: {{.+}}
 
 #include <sycl/atomic_ref.hpp>
 #include <sycl/detail/core.hpp>

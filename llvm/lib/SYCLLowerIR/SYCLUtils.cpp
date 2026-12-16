@@ -84,8 +84,8 @@ bool isCast(const Value *V) {
 }
 
 bool isZeroOffsetAddress(const Value *V) {
-  const auto *GEPI = dyn_cast<GetElementPtrInst>(V);
-  return GEPI && GEPI->hasAllZeroIndices();
+  const auto *GEP = dyn_cast<GEPOperator>(V);
+  return GEP && GEP->hasAllZeroIndices();
 }
 
 Type *getAddressSourceElementType(const Value *V) {
@@ -115,11 +115,9 @@ Value *stripCasts(Value *V) {
   return const_cast<Value *>(stripCasts(const_cast<const Value *>(V)));
 }
 
-const Value *stripCastsAndZeroGEPs(const Value *V);
-
-Value *stripCastsAndZeroGEPs(Value *V) {
+Value *stripCastsAndZeroOffsetAddress(Value *V) {
   return const_cast<Value *>(
-      stripCastsAndZeroGEPs(const_cast<const Value *>(V)));
+      stripCastsAndZeroOffsetAddress(const_cast<const Value *>(V)));
 }
 
 const Value *stripCasts(const Value *V) {
@@ -139,7 +137,7 @@ const Value *stripCasts(const Value *V) {
   return V;
 }
 
-const Value *stripCastsAndZeroGEPs(const Value *V) {
+const Value *stripCastsAndZeroOffsetAddress(const Value *V) {
   if (!V->getType()->isPtrOrPtrVectorTy())
     return V;
   // Even though we don't look through PHI nodes, we could be called on an
@@ -171,7 +169,7 @@ void collectUsesLookThroughCasts(const Value *V,
   }
 }
 
-void collectUsesLookThroughCastsAndZeroGEPs(
+void collectUsesLookThroughCastsAndZeroOffsetAddress(
     const Value *V, SmallPtrSetImpl<const Use *> &Uses) {
   assert(V->getType()->isPtrOrPtrVectorTy() && "pointer type expected");
 
@@ -179,7 +177,7 @@ void collectUsesLookThroughCastsAndZeroGEPs(
     Value *VV = U.getUser();
 
     if (isCast(VV) || isZeroOffsetAddress(VV)) {
-      collectUsesLookThroughCastsAndZeroGEPs(VV, Uses);
+      collectUsesLookThroughCastsAndZeroOffsetAddress(VV, Uses);
     } else {
       Uses.insert(&U);
     }

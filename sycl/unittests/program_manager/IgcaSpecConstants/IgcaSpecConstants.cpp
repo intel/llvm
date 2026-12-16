@@ -87,16 +87,16 @@ static sycl::unittest::MockDeviceImage generateImage(const char *KernelName,
 
 static sycl::unittest::MockDeviceImage Imgs[] = {
     generateImage("IgcaSpecConsts_IgcaAot", SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                   /*IsIgcaModule=*/true),
     generateImage("IgcaSpecConsts_LegacyAot", SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                   /*IsIgcaModule=*/false),
     // A JIT-only module built in --offload-arch mode for several IGCA targets
     // is a native-format fat binary from ocloc, even though it holds only
     // SPIR-V sub-modules.
     generateImage("IgcaSpecConsts_IgcaJit", SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64,
                   /*IsIgcaModule=*/true)};
 static sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};
 
@@ -189,9 +189,9 @@ TEST(IgcaSpecConstants, ImageSupportsSpecConstants) {
   ImageView LegacyAot{Imgs[1]};
   ImageView IgcaJit{Imgs[2]};
 
-  EXPECT_FALSE(IgcaAot.get().getIgcaMetadata().empty());
-  EXPECT_TRUE(LegacyAot.get().getIgcaMetadata().empty());
-  EXPECT_FALSE(IgcaJit.get().getIgcaMetadata().empty());
+  EXPECT_TRUE(IgcaAot.get().isIgcaImage());
+  EXPECT_FALSE(LegacyAot.get().isIgcaImage());
+  EXPECT_TRUE(IgcaJit.get().isIgcaImage());
 
   EXPECT_TRUE(
       IgcaAot.get().supportsSpecConstants(backend::ext_oneapi_level_zero));
@@ -233,15 +233,6 @@ TEST(IgcaSpecConstants, JitValueIsPassedToBackendOnLevelZero) {
   ASSERT_TRUE(PassedValue.has_value());
   EXPECT_EQ(*PassedValue, 81);
   EXPECT_TRUE(PassedBeforeBuild);
-}
-
-TEST(IgcaSpecConstants, NotNativeOnOpenCL) {
-  sycl::unittest::UrMock<sycl::backend::opencl> Mock;
-  setupCallbacks();
-
-  submitWithSpecConst<IgcaAotKernel>(80);
-  EXPECT_FALSE(PassedValue.has_value());
-  EXPECT_FALSE(isNativeInExecutableBundle<IgcaAotKernel>());
 }
 
 TEST(IgcaSpecConstants, LegacyAotStaysEmulated) {

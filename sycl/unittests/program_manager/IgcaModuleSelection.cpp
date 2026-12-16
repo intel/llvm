@@ -32,7 +32,7 @@ std::vector<char> uint32Value(uint32_t Value) {
 // can tell which image reached the backend.
 unittest::MockDeviceImage generateIgcaModule(
     const std::string &KernelName,
-    const char *DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+    const char *DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
     const std::string &CompileTarget = "") {
   unittest::MockPropertySet PropSet;
   std::vector<unittest::MockProperty> Props;
@@ -76,18 +76,17 @@ static unittest::MockDeviceImage Imgs[] = {
     // An uber-module whose sub-modules were AOT compiled, so it carries a
     // compile_target that describes only one of them and does not match the
     // mock device.
-    generateIgcaModule("IgcaOnlyKernel",
-                       __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+    generateIgcaModule("IgcaOnlyKernel", __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                        /*CompileTarget=*/"intel_gpu_pvc"),
     generateIgcaModule("IgcaSpirvOnlyKernel",
-                       __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+                       __SYCL_DEVICE_BINARY_TARGET_SPIR64,
                        /*CompileTarget=*/"intel_gpu_pvc"),
     // The same kernel in a module built in --offload-arch mode and in a JIT
     // module, to check which of the two is picked.
     generateIgcaModule("IgcaAndJitKernel"),
     unittest::generateDefaultImage({"IgcaAndJitKernel"}),
     generateIgcaModule("IgcaSpirvAndJitKernel",
-                       __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                       __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     unittest::generateDefaultImage({"IgcaSpirvAndJitKernel"}),
     // A kernel with no --offload-arch module involved, in two images the
     // backend has to rank: selection must be unchanged for it, even though the
@@ -143,16 +142,16 @@ protected:
                                             &afterDeviceSelectBinary);
   }
 
-  unittest::UrMock<> Mock;
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
 };
 
 struct SpirvGenTargetSpec {
-  static constexpr const char *Name = __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN;
+  static constexpr const char *Name = __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN;
   using OnlyKernel = IgcaOnlyKernel;
   using AndJitKernel = IgcaAndJitKernel;
 };
 struct SpirvTargetSpec {
-  static constexpr const char *Name = __SYCL_DEVICE_BINARY_TARGET_SPIRV64;
+  static constexpr const char *Name = __SYCL_DEVICE_BINARY_TARGET_SPIR64;
   using OnlyKernel = IgcaSpirvOnlyKernel;
   using AndJitKernel = IgcaSpirvAndJitKernel;
 };

@@ -955,10 +955,21 @@ ur_result_t ur_command_list_manager::appendUSMFreeExp(
   }
 
   size_t size = 0;
-  umfRet = umfPoolMallocUsableSize(hPool, pMem, &size);
-  if (umfRet != UMF_RESULT_SUCCESS) {
-    UR_LOG(ERR, "enqueueUSMFreeExp: failed to retrieve usable malloc size");
-    return UR_RESULT_ERROR_UNKNOWN;
+  if (usmPool->isProxy) {
+    // Proxy pools (used when USM pooling is disabled) do not track allocation
+    // sizes, so query the size from the driver instead. Otherwise the
+    // allocation would be inserted into the async pool with size 0 and never
+    // be reused. zeMemGetAddressRange returns the size of the whole
+    // allocation, which is correct here because a USM free must be given the
+    // base pointer of an allocation.
+    ZE2UR_CALL(zeMemGetAddressRange,
+               (hContext->getZeHandle(), pMem, nullptr, &size));
+  } else {
+    umfRet = umfPoolMallocUsableSize(hPool, pMem, &size);
+    if (umfRet != UMF_RESULT_SUCCESS) {
+      UR_LOG(ERR, "enqueueUSMFreeExp: failed to retrieve usable malloc size");
+      return UR_RESULT_ERROR_UNKNOWN;
+    }
   }
 
   if (numWaitEvents > 0) {

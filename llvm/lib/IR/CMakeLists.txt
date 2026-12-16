@@ -38,6 +38,7 @@ add_llvm_component_library(LLVMCore
   FPAccuracy.cpp
   FPEnv.cpp
   Function.cpp
+  FunctionLocalMetadata.cpp
   GCStrategy.cpp
   GVMaterializer.cpp
   Globals.cpp
@@ -56,6 +57,7 @@ add_llvm_component_library(LLVMCore
   LLVMRemarkStreamer.cpp
   LegacyPassManager.cpp
   MDBuilder.cpp
+  MemCacheHint.cpp
   MemoryModelRelaxationAnnotations.cpp
   Mangler.cpp
   Metadata.cpp

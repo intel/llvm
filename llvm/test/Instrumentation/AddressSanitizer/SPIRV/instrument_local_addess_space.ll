@@ -24,7 +24,7 @@ define spir_kernel void @kernel_dynamic_local(ptr addrspace(3) noundef align 4 %
 ; CHECK-LABEL: define spir_kernel void @kernel_dynamic_local
 entry:
   ; CHECK:      %local_args = alloca i64, align 8
-  ; CHECK-NEXT: [[T0:%.*]] = getelementptr i64, ptr %local_args, i32 0
+  ; CHECK-NEXT: [[T0:%.*]] = getelementptr i8, ptr %local_args, i64 0
   ; CHECK-NEXT: [[T1:%.*]] = ptrtoint ptr addrspace(3) %_arg_acc to i64
   ; CHECK-NEXT: store i64 [[T1]], ptr [[T0]], align 8
   ; CHECK-NEXT: [[T2:%.*]] = ptrtoint ptr %local_args to i64

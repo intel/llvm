@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 #include "clang/Basic/OffloadArch.h"
 
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
@@ -171,9 +170,12 @@ const char *OffloadArchToVirtualArchString(OffloadArch A) {
     return "unknown";
   case OffloadArch::TargetArch::IntelIGCA:
     return llvm::IntelGPU::getIGCATargetName(A.igcaTarget()).data();
+  case OffloadArch::TargetArch::IntelGPU:
+    return llvm::IntelGPU::getIGCATargetName(
+               llvm::IntelGPU::getIGCATarget(A.intelGPUKind()))
+        .data();
   case OffloadArch::TargetArch::Unused:
   case OffloadArch::TargetArch::IntelCPU:
-  case OffloadArch::TargetArch::IntelGPU:
   case OffloadArch::TargetArch::Generic:
     return "";
   }
@@ -247,21 +249,6 @@ llvm::Triple OffloadArchToTriple(const llvm::Triple &DefaultToolchainTriple,
     return llvm::Triple("spir64_gen-unknown-unknown");
 
   return {};
-}
-
-bool IsAMDGenericGPUArch(OffloadArch Arch) {
-  return Arch.isAMDGPU() && llvm::AMDGPU::isPseudoTarget(Arch.amdgpuKind());
-}
-
-bool IsSYCLSupportedAMDGPUArch(OffloadArch Arch) {
-  return Arch.isAMDGPU() && !IsAMDGenericGPUArch(Arch);
-}
-
-bool IsSYCLSupportedNVidiaGPUArch(OffloadArch Arch) {
-  if (!Arch.isNVPTX())
-    return false;
-  unsigned SmVersion = llvm::NVPTX::getSmVersion(Arch.nvptxKind());
-  return SmVersion >= 500 && SmVersion <= 900;
 }
 
 } // namespace clang

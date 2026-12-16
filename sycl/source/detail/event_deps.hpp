@@ -107,6 +107,12 @@ void registerEventDependency(
     }
   }
   EventsRegistered.push_back(EventImpl);
+  // The event may stand for more work than its own command: the event of an
+  // executable graph execution is the event of the graph's last partition,
+  // with the events of the other final partitions (host tasks among them)
+  // attached to it. A dependency on the event is a dependency on all of them.
+  for (const EventImplPtr &Attached : EventImpl->getPostCompleteEvents())
+    EventsRegistered.push_back(Attached);
 }
 
 } // namespace detail

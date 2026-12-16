@@ -24,8 +24,11 @@ MockState &state() {
 }
 
 void trace(std::string EntryPoint, const void *Handle,
-           std::optional<std::vector<ur_event_handle_t>> WaitList) {
-  state().Trace.push_back({std::move(EntryPoint), Handle, std::move(WaitList)});
+           std::optional<std::vector<ur_event_handle_t>> WaitList,
+           std::optional<ur_event_handle_t> OutputEvent,
+           ur_exp_enqueue_ext_flags_t Flags) {
+  state().Trace.push_back(
+      {std::move(EntryPoint), Handle, std::move(WaitList), OutputEvent, Flags});
 }
 
 size_t traceCount(std::string_view EntryPoint) {
@@ -86,6 +89,13 @@ ur_result_t mock_urDeviceGetInfoAfter(void *pParams) {
       *static_cast<ur_bool_t *>(*Params.ppPropValue) = true;
     if (*Params.ppPropSizeRet)
       **Params.ppPropSizeRet = sizeof(ur_bool_t);
+  } else if (*Params.ppropName ==
+             UR_DEVICE_INFO_GRAPH_EXTERNAL_EVENTS_SUPPORT_EXP) {
+    if (*Params.ppPropValue)
+      *static_cast<ur_bool_t *>(*Params.ppPropValue) =
+          state().SupportsGraphExternalEvents;
+    if (*Params.ppPropSizeRet)
+      **Params.ppPropSizeRet = sizeof(ur_bool_t);
   }
   return UR_RESULT_SUCCESS;
 }
@@ -107,6 +117,23 @@ ur_result_t mock_urEnqueueKernelLaunchWithArgsExpBefore(void *pParams) {
     WaitEvents.assign(WaitList, WaitList + *Params.pnumEventsInWaitList);
   trace("urEnqueueKernelLaunchWithArgsExp", *Params.phQueue,
         std::move(WaitEvents));
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t mock_urEnqueueEventsWaitWithBarrierExtBefore(void *pParams) {
+  auto Params =
+      *static_cast<ur_enqueue_events_wait_with_barrier_ext_params_t *>(pParams);
+  const ur_event_handle_t *WaitList = *Params.pphEventWaitList;
+  std::vector<ur_event_handle_t> WaitEvents;
+  if (*Params.pnumEventsInWaitList != 0)
+    WaitEvents.assign(WaitList, WaitList + *Params.pnumEventsInWaitList);
+  std::optional<ur_event_handle_t> OutputEvent;
+  if (*Params.pphEvent)
+    OutputEvent = **Params.pphEvent;
+  ur_exp_enqueue_ext_flags_t Flags =
+      *Params.ppProperties ? (*Params.ppProperties)->flags : 0;
+  trace("urEnqueueEventsWaitWithBarrierExt", *Params.phQueue,
+        std::move(WaitEvents), OutputEvent, Flags);
   return UR_RESULT_SUCCESS;
 }
 
@@ -262,6 +289,9 @@ void registerDefaultCallbacks() {
   mock::getCallbacks().set_before_callback(
       "urEnqueueKernelLaunchWithArgsExp",
       &mock_urEnqueueKernelLaunchWithArgsExpBefore);
+  mock::getCallbacks().set_before_callback(
+      "urEnqueueEventsWaitWithBarrierExt",
+      &mock_urEnqueueEventsWaitWithBarrierExtBefore);
 
   TRACE_UR_ENTRY_POINT(urCommandBufferCreateExp);
 }
