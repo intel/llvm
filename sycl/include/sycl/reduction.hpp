@@ -2574,16 +2574,12 @@ template <> struct NDRangeReduction<reduction::strategy::basic> {
     // the code just once.
     auto First = [&](auto KernelTag) {
       using KernelTagType = decltype(KernelTag);
-      // We can deduce IsOneWG from the tag type.
-      [[maybe_unused]] constexpr bool IsOneWG =
-          std::is_same_v<std::remove_reference_t<KernelTagType>,
-                         KernelOneWGTag>;
 
       [[maybe_unused]] constexpr size_t NElements = Reduction::num_elements;
       size_t WGSize = NDRange.get_local_range().size();
 
       auto Out = [&]() {
-        if constexpr (IsOneWG)
+        if constexpr (std::is_same_v<KernelTagType, KernelOneWGTag>)
           return Redu.getUserRedVarAccess(CGH);
         else
           return Redu.getWriteAccForPartialReds(NWorkGroups * NElements, CGH);
@@ -2631,10 +2627,6 @@ template <> struct NDRangeReduction<reduction::strategy::basic> {
       auto Rest = [&](auto KernelTag) {
         HandlerAccess::postProcess(CGH, [&](handler &AuxHandler) {
           using KernelTagType = decltype(KernelTag);
-          // We can deduce IsOneWG from the tag type.
-          [[maybe_unused]] constexpr bool IsOneWG =
-              std::is_same_v<std::remove_reference_t<KernelTagType>,
-                             KernelOneWGTag>;
 
           [[maybe_unused]] constexpr size_t NElements = Reduction::num_elements;
 
@@ -2649,7 +2641,7 @@ template <> struct NDRangeReduction<reduction::strategy::basic> {
           auto In = Redu.getReadAccToPreviousPartialReds(AuxHandler);
 
           auto Out = [&]() {
-            if constexpr (IsOneWG)
+            if constexpr (std::is_same_v<KernelTagType, KernelOneWGTag>)
               return Redu.getUserRedVarAccess(AuxHandler);
             else
               return Redu.getWriteAccForPartialReds(NWorkGroups * NElements,
