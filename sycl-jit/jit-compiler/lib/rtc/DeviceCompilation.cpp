@@ -1112,9 +1112,9 @@ jit_compiler::performPostLink(ModuleUPtr Module,
     // TODO: Call `MDesc.fixupLinkageOfDirectInvokeSimdTargets()` when
     //       `invoke_simd` is supported.
 
-    SmallVector<std::unique_ptr<ModuleDesc>, 2> ESIMDSplits =
-        splitByESIMD(std::move(MDesc), EmitOnlyKernelsAsEntryPoints,
-                     AllowDeviceImageDependencies);
+    SmallVector<std::unique_ptr<ModuleDesc>, 2> ESIMDSplits = splitByESIMD(
+        std::move(MDesc), EmitOnlyKernelsAsEntryPoints,
+        AllowDeviceImageDependencies);
     for (auto &ES : ESIMDSplits) {
       MDesc = std::move(ES);
 

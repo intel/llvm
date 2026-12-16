@@ -148,7 +148,8 @@ std::string llvm::sycl_post_link::convertSettingsToString(
       "EmitOnlyKernelsAsEntryPoints: {4}, EmitParamInfo: {5}, "
       "EmitProgramMetadata: {6}, EmitKernelNames: {7}, "
       "EmitExportedSymbols: {8}, EmitImportedSymbols: {9}, "
-      "UndefinedSymbols: {10}, {11}",
+      "UndefinedSymbols: {10}, "
+      "{11}",
       Settings.OutputAssembly,
       module_split::convertSplitModeToString(Settings.SplitMode), SpecConstMode,
       Settings.GenerateModuleDescWithDefaultSpecConsts,

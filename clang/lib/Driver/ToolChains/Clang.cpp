@@ -12642,7 +12642,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     if (!Args.hasFlag(options::OPT_Wsycl_undefined_func_in_image,
                       options::OPT_Wno_sycl_undefined_func_in_image,
                       /*Default=*/true))
-      CmdArgs.push_back(Args.MakeArgString("--sycl-undefined-symbols=ignore"));
+      CmdArgs.push_back(
+          Args.MakeArgString("--sycl-undefined-symbols=ignore"));
 
     // Pass backend and linker options through the SYCL SPIR option mapping
     // (see renderSYCLBackendOption), with per-arch keys when necessary.
