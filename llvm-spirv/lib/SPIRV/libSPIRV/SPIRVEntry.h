@@ -964,7 +964,7 @@ public:
       return ExtensionID::SPV_INTEL_rounded_divide_sqrt;
     case CapabilityPauseINTEL:
       return ExtensionID::SPV_INTEL_pause;
-    case internal::CapabilityDeviceBarrierINTEL:
+    case CapabilityDeviceBarrierINTEL:
       return ExtensionID::SPV_INTEL_device_barrier;
     case CapabilityAtomicInt16CompareExchangeINTEL:
     case CapabilityInt16AtomicsINTEL:

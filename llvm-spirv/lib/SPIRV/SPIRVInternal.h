@@ -1170,48 +1170,48 @@ template <> inline void FPConvertToEncodingMap::init() {
        /*Saturate=*/true});
   add("ClampConvertFP16ToInt4INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::Integer,
-       internal::OpClampConvertFToSINTEL});
+       OpClampConvertFToSINTEL});
   add("ClampConvertBF16ToInt4INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::Integer,
-       internal::OpClampConvertFToSINTEL});
+       OpClampConvertFToSINTEL});
 
   add("StochasticRoundFP16ToE5M2INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::E5M2,
-       internal::OpStochasticRoundFToFINTEL});
+       OpStochasticRoundFToFINTEL});
   add("StochasticRoundFP16ToE4M3INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::E4M3,
-       internal::OpStochasticRoundFToFINTEL});
+       OpStochasticRoundFToFINTEL});
   add("StochasticRoundBF16ToE5M2INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::E5M2,
-       internal::OpStochasticRoundFToFINTEL});
+       OpStochasticRoundFToFINTEL});
   add("StochasticRoundBF16ToE4M3INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::E4M3,
-       internal::OpStochasticRoundFToFINTEL});
+       OpStochasticRoundFToFINTEL});
   add("StochasticRoundFP16ToE2M1INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::E2M1,
-       internal::OpStochasticRoundFToFINTEL});
+       OpStochasticRoundFToFINTEL});
   add("StochasticRoundBF16ToE2M1INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::E2M1,
-       internal::OpStochasticRoundFToFINTEL});
+       OpStochasticRoundFToFINTEL});
   add("ClampStochasticRoundFP16ToInt4INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::Integer,
-       internal::OpClampStochasticRoundFToSINTEL});
+       OpClampStochasticRoundFToSINTEL});
   add("ClampStochasticRoundBF16ToInt4INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::Integer,
-       internal::OpClampStochasticRoundFToSINTEL});
+       OpClampStochasticRoundFToSINTEL});
 
   add("ClampStochasticRoundFP16ToE5M2INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::E5M2,
-       internal::OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
+       OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
   add("ClampStochasticRoundFP16ToE4M3INTEL",
       {FPEncodingWrap::IEEE754,      FPEncodingWrap::E4M3,
-       internal::OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
+       OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
   add("ClampStochasticRoundBF16ToE5M2INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::E5M2,
-       internal::OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
+       OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
   add("ClampStochasticRoundBF16ToE4M3INTEL",
       {FPEncodingWrap::BF16,         FPEncodingWrap::E4M3,
-       internal::OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
+       OpStochasticRoundFToFINTEL,                   /*Saturate=*/true});
 }
 
 // clang-format on

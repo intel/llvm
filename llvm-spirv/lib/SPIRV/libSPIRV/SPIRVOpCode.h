@@ -124,10 +124,10 @@ inline bool isCvtOpCode(Op OpCode) {
 
 inline bool isIntelCvtOpCode(Op OpCode) {
   return OpCode == internal::OpClampConvertFToFINTEL ||
-         OpCode == internal::OpClampConvertFToSINTEL ||
-         OpCode == internal::OpStochasticRoundFToFINTEL ||
+         OpCode == OpClampConvertFToSINTEL ||
+         OpCode == OpStochasticRoundFToFINTEL ||
          OpCode == internal::OpClampStochasticRoundFToFINTEL ||
-         OpCode == internal::OpClampStochasticRoundFToSINTEL;
+         OpCode == OpClampStochasticRoundFToSINTEL;
 }
 
 inline bool isCvtToUnsignedOpCode(Op OpCode) {
