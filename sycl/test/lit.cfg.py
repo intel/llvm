@@ -160,7 +160,7 @@ config.substitutions.append(("%sycl_triple", triple))
 
 additional_flags = config.sycl_clang_extra_flags.split(" ")
 
-if config.cuda == "ON":
+if config.cuda == "ON" or "nvptx64-nvidia-cuda" in triple:
     llvm_config.with_system_environment("CUDA_PATH")
     config.available_features.add("cuda")
 
@@ -178,10 +178,6 @@ if config.native_cpu == "ON":
 
 if config.native_cpu_ock == "ON":
     config.available_features.add("native_cpu_ock")
-
-if "nvptx64-nvidia-cuda" in triple:
-    llvm_config.with_system_environment("CUDA_PATH")
-    config.available_features.add("cuda")
 
 if "amdgcn-amd-amdhsa" in triple:
     llvm_config.with_system_environment("ROCM_PATH")
