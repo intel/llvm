@@ -1348,7 +1348,7 @@ struct NDRangeReduction<reduction::strategy::local_atomic_and_atomic_cross_wg> {
   template <typename KernelName, typename KernelType, int Dims,
             typename Reduction>
   static std::unordered_map<kernel_id, __sycl_reduction_kernel_info>
-  get_reduction_kernel_ids(handler &CGH, Reduction &) {
+  get_reduction_kernel_ids(handler &, Reduction &) {
     static_assert(Reduction::has_identity,
                   "Identityless reductions are not supported by the "
                   "local_atomic_and_atomic_cross_wg strategy.");
@@ -1932,7 +1932,7 @@ struct NDRangeReduction<reduction::strategy::group_reduce_and_atomic_cross_wg> {
   template <typename KernelName, typename KernelType, int Dims,
             typename Reduction>
   static std::unordered_map<kernel_id, __sycl_reduction_kernel_info>
-  get_reduction_kernel_ids(handler &CGH, Reduction &) {
+  get_reduction_kernel_ids(handler &, Reduction &) {
     static_assert(Reduction::has_identity,
                   "Identityless reductions are not supported by the "
                   "group_reduce_and_atomic_cross_wg strategy.");
@@ -2044,7 +2044,7 @@ struct NDRangeReduction<
   template <typename KernelName, typename KernelType, int Dims,
             typename Reduction>
   static std::unordered_map<kernel_id, __sycl_reduction_kernel_info>
-  get_reduction_kernel_ids(handler &CGH, Reduction &) {
+  get_reduction_kernel_ids(handler &, Reduction &) {
     using OutType = accessor<typename Reduction::result_type>;
 
     using Name =
@@ -2071,7 +2071,6 @@ struct NDRangeReduction<
       static_assert(std::is_same_v<OutType, decltype(Out)>,
                     "OutType in get_reduction_kernel_ids() must match the "
                     "accessor type produced by withInitializedMem()");
-      size_t NElements = Reduction::num_elements;
       size_t WGSize = NDRange.get_local_range().size();
 
       // Use local memory to reduce elements in work-groups into zero-th
