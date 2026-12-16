@@ -1,3 +1,5 @@
+// UNSUPPORTED: native_cpu
+// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/24200
 // RUN: %{build} -O3 -o %t.out
 // RUN: %{run} %t.out
 
