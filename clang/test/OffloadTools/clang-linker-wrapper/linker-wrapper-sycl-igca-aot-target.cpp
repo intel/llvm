@@ -131,7 +131,7 @@
 // BF16-NATIVE-NUMERIC: ocloc{{.*}} -device 12.60.7
 
 /// llvm-spirv enables the bfloat16 extensions only if every Intel GPU for the
-/// IGCA target supports them, also for a numeric name.
+/// IGCA target supports them, also for a numeric device name.
 // RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe-cri --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-cri.o

@@ -96,8 +96,8 @@ TEST(OffloadArchTest, VirtualArch) {
 }
 
 TEST(OffloadArchTest, HasIGCATarget) {
-  // An Intel GPU name or IP version has an IGCA target; an old Intel GPU name,
-  // an IGCA target itself and other GPUs do not.
+  // An Intel GPU name or device version number has an IGCA target; an old
+  // Intel GPU name, an IGCA target itself and other GPUs do not.
   EXPECT_TRUE(parse("xe-pvc").hasIGCATarget());
   EXPECT_TRUE(parse("xe_12.60.7").hasIGCATarget());
   EXPECT_FALSE(parse("pvc").hasIGCATarget());

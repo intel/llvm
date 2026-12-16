@@ -669,8 +669,8 @@ static StringRef getOclocDeviceName(StringRef Code) {
 }
 
 /// Returns the name of the Intel GPU \p Code from --code without the "xe-" or
-/// "xe_" prefix, so that a numeric name also matches, e.g. "xe_12.60.7" ->
-/// "pvc".
+/// "xe_" prefix, so that a numeric device name also matches, e.g.
+/// "xe_12.60.7" -> "pvc".
 static StringRef getIntelGPUName(StringRef Code) {
   StringRef Name = llvm::IntelGPU::getArchName(llvm::IntelGPU::parseArch(Code));
   return getOclocDeviceName(Name.empty() ? Code : Name);

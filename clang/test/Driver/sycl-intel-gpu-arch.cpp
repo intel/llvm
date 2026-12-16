@@ -51,7 +51,7 @@
 // RUN:   | FileCheck -check-prefixes=CHK-PVC-OPTS-O0 %s
 // CHK-PVC-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
 // CHK-PVC-OPTS-O0: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode -options -cl-opt-disable"{{$}}
-/// The numeric name of xe-pvc gets the same compile-opts.
+/// The numeric device name of xe-pvc gets the same compile-opts.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60.7 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PVC-NUMERIC-OPTS %s
@@ -142,10 +142,10 @@
 // CHK-EXTRACT-SAME: "--should-extract=igca_30r"
 // CHK-EXTRACT-NOT: --should-extract=
 
-/// Without --offload-targets, an Intel GPU (by name or numeric name), an IGCA
-/// target or "generic" picks SPIR-V of the host's width, and the Intel GPUs that
-/// share an IGCA target give one device job. An Intel CPU instead keeps the
-/// SPIR AOT triple from OffloadArchToTriple (spir64_x86_64).
+/// Without --offload-targets, an Intel GPU (by name or numeric device name), an
+/// IGCA target or "generic" picks SPIR-V of the host's width, and the Intel
+/// GPUs that share an IGCA target give one device job. An Intel CPU instead
+/// keeps the SPIR AOT triple from OffloadArchToTriple (spir64_x86_64).
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 --offload-arch=graniterapids \
 // RUN:   --offload-arch=generic --offload-arch=igca_20ca --offload-arch=xe_12.60.7 \

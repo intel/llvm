@@ -83,7 +83,8 @@
 // MIXED-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
 // MIXED-EMBED: ocloc" {{.*}}-device mtl-u
 
-/// ocloc gets the IP version of a numeric name, e.g. 12.60.7 for xe_12.60.7.
+/// ocloc gets the device version number of a numeric device name, e.g. 12.60.7
+/// for xe_12.60.7.
 // RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe_12.60.7 -c %s -o %t-numeric.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
