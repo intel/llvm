@@ -3,7 +3,7 @@
 // RUN: %{build} %cuda_options -o %t.out
 // RUN: %{run} %t.out
 
-// UNSUPPORTED: cuda
+// UNSUPPORTED: windows
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/21343
 
 #include <cuda.h>

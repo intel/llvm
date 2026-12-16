@@ -194,29 +194,15 @@ the CUDA driver version. In order to check that the CUDA driver and toolkits
 match, use the CUDA executable `deviceQuery` which is usually found in
 `$CUDA_INSTALL_DIR/cuda/extras/demo_suite/deviceQuery`.
 
-**_NOTE:_** An installation of at least
-[CUDA 11.6](https://developer.nvidia.com/cuda-downloads) is recommended because
-there is a known issue with some math built-ins when using -O1/O2/O3
-Optimization options for CUDA toolkits prior to 11.6 (This is due to a bug in
-earlier versions of the CUDA toolkit: see
-[this issue](https://forums.developer.nvidia.com/t/libdevice-functions-causing-ptxas-segfault/193352)).
-
-**_NOTE:_** CUDA toolkit versions earlier than 11.0 are not regularly tested,
-but should work for appropriate devices. Note that for example some oneapi
-extensions that require sm_80 and later architectures also require at least CUDA
-11.0.
+**_NOTE:_** The Ubuntu CUDA nightly jobs do not test DPC++ builds made with
+CUDA Toolkit versions earlier than 12.9. Versions earlier than 12.9 are not regularly tested,
+but should work for appropriate devices.
 
 The CUDA backend should work on Windows or Linux operating systems with any GPU
 with compute capability (SM version) sm_75 or above. The default SM version for
-the NVIDIA CUDA backend is sm_75. Users of sm_3X devices can attempt to specify
-the target architecture [ahead of time](#aot-target-architectures), provided
-that they use a 11.X  or earlier CUDA toolkit version, but some features may not be
-supported. The CUDA backend has been tested with different Ubuntu Linux
-distributions and a selection of supported CUDA toolkit versions and GPUs.
+the NVIDIA CUDA backend is sm_75. The CUDA backend has been tested with different 
+Ubuntu Linux distributions and a selection of supported CUDA toolkit versions and GPUs.
 The backend is tested by a relevant device/toolkit prior to a ONEAPI plugin release.
-Go to the plugin release
-[pages](https://developer.codeplay.com/products/oneapi/nvidia/) for further
-details.
 
 
 **Non-standard CUDA location**:
