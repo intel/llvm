@@ -6,6 +6,7 @@
 
 // Test that the LUID is read correctly from CUDA.
 
+#include <cassert>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -31,7 +32,9 @@ int main() {
   std::array<char, 8> luidCuda{};
   uint32_t nodeMask = 0;
 
-  cuDeviceGetLuid(luidCuda.data(), &nodeMask, cudaDevice);
+  // NOTE: we need to pass both args, else cuDeviceGetLuid returns an error.
+  CUresult Result = cuDeviceGetLuid(luidCuda.data(), &nodeMask, cudaDevice);
+  assert(Result == CUDA_SUCCESS && "cuDeviceGetLuid call failed");
 
   // Cuda returns luid as char, not unsigned char so convert that here.
   std::array<unsigned char, 8> luidCudaConverted{};
@@ -41,7 +44,8 @@ int main() {
   for (int i = 0; i < 8; ++i)
     luidCudaHex << std::hex << std::setw(2) << std::setfill('0')
                 << int(luidCudaConverted[i]);
-  std::cout << "CUDA  : " << luidCudaHex.str() << std::endl;
+  std::cout << "CUDA: " << luidCudaHex.str() << std::endl;
+  std::cout << "CUDA node mask: " << nodeMask << std::endl;
 
   if (luidSYCLHex.str() != luidCudaHex.str()) {
     std::cout << "FAILED" << std::endl;
