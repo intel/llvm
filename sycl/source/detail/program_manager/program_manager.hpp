@@ -343,8 +343,8 @@ public:
   std::vector<DevImgPlainWithDeps> getSYCLDeviceImages(
       const context &Ctx, devices_range Devs,
       const std::vector<kernel_id> &KernelIDs, bundle_state TargetState,
-      const std::map<std::string, std::vector<unsigned char>>
-          *SpecConstValues = nullptr);
+      const std::map<std::string, std::vector<unsigned char>> *SpecConstValues =
+          nullptr);
 
   // Produces new device image by convering input device image to the object
   // state
