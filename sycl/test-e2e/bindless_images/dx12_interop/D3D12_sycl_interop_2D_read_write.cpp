@@ -1,12 +1,11 @@
 // REQUIRES: aspect-ext_oneapi_bindless_images
 // REQUIRES: aspect-ext_oneapi_external_memory_import
+// REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
 
 // DG2 accesses imported textures as if they were uncompressed.
 // XFAIL: windows && run-mode && gpu-intel-dg2
 // XFAIL-TRACKER: GSD-13691
-// XFAIL: windows && run-mode && cuda
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
 
 // RUN: %{build} -o %t.exe %link-directx
 
@@ -59,7 +58,6 @@
 #include "../helpers/interop_read_write.hpp"
 #include "d3d12_setup.hpp"
 
-#include <sycl/properties/queue_properties.hpp>
 #include <sycl/usm.hpp>
 
 #include <array>
@@ -241,7 +239,9 @@ std::vector<uint32_t> readback(D3D12Context &ctx, ID3D12Resource *texture,
 int runTest(const ChannelFormat &f, DXGI_FORMAT format, int width, int height,
             bool clear, bool useSemaphores,
             syclexp::external_mem_handle_type handleType) {
-  D3D12Context ctx = createD3D12Context();
+  sycl::queue q = createInteropQueue(useSemaphores);
+
+  D3D12Context ctx = createD3D12Context(q.get_device());
   D3D12ImageResources imgRes = createTexture(ctx, width, height, format, clear);
 
   ThrowIfFailed(ctx.cmdAlloc->Reset());
@@ -267,14 +267,6 @@ int runTest(const ChannelFormat &f, DXGI_FORMAT format, int width, int height,
 
   size_t errors = 0;
   try {
-    // External semaphore operations require immediate command lists
-    sycl::property_list queueProps =
-        useSemaphores ? sycl::property_list{sycl::property::queue::in_order{},
-                                            sycl::ext::intel::property::queue::
-                                                immediate_command_list{}}
-                      : sycl::property_list{sycl::property::queue::in_order{}};
-    sycl::queue q{queueProps};
-
     syclexp::external_mem_descriptor<syclexp::resource_win32_handle> memDesc{
         imgRes.sharedHandle, handleType, imgRes.allocationSize};
     syclexp::external_mem extMem = syclexp::import_external_memory(memDesc, q);

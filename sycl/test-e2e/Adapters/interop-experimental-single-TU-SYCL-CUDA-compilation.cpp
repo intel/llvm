@@ -1,4 +1,5 @@
-// REQUIRES: cuda && cuda_dev_kit
+// REQUIRES: target-nvidia, cuda_dev_kit || !build-mode
+
 // RUN: %{build} %cuda_options -lcudart -lcuda -x cuda -o %t.out
 // RUN: %{run} %t.out
 

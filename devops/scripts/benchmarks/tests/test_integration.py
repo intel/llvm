@@ -217,6 +217,14 @@ class TestE2E(unittest.TestCase):
             {"L0"},
         )
 
+    def test_usm_mem_alloc_ur(self):
+        self._checkCase(
+            "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 "
+            "measureMode:Allocate strategy:Sync disableUsmAllocator:0",
+            "UsmMemoryAllocation, measureMode Allocate, usmMemoryPlacement Device, size 256, disableUsmAllocator 0",
+            {"UR", "latency", "micro", "memory"},
+        )
+
     def test_submit_kernel_ur(self):
         self._checkCase(
             "api_overhead_benchmark_ur SubmitKernel out of order not using events",
@@ -240,10 +248,11 @@ class TestE2E(unittest.TestCase):
 
     def test_usm_memory_allocation_ur(self):
         self._checkCase(
-            "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
-            "UsmMemoryAllocation",
+            "api_overhead_benchmark_ur UsmMemoryAllocation usmMemoryPlacement:Device size:256 "
+            "measureMode:Both strategy:Sync disableUsmAllocator:0",
+            "UsmMemoryAllocation, measureMode Both, usmMemoryPlacement Device, size 256, disableUsmAllocator 0",
             {"UR", "micro", "latency", "memory"},
-            "--test=UsmMemoryAllocation.*--strategy=sync",
+            "--test=UsmMemoryAllocation.*--strategy=Sync",
         )
 
     def test_usm_fill_immediate_l0(self):
@@ -252,6 +261,17 @@ class TestE2E(unittest.TestCase):
             "UsmFillImmediate Device, small fill",
             {"memory", "latency", "L0", "micro"},
         )
+
+    def test_sycl_perf(self):
+        name = "sycl_perf RunTime/aspect_queries"
+        proc = self.app.run_main("--filter", name + "$", "--preset", "SYCLPerf")
+        self.assertEqual(proc.returncode, 0, "Subprocess did not exit cleanly")
+
+        out = self.app.get_benchmark_output_data()
+        self._checkResultsExist(name + " aspect::gpu", out)
+        metadata = out.metadata[name]
+        self.assertEqual(set(metadata.tags), {"SYCL"})
+        self._checkGroup("RunTime/aspect_queries", metadata, out)
 
     @skipIfNoOffload
     def test_submit_kernel_ol(self):
@@ -274,10 +294,11 @@ class TestE2E(unittest.TestCase):
     @skipIfNoOffload
     def test_usm_memory_allocation_ol(self):
         self._checkCase(
-            "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 measureMode:Both",
-            "UsmMemoryAllocation",
+            "api_overhead_benchmark_ol UsmMemoryAllocation usmMemoryPlacement:Device size:256 "
+            "measureMode:Both strategy:Sync disableUsmAllocator:0",
+            "UsmMemoryAllocation, measureMode Both, usmMemoryPlacement Device, size 256, disableUsmAllocator 0",
             {"OFFLOAD", "micro", "latency", "memory"},
-            "api_overhead_benchmark_ol --test=UsmMemoryAllocation.*--strategy=sync",
+            "api_overhead_benchmark_ol --test=UsmMemoryAllocation.*--strategy=Sync",
         )
 
     @skipIfNoOffload

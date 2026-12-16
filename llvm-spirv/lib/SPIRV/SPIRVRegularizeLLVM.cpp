@@ -43,6 +43,7 @@
 #include "libSPIRV/SPIRVDebug.h"
 
 #include "llvm/ADT/StringExtras.h" // llvm::isDigit
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/CodeGen/IntrinsicLowering.h"
 #include "llvm/Demangle/Demangle.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -125,7 +126,8 @@ void SPIRVRegularizeLLVMBase::lowerIntrinsicToFunction(
     auto *MemSet = IRB.CreateMemSet(Dest, Val, Len, MSI->getDestAlign(),
                                     MSI->isVolatile());
     IRB.CreateRetVoid();
-    expandMemSetAsLoop(cast<MemSetInst>(MemSet));
+    TargetTransformInfo TTI(M->getDataLayout());
+    expandMemSetAsLoop(cast<MemSetInst>(MemSet), TTI);
     MemSet->eraseFromParent();
     break;
   }
@@ -265,6 +267,21 @@ void SPIRVRegularizeLLVMBase::lowerFMinimumMaximum(IntrinsicInst *II) {
     Value *Uno = Builder.CreateFCmpUNO(X, Y);
     Res = Builder.CreateSelect(Uno, ConstantFP::getQNaN(Ty), Res);
   }
+  Res->takeName(II);
+  II->replaceAllUsesWith(Res);
+}
+
+void SPIRVRegularizeLLVMBase::lowerPtrMask(IntrinsicInst *II) {
+  // Not LangRef's GEP form: OpPtrAccessChain is UB outside the base array.
+  IRBuilder<> Builder(II);
+  Value *Ptr = II->getArgOperand(0);
+  Type *IntTy = M->getDataLayout().getIntPtrType(Ptr->getType());
+  Value *Mask = II->getArgOperand(1);
+  if (Mask->getType() != IntTy) // Keep bits above the mask width.
+    Mask =
+        Builder.CreateNot(Builder.CreateZExt(Builder.CreateNot(Mask), IntTy));
+  Value *Int = Builder.CreateAnd(Builder.CreatePtrToInt(Ptr, IntTy), Mask);
+  Value *Res = Builder.CreateIntToPtr(Int, Ptr->getType());
   Res->takeName(II);
   II->replaceAllUsesWith(Res);
 }
@@ -634,8 +651,8 @@ void prepareCacheControlsTranslation(Metadata *MD, Instruction *Inst) {
       GEPTy = LI->getType();
     else if (auto *SI = dyn_cast<StoreInst>(Inst))
       GEPTy = SI->getValueOperand()->getType();
-    auto *GEP =
-        cast<Instruction>(Builder.CreateConstGEP1_32(GEPTy, PtrInstOp, 0));
+    auto *GEP = Builder.Insert(
+        GetElementPtrInst::Create(GEPTy, PtrInstOp, {Builder.getInt32(0)}));
     CreatedGeps.push_back(GEP);
     Inst->setOperand(TargetArgNo, GEP);
     MDs.push_back(MDNode::get(Inst->getContext(), OPs));
@@ -663,7 +680,31 @@ static bool isAtomicWrapSizeSupported(Module *M, Type *Ty) {
 }
 
 /// Remove entities not representable by SPIR-V
+// OpSwitch requires an integer selector, but i1 maps to OpTypeBool. Lower
+// boolean switches to branches.
+static void lowerBoolSwitch(SwitchInst *SI) {
+  BasicBlock *Dests[2] = {SI->getDefaultDest(), SI->getDefaultDest()};
+  for (auto Case : SI->cases())
+    Dests[Case.getCaseValue()->isOne()] = Case.getCaseSuccessor();
+  // Both values have a case, so the default is unreachable.
+  if (SI->getNumCases() == 2)
+    SI->getDefaultDest()->removePredecessor(SI->getParent());
+  Instruction *Br;
+  if (SI->getNumCases() == 0)
+    Br = UncondBrInst::Create(Dests[0], SI->getIterator());
+  else
+    Br = CondBrInst::Create(SI->getCondition(), Dests[1], Dests[0],
+                            SI->getIterator());
+  Br->copyMetadata(*SI, {LLVMContext::MD_dbg, LLVMContext::MD_loop});
+  SI->eraseFromParent();
+}
+
 bool SPIRVRegularizeLLVMBase::regularize() {
+  // Drop the personality of functions without EH pads so it can be erased.
+  for (Function &F : *M)
+    if (F.hasPersonalityFn() &&
+        none_of(F, [](BasicBlock &BB) { return BB.isEHPad(); }))
+      F.setPersonalityFn(nullptr);
   eraseUselessFunctions(M);
   expandSYCLTypeUsing(M);
   cleanupConversionToNonStdIntegers(M);
@@ -681,6 +722,9 @@ bool SPIRVRegularizeLLVMBase::regularize() {
     // TODO: query intrinsic calls from their declarations
     std::vector<Instruction *> ToErase;
     for (BasicBlock &BB : *F) {
+      auto *SI = dyn_cast<SwitchInst>(BB.getTerminator());
+      if (SI && SI->getCondition()->getType()->isIntegerTy(1))
+        lowerBoolSwitch(SI);
       for (Instruction &II : BB) {
         if (auto *MD = II.getMetadata(SPIRV_MD_INTEL_CACHE_DECORATIONS))
           prepareCacheControlsTranslation(MD, &II);
@@ -703,6 +747,9 @@ bool SPIRVRegularizeLLVMBase::regularize() {
             else if (II->getIntrinsicID() == Intrinsic::minimum ||
                      II->getIntrinsicID() == Intrinsic::maximum) {
               lowerFMinimumMaximum(II);
+              ToErase.push_back(II);
+            } else if (II->getIntrinsicID() == Intrinsic::ptrmask) {
+              lowerPtrMask(II);
               ToErase.push_back(II);
             } else if (II->getIntrinsicID() == Intrinsic::uadd_with_overflow) {
               BuiltinFuncMangleInfo Info;

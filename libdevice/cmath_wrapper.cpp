@@ -11,7 +11,35 @@
 #include "fallback-cmath-fp64.hpp"
 #include "fallback-cmath.hpp"
 
-#if defined(__SPIR__) || defined(__SPIRV__)
+// For math and complex functions, AMDGCN and NVPTX won't use libdevice.
+#if defined(__AMDGCN__) || defined(__NVPTX__)
+#error "cmath libdevice shouldn't be built for AMDGCN or NVPTX!"
+#endif
+
+#ifdef __LIBDEVICE_TARGET_SUPPORT
+
+#if !defined(__SPIRV__) && !defined(__SPIR__)
+DEVICE_EXTERN_C_INLINE
+float ldexpf(float x, int exp) { return __devicelib_ldexpf(x, exp); }
+
+DEVICE_EXTERN_C_INLINE
+float logbf(float x) { return __devicelib_logbf(x); }
+
+DEVICE_EXTERN_C_INLINE
+float remainderf(float x, float y) { return __devicelib_remainderf(x, y); }
+
+DEVICE_EXTERN_C_INLINE
+float scalbnf(float x, int n) { return __devicelib_scalbnf(x, n); }
+
+DEVICE_EXTERN_C_INLINE
+double ldexp(double x, int exp) { return __devicelib_ldexp(x, exp); }
+
+DEVICE_EXTERN_C_INLINE
+double remainder(double x, double y) { return __devicelib_remainder(x, y); }
+
+DEVICE_EXTERN_C_INLINE
+double scalbn(double x, int exp) { return __devicelib_scalbn(x, exp); }
+#endif // !__SPIRV__ && !__SPIR__
 
 DEVICE_EXTERN_C_INLINE
 float fabsf(float x) { return __devicelib_fabsf(x); }
@@ -50,9 +78,6 @@ DEVICE_EXTERN_C_INLINE
 float floorf(float x) { return __devicelib_floorf(x); }
 
 DEVICE_EXTERN_C_INLINE
-float scalbnf(float x, int n) { return __devicelib_scalbnf(x, n); }
-
-DEVICE_EXTERN_C_INLINE
 float scalblnf(float x, long int n) { return __devicelib_scalblnf(x, n); }
 
 DEVICE_EXTERN_C_INLINE
@@ -63,9 +88,6 @@ float expf(float x) { return __devicelib_expf(x); }
 
 DEVICE_EXTERN_C_INLINE
 float frexpf(float x, int *exp) { return __devicelib_frexpf(x, exp); }
-
-DEVICE_EXTERN_C_INLINE
-float ldexpf(float x, int exp) { return __devicelib_ldexpf(x, exp); }
 
 DEVICE_EXTERN_C_INLINE
 float log10f(float x) { return __devicelib_log10f(x); }
@@ -87,9 +109,6 @@ float log1pf(float x) { return __devicelib_log1pf(x); }
 
 DEVICE_EXTERN_C_INLINE
 float log2f(float x) { return __devicelib_log2f(x); }
-
-DEVICE_EXTERN_C_INLINE
-float logbf(float x) { return __devicelib_logbf(x); }
 
 DEVICE_EXTERN_C_INLINE
 float sqrtf(float x) { return __devicelib_sqrtf(x); }
@@ -114,9 +133,6 @@ float lgammaf(float x) { return __devicelib_lgammaf(x); }
 
 DEVICE_EXTERN_C_INLINE
 float fmodf(float x, float y) { return __devicelib_fmodf(x, y); }
-
-DEVICE_EXTERN_C_INLINE
-float remainderf(float x, float y) { return __devicelib_remainderf(x, y); }
 
 DEVICE_EXTERN_C_INLINE
 float remquof(float x, float y, int *q) { return __devicelib_remquof(x, y, q); }
@@ -224,9 +240,6 @@ DEVICE_EXTERN_C_INLINE
 double frexp(double x, int *exp) { return __devicelib_frexp(x, exp); }
 
 DEVICE_EXTERN_C_INLINE
-double ldexp(double x, int exp) { return __devicelib_ldexp(x, exp); }
-
-DEVICE_EXTERN_C_INLINE
 double log10(double x) { return __devicelib_log10(x); }
 
 DEVICE_EXTERN_C_INLINE
@@ -273,9 +286,6 @@ double lgamma(double x) { return __devicelib_lgamma(x); }
 
 DEVICE_EXTERN_C_INLINE
 double fmod(double x, double y) { return __devicelib_fmod(x, y); }
-
-DEVICE_EXTERN_C_INLINE
-double remainder(double x, double y) { return __devicelib_remainder(x, y); }
 
 DEVICE_EXTERN_C_INLINE
 double remquo(double x, double y, int *q) {
@@ -334,8 +344,5 @@ DEVICE_EXTERN_C_INLINE
 double atanh(double x) { return __devicelib_atanh(x); }
 
 DEVICE_EXTERN_C_INLINE
-double scalbn(double x, int exp) { return __devicelib_scalbn(x, exp); }
-
-DEVICE_EXTERN_C_INLINE
 double rint(double x) { return __spirv_ocl_rint(x); }
-#endif // __SPIR__ || __SPIRV__
+#endif // __LIBDEVICE_TARGET_SUPPORT

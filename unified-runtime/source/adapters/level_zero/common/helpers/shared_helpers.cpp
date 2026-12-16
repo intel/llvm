@@ -231,6 +231,9 @@ template <>
 ze_structure_type_t getZeStructureType<ze_image_bindless_exp_desc_t>() {
   return ZE_STRUCTURE_TYPE_BINDLESS_IMAGE_EXP_DESC;
 }
+template <> ze_structure_type_t getZeStructureType<ze_srgb_ext_desc_t>() {
+  return ZE_STRUCTURE_TYPE_SRGB_EXT_DESC;
+}
 template <>
 ze_structure_type_t getZeStructureType<ze_image_pitched_exp_desc_t>() {
   return ZE_STRUCTURE_TYPE_PITCHED_IMAGE_EXP_DESC;
@@ -255,6 +258,14 @@ template <> ze_structure_type_t getZeStructureType<ze_event_desc_t>() {
 template <>
 ze_structure_type_t getZeStructureType<ze_event_sync_mode_desc_t>() {
   return ZE_STRUCTURE_TYPE_EVENT_SYNC_MODE_DESC;
+}
+template <>
+ze_structure_type_t getZeStructureType<ze_event_counter_based_desc_t>() {
+  return ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC;
+}
+template <>
+ze_structure_type_t getZeStructureType<ze_event_ext_flags_desc_t>() {
+  return ZE_STRUCTURE_TYPE_EVENT_EXT_FLAGS_DESC;
 }
 template <> ze_structure_type_t getZeStructureType<ze_sampler_desc_t>() {
   return ZE_STRUCTURE_TYPE_SAMPLER_DESC;

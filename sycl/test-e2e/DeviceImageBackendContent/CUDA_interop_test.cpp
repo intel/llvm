@@ -1,6 +1,7 @@
+// REQUIRES: target-nvidia, cuda_dev_kit || !build-mode
+
 // RUN: %{build} %cuda_options -o %t.out
 // RUN: %{run} %t.out
-// REQUIRES: target-nvidia, cuda_dev_kit
 
 #include <cuda.h>
 #include <sycl/backend.hpp>

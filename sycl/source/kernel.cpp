@@ -252,7 +252,7 @@ kernel::queryMaxNumWorkGroups(const device &Dev, sycl::range<Dimensions> Range,
       sizeof(ur_kernel_cache_config_t), nullptr, &(ExecInfo.CacheConfig));
   sycl::queue Queue{Dev};
   return impl->queryMaxNumWorkGroups<Dimensions>(
-      Queue, Range, Bytes + ExecInfo.DynamicWorkGroupMem);
+      std::move(Queue), Range, Bytes + ExecInfo.DynamicWorkGroupMem);
 }
 
 template __SYCL_EXPORT size_t kernel::queryMaxNumWorkGroups<1>(

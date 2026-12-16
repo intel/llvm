@@ -337,6 +337,17 @@ void submit_kernel_obj_direct_without_event_impl(
       IsTopCodeLoc);
 }
 
+void submit_free_function_direct_without_event_impl(
+    const queue &Queue, const detail::nd_range_view &RangeView,
+    detail::DeviceKernelInfo *DeviceKernelInfo,
+    const detail::KernelArgView *Args, size_t NumArgs,
+    const detail::KernelPropertyHolderStructTy &Props,
+    const detail::code_location &CodeLoc, bool IsTopCodeLoc) {
+  detail::getSyclObjImpl(Queue)->submit_free_function_direct_without_event(
+      RangeView, DeviceKernelInfo, {Args, NumArgs}, Props, CodeLoc,
+      IsTopCodeLoc);
+}
+
 event submit_graph_direct_with_event_impl(
     const queue &Queue,
     ext::oneapi::experimental::command_graph<

@@ -257,9 +257,22 @@ ur_result_t urEnqueueUSMFreeExp(
   }
 
   size_t Size = 0;
-  UmfRet = umfPoolMallocUsableSize(UmfPool, Mem, &Size);
-  if (UmfRet != UMF_RESULT_SUCCESS) {
-    return USMFreeHelper(Queue->Context, Mem);
+  if (UsmPool->IsProxy) {
+    // Proxy pools (used when USM pooling is disabled) do not track allocation
+    // sizes, so query the size from the driver instead. This allows the
+    // allocation to still be deferred to the async pool: freeing it
+    // synchronously here could release memory still used by previously
+    // enqueued work, and a size of 0 would make the allocation never
+    // reusable. zeMemGetAddressRange returns the size of the whole
+    // allocation, which is correct here because a USM free must be given the
+    // base pointer of an allocation.
+    ZE2UR_CALL(zeMemGetAddressRange,
+               (Queue->Context->ZeContext, Mem, nullptr, &Size));
+  } else {
+    UmfRet = umfPoolMallocUsableSize(UmfPool, Mem, &Size);
+    if (UmfRet != UMF_RESULT_SUCCESS) {
+      return USMFreeHelper(Queue->Context, Mem);
+    }
   }
 
   (*Event)->RefCount.retain();

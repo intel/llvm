@@ -415,6 +415,35 @@ ur_result_t urQueueGetInfo(
         Queue->hasOpenCommandList(IsCopy{false}))
       return ReturnValue(false);
 
+    // Returns true if all events of the command lists in flight on the given
+    // Level Zero queue are signaled. Returns false conservatively if there are
+    // none, or if the status of some event can't be checked.
+    auto allSubmittedEventsCompleted = [&Queue](
+                                           ze_command_queue_handle_t ZeQueue) {
+      bool FoundInFlight = false;
+      for (const auto &Entry : Queue->CommandListMap) {
+        const ur_command_list_info_t &CommandList = Entry.second;
+        if (CommandList.ZeQueue != ZeQueue || !CommandList.ZeFenceInUse)
+          continue;
+        if (CommandList.EventList.empty())
+          return false;
+        FoundInFlight = true;
+        for (const auto &Event : CommandList.EventList) {
+          std::shared_lock<ur_shared_mutex> EventLock(Event->Mutex);
+          if (Event->Completed)
+            continue;
+          // Discarded events may be reset and reused, and events that are not
+          // host-visible can't be queried from the host.
+          auto HostVisibleEvent = Event->HostVisibleEvent;
+          if (Event->IsDiscarded || !HostVisibleEvent ||
+              ZE_CALL_NOCHECK(zeEventQueryStatus,
+                              (HostVisibleEvent->ZeEvent)) != ZE_RESULT_SUCCESS)
+            return false;
+        }
+      }
+      return FoundInFlight;
+    };
+
     for (const auto &QueueMap :
          {Queue->ComputeQueueGroupsByTID, Queue->CopyQueueGroupsByTID}) {
       for (const auto &QueueGroup : QueueMap) {
@@ -447,7 +476,16 @@ ur_result_t urQueueGetInfo(
             ze_result_t ZeResult = ZE_CALL_NOCHECK(zeCommandQueueSynchronize,
                                                    (ZeQueue, /* timeout */ 0));
             if (ZeResult == ZE_RESULT_NOT_READY) {
-              return ReturnValue(false);
+              // Due to a delay in HW, the Level Zero queue may still be
+              // reported as busy for a while after all events of the commands
+              // submitted to it were signaled. This is the same delay that
+              // keeps the fences of completed command lists in use (see
+              // ZeFenceInUse). As in the rest of the adapter (the in-order and
+              // immediate command list cases above, urEventGetInfo), consider
+              // the commands completed once their events are signaled instead
+              // of waiting for the queue or the fences.
+              if (!allSubmittedEventsCompleted(ZeQueue))
+                return ReturnValue(false);
             } else if (ZeResult != ZE_RESULT_SUCCESS) {
               return ze2urResult(ZeResult);
             }

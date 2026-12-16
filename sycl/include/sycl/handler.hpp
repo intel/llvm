@@ -862,6 +862,12 @@ private:
         "SYCL kernel lambda/functor has an unexpected signature, it should be "
         "invocable with sycl::item and optionally sycl::kernel_handler");
 
+#ifdef __DPCPP_ENABLE_UNFINISHED_KHR_EXTENSIONS
+    // The range rounding wrapper forwards only a valid KHR getter, and the
+    // unwrapped kernel is not instantiated if range rounding is forced.
+    detail::diagnoseKhrKernelProperties<KernelType>();
+#endif
+
     // Range rounding can be disabled by the user.
     // Range rounding is supported only for newer SYCL standards.
 #if !defined(__SYCL_DISABLE_PARALLEL_FOR_RANGE_ROUNDING__) &&                  \
@@ -1615,6 +1621,14 @@ public:
     throwIfGraphAssociated<ext::oneapi::experimental::detail::
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
+    // TODO: The properties embedded into the kernel function object, via
+    // either get(sycl::ext::oneapi::experimental::properties_tag) or
+    // sycl_get(sycl::khr::property::tag::kernel), are
+    // dropped here: the reduction implementation wraps the kernel function
+    // object in its own lambdas, which cannot embed properties, so the
+    // properties are not visible on the kernels that are actually launched.
+    // Either every caller should merge them with `Properties`, or the
+    // reduction implementation should collect them itself.
     detail::reduction_parallel_for<KernelName>(*this, Range, Properties,
                                                std::forward<RestT>(Rest)...);
   }
@@ -1635,6 +1649,14 @@ public:
     throwIfGraphAssociated<ext::oneapi::experimental::detail::
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
+    // TODO: The properties embedded into the kernel function object, via
+    // either get(sycl::ext::oneapi::experimental::properties_tag) or
+    // sycl_get(sycl::khr::property::tag::kernel), are
+    // dropped here: the reduction implementation wraps the kernel function
+    // object in its own lambdas, which cannot embed properties, so the
+    // properties are not visible on the kernels that are actually launched.
+    // Either every caller should merge them with `Properties`, or the
+    // reduction implementation should collect them itself.
     detail::reduction_parallel_for<KernelName>(*this, Range, Properties,
                                                std::forward<RestT>(Rest)...);
   }
@@ -1655,6 +1677,14 @@ public:
     throwIfGraphAssociated<ext::oneapi::experimental::detail::
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
+    // TODO: The properties embedded into the kernel function object, via
+    // either get(sycl::ext::oneapi::experimental::properties_tag) or
+    // sycl_get(sycl::khr::property::tag::kernel), are
+    // dropped here: the reduction implementation wraps the kernel function
+    // object in its own lambdas, which cannot embed properties, so the
+    // properties are not visible on the kernels that are actually launched.
+    // Either every caller should merge them with `Properties`, or the
+    // reduction implementation should collect them itself.
     detail::reduction_parallel_for<KernelName>(*this, Range, Properties,
                                                std::forward<RestT>(Rest)...);
   }
@@ -1663,33 +1693,27 @@ public:
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)>
   parallel_for(range<1> Range, RestT &&...Rest) {
-    parallel_for<KernelName>(
-        Range,
-        ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
-            Rest...),
-        std::forward<RestT>(Rest)...);
+    parallel_for<KernelName>(Range,
+                             detail::getReductionKernelProperties(Rest...),
+                             std::forward<RestT>(Rest)...);
   }
 
   template <typename KernelName = detail::auto_name, typename... RestT>
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)>
   parallel_for(range<2> Range, RestT &&...Rest) {
-    parallel_for<KernelName>(
-        Range,
-        ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
-            Rest...),
-        std::forward<RestT>(Rest)...);
+    parallel_for<KernelName>(Range,
+                             detail::getReductionKernelProperties(Rest...),
+                             std::forward<RestT>(Rest)...);
   }
 
   template <typename KernelName = detail::auto_name, typename... RestT>
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)>
   parallel_for(range<3> Range, RestT &&...Rest) {
-    parallel_for<KernelName>(
-        Range,
-        ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
-            Rest...),
-        std::forward<RestT>(Rest)...);
+    parallel_for<KernelName>(Range,
+                             detail::getReductionKernelProperties(Rest...),
+                             std::forward<RestT>(Rest)...);
   }
 
   template <typename KernelName = detail::auto_name, int Dims,
@@ -1708,6 +1732,14 @@ public:
     throwIfGraphAssociated<ext::oneapi::experimental::detail::
                                UnsupportedGraphFeatures::sycl_reductions>();
 #endif
+    // TODO: The properties embedded into the kernel function object, via
+    // either get(sycl::ext::oneapi::experimental::properties_tag) or
+    // sycl_get(sycl::khr::property::tag::kernel), are
+    // dropped here: the reduction implementation wraps the kernel function
+    // object in its own lambdas, which cannot embed properties, so the
+    // properties are not visible on the kernels that are actually launched.
+    // Either every caller should merge them with `Properties`, or the
+    // reduction implementation should collect them itself.
     detail::reduction_parallel_for<KernelName>(*this, Range, Properties,
                                                std::forward<RestT>(Rest)...);
   }
@@ -1717,11 +1749,9 @@ public:
   std::enable_if_t<detail::AreAllButLastReductions<RestT...>::value &&
                    (sizeof...(RestT) > 1)> // variant with reductions
   parallel_for(nd_range<Dims> Range, RestT &&...Rest) {
-    parallel_for<KernelName>(
-        Range,
-        ext::oneapi::experimental::detail::RetrieveGetMethodPropertiesOrEmpty(
-            Rest...),
-        std::forward<RestT>(Rest)...);
+    parallel_for<KernelName>(Range,
+                             detail::getReductionKernelProperties(Rest...),
+                             std::forward<RestT>(Rest)...);
   }
 
   template <typename KernelName = detail::auto_name, int Dims,

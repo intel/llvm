@@ -128,6 +128,11 @@ tools = [
     "llvm-lto2",
     "llvm-profdata",
     "llvm-readtapi",
+    # Exercise the built dpllvm aliases, not clang with --driver-mode.
+    ToolSubst("%dpclang", command=FindTool("dpclang")),
+    ToolSubst("%dpclangxx", command=FindTool("dpclang++")),
+    ToolSubst("%dpclang_cl", command=FindTool("dpclang-cl")),
+    ToolSubst("%dpclang_cpp", command=FindTool("dpclang-cpp")),
     ToolSubst(
         "%clang_extdef_map",
         command=FindTool("clang-extdef-mapping"),
@@ -137,7 +142,14 @@ tools = [
     "clang-ssaf-format",
 ]
 
+# dpllvm needs the real driver aliases next to it, not on PATH.
+# CLANG_LINKS_TO_CREATE can omit some of these aliases.
+for clang_alias in ("clang++", "clang-cl", "clang-cpp"):
+    if lit.util.which(clang_alias, config.clang_tools_dir):
+        config.available_features.add(clang_alias)
+
 if config.clang_enable_cir:
+    tools.append("cir-offload-merge")
     tools.append("cir-opt")
 
 if config.clang_examples:
@@ -151,6 +163,7 @@ for offload_tool in (
     "spirv-to-ir-wrapper",
     "sycl-post-link",
     "file-table-tform",
+    "llvm-foreach",
     "llvm-spirv",
 ):
     if lit.util.which(offload_tool, config.clang_tools_dir) or lit.util.which(
@@ -309,6 +322,19 @@ config.substitutions.append(
 
 config.substitutions.append(
     (
+        "%clang_format_diff",
+        '"%s" %s'
+        % (
+            config.python_executable,
+            os.path.join(
+                config.clang_src_dir, "tools", "clang-format", "clang-format-diff.py"
+            ),
+        ),
+    )
+)
+
+config.substitutions.append(
+    (
         "%deps-to-rsp",
         '"%s" %s'
         % (
@@ -392,6 +418,11 @@ if os.path.exists("/dev/fd/0") and sys.platform not in ["cygwin"]:
 # Set on native MS environment.
 if re.match(r".*-(windows-msvc)$", config.target_triple):
     config.available_features.add("ms-sdk")
+
+# Targets whose object file format (XCOFF on AIX, GOFF on z/OS) does not yet
+# support wrapping a serialized module in the "__clangast" section.
+if not re.match(r".*-(aix|zos)", config.target_triple):
+    config.available_features.add("object-wrapped-module")
 
 # [PR8833] LLP64-incompatible tests
 if not re.match(

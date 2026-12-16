@@ -105,7 +105,7 @@ sycl::unittest::MockDeviceImage generateImage(
     const std::vector<std::string> &ImportedSymbols, unsigned char Magic,
     const std::string &SCName, uint32_t SCID, int SCValue,
     sycl::detail::ur::DeviceBinaryType BinType = SYCL_DEVICE_BINARY_TYPE_SPIRV,
-    const char *DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIRV64) {
+    const char *DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIR64) {
   sycl::unittest::MockPropertySet PropSet;
   std::vector<char> SpecConstData;
   sycl::unittest::MockProperty SC = sycl::unittest::makeSpecConstant<int>(
@@ -113,14 +113,14 @@ sycl::unittest::MockDeviceImage generateImage(
   sycl::unittest::addSpecConstants({SC}, std::move(SpecConstData), PropSet);
   return generateImage(KernelNames, ExportedSymbols, ImportedSymbols, Magic,
                        SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                       __SYCL_DEVICE_BINARY_TARGET_SPIRV64, std::move(PropSet));
+                       __SYCL_DEVICE_BINARY_TARGET_SPIR64, std::move(PropSet));
 }
 sycl::unittest::MockDeviceImage generateImage(
     std::initializer_list<std::string> KernelNames,
     const std::vector<std::string> &ExportedSymbols,
     const std::vector<std::string> &ImportedSymbols, unsigned char Magic,
     sycl::detail::ur::DeviceBinaryType BinType = SYCL_DEVICE_BINARY_TYPE_SPIRV,
-    const char *DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIRV64) {
+    const char *DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIR64) {
   return generateImage(KernelNames, ExportedSymbols, ImportedSymbols, Magic,
                        BinType, DeviceTargetSpec, {});
 }
@@ -143,7 +143,7 @@ static sycl::unittest::MockDeviceImage Imgs[] = {
     generateImage({"BasicCaseKernelDep"}, {"BasicCaseKernelDep"},
                   {"BasicCaseKernelDepDep"}, BASIC_CASE_PRG_DEP_NATIVE,
                   SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN),
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN),
     generateImage({"BasicCaseKernelDepDep"}, {"BasicCaseKernelDepDep"}, {},
                   BASIC_CASE_PRG_DEP_DEP),
     generateImage({"UnresolvedDepKernel"}, {},
@@ -156,10 +156,10 @@ static sycl::unittest::MockDeviceImage Imgs[] = {
                   MUTUAL_DEP_PRG_B, "SC2", 1, 2),
     generateImage({"AOTCaseKernel"}, {}, {"AOTCaseKernelDep"},
                   AOT_CASE_PRG_NATIVE, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN),
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN),
     generateImage({"AOTCaseKernelDep"}, {"AOTCaseKernelDep"}, {},
                   AOT_CASE_PRG_DEP_NATIVE, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN)};
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN)};
 
 // Registers mock devices images in the SYCL RT
 static sycl::unittest::MockDeviceImageArray<9> ImgArray{Imgs};

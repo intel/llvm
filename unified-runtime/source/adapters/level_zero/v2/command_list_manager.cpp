@@ -955,10 +955,21 @@ ur_result_t ur_command_list_manager::appendUSMFreeExp(
   }
 
   size_t size = 0;
-  umfRet = umfPoolMallocUsableSize(hPool, pMem, &size);
-  if (umfRet != UMF_RESULT_SUCCESS) {
-    UR_LOG(ERR, "enqueueUSMFreeExp: failed to retrieve usable malloc size");
-    return UR_RESULT_ERROR_UNKNOWN;
+  if (usmPool->isProxy) {
+    // Proxy pools (used when USM pooling is disabled) do not track allocation
+    // sizes, so query the size from the driver instead. Otherwise the
+    // allocation would be inserted into the async pool with size 0 and never
+    // be reused. zeMemGetAddressRange returns the size of the whole
+    // allocation, which is correct here because a USM free must be given the
+    // base pointer of an allocation.
+    ZE2UR_CALL(zeMemGetAddressRange,
+               (hContext->getZeHandle(), pMem, nullptr, &size));
+  } else {
+    umfRet = umfPoolMallocUsableSize(hPool, pMem, &size);
+    if (umfRet != UMF_RESULT_SUCCESS) {
+      UR_LOG(ERR, "enqueueUSMFreeExp: failed to retrieve usable malloc size");
+      return UR_RESULT_ERROR_UNKNOWN;
+    }
   }
 
   if (numWaitEvents > 0) {
@@ -1086,11 +1097,31 @@ ze_command_list_handle_t ur_command_list_manager::getZeCommandList() {
 
 ur_result_t
 ur_command_list_manager::appendEventsWait(wait_list_view &waitListView,
-                                          ur_event_handle_t phEvent) {
+                                          ur_event_handle_t phEvent,
+                                          bool graphExternal) {
   TRACK_SCOPE_LATENCY("ur_command_list_manager::appendEventsWait");
 
   auto zeSignalEvent = getSignalEvent(phEvent, UR_COMMAND_EVENTS_WAIT);
   auto [pWaitEvents, numWaitEvents, _] = waitListView;
+
+  if (graphExternal) {
+    // Applies to the events of these two appends only.
+    ZeStruct<ze_event_ext_flags_desc_t> graphExternalDesc;
+    graphExternalDesc.flags = ZE_EVENT_EXT_FLAG_APPEND_GRAPH_EXTERNAL;
+
+    if (numWaitEvents > 0) {
+      ZE2UR_CALL(zeCommandListAppendWaitOnEventsWithParameters,
+                 (zeCommandList.get(), &graphExternalDesc, numWaitEvents,
+                  pWaitEvents));
+    }
+
+    if (zeSignalEvent) {
+      ZE2UR_CALL(zeCommandListAppendSignalEventWithParameters,
+                 (zeCommandList.get(), &graphExternalDesc, zeSignalEvent));
+    }
+
+    return UR_RESULT_SUCCESS;
+  }
 
   if (numWaitEvents > 0) {
     ZE2UR_CALL(zeCommandListAppendWaitOnEvents,

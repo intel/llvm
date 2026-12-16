@@ -83,26 +83,26 @@ bool isCast(const Value *V) {
   return (Opc == Instruction::BitCast) || (Opc == Instruction::AddrSpaceCast);
 }
 
-bool isZeroGEP(const Value *V) {
-  const auto *GEPI = dyn_cast<GetElementPtrInst>(V);
-  return GEPI && GEPI->hasAllZeroIndices();
+bool isZeroOffsetAddress(const Value *V) {
+  const auto *GEP = dyn_cast<GEPOperator>(V);
+  return GEP && GEP->hasAllZeroIndices();
 }
 
 Type *getAddressSourceElementType(const Value *V) {
-  if (const auto *GEPI = dyn_cast<GetElementPtrInst>(V))
-    return GEPI->getSourceElementType();
+  if (const auto *GEP = dyn_cast<GEPOperator>(V))
+    return GEP->getSourceElementType();
   return nullptr;
 }
 
 Type *getAddressResultElementType(const Value *V) {
-  if (const auto *GEPI = dyn_cast<GetElementPtrInst>(V))
-    return GEPI->getResultElementType();
+  if (const auto *GEP = dyn_cast<GEPOperator>(V))
+    return GEP->getResultElementType();
   return nullptr;
 }
 
 const Value *getAddressBasePointer(const Value *V) {
-  if (const auto *GEPI = dyn_cast<GetElementPtrInst>(V))
-    return GEPI->getPointerOperand();
+  if (const auto *GEP = dyn_cast<GEPOperator>(V))
+    return GEP->getPointerOperand();
   return nullptr;
 }
 
@@ -115,11 +115,9 @@ Value *stripCasts(Value *V) {
   return const_cast<Value *>(stripCasts(const_cast<const Value *>(V)));
 }
 
-const Value *stripCastsAndZeroGEPs(const Value *V);
-
-Value *stripCastsAndZeroGEPs(Value *V) {
+Value *stripCastsAndZeroOffsetAddress(Value *V) {
   return const_cast<Value *>(
-      stripCastsAndZeroGEPs(const_cast<const Value *>(V)));
+      stripCastsAndZeroOffsetAddress(const_cast<const Value *>(V)));
 }
 
 const Value *stripCasts(const Value *V) {
@@ -139,7 +137,7 @@ const Value *stripCasts(const Value *V) {
   return V;
 }
 
-const Value *stripCastsAndZeroGEPs(const Value *V) {
+const Value *stripCastsAndZeroOffsetAddress(const Value *V) {
   if (!V->getType()->isPtrOrPtrVectorTy())
     return V;
   // Even though we don't look through PHI nodes, we could be called on an
@@ -150,7 +148,7 @@ const Value *stripCastsAndZeroGEPs(const Value *V) {
   do {
     if (isCast(V)) {
       V = cast<Operator>(V)->getOperand(0);
-    } else if (isZeroGEP(V)) {
+    } else if (isZeroOffsetAddress(V)) {
       V = getAddressBasePointer(V);
     }
     assert(V->getType()->isPtrOrPtrVectorTy() && "Unexpected operand type!");
@@ -171,15 +169,15 @@ void collectUsesLookThroughCasts(const Value *V,
   }
 }
 
-void collectUsesLookThroughCastsAndZeroGEPs(
+void collectUsesLookThroughCastsAndZeroOffsetAddress(
     const Value *V, SmallPtrSetImpl<const Use *> &Uses) {
   assert(V->getType()->isPtrOrPtrVectorTy() && "pointer type expected");
 
   for (const Use &U : V->uses()) {
     Value *VV = U.getUser();
 
-    if (isCast(VV) || isZeroGEP(VV)) {
-      collectUsesLookThroughCastsAndZeroGEPs(VV, Uses);
+    if (isCast(VV) || isZeroOffsetAddress(VV)) {
+      collectUsesLookThroughCastsAndZeroOffsetAddress(VV, Uses);
     } else {
       Uses.insert(&U);
     }

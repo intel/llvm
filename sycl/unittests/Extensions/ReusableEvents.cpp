@@ -34,6 +34,7 @@ int UrEventRelease_counter = 0;
 int RedefinedUrEnqueueEventsWaitWithBarrierExt_wait_counter = 0;
 int RedefinedUrEnqueueEventsWaitWithBarrierExt_signal_counter = 0;
 bool LastCreateHadLowPowerSyncDesc = false;
+bool LastCreateHadProfilingFlag = false;
 
 ur_result_t redefinedUrEventCreateExp(void *pParams) {
   auto params = *static_cast<ur_event_create_exp_params_t *>(pParams);
@@ -41,6 +42,7 @@ ur_result_t redefinedUrEventCreateExp(void *pParams) {
   EXPECT_EQ(*params.phContext, DummyContextHandle);
 
   const ur_exp_event_desc_t *desc = *params.ppEventDesc;
+  LastCreateHadProfilingFlag = desc->flags & UR_EXP_EVENT_FLAG_ENABLE_PROFILING;
   for (const auto *base = static_cast<const ur_base_desc_t *>(desc->pNext);
        base; base = static_cast<const ur_base_desc_t *>(base->pNext)) {
     if (base->stype == UR_STRUCTURE_TYPE_EXP_EVENT_SYNC_MODE_DESC) {
@@ -129,6 +131,14 @@ ur_result_t redefinedUrEventGetProfilingInfo(void *pParams) {
   return UR_RESULT_SUCCESS;
 }
 
+ur_result_t redefinedUrEventGetProfilingInfoDistinctStartEnd(void *pParams) {
+  auto params = *static_cast<ur_event_get_profiling_info_params_t *>(pParams);
+  if (*params.ppPropValue)
+    *static_cast<uint64_t *>(*params.ppPropValue) =
+        *params.ppropName == UR_PROFILING_INFO_COMMAND_START ? 1 : 2;
+  return UR_RESULT_SUCCESS;
+}
+
 bool ReusableEventsSupported = true;
 bool EventProfilingSupported = true;
 
@@ -148,6 +158,12 @@ ur_result_t after_urDeviceGetInfo(void *pParams) {
     if (*params.ppPropValue)
       *static_cast<ur_bool_t *>(*params.ppPropValue) =
           ur_bool_t{EventProfilingSupported};
+    return UR_RESULT_SUCCESS;
+  case UR_DEVICE_INFO_TIMESTAMP_RECORDING_SUPPORT_EXP:
+    if (*params.ppPropSizeRet)
+      **params.ppPropSizeRet = sizeof(ur_bool_t);
+    if (*params.ppPropValue)
+      *static_cast<ur_bool_t *>(*params.ppPropValue) = ur_bool_t{true};
     return UR_RESULT_SUCCESS;
   default:
     return UR_RESULT_SUCCESS;
@@ -212,6 +228,7 @@ protected:
     CheckUrEventReleaseHandle = true;
     ReusableEventsSupported = true;
     LastCreateHadLowPowerSyncDesc = false;
+    LastCreateHadProfilingFlag = false;
 
     mock::getCallbacks().set_replace_callback("urEventCreateExp",
                                               &redefinedUrEventCreateExp);
@@ -592,8 +609,7 @@ TEST_F(ReusableEventsTest, SignalEventReplacesWaitList) {
 // host task throws, and leaves the event and its wait list unchanged. Once the
 // kernel has been submitted to the backend, the event can be signaled, and
 // its wait list is replaced.
-// https://github.com/intel/llvm/issues/23905
-TEST_F(ReusableEventsTest, DISABLED_SignalEventOfHeldCommandThrows) {
+TEST_F(ReusableEventsTest, SignalEventOfHeldCommandThrows) {
   // The host task waits for a helper barrier, whose backend event comes from
   // the default mock rather than DummyEventHandle.
   CheckUrEventReleaseHandle = false;
@@ -871,4 +887,79 @@ TEST_F(ReusableEventsTest, QueueWithProfilingProperty) {
         event.get_profiling_info<sycl::info::event_profiling::command_end>();
     (void)end_time;
   });
+}
+
+// The backend event created at the first signal inherits the queue's profiling.
+TEST_F(ReusableEventsTest, SignalOnProfilingQueueCreatesProfilingBackendEvent) {
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::enable_profiling{}};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+
+  EXPECT_TRUE(LastCreateHadProfilingFlag);
+  Queue.wait();
+}
+
+// Signaling on a queue without profiling gives no profiling information.
+TEST_F(ReusableEventsTest, SignalOnNonProfilingQueueHasNoProfilingInfo) {
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  try {
+    event.get_profiling_info<sycl::info::event_profiling::command_end>();
+    ADD_FAILURE() << "expected an exception";
+  } catch (const sycl::exception &e) {
+    EXPECT_EQ(e.code(), sycl::errc::invalid);
+  }
+}
+
+// The start and end timestamps of a signal both represent its completion.
+TEST_F(ReusableEventsTest, SignalStartAndEndTimestampsAreEqual) {
+  mock::getCallbacks().set_replace_callback(
+      "urEventGetProfilingInfo",
+      &redefinedUrEventGetProfilingInfoDistinctStartEnd);
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::enable_profiling{}};
+
+  auto event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  auto Start =
+      event.get_profiling_info<sycl::info::event_profiling::command_start>();
+  auto End =
+      event.get_profiling_info<sycl::info::event_profiling::command_end>();
+  EXPECT_EQ(Start, End);
+}
+
+// A profiling tag event signaled again on a queue without profiling loses its
+// profiling information.
+TEST_F(ReusableEventsTest, ResignalProfilingTagOnNonProfilingQueue) {
+  CheckUrEventReleaseHandle = false;
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::in_order{}};
+
+  sycl::event event = syclex::submit_profiling_tag(Queue);
+  syclex::enqueue_signal_event(Queue, event);
+  event.wait();
+
+  try {
+    event.get_profiling_info<sycl::info::event_profiling::command_end>();
+    ADD_FAILURE() << "expected an exception";
+  } catch (const sycl::exception &e) {
+    EXPECT_EQ(e.code(), sycl::errc::invalid);
+  }
 }

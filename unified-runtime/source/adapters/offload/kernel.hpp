@@ -11,6 +11,7 @@
 
 #include <OffloadAPI.h>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <numeric>
 #include <unified-runtime/ur_api.h>
@@ -32,9 +33,12 @@ struct ur_kernel_handle_t_ : RefCounted {
     using args_t = std::array<char, MaxParamBytes>;
     using args_size_t = std::vector<size_t>;
     using args_ptr_t = std::vector<void *>;
-    args_t Storage;
+    alignas(std::max_align_t) args_t Storage;
     size_t StorageUsed = 0;
+    // Argument sizes passed to olLaunchKernel.
     args_size_t ParamSizes;
+    // Bytes each argument occupies in Storage.
+    args_size_t StorageSizes;
     args_ptr_t Pointers;
 
     struct MemObjArg {
@@ -47,22 +51,16 @@ struct ur_kernel_handle_t_ : RefCounted {
     // Add an argument. If it already exists, it is replaced. Gaps are filled
     // with empty arguments.
     void addArg(size_t Index, size_t Size, const void *Arg) {
-      if (Index + 1 > Pointers.size()) {
-        Pointers.resize(Index + 1);
-        ParamSizes.resize(Index + 1);
-      }
-      // Calculate the insertion point in the array.
-      size_t InsertPos = std::accumulate(std::begin(ParamSizes),
-                                         std::begin(ParamSizes) + Index, 0);
-      // Validate bounds before memcpy to prevent heap buffer overflow
-      // Check for integer overflow: validate Size first to avoid underflow
-      if (Size > MaxParamBytes || InsertPos > MaxParamBytes - Size) {
-        throw UR_RESULT_ERROR_OUT_OF_RESOURCES;
-      }
-      ParamSizes[Index] = Size;
-      // Update the stored value for the argument.
-      std::memcpy(&Storage[InsertPos], Arg, Size);
-      Pointers[Index] = &Storage[InsertPos];
+      setArg(Index, Size, Arg, Size);
+    }
+
+    // Add a local memory argument of Size bytes. The argument may be passed to
+    // either zeCommandListAppendLaunchKernelWithArguments, which dereferences
+    // the argument pointer to get the size, or to zeKernelSetArgumentValue,
+    // which interprets the argument size as the size of the local memory.
+    // Storing the size in both places therefore works for both cases.
+    void addLocalArg(size_t Index, size_t Size) {
+      setArg(Index, sizeof(Size), &Size, Size);
     }
 
     void addMemObjArg(int Index, ur_mem_handle_t hMem, ur_mem_flags_t Flags) {
@@ -91,7 +89,46 @@ struct ur_kernel_handle_t_ : RefCounted {
     const char *getStorage() const noexcept { return Storage.data(); }
 
     size_t getStorageSize() const noexcept {
-      return std::accumulate(std::begin(ParamSizes), std::end(ParamSizes), 0);
+      return std::accumulate(std::begin(StorageSizes), std::end(StorageSizes),
+                             size_t{0});
+    }
+
+  private:
+    // Store Size bytes from Arg as argument Index, and report its size to
+    // liboffload as ParamSize.
+    void setArg(size_t Index, size_t Size, const void *Arg, size_t ParamSize) {
+      if (Size > MaxParamBytes) {
+        // Bad input such as setArg(idx,-1,...) could overflow the StorageSize
+        // calculation.
+        throw UR_RESULT_ERROR_OUT_OF_RESOURCES;
+      }
+
+      if (Index + 1 > Pointers.size()) {
+        Pointers.resize(Index + 1);
+        ParamSizes.resize(Index + 1);
+        StorageSizes.resize(Index + 1);
+      }
+
+      // Pad the argument size to a multiple of sizeof(size_t).
+      // L0 driver may cast Arg to void* or size_t directly, so this
+      // ensures alignment to avoid UB.
+      const size_t StorageSize =
+          (Size + sizeof(size_t) - 1) / sizeof(size_t) * sizeof(size_t);
+      // Calculate the insertion point in the array.
+      size_t InsertPos =
+          std::accumulate(std::begin(StorageSizes),
+                          std::begin(StorageSizes) + Index, size_t{0});
+      // Validate bounds before memcpy to prevent heap buffer overflow
+      // Check for integer overflow: validate Size first to avoid underflow
+      if (StorageSize > MaxParamBytes ||
+          InsertPos > MaxParamBytes - StorageSize) {
+        throw UR_RESULT_ERROR_OUT_OF_RESOURCES;
+      }
+      StorageSizes[Index] = StorageSize;
+      ParamSizes[Index] = ParamSize;
+      // Update the stored value for the argument.
+      std::memcpy(&Storage[InsertPos], Arg, Size);
+      Pointers[Index] = &Storage[InsertPos];
     }
   };
 
