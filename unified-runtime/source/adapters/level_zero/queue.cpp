@@ -607,19 +607,24 @@ ur_result_t urQueueCreate(
     auto warmupQueueGroup = [Q](bool UseCopyEngine,
                                 uint32_t RepeatCount) -> ur_result_t {
       ur_command_list_ptr_t CommandList;
+      std::vector<ze_command_list_handle_t> WarmupHandles;
       while (RepeatCount--) {
         if (Q->UsingImmCmdLists) {
           CommandList = Q->getQueueGroup(UseCopyEngine).getImmCmdList();
         } else {
-          // Heuristically create some number of regular command-list to reuse.
+          // Acquire distinct lists from the context cache before returning any.
           for (int I = 0; I < 10; ++I) {
-            UR_CALL(Q->createCommandList(UseCopyEngine, CommandList));
-            // Immediately return them to the cache of available command-lists.
-            std::vector<ur_event_handle_t> EventsUnused;
-            UR_CALL(Q->resetCommandList(CommandList, true /* MakeAvailable */,
-                                        EventsUnused));
+            UR_CALL(Q->Context->getAvailableCommandList(
+                Q, CommandList, UseCopyEngine, 0, nullptr,
+                false /* AllowBatching */, nullptr /* ForcedCmdQueue */));
+            WarmupHandles.push_back(CommandList->first);
           }
         }
+      }
+      for (auto Handle : WarmupHandles) {
+        std::vector<ur_event_handle_t> EventsUnused;
+        UR_CALL(Q->resetCommandList(Q->CommandListMap.find(Handle),
+                                    true /* MakeAvailable */, EventsUnused));
       }
       return UR_RESULT_SUCCESS;
     };
