@@ -185,8 +185,8 @@ public:
   llvm::AMDGPU::GPUKind amdgpuKind() const {
     return static_cast<llvm::AMDGPU::GPUKind>(Kind);
   }
-  /// Which Intel GPU this is; only meaningful when isIntelGPUPhysicalDevice() and
-  /// !isIntelArchKind().
+  /// Which Intel GPU this is; only meaningful when isIntelGPUPhysicalDevice()
+  /// and !isIntelArchKind().
   llvm::IntelGPU::GPUKind intelGPUKind() const {
     return static_cast<llvm::IntelGPU::GPUKind>(Kind);
   }

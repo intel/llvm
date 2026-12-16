@@ -8424,7 +8424,8 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       // The device job for an Intel GPU is named after its IGCA target; other
       // values are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice = ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
+      bool IsIGCADevice =
+          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);
