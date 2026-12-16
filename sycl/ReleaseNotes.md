@@ -16,10 +16,10 @@
 
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
-- `--offload-arch` now compiles an Intel GPU name, e.g. `xe-pvc`, for
-  `spirv64` once per IGCA target, and ahead of time for the GPU with `ocloc`.
-  The old Intel GPU names, e.g. `pvc` or `skl`, are now an error in
-  `--offload-arch`; use the Intel GPU name, e.g. `--offload-arch=xe-pvc`, or
+- `--offload-arch` with an Intel GPU, e.g. `xe-pvc`, now compiles SYCL device
+  code once for the GPU's IGCA target on `spirv64`, then ahead of time for the
+  GPU with `ocloc`. Old Intel GPU names, e.g. `pvc` or `skl`, are now an error
+  in `--offload-arch`; use the Intel GPU name, e.g. `--offload-arch=xe-pvc`, or
   `-fsycl-targets=intel_gpu_<name>`. intel/llvm#24186
 
 ### Component A

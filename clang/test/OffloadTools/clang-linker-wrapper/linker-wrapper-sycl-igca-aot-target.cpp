@@ -42,7 +42,22 @@
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
 // RUN:   "--device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device bmg" \
 // RUN:   2>&1 | FileCheck %s --check-prefix=USER-DEVICE --implicit-check-not=ocloc
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   "--device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device=bmg" \
+// RUN:   2>&1 | FileCheck %s --check-prefix=USER-DEVICE --implicit-check-not=ocloc
 // USER-DEVICE: error: '-device' is not supported for 'igca_30r' with code 'xe-mtl-u'
+
+/// With --no-embed-virtual-arch, ocloc drops the SPIR-V.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
+// RUN:   --no-embed-virtual-arch 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-EMBED
+// NO-EMBED: ocloc{{.*}} -device mtl-u -exclude_ir
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=EMBED --implicit-check-not=-exclude_ir
+// EMBED: ocloc{{.*}} -device mtl-u
 
 /// Specialization constants stay native for an IGCA target, even when it is
 /// also compiled ahead of time, so no image with default values is made.
@@ -67,7 +82,7 @@
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o %t-generic.a --dry-run \
 // RUN:   2>&1 | FileCheck %s --check-prefix=GENERIC-LIB \
 // RUN:       --implicit-check-not=error: --implicit-check-not=auto-large-GRF
-// GENERIC-LIB: llvm-link
+// GENERIC-LIB: llvm-link" --suppress-warnings {{[^ ]+}}.bc {{[^ ]+}}.bc -o
 // GENERIC-LIB: ocloc{{.*}} -device mtl-u
 
 /// Without an Intel GPU, the IGCA target is kept as SPIR-V, also with the

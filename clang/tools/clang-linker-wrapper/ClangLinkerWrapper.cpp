@@ -1079,10 +1079,10 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
-  // For an IGCA target, ocloc compiles for the Intel GPUs in --code, so every
-  // one of them must support the bfloat16 extensions. Only CRI does, while
-  // more GPUs get the native bfloat16 library in linkDevice(), as for
-  // spir64_gen.
+  // For an IGCA target, ocloc compiles for every Intel GPU in --code, e.g.
+  // xe-mtl-u. Turn on the bfloat16 SPIR-V extensions only if all of them
+  // support them. Today only xe-cri does. More GPUs get the native bfloat16
+  // library in linkDevice(), as for spir64_gen.
   bool BFloat16 =
       isIGCATargetAOT(Args)
           ? allIntelGPUsInCode(Args, offloading::supportsBFloat16)

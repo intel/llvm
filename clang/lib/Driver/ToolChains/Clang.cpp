@@ -6188,8 +6188,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
 
     if (Arg *A = Args.getLastArg(options::OPT_fsycl_fp64_conv_emu)) {
-      // ocloc compiles an IGCA target with Intel GPUs, so it takes the option
-      // as for spir64_gen.
+      // ocloc compiles the device code for an Intel GPU, e.g. xe-pvc, so the
+      // device compile takes -fsycl-fp64-conv-emu as for spir64_gen.
       if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
           !C.getIGCADevices(&getToolChain(), JA.getOffloadingArch().ArchName)
                .empty())

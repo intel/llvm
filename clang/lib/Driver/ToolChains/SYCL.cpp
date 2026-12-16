@@ -1727,11 +1727,13 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   // The options from -Xsycl-target-backend for this triple.
   ArgStringList UserBackendArgs =
       getBackendArgsForTriple(getDriver(), Args, Triple);
-  // ocloc gets the GPUs of an IGCA target from --offload-arch, so a -device
-  // from the user would conflict. Name the GPUs as given in --offload-arch.
-  if (IsIGCAAOT && hasDeviceOption(UserBackendArgs))
-    getDriver().Diag(diag::err_drv_sycl_device_with_offload_arch)
-        << llvm::join(AOTDevices, ",");
+  // ocloc gets the Intel GPUs from --offload-arch, e.g. xe-pvc. A -device
+  // from the user would give ocloc a second list, so report an error.
+  if (IsIGCAAOT && hasDeviceOption(UserBackendArgs)) {
+    std::string Devices = llvm::join(AOTDevices, ",");
+    if (UserDeviceDiagnosed.insert(Devices).second)
+      getDriver().Diag(diag::err_drv_sycl_device_with_offload_arch) << Devices;
+  }
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
@@ -1769,8 +1771,9 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // provided by the user.
     // Check for any -device settings.
     std::string DevArg;
-    // AOTDevices may be spelled e.g. "xe-pvc" or "xe_12.60.7". Only PVC gets
-    // the default, as for intel_gpu_pvc; e.g. xe-pvc-sdv does not.
+    // AOTDevices are the Intel GPUs from --offload-arch. Only PVC, given as
+    // xe-pvc or xe_12.60.7, gets this default, as for intel_gpu_pvc;
+    // xe-pvc-vg does not.
     auto IsPVC = [](StringRef AOTDevice) {
       return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
     };

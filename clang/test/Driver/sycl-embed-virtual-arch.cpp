@@ -1,8 +1,8 @@
 /// Tests for --[no-]offload-embed-virtual-arch with SYCL.
 
-/// FIXME: sycl-web does not default -fsycl to the new offloading driver.
-/// sycl-web also appends a compile-opts=... entry to every SYCL device image,
-/// so the image strings allow for it.
+/// FIXME: -fsycl does not default to the new offloading driver yet, and every
+/// SYCL device image gets a compile-opts=... entry, so the image strings allow
+/// for it.
 
 /// By default, or with --offload-embed-virtual-arch, no embed-virtual-arch
 /// entry is recorded, since keeping the virtual architecture code is the SYCL

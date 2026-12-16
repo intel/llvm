@@ -1596,10 +1596,12 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     for (Action::OffloadKind Kind : Kinds) {
       llvm::Triple TT =
           Kind == Action::OFK_SYCL ? getSYCLDeviceTriple(Target.str()) : Target;
-      // On SPIR-V, only Intel GPUs support it, which getOffloadArchs()
-      // checks.
+      // For SYCL on SPIR-V with the new offloading driver, only Intel GPUs,
+      // e.g. xe-pvc, use -fsycl-fp64-conv-emu. getOffloadArchs() knows which
+      // ones are given, so it gives this warning there instead.
       if (C.getInputArgs().hasArg(options::OPT_fsycl_fp64_conv_emu) &&
-          !TT.isSPIRV() &&
+          !(Kind == Action::OFK_SYCL && TT.isSPIRV() &&
+            getUseNewOffloadingDriver()) &&
           !(TT.isSPIRAOT() &&
             TT.getSubArch() == llvm::Triple::SPIRSubArch_gen)) {
         Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
@@ -8486,15 +8488,18 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
         C.addIGCADevice(&TC, Target, Arch);
       else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
-      // On SPIR-V, only the device code for Intel GPUs is compiled ahead of
-      // time, so -fsycl-fp64-conv-emu is ignored for other values, e.g.
-      // generic or igca_30r.
-      if (!IsIGCADevice && TC.getTriple().isSPIRV() &&
-          !SYCLFP64ConvEmuIgnoredDiagnosed &&
-          Args.hasArg(options::OPT_fsycl_fp64_conv_emu)) {
-        Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
-        SYCLFP64ConvEmuIgnoredDiagnosed = true;
-      }
+    }
+    // On SPIR-V, only Intel GPUs, e.g. xe-pvc, use -fsycl-fp64-conv-emu.
+    // Warn if a device job has no Intel GPU, e.g. generic, or igca_30r given
+    // without xe-mtl-u. Check after the loop, because xe-mtl-u may come after
+    // igca_30r in the list.
+    if (TC.getTriple().isSPIRV() && !SYCLFP64ConvEmuIgnoredDiagnosed &&
+        Args.hasArg(options::OPT_fsycl_fp64_conv_emu) &&
+        llvm::any_of(Targets, [&](StringRef Target) {
+          return C.getIGCADevices(&TC, Target).empty();
+        })) {
+      Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
+      SYCLFP64ConvEmuIgnoredDiagnosed = true;
     }
     Archs = std::move(Targets);
   }

@@ -197,8 +197,9 @@ public:
       return false;
     return isIntel() && Kind >= IntelArchKindBase;
   }
-  /// True for an Intel GPU name, e.g. xe-pvc, which has an IGCA target. An old
-  /// Intel GPU name, e.g. pvc, has none.
+  /// True for an Intel GPU given by name, e.g. xe-pvc, or by device version
+  /// number, e.g. xe_12.60.7; both have an IGCA target. An old Intel GPU name,
+  /// e.g. pvc, has none.
   bool hasIGCATarget() const {
     return isIntelGPUPhysicalDevice() && !isIntelArchKind();
   }

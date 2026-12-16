@@ -69,9 +69,9 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r \
 // RUN:   -fsycl-fp64-conv-emu -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-FP64-JIT %s
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-JIT %s \
+// RUN:       --implicit-check-not='"-fsycl-fp64-conv-emu"'
 // CHK-FP64-JIT: warning: '-fsycl-fp64-conv-emu' option is supported only for AOT compilation of Intel GPUs
-// CHK-FP64-JIT-NOT: "-fsycl-fp64-conv-emu"
 /// The warning is given once, also for several values that ignore the option.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown \
@@ -80,6 +80,28 @@
 // RUN:   | FileCheck -check-prefixes=CHK-FP64-ONCE %s
 // CHK-FP64-ONCE-COUNT-1: warning: '-fsycl-fp64-conv-emu' option is supported only for AOT compilation of Intel GPUs
 // CHK-FP64-ONCE-NOT: warning: '-fsycl-fp64-conv-emu'
+/// No warning when an IGCA target is given together with one of its Intel
+/// GPUs, in either order: the one device job is compiled ahead of time.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_30r,xe-mtl-u \
+// RUN:   -fsycl-fp64-conv-emu -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-AOT %s \
+// RUN:       --implicit-check-not="warning: '-fsycl-fp64-conv-emu'"
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,igca_30r \
+// RUN:   -fsycl-fp64-conv-emu -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-AOT %s \
+// RUN:       --implicit-check-not="warning: '-fsycl-fp64-conv-emu'"
+/// The old offloading model, the default for -fsycl, and OpenMP on SPIR-V
+/// still get the warning.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   -fsycl-targets=spirv64 --no-offload-new-driver -fsycl-fp64-conv-emu \
+// RUN:   -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-WARN %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp \
+// RUN:   -fopenmp-targets=spirv64-intel -nogpulib -fsycl-fp64-conv-emu -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-FP64-WARN %s
+// CHK-FP64-WARN: warning: '-fsycl-fp64-conv-emu' option is supported only for AOT compilation of Intel GPUs
 
 /// ocloc gets the GPUs from --offload-arch, so a -device from the user is an
 /// error.
@@ -102,6 +124,13 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
 // RUN:   -Xsycl-target-backend -device -Xsycl-target-backend pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE %s
+/// The error is given once, also for two source files.
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u \
+// RUN:   -Xsycl-target-backend "-device pvc" -c %s %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-USER-DEVICE-ONCE %s
+// CHK-USER-DEVICE-ONCE-COUNT-1: error: '-device' is not supported with '--offload-arch=xe-mtl-u'
+// CHK-USER-DEVICE-ONCE-NOT: error: '-device'
 /// The same with "-device=pvc". Other options that start with -device, e.g.
 /// -device_options, are not an error.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
