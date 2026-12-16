@@ -243,3 +243,28 @@ TEST(IgcaSpecConstants, LegacyAotStaysEmulated) {
   EXPECT_FALSE(PassedValue.has_value());
   EXPECT_FALSE(isNativeInExecutableBundle<LegacyAotKernel>());
 }
+
+namespace {
+ur_result_t redefinedProgramBuildFailsWithSpecConsts(void *) {
+  ProgramBuilt = true;
+  // As when the SPIR-V sub-module needed to apply non-default values was
+  // dropped via --no-offload-embed-virtual-arch.
+  return PassedValue ? UR_RESULT_ERROR_PROGRAM_BUILD_FAILURE
+                     : UR_RESULT_SUCCESS;
+}
+} // namespace
+
+// If the backend cannot apply non-default values to AOT-compiled code, it
+// fails the build, and the failure must reach the user as an exception.
+TEST(IgcaSpecConstants, AotBuildFailureIsReported) {
+  sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
+  setupCallbacks();
+  mock::getCallbacks().set_replace_callback(
+      "urProgramBuild", &redefinedProgramBuildFailsWithSpecConsts);
+  mock::getCallbacks().set_replace_callback(
+      "urProgramBuildExp", &redefinedProgramBuildFailsWithSpecConsts);
+
+  EXPECT_THROW(submitWithSpecConst<IgcaAotKernel>(82), sycl::exception);
+  ASSERT_TRUE(PassedValue.has_value());
+  EXPECT_EQ(*PassedValue, 82);
+}

@@ -2616,10 +2616,10 @@ ProgramManager::getSYCLDeviceImages(const context &Ctx, devices_range Devs,
   return DeviceImages;
 }
 
-std::vector<DevImgPlainWithDeps>
-ProgramManager::getSYCLDeviceImages(const context &Ctx, devices_range Devs,
-                                    const std::vector<kernel_id> &KernelIDs,
-                                    bundle_state TargetState) {
+std::vector<DevImgPlainWithDeps> ProgramManager::getSYCLDeviceImages(
+    const context &Ctx, devices_range Devs,
+    const std::vector<kernel_id> &KernelIDs, bundle_state TargetState,
+    const std::map<std::string, std::vector<unsigned char>> *SpecConstValues) {
   // Fast path for when no kernel IDs are requested
   if (KernelIDs.empty())
     return {};
@@ -2639,6 +2639,18 @@ ProgramManager::getSYCLDeviceImages(const context &Ctx, devices_range Devs,
   // Collect device images with compatible state
   std::vector<DevImgPlainWithDeps> DeviceImages =
       getSYCLDeviceImagesWithCompatibleState(Ctx, Devs, TargetState, KernelIDs);
+
+  // Set the specialization constant values before bringing the images to the
+  // desired state. Images whose specialization constants are native, e.g.
+  // AOT-compiled modules built in --offload-arch mode, are already in
+  // executable state, so they are built right here, and values set after the
+  // build would not reach them.
+  if (SpecConstValues)
+    for (DevImgPlainWithDeps &DevImgWithDeps : DeviceImages)
+      for (device_image_plain &DevImg : DevImgWithDeps)
+        for (const auto &[Name, Value] : *SpecConstValues)
+          getSyclObjImpl(DevImg)->set_specialization_constant_raw_value(
+              Name.c_str(), Value.data());
 
   // Bring device images with compatible state to desired state.
   bringSYCLDeviceImagesToState(DeviceImages, TargetState);

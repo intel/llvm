@@ -337,11 +337,14 @@ public:
 
   // The function returns a vector of SYCL device images which represent at
   // least one kernel from kernel ids vector in required state, which are
-  // compatible with at least one of the device from Devs.
-  std::vector<DevImgPlainWithDeps>
-  getSYCLDeviceImages(const context &Ctx, devices_range Devs,
-                      const std::vector<kernel_id> &KernelIDs,
-                      bundle_state TargetState);
+  // compatible with at least one of the device from Devs. If SpecConstValues
+  // is given, its values are set on the images before they are brought to
+  // the required state, so that a build done on the way uses them.
+  std::vector<DevImgPlainWithDeps> getSYCLDeviceImages(
+      const context &Ctx, devices_range Devs,
+      const std::vector<kernel_id> &KernelIDs, bundle_state TargetState,
+      const std::map<std::string, std::vector<unsigned char>>
+          *SpecConstValues = nullptr);
 
   // Produces new device image by convering input device image to the object
   // state

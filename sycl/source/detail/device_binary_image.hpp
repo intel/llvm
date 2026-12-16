@@ -163,9 +163,12 @@ public:
   ///
   /// That is the case for SPIR-V images. It is also the case for modules built
   /// in `--offload-arch` mode on Level Zero: their specialization constants
-  /// are always native, even when the module holds AOT-compiled native code,
-  /// because `zeModuleCreate` recompiles from the SPIR-V sub-module embedded
-  /// next to it when non-default values are passed.
+  /// are always native, even when the module holds AOT-compiled native code.
+  /// For such code, `zeModuleCreate` is expected to recompile from the SPIR-V
+  /// sub-module embedded next to it when non-default values are passed, and to
+  /// fail if there is none.
+  /// TODO: Level Zero drivers do not do this yet; they build the native code
+  /// and ignore the values.
   bool supportsSpecConstants(backend Backend) const {
     return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV ||
            (isIgcaImage() && Backend == backend::ext_oneapi_level_zero);
