@@ -60,6 +60,10 @@
 // RUN:   -Xlinker --dry-run -o %t.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=LINK-DEVICE --implicit-check-not=ocloc
 // LINK-DEVICE: error: '-device' is not supported for 'igca_30r' with code 'xe-mtl-u'
+// RUN: not %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN:   --offload-arch=xe-mtl-u -Xsycl-target-backend -device=pvc %t-u.o \
+// RUN:   -Xlinker --dry-run -o %t.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=LINK-DEVICE --implicit-check-not=ocloc
 
 /// --no-offload-embed-virtual-arch drops the SPIR-V from the ocloc output.
 // RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \

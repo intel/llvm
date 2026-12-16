@@ -2700,8 +2700,12 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
           ? *std::next(DeviceTok)
           : StringRef();
   // ocloc compiles an IGCA target for the Intel GPUs in --code, so a -device
-  // in the options would give ocloc a second device list.
-  if (IsDevicePassedWithSyclTargetBackend && isIGCATargetAOT(LinkerArgs))
+  // in the options, also spelled -device=pvc, would give ocloc a second
+  // device list.
+  if (isIGCATargetAOT(LinkerArgs) &&
+      (IsDevicePassedWithSyclTargetBackend ||
+       llvm::any_of(CompileArgsSplit,
+                    [](StringRef Arg) { return Arg.starts_with("-device="); })))
     return createStringError(
         "'-device' is not supported for '%s' with code '%s'",
         LinkerArgs.getLastArgValue(OPT_arch_EQ).str().c_str(),
