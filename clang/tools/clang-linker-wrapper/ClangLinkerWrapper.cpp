@@ -659,21 +659,30 @@ static StringRef getSYCLRuntimeTarget(const ArgList &LinkerArgs,
   return Arch == "spirv64" && !isIGCATarget(LinkerArgs) ? "spir64" : Arch;
 }
 
-/// Returns the ocloc name of the Intel GPU \p Code from --code.
-/// TODO: Pass the names as given once ocloc accepts "xe-" and "xe_". Until
-/// then drop the prefix, e.g. "xe-mtl-u" -> "mtl-u", "xe_12.70.4" -> "12.70.4".
-static StringRef getOclocDeviceName(StringRef Code) {
-  if (!Code.consume_front("xe-"))
-    Code.consume_front("xe_");
-  return Code;
-}
-
 /// Returns the name of the Intel GPU \p Code from --code without the "xe-" or
 /// "xe_" prefix, so that a numeric device name also matches, e.g.
 /// "xe_12.60.7" -> "pvc".
 static StringRef getIntelGPUName(StringRef Code) {
   StringRef Name = llvm::IntelGPU::getArchName(llvm::IntelGPU::parseArch(Code));
-  return getOclocDeviceName(Name.empty() ? Code : Name);
+  return offloading::getSYCLOclocDeviceName(Name.empty() ? Code : Name);
+}
+
+/// Returns the Intel GPUs in --code as given, e.g. "xe-mtl-u", in order. A GPU
+/// given twice is listed once.
+static SmallVector<StringRef> getIntelGPUsInCode(const ArgList &Args) {
+  SmallVector<StringRef> GPUs;
+  for (const Arg *A : Args.filtered(OPT_code_EQ))
+    if (!llvm::is_contained(GPUs, A->getValue()))
+      GPUs.push_back(A->getValue());
+  return GPUs;
+}
+
+/// Returns the ocloc "-device" list for the Intel GPUs in --code, e.g.
+/// "mtl-u,mtl-h" for --code=xe-mtl-u --code=xe-mtl-h.
+static std::string getOclocDeviceList(const ArgList &Args) {
+  return llvm::join(llvm::map_range(getIntelGPUsInCode(Args),
+                                    offloading::getSYCLOclocDeviceName),
+                    ",");
 }
 
 /// Returns true if \p IsSupported is true for the name of every Intel GPU in
@@ -1246,18 +1255,17 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
   // The next line prevents ocloc from modifying the image name
   CmdArgs.push_back("-output_no_suffix");
   CmdArgs.push_back("-spirv_input");
-  // Compile for the Intel GPUs in --code if any, otherwise for --arch.
-  SmallVector<StringRef> Devices;
-  for (const Arg *A : Args.filtered(OPT_code_EQ))
-    Devices.push_back(getOclocDeviceName(A->getValue()));
-  std::string DeviceList =
-      Devices.empty() ? Arch.str() : llvm::join(Devices, ",");
+  // An IGCA target, e.g. igca_30r, is compiled for its Intel GPUs in --code,
+  // e.g. xe-mtl-u. A spir64_gen image is compiled for --arch, e.g. pvc.
+  bool IsIGCAAOT = isIGCATargetAOT(Args);
+  std::string DeviceList = IsIGCAAOT ? getOclocDeviceList(Args) : Arch.str();
   if (!DeviceList.empty()) {
     CmdArgs.push_back("-device");
     CmdArgs.push_back(DeviceList);
   }
-  // With --no-embed-virtual-arch, have ocloc drop the SPIR-V.
-  if (Args.hasArg(OPT_no_embed_virtual_arch))
+  // With --no-embed-virtual-arch, an IGCA target keeps only the code compiled
+  // ahead of time, so ocloc drops the SPIR-V.
+  if (IsIGCAAOT && Args.hasArg(OPT_no_embed_virtual_arch))
     CmdArgs.push_back("-exclude_ir");
   addOclocOptions(BackendOptions, AOTDeviceArgs, CmdArgs);
   // Create a new file to write the translated file to.
@@ -2654,6 +2662,7 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // options for this triple go into AOTDeviceArgs (token vector) or get
   // folded into CompileLinkOptions (flat string). Nothing enforces
   // agreement between the two.
+  const bool IsIGCAAOT = isIGCATargetAOT(LinkerArgs);
   const bool IsAOT = isSPIRAOTImage(LinkerArgs, Triple);
   if (IsAOT) {
     AOTOptions = CompileLinkOptions.first;
@@ -2702,14 +2711,15 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // ocloc compiles an IGCA target for the Intel GPUs in --code, so a -device
   // in the options, also spelled -device=pvc, would give ocloc a second
   // device list.
-  if (isIGCATargetAOT(LinkerArgs) &&
-      (IsDevicePassedWithSyclTargetBackend ||
-       llvm::any_of(CompileArgsSplit,
-                    [](StringRef Arg) { return Arg.starts_with("-device="); })))
+  bool HasUserDevice = IsDevicePassedWithSyclTargetBackend ||
+                       llvm::any_of(CompileArgsSplit, [](StringRef Arg) {
+                         return Arg.starts_with("-device=");
+                       });
+  if (IsIGCAAOT && HasUserDevice)
     return createStringError(
         "'-device' is not supported for '%s' with code '%s'",
         LinkerArgs.getLastArgValue(OPT_arch_EQ).str().c_str(),
-        llvm::join(LinkerArgs.getAllArgValues(OPT_code_EQ), ",").c_str());
+        llvm::join(getIntelGPUsInCode(LinkerArgs), ",").c_str());
 
   // Only device code compiled with the old offloading model still needs the
   // default device libraries. Find them once for all modules.
@@ -3401,10 +3411,13 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
   if (OffloadFiles.size() == 0)
     return std::pair<std::string, std::string>{};
 
-  // A "generic" image, e.g. from a static library, records JIT options. When
-  // linked with images for a specific arch, use only the options of those.
+  // A generic SYCL image (arch=generic), e.g. from a static library compiled
+  // without --offload-arch, records the options for compiling at run time.
+  // When it is linked with SYCL images for a specific arch, e.g. igca_30r, its
+  // options are ignored and the options of those images are used.
   auto IsGeneric = [](const OffloadFile &F) {
-    return F.getBinary()->getArch() == "generic";
+    const OffloadBinary &Binary = *F.getBinary();
+    return Binary.getOffloadKind() == OFK_SYCL && Binary.getArch() == "generic";
   };
   auto *Ref = llvm::find_if_not(OffloadFiles, IsGeneric);
   bool SkipGeneric = Ref != OffloadFiles.end();

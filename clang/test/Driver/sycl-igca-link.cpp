@@ -6,11 +6,19 @@
 // REQUIRES: x86-registered-target
 // UNSUPPORTED: system-windows
 
-// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+/// The SYCL device libraries are left out, so that the test does not need them
+/// installed. --no-offloadlib alone still links the ITT libraries, which
+/// -fno-sycl-instrument-device-code leaves out.
+// DEFINE: %{no_device_libs} = --no-offloadlib -fno-sycl-instrument-device-code
+
+// RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-uh-a.o
-// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-h,xe-mtl-u -c %s -o %t-uh-b.o
-// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u -c %s -o %t-u.o
 
 /// xe-mtl-u and xe-mtl-h share igca_30r, so the SYCL device code of both
@@ -18,7 +26,8 @@
 /// FIXME: intel/llvm does not default -fsycl to the new offloading driver, and
 /// its clang-linker-wrapper links SYCL device code in-process (llvm-link,
 /// sycl-post-link, llvm-spirv) instead of calling clang --sycl-link with
-/// -Xlinker --code=<device> as upstream #239010 does. The device list is
+/// -Xlinker --code=<device> as upstream does since
+/// https://github.com/llvm/llvm-project/pull/239010. The device list is
 /// checked in the names of the extracted device images and in the ocloc
 /// -device option instead. ocloc does not accept the "xe-" prefix of the device
 /// names yet, so it is dropped.
@@ -55,18 +64,21 @@
 
 /// ocloc gets the Intel GPUs from the code list, so a -device given when
 /// linking objects, where the driver does not check it, is an error.
-// RUN: not %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: not %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-u -Xsycl-target-linker "-device bmg" %t-u.o \
 // RUN:   -Xlinker --dry-run -o %t.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=LINK-DEVICE --implicit-check-not=ocloc
 // LINK-DEVICE: error: '-device' is not supported for 'igca_30r' with code 'xe-mtl-u'
-// RUN: not %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: not %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-u -Xsycl-target-backend -device=pvc %t-u.o \
 // RUN:   -Xlinker --dry-run -o %t.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=LINK-DEVICE --implicit-check-not=ocloc
 
 /// --no-offload-embed-virtual-arch drops the SPIR-V from the ocloc output.
-// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c %s \
 // RUN:   -o %t-u-no-embed.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
@@ -85,7 +97,8 @@
 
 /// ocloc gets the device version number of a numeric device name, e.g. 12.60.7
 /// for xe_12.60.7.
-// RUN: %clang --offload-new-driver -fsycl --target=x86_64-unknown-linux-gnu \
+// RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
+// RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe_12.60.7 -c %s -o %t-numeric.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-numeric.o -o a.out 2>&1 \

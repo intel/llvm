@@ -1,5 +1,6 @@
 #!/bin/sh
-# Stand-in for ocloc in tests: copies the -file input to the -output file.
+# Stand-in for ocloc in tests: writes FAKE-OCLOC-OUTPUT and then the -file
+# input to the -output file, so tests can tell that ocloc ran.
 set -eu
 in= out=
 while [ $# -gt 0 ]; do
@@ -13,4 +14,4 @@ if [ -z "$in" ] || [ -z "$out" ]; then
   echo "fake ocloc: -file and -output are required" >&2
   exit 1
 fi
-cp "$in" "$out"
+{ echo FAKE-OCLOC-OUTPUT; cat "$in"; } > "$out"

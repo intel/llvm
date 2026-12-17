@@ -18,9 +18,12 @@
 // RUN:   --ocloc-path=%t-ocloc --emit-fatbin-only --linker-path=/usr/bin/ld \
 // RUN:   -o %t-aot.fatbin %t-aot.o
 // RUN: llvm-strings %t-aot.fatbin | FileCheck %s --check-prefix=AOT
+// RUN: llvm-strings %t-aot.fatbin | FileCheck %s --check-prefix=AOT-OCLOC
 // AOT-NOT: {{^spir64(_gen)?$}}
 // AOT: {{^spirv64$}}
 // AOT-NOT: {{^spir64(_gen)?$}}
+/// The device image is the output of ocloc.
+// AOT-OCLOC: FAKE-OCLOC-OUTPUT
 
 /// ocloc gets both --ocloc-options= and the JIT spelling used for options
 /// that the driver passes for the whole spirv64 triple.
@@ -93,7 +96,8 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --ocloc-path=%t-ocloc --emit-fatbin-only --linker-path=/usr/bin/ld \
 // RUN:   -o %t-jit.fatbin %t-jit.o
-// RUN: llvm-strings %t-jit.fatbin | FileCheck %s --check-prefix=JIT
+// RUN: llvm-strings %t-jit.fatbin | FileCheck %s --check-prefix=JIT \
+// RUN:     --implicit-check-not=FAKE-OCLOC-OUTPUT
 // JIT-NOT: {{^spir64(_gen)?$}}
 // JIT: {{^spirv64$}}
 // JIT-NOT: {{^spir64(_gen)?$}}
@@ -205,3 +209,31 @@ __attribute__((sycl_kernel)) void kernel(const KernelType &F) {
 void f() {
   kernel<class TestKernel>([]() {});
 }
+
+/// An Intel GPU given twice in the code list is passed to ocloc and named in
+/// the -device error once.
+// RUN: llvm-offload-binary -o %t-twice.out \
+// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_60,kind=sycl,code=xe-cri,code=xe-cri
+// RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-twice.o \
+// RUN:   -fembed-offload-object=%t-twice.out -x c /dev/null
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-twice.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=TWICE
+// TWICE: ocloc{{.*}} -device cri{{ }}
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-twice.o --dry-run \
+// RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device=pvc \
+// RUN:   2>&1 | FileCheck %s --check-prefix=TWICE-DEVICE
+// TWICE-DEVICE: error: '-device' is not supported for 'igca_60' with code 'xe-cri'{{$}}
+
+/// The code list is only for an IGCA target. A spir64_gen image is compiled for
+/// its arch, e.g. pvc, and keeps the SPIR-V also with --no-embed-virtual-arch.
+// RUN: llvm-offload-binary -o %t-gen.out \
+// RUN:   --image=file=%t-cri-dev.bc,triple=spir64_gen-unknown-unknown,arch=pvc,kind=sycl,code=xe-bmg-g21
+// RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-gen.o \
+// RUN:   -fembed-offload-object=%t-gen.out -x c /dev/null
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-gen.o --dry-run \
+// RUN:   --no-embed-virtual-arch 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GEN --implicit-check-not=-exclude_ir
+// GEN: ocloc{{.*}} -device pvc{{ }}

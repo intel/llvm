@@ -65,8 +65,9 @@
 // RUN: | FileCheck %s --check-prefix=CHECK_OLD_NAME
 // CHECK_OLD_NAME: error: 'pvc' is not supported with '--offload-arch'; use '-fsycl-targets=intel_gpu_pvc' instead
 
-/// SYCLBIN does not support IGCA targets yet, so linking SYCLBIN files for an
-/// Intel GPU or IGCA target that builds for plain SPIR-V is an error.
+/// SYCLBIN does not support IGCA targets yet, so linking SYCLBIN files with an
+/// Intel GPU name, e.g. xe-pvc, or an IGCA target, e.g. igca_30r, in
+/// --offload-arch is an error.
 // RUN: not %clangxx -fsycl-link --offload-arch=xe-pvc \
 // RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   %t/a.syclbin %t/b.syclbin -### 2>&1 \

@@ -42,6 +42,17 @@ inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
   return {};
 }
 
+/// Returns the name that ocloc takes in "-device" for the Intel GPU \p IntelGPU
+/// from --offload-arch, e.g. "mtl-u" for "xe-mtl-u" and "12.70.4" for
+/// "xe_12.70.4". The driver and the linker wrapper must use the same name,
+/// because ocloc matches "-device_options <name>" to a "-device" entry.
+/// TODO: Pass the names as given once ocloc accepts "xe-" and "xe_".
+inline StringRef getSYCLOclocDeviceName(StringRef IntelGPU) {
+  if (!IntelGPU.consume_front("xe-"))
+    IntelGPU.consume_front("xe_");
+  return IntelGPU;
+}
+
 // Intel GPU device names with native bfloat16 hardware support.
 inline constexpr StringLiteral SYCLGPUArchsWithNativeBF16[] = {
     "pvc",   "acm_g10", "acm_g11", "acm_g12", "bmg_g21", "lnl_m", "ptl_h",

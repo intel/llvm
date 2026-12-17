@@ -883,8 +883,8 @@ private:
   mutable bool OffloadBundlerNotFoundDiagnosed = false;
 
   /// Set once -fsycl-fp64-conv-emu has been reported as ignored for a SPIR-V
-  /// device compile, so that the warning is emitted only once per driver
-  /// invocation.
+  /// device job with no Intel GPU, e.g. generic, so that the warning is
+  /// emitted only once per driver invocation.
   mutable bool SYCLFP64ConvEmuIgnoredDiagnosed = false;
 
   /// Offload sections reported by clang-offload-bundler -list for each input

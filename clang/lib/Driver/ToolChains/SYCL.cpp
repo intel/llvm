@@ -1676,16 +1676,17 @@ void SYCLToolChain::TranslateTargetOpt(const llvm::Triple &Triple,
   }
 }
 
-/// Returns the -Xs and -Xsycl-target-backend values, keeping
-/// -Xsycl-target-backend=<triple> values only for \p Triple.
-static ArgStringList getBackendArgsForTriple(const Driver &D,
-                                             const llvm::opt::ArgList &Args,
-                                             const llvm::Triple &Triple) {
+/// Returns the -Xs and -Xsycl-target-backend values. A
+/// -Xsycl-target-backend=<target> value is kept only if \p KeepTarget is true
+/// for its <target>, e.g. spir64_gen.
+static ArgStringList
+getBackendArgs(const llvm::opt::ArgList &Args,
+               llvm::function_ref<bool(StringRef)> KeepTarget) {
   ArgStringList TargArgs;
   Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
   Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
   for (const Arg *A : Args.filtered(options::OPT_Xsycl_backend_EQ))
-    if (D.getSYCLDeviceTriple(A->getValue()) == Triple)
+    if (KeepTarget(A->getValue()))
       TargArgs.push_back(A->getValue(1));
   return TargArgs;
 }
@@ -1725,8 +1726,9 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
         BeArgs.push_back("-cl-opt-disable");
   StringRef RegAllocModeOptName = "-ftarget-register-alloc-mode=";
   // The options from -Xsycl-target-backend for this triple.
-  ArgStringList UserBackendArgs =
-      getBackendArgsForTriple(getDriver(), Args, Triple);
+  ArgStringList UserBackendArgs = getBackendArgs(Args, [&](StringRef Target) {
+    return getDriver().getSYCLDeviceTriple(Target) == Triple;
+  });
   // ocloc gets the Intel GPUs from --offload-arch, e.g. xe-pvc. A -device
   // from the user would give ocloc a second list, so report an error.
   if (IsIGCAAOT && hasDeviceOption(UserBackendArgs)) {
@@ -1734,6 +1736,24 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     if (UserDeviceDiagnosed.insert(Devices).second)
       getDriver().Diag(diag::err_drv_sycl_device_with_offload_arch) << Devices;
   }
+  // ocloc matches "-device_options <name>" to a name in its "-device" list.
+  // For an IGCA target, that list is the Intel GPUs from --offload-arch, e.g.
+  // "12.60.7" for xe_12.60.7, so the PVC options must use the same names.
+  SmallVector<StringRef> PVCOclocNames;
+  for (StringRef AOTDevice : AOTDevices)
+    if (llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC)
+      PVCOclocNames.push_back(
+          llvm::offloading::getSYCLOclocDeviceName(AOTDevice));
+  // Adds ocloc options for PVC, named \p DeviceName if no PVC is given in
+  // --offload-arch.
+  auto AddPVCDeviceOptions = [&](StringRef DeviceName, StringRef BackendOpt) {
+    if (PVCOclocNames.empty()) {
+      PerDeviceArgs.push_back({DeviceName, BackendOpt});
+      return;
+    }
+    for (StringRef Name : PVCOclocNames)
+      PerDeviceArgs.push_back({Name, BackendOpt});
+  };
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
@@ -1752,8 +1772,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       if (IsGen) {
         // For AOT, Use ocloc's per-device options flag with the correct ocloc
         // option to honor the user's specification.
-        PerDeviceArgs.push_back(
-            {DeviceName, Args.MakeArgString(BackendOptName)});
+        AddPVCDeviceOptions(DeviceName, Args.MakeArgString(BackendOptName));
       } else if (IsJIT) {
         // For JIT, pass -ftarget-register-alloc-mode=Device:BackendOpt to
         // clang-offload-wrapper to be processed by the runtime.
@@ -1771,13 +1790,9 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // provided by the user.
     // Check for any -device settings.
     std::string DevArg;
-    // AOTDevices are the Intel GPUs from --offload-arch. Only PVC, given as
-    // xe-pvc or xe_12.60.7, gets this default, as for intel_gpu_pvc;
-    // xe-pvc-vg does not.
-    auto IsPVC = [](StringRef AOTDevice) {
-      return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
-    };
-    if (IsJIT || Device == "pvc" || llvm::any_of(AOTDevices, IsPVC) ||
+    // Of the Intel GPUs from --offload-arch, only PVC, given as xe-pvc or
+    // xe_12.60.7, gets this default, as for intel_gpu_pvc. xe-pvc-vg does not.
+    if (IsJIT || Device == "pvc" || !PVCOclocNames.empty() ||
         hasPVCDevice(UserBackendArgs, DevArg)) {
       // The -device option passed in by the user may not be 'pvc'. Use the
       // value provided by the user if it was specified.
@@ -1786,8 +1801,8 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
         DeviceName = DevArg;
       StringRef BackendOptName = SYCL::gen::getGenGRFFlag("auto");
       if (IsGen)
-        PerDeviceArgs.push_back({Args.MakeArgString(DeviceName),
-                                 Args.MakeArgString(BackendOptName)});
+        AddPVCDeviceOptions(Args.MakeArgString(DeviceName),
+                            Args.MakeArgString(BackendOptName));
       else if (IsJIT)
         BeArgs.push_back(Args.MakeArgString(RegAllocModeOptName + DeviceName +
                                             ":" + BackendOptName));
@@ -1800,16 +1815,9 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     StringRef DepInfo = JA.getOffloadingArch().ArchName;
     // An IGCA target is not an intel_gpu_* name; its GPUs are AOTDevices.
     if (!IsIGCAAOT && !DepInfo.empty()) {
-      ArgStringList TargArgs;
-      Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
-      Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
-      // For -Xsycl-target-backend=<triple> we need to scrutinize the triple
-      for (auto *A : Args) {
-        if (!A->getOption().matches(options::OPT_Xsycl_backend_EQ))
-          continue;
-        if (StringRef(A->getValue()).starts_with("intel_gpu"))
-          TargArgs.push_back(A->getValue(1));
-      }
+      ArgStringList TargArgs = getBackendArgs(Args, [](StringRef Target) {
+        return Target.starts_with("intel_gpu");
+      });
       if (llvm::find_if(TargArgs, [&](auto Cur) {
             return !strncmp(Cur, "-device", sizeof("-device") - 1);
           }) != TargArgs.end()) {

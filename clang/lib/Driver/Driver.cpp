@@ -1159,6 +1159,8 @@ static TripleSet inferOffloadToolchains(Compilation &C,
           << "offload" << Arch;
       return {};
     }
+    // Stop for an old Intel GPU name, e.g. pvc, so that no device toolchain is
+    // made for it. With -fsycl-targets, getCanonicalArchString() reports it.
     if (Kind == Action::OFK_SYCL &&
         diagnoseSYCLGPUNameInOffloadArch(C, C.getInputArgs(), Arch, ID))
       return {};
@@ -8193,8 +8195,8 @@ static StringRef getCanonicalArchString(Compilation &C,
              (Arch.isIntelGPUPhysicalDevice() ||
               Arch.isIntelGPUVirtualArch()) &&
              isSYCLBINRequested(C, Args)) {
-    // SYCLBIN does not support IGCA targets yet, so an Intel GPU or IGCA
-    // target that builds for plain SPIR-V is rejected.
+    // SYCLBIN does not support IGCA targets yet, so an Intel GPU name, e.g.
+    // xe-pvc, or an IGCA target, e.g. igca_30r, is rejected on SPIR-V.
     const Arg *SYCLBINArg = Args.getLastArgNoClaim(options::OPT_fsyclbin_EQ);
     C.getDriver().Diag(clang::diag::err_drv_argument_not_allowed_with)
         << ("--offload-arch=" + ArchStr).str()
