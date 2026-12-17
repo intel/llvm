@@ -961,6 +961,12 @@ SYCLBINBinaries::convertAbstractModuleProperties(SYCLBIN::AbstractModule &AM) {
 // the exact architecture of the device over one built for a family of
 // architectures. An image that also defines something the kept ones do not is
 // kept, as dropping it would lose that kernel or symbol.
+//
+// The same names do not make two images interchangeable when one of them has
+// its specialization constants replaced by their default values
+// (-fsycl-add-default-spec-consts-image). Such an image is only valid while no
+// specialization constant is set, and nothing here knows whether that holds,
+// so the image that keeps its specialization constants is kept ahead of it.
 static void
 removeRedundantImages(std::vector<const RTDeviceBinaryImage *> &Images,
                       const device_impl &Dev, bool PreferNative) {
@@ -979,7 +985,11 @@ removeRedundantImages(std::vector<const RTDeviceBinaryImage *> &Images,
     const bool IsExactArch =
         TargetIt != Reqs.end() &&
         DeviceBinaryProperty(*TargetIt).asStringView() == ArchName;
-    return 2 * (IsNative == PreferNative) + IsExactArch;
+    sycl_device_binary_property ReplacedProp =
+        Img->getProperty("specConstsReplacedWithDefault");
+    const bool KeepsSpecConsts =
+        !ReplacedProp || DeviceBinaryProperty(ReplacedProp).asUint32() == 0;
+    return 4 * (IsNative == PreferNative) + 2 * KeepsSpecConsts + IsExactArch;
   };
 
   std::vector<std::pair<int, size_t>> Order;

@@ -614,6 +614,56 @@ TEST(SYCLBINSelector, PartiallyOverlappingImageIsKept) {
             Expected);
 }
 
+// -fsycl-add-default-spec-consts-image adds, for each image, a variant with the
+// same kernels whose specialization constants are replaced by their default
+// values. The image that keeps its specialization constants is the one
+// selected, wherever it is in the file and even if only the other one is built
+// for the exact architecture of the device.
+TEST(SYCLBINSelector, DefaultSpecConstsImageIsNotPreferred) {
+  unittest::UrMock<backend::ext_oneapi_level_zero> Mock;
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &redefinedDeviceGetInfoBMGG21);
+  detail::device_impl &Dev = getMockDevice();
+
+  auto MakeMetadata = [](std::string_view CompileTarget,
+                         bool SpecConstsReplacedWithDefault) {
+    detail::PropertySetRegistry Props;
+    Props.add(__SYCL_PROPERTY_SET_SYCL_DEVICE_REQUIREMENTS, "compile_target",
+              CompileTarget);
+    Props.add(__SYCL_PROPERTY_SET_SYCL_KERNEL_NAMES, "Kernel", uint32_t{1});
+    if (SpecConstsReplacedWithDefault)
+      Props.add(__SYCL_PROPERTY_SET_SYCL_MISC_PROP,
+                "specConstsReplacedWithDefault", uint32_t{1});
+    std::ostringstream OS;
+    Props.write(OS);
+    return OS.str();
+  };
+
+  const std::string NativeMeta = makeNativeMetadata();
+  for (bundle_state State : {bundle_state::object, bundle_state::executable}) {
+    detail::SYCLBIN::SYCLBINDesc Desc;
+    Desc.GlobalMetadata = makeGlobalMetadata(State);
+    auto AddModule = [&](std::string_view CompileTarget,
+                         bool SpecConstsReplacedWithDefault,
+                         std::string_view Bytes) {
+      auto &AMD = Desc.AbstractModules.emplace_back();
+      AMD.Metadata = MakeMetadata(CompileTarget, SpecConstsReplacedWithDefault);
+      AMD.NativeDeviceCodeImages.push_back({NativeMeta, Bytes});
+    };
+    AddModule("intel_gpu_bmg_g21", /*SpecConstsReplacedWithDefault=*/true,
+              "DG21");
+    AddModule("intel_gpu_bmg", /*SpecConstsReplacedWithDefault=*/true, "DBMG");
+    AddModule("intel_gpu_bmg", /*SpecConstsReplacedWithDefault=*/false, "SBMG");
+    std::vector<char> Bytes = detail::SYCLBIN::write(Desc);
+
+    detail::SYCLBINBinaries Binaries{Bytes.data(), Bytes.size()};
+    const std::vector<std::string_view> Expected{"SBMG"};
+    EXPECT_EQ(getAllBytes(Binaries.getBestCompatibleImages(Dev, State)),
+              Expected);
+    EXPECT_EQ(getAllBytes(Binaries.getNativeBinaryImages(Dev)), Expected);
+  }
+}
+
 // The same kernel provided as both a JIT and a native image by different
 // abstract modules is selected once, in the kind preferred for the state.
 TEST(SYCLBINSelector, SingleImagePerKernelAcrossKinds) {
