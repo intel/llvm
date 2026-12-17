@@ -13,10 +13,137 @@
 #include "context.hpp"
 #include "event_provider_counter.hpp"
 #include "event_provider_normal.hpp"
+#include "graph.hpp"
+#include "kernel.hpp"
 
 #include <unordered_set>
 
 namespace ur::level_zero::v2 {
+
+// Also called from destructors, so never throws.
+static void releaseKernels(std::unordered_set<ur_kernel_handle_t> &kernels) {
+  for (auto hKernel : kernels) {
+    ur_result_t result;
+    try {
+      result = hKernel->release();
+    } catch (...) {
+      result = exceptionToResult(std::current_exception());
+    }
+    if (result != UR_RESULT_SUCCESS)
+      UR_LOG_SAFE(WARN, "Failed to release captured kernel: {}", result);
+  }
+  kernels.clear();
+}
+
+ur_context_handle_t_::~ur_context_handle_t_() {
+  for (auto &[_, entry] : capturedKernels)
+    releaseKernels(entry.kernels);
+  releaseKernels(orphanedKernels);
+}
+
+size_t
+ur_context_handle_t_::retainCapturedKernel(ze_command_list_handle_t commandList,
+                                           ur_kernel_handle_t hKernel) {
+  std::lock_guard lock(capturedKernelsMutex);
+  auto &entry = capturedKernels[commandList];
+  if (entry.kernels.insert(hKernel).second)
+    hKernel->RefCount.retain();
+  // Recorded again, maybe into another capture: share it again.
+  entry.sharedWithGraph = false;
+  return entry.kernels.size();
+}
+
+ze_result_t ur_context_handle_t_::queryGraphCaptureState(
+    ze_command_list_handle_t commandList) {
+  auto &ZeGraphExt = getPlatform()->ZeGraphExt;
+  if (!commandList || !ZeGraphExt.zeCommandListIsGraphCaptureEnabledExp)
+    return ZE_RESULT_QUERY_FALSE;
+  ze_result_t result = ZeGraphExt.normalizeGraphQueryResult(ZE_CALL_NOCHECK(
+      ZeGraphExt.zeCommandListIsGraphCaptureEnabledExp, (commandList)));
+  // A list that does not support graph capture is not capturing.
+  if (result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE)
+    return ZE_RESULT_QUERY_FALSE;
+  return result;
+}
+
+void ur_context_handle_t_::transferCapturedKernels(
+    ur_exp_graph_handle_t hGraph, ze_command_list_handle_t endingList) {
+  std::lock_guard lock(capturedKernelsMutex);
+  for (auto it = capturedKernels.begin(); it != capturedKernels.end();) {
+    // The capture of endingList has just ended, so its kernels belong to
+    // hGraph.
+    if (it->first == endingList) {
+      hGraph->adoptCapturedKernels(it->second.kernels);
+      it = capturedKernels.erase(it);
+      continue;
+    }
+    // A list that is still capturing belongs to another, independent
+    // capture. Any other list may be a fork of this capture, but it may also
+    // have captured on its own, e.g. on its native handle outside UR. Give
+    // hGraph its own references and keep the entry until the list's own
+    // capture end or finish, so that the kernels stay alive either way. An
+    // entry is shared once, until a kernel is recorded into it again: a
+    // later capture is not related to the kernels it has already shared.
+    // Other lists are queried without their queue's lock. This relies on
+    // zeCommandListIsGraphCaptureEnabledExp being safe to call while another
+    // thread appends to the same list (it only reads the capture state).
+    if (it->second.sharedWithGraph) {
+      ++it;
+      continue;
+    }
+    ze_result_t state = queryGraphCaptureState(it->first);
+    if (state != ZE_RESULT_QUERY_TRUE) {
+      if (state != ZE_RESULT_QUERY_FALSE)
+        UR_LOG(WARN,
+               "Graph capture query failed at capture end ({}); sharing the "
+               "kernels of the queried command list with the graph",
+               state);
+      std::unordered_set<ur_kernel_handle_t> shared = it->second.kernels;
+      for (auto hKernel : shared)
+        hKernel->RefCount.retain();
+      hGraph->adoptCapturedKernels(shared);
+      it->second.sharedWithGraph = true;
+    }
+    ++it;
+  }
+}
+
+size_t ur_context_handle_t_::releaseCapturedKernels(
+    ze_command_list_handle_t commandList, bool listDestroyed) {
+  std::shared_lock graphLock(GraphMapMutex);
+  return releaseCapturedKernelsLocked(commandList, listDestroyed);
+}
+
+size_t ur_context_handle_t_::releaseCapturedKernelsLocked(
+    ze_command_list_handle_t commandList, bool listDestroyed) {
+  std::lock_guard lock(capturedKernelsMutex);
+  auto it = capturedKernels.find(commandList);
+  if (it == capturedKernels.end())
+    return 0;
+
+  if (queryGraphCaptureState(commandList) == ZE_RESULT_QUERY_FALSE) {
+    releaseKernels(it->second.kernels);
+    capturedKernels.erase(it);
+    return 0;
+  }
+
+  // The list may still be capturing; a graph may need these kernels. A
+  // destroyed list's handle can be reused, and the graph is unknown, so keep
+  // them until the context is destroyed.
+  if (!listDestroyed)
+    return it->second.kernels.size();
+
+  UR_LOG(WARN,
+         "Command list destroyed while it may still be capturing; keeping "
+         "its {} captured kernels until the context is destroyed",
+         it->second.kernels.size());
+  auto kernels = std::move(it->second.kernels);
+  capturedKernels.erase(it);
+  orphanedKernels.merge(kernels);
+  // Kernels already kept for another destroyed list need one reference.
+  releaseKernels(kernels);
+  return 0;
+}
 
 template <typename T> static void sortAndUnique(std::vector<T> &values) {
   std::sort(values.begin(), values.end());

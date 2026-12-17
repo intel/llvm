@@ -97,7 +97,8 @@ public:
                 v2::raii::command_list_unique_handle &&commandListImmediate)
       : activeBatch(context, device,
                     std::forward<v2::raii::command_list_unique_handle>(
-                        commandListRegular)),
+                        commandListRegular),
+                    false /* isImmediate */),
         immediateList(context, device,
                       std::forward<v2::raii::command_list_unique_handle>(
                           commandListImmediate)),

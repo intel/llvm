@@ -205,6 +205,9 @@ ur_result_t batch_manager::batchFinish() {
   TRACK_SCOPE_LATENCY("ur_queue_batched_t::batchFinish");
 
   UR_CALL(activeBatch.releaseSubmittedKernels());
+  // Kernels launched while a graph was being captured went to the immediate
+  // list, which hostSynchronize has synchronized.
+  UR_CALL(immediateList.releaseSubmittedKernels());
 
   if (!isActiveBatchEmpty()) {
     // The active batch was already submitted to the immediate command list
