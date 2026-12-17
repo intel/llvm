@@ -1460,8 +1460,9 @@ void SanitizerArgs::addArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
     GPUSanitize = true;
   }
   // SPIR/SPIRV sanitizer support is experimental and will pass a fixed set of
-  // flags
-  if (TC.getTriple().isSPIROrSPIRV()) {
+  // flags. AMDGCN flavoured SPIR-V (GPUSanitize) takes the generic AMDGPU path
+  // below instead.
+  if (TC.getTriple().isSPIROrSPIRV() && !GPUSanitize) {
 #if !defined(_WIN32)
     if (Sanitizers.has(SanitizerKind::Address)) {
       CmdArgs.push_back("-fsanitize=address");

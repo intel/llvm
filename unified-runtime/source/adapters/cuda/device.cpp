@@ -1256,6 +1256,14 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
     // For details about this extension,
     // see sycl/doc/extensions/supported/sycl_ext_intel_device_info.md.
 
+    // CUDA documents the LUID as undefined for devices in TCC mode.
+    int IsTCC = 0;
+    UR_CHECK_ERROR(cuDeviceGetAttribute(&IsTCC, CU_DEVICE_ATTRIBUTE_TCC_DRIVER,
+                                        hDevice->get()));
+    if (IsTCC) {
+      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+    }
+
     std::array<char, 8> LUID{};
     uint32_t nodeMask = 0;
     auto LuidResult = cuDeviceGetLuid(LUID.data(), &nodeMask, hDevice->get());

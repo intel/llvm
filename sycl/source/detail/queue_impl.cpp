@@ -52,15 +52,26 @@ private:
   bool &NestedCallsDetectorRef = NestedCallsDetector;
 };
 
+// Appends the UR event of EventImpl, if it has one, and the UR events of
+// the events attached to it. An event can stand for more work than its own
+// command: the event of an executable graph execution is the event of the
+// graph's last partition, with the events of the other final partitions
+// attached, and any of them can be a device partition the backend has to
+// order the dependent operation behind.
+static void appendUrEvents(event_impl &EventImpl,
+                           std::vector<ur_event_handle_t> &UrEvents) {
+  auto Handle = EventImpl.getHandle();
+  if (Handle != nullptr)
+    UrEvents.push_back(Handle);
+  for (const EventImplPtr &Attached : EventImpl.getPostCompleteEvents())
+    appendUrEvents(*Attached, UrEvents);
+}
+
 static std::vector<ur_event_handle_t>
 getUrEvents(const std::vector<sycl::event> &DepEvents) {
   std::vector<ur_event_handle_t> RetUrEvents;
-  for (const sycl::event &Event : DepEvents) {
-    event_impl &EventImpl = *detail::getSyclObjImpl(Event);
-    auto Handle = EventImpl.getHandle();
-    if (Handle != nullptr)
-      RetUrEvents.push_back(Handle);
-  }
+  for (const sycl::event &Event : DepEvents)
+    appendUrEvents(*detail::getSyclObjImpl(Event), RetUrEvents);
   return RetUrEvents;
 }
 
@@ -288,25 +299,48 @@ sycl::detail::optional<event> queue_impl::getLastEvent() {
   return detail::createSyclObjFromImpl<event>(insertMarkerEvent());
 }
 
+// An event has to be tracked for wait() if the backend cannot be relied on to
+// wait for everything it stands for: it is not enqueued yet, it is a host
+// task, or it carries completion attachments. The latter is how an executable
+// graph reports its host-task partitions: they are attached to the event of
+// the last partition, which may well be a device one that is already enqueued.
+static bool needsTrackingForWait(event_impl &Event) {
+  return (Event.getCommand() != nullptr && Event.getHandle() == nullptr) ||
+         Event.hasPostCompleteEvents();
+}
+
+// Appends to \p Events the weak references wait() needs for \p EventImpl.
+// Completion attachments are tracked on their own as well: nothing keeps the
+// event they are attached to alive once the caller drops it (an executable
+// graph only holds on to it until its next execution), and the attached work
+// can still be running then.
+static void
+collectEventsToTrackForWait(const EventImplPtr &EventImpl,
+                            std::vector<std::weak_ptr<event_impl>> &Events) {
+  if (needsTrackingForWait(*EventImpl))
+    Events.emplace_back(EventImpl);
+  for (const EventImplPtr &Attached : EventImpl->getPostCompleteEvents())
+    if (needsTrackingForWait(*Attached))
+      Events.emplace_back(Attached);
+}
+
 void queue_impl::addEvent(const detail::EventImplPtr &EventImpl) {
   if (!EventImpl)
     return;
-  Command *Cmd = EventImpl->getCommand();
-  if (Cmd != nullptr && EventImpl->getHandle() == nullptr) {
-    std::weak_ptr<event_impl> EventWeakPtr{EventImpl};
+  std::vector<std::weak_ptr<event_impl>> Events;
+  collectEventsToTrackForWait(EventImpl, Events);
+  if (!Events.empty()) {
     std::lock_guard<std::mutex> Lock{MMutex};
-    MEventsWeak.push_back(std::move(EventWeakPtr));
+    MEventsWeak.insert(MEventsWeak.end(),
+                       std::make_move_iterator(Events.begin()),
+                       std::make_move_iterator(Events.end()));
   }
 }
 
 void queue_impl::addEventUnlocked(const detail::EventImplPtr &EventImpl) {
   if (!EventImpl)
     return;
-  Command *Cmd = EventImpl->getCommand();
-  if (Cmd != nullptr && EventImpl->getHandle() == nullptr) {
-    std::weak_ptr<event_impl> EventWeakPtr{EventImpl};
-    MEventsWeak.push_back(std::move(EventWeakPtr));
-  }
+  collectEventsToTrackForWait(EventImpl, MEventsWeak);
 }
 
 detail::EventImplPtr
@@ -1719,14 +1753,16 @@ EventImplPtr queue_impl::insertHelperBarrier() {
 
 void queue_impl::waitForRuntimeLevelCmdsAndClear() {
   if (isInOrder() && !MNoLastEventMode.load(std::memory_order_relaxed)) {
-    // if MLastEvent is not null and has no associated handle, we need to wait
-    // for it. We do not clear it however.
+    // if MLastEvent is not null and either has no associated handle or has
+    // completion attachments (e.g. the host-task partitions of an executable
+    // graph), we need to wait for it. We do not clear it however.
     EventImplPtr LastEvent;
     {
       std::lock_guard<std::mutex> Lock(MMutex);
       LastEvent = MDefaultGraphDeps.LastEventPtr;
     }
-    if (LastEvent && nullptr == LastEvent->getHandle())
+    if (LastEvent && (nullptr == LastEvent->getHandle() ||
+                      LastEvent->hasPostCompleteEvents()))
       LastEvent->wait();
   } else if (!isInOrder()) {
     std::vector<std::weak_ptr<event_impl>> WeakEvents;
@@ -1749,8 +1785,11 @@ void queue_impl::waitForRuntimeLevelCmdsAndClear() {
       if (std::shared_ptr<event_impl> EventImplSharedPtr =
               EventImplWeakPtrIt->lock()) {
         // A nullptr UR event indicates that urQueueFinish will not cover it,
-        // either because it's a host task event or an unenqueued one.
-        if (nullptr == EventImplSharedPtr->getHandle()) {
+        // either because it's a host task event or an unenqueued one. An
+        // event with completion attachments is not covered either, whether
+        // or not it has a UR handle: the attachments can be host tasks.
+        if (nullptr == EventImplSharedPtr->getHandle() ||
+            EventImplSharedPtr->hasPostCompleteEvents()) {
           EventImplSharedPtr->wait();
         }
       }

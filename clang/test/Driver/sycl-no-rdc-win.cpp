@@ -22,23 +22,24 @@
 // CHECK: 14: offload, "host-sycl (x86_64-pc-windows-msvc)" {10}, "device-sycl (spir64-unknown-unknown)" {13}, c++-cpp-output
 // CHECK: 18: input, "{{.*}}libsycl-crt.bc", ir, (device-sycl)
 // CHECK: 25: input, "{{.*}}lib{{[/\\]}}spirv64-unknown-unknown{{[/\\]}}libc.bc", ir, (device-sycl)
-// CHECK: 26: input, "{{.*}}libclang_rt.builtins.bc", ir, (device-sycl)
-// CHECK: 27: linker, {18, {{.*}}, 26}, ir, (device-sycl)
-// CHECK: 28: linker, {4, 27}, ir, (device-sycl)
-// CHECK: 29: sycl-post-link, {28}, tempfiletable, (device-sycl)
-// CHECK: 30: file-table-tform, {29}, tempfilelist, (device-sycl)
-// CHECK: 31: llvm-spirv, {30}, tempfilelist, (device-sycl)
-// CHECK: 32: file-table-tform, {29, 31}, tempfiletable, (device-sycl)
-// CHECK: 33: clang-offload-wrapper, {32}, object, (device-sycl)
-// CHECK: 34: offload, "device-sycl (spir64-unknown-unknown)" {33}, object
-// CHECK: 35: linker, {13, 27}, ir, (device-sycl)
-// CHECK: 36: sycl-post-link, {35}, tempfiletable, (device-sycl)
-// CHECK: 37: file-table-tform, {36}, tempfilelist, (device-sycl)
-// CHECK: 38: llvm-spirv, {37}, tempfilelist, (device-sycl)
-// CHECK: 39: file-table-tform, {36, 38}, tempfiletable, (device-sycl)
-// CHECK: 40: clang-offload-wrapper, {39}, object, (device-sycl)
-// CHECK: 41: offload, "device-sycl (spir64-unknown-unknown)" {40}, object
-// CHECK: 42: linker, {8, 17, 34, 41}, image, (host-sycl)
+// CHECK: 26: input, "{{.*}}lib{{[/\\]}}spirv64-unknown-unknown{{[/\\]}}libm.bc", ir, (device-sycl)
+// CHECK: 27: input, "{{.*}}libclang_rt.builtins.bc", ir, (device-sycl)
+// CHECK: 28: linker, {18, {{.*}}, 27}, ir, (device-sycl)
+// CHECK: 29: linker, {4, 28}, ir, (device-sycl)
+// CHECK: 30: sycl-post-link, {29}, tempfiletable, (device-sycl)
+// CHECK: 31: file-table-tform, {30}, tempfilelist, (device-sycl)
+// CHECK: 32: llvm-spirv, {31}, tempfilelist, (device-sycl)
+// CHECK: 33: file-table-tform, {30, 32}, tempfiletable, (device-sycl)
+// CHECK: 34: clang-offload-wrapper, {33}, object, (device-sycl)
+// CHECK: 35: offload, "device-sycl (spir64-unknown-unknown)" {34}, object
+// CHECK: 36: linker, {13, 28}, ir, (device-sycl)
+// CHECK: 37: sycl-post-link, {36}, tempfiletable, (device-sycl)
+// CHECK: 38: file-table-tform, {37}, tempfilelist, (device-sycl)
+// CHECK: 39: llvm-spirv, {38}, tempfilelist, (device-sycl)
+// CHECK: 40: file-table-tform, {37, 39}, tempfiletable, (device-sycl)
+// CHECK: 41: clang-offload-wrapper, {40}, object, (device-sycl)
+// CHECK: 42: offload, "device-sycl (spir64-unknown-unknown)" {41}, object
+// CHECK: 43: linker, {8, 17, 35, 42}, image, (host-sycl)
 // RUN: %clang -### -fsycl -fno-sycl-rdc -c -fsycl-targets=spir64_gen -ccc-install-dir %{clang_install_dir} %t1.cpp 2>&1 | FileCheck -check-prefix=CHECK-EARLY %s
 // RUN: %clang_cl -### -fsycl -fno-sycl-rdc -c -fsycl-targets=spir64_gen -ccc-install-dir %{clang_install_dir} %t1.cpp 2>&1 | FileCheck -check-prefix=CHECK-EARLY %s
 // CHECK-EARLY: llvm-link{{.*}}

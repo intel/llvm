@@ -24,6 +24,8 @@ defm : EnumField<"pgo-cold-func-opt", "llvm::PGOOptions::ColdFuncOpt",
 // Experiment to move sanitizers earlier.
 defm : BoolField<"sanitizer-early-opt-ep", "false",
   "Insert sanitizers on OptimizerEarlyEP">;
+defm : BoolField<"sycl-native-cpu-backend", "false",
+  "Re-link builtin bitcodes after optimization.">;
 
 // CGExpr.cpp
 

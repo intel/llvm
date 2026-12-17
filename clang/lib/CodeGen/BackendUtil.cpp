@@ -140,12 +140,6 @@ using namespace llvm;
   llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
 #include "llvm/Support/Extension.def"
 
-namespace llvm {
-static cl::opt<bool> SYCLNativeCPUBackend(
-    "sycl-native-cpu-backend", cl::init(false),
-    cl::desc("Re-link builtin bitcodes after optimization."));
-} // namespace llvm
-
 // Path and name of file used for profile generation
 static std::string
 getProfileGenName(const cl::LibraryOptionsContext &LibraryOptions,
@@ -169,8 +163,6 @@ class EmitAssemblyHelper {
   const LangOptions &LangOpts;
   llvm::Module *TheModule;
   IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS;
-
-  std::unique_ptr<raw_pwrite_stream> OS;
 
   Triple TargetTriple;
 
@@ -1261,7 +1253,7 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
       MPM.addPass(PB.buildPerModuleDefaultPipeline(Level));
     }
 
-    if (SYCLNativeCPUBackend) {
+    if (CLOpts.sycl_native_cpu_backend) {
       llvm::sycl::utils::addSYCLNativeCPUBackendPasses(
           MPM, MAM, Level, PB.getVirtualFileSystemPtr());
       // Run optimization passes after all the changes we made to the kernels.
