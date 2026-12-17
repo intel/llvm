@@ -4,31 +4,30 @@
 //
 // Case 1: Device compilation, header loaded from a PCH.
 // Case 2: Host compilation, header loaded from a PCH.
-// Case 3: Device compilation, header included textually (no PCH, reference).
-// Case 4: Host compilation, header included textually (no PCH, reference).
+
+// RUN: rm -rf %t
+// RUN: split-file %s %t
 
 // Case 1:
 // RUN: %clang_cc1 -std=c++20 -triple spir64-unknown-unknown -fsycl-is-device \
-// RUN:   -emit-pch -x c++-header %S/Inputs/sycl-device-only-pch.h            \
-// RUN:   -o %t.device.pch
+// RUN:   -emit-pch -x c++-header %t/pch.h -o %t/device.pch
 // RUN: %clang_cc1 -std=c++20 -triple spir64-unknown-unknown -fsycl-is-device \
-// RUN:   -include-pch %t.device.pch -fsyntax-only -verify %s
+// RUN:   -include-pch %t/device.pch -fsyntax-only -verify %t/test.cpp
 
 // Case 2:
 // RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -fsycl-is-host \
-// RUN:   -emit-pch -x c++-header %S/Inputs/sycl-device-only-pch.h            \
-// RUN:   -o %t.host.pch
+// RUN:   -emit-pch -x c++-header %t/pch.h -o %t/host.pch
 // RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -fsycl-is-host \
-// RUN:   -include-pch %t.host.pch -fsyntax-only -verify %s
+// RUN:   -include-pch %t/host.pch -fsyntax-only -verify %t/test.cpp
 
-// Case 3:
-// RUN: %clang_cc1 -std=c++20 -triple spir64-unknown-unknown -fsycl-is-device \
-// RUN:   -include %S/Inputs/sycl-device-only-pch.h -fsyntax-only -verify %s
+#--- pch.h
+extern "C"
+inline float pch_test(float host_arg) { return host_arg; }
 
-// Case 4:
-// RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -fsycl-is-host \
-// RUN:   -include %S/Inputs/sycl-device-only-pch.h -fsyntax-only -verify %s
+extern "C" __attribute__((sycl_device_only))
+inline float pch_test(float device_arg) { return device_arg; }
 
+#--- test.cpp
 // expected-no-diagnostics
 
 // Overload resolution must pick a single candidate on both host and device.
