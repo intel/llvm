@@ -80,7 +80,9 @@ if(UR_ENABLE_SYMBOLIZER)
     if(NOT LLVM_ENABLE_RTTI)
         set_property(SOURCE 
             ${CMAKE_CURRENT_SOURCE_DIR}/sanitizer_common/linux/symbolizer.cpp
-            APPEND PROPERTY COMPILE_OPTIONS -fno-rtti)
+            APPEND PROPERTY COMPILE_OPTIONS 
+            "$<$<CXX_COMPILER_ID:MSVC>:/GR->"
+            "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-fno-rtti>")
     endif()
 
     # The symbolizer dependencies may emit calls to
