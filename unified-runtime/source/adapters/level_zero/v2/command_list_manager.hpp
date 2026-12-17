@@ -47,21 +47,37 @@ struct wait_list_view {
 };
 
 struct ur_command_list_manager {
+  // isImmediate must be false for managers of regular command lists, which
+  // are never captured into a graph.
   ur_command_list_manager(ur_context_handle_t hContext,
                           ur_device_handle_t hDevice,
-                          v2::raii::command_list_unique_handle &&commandList);
+                          v2::raii::command_list_unique_handle &&commandList,
+                          bool isImmediate = true);
   ur_command_list_manager(const ur_command_list_manager &src) = delete;
   ur_command_list_manager(ur_command_list_manager &&src) = default;
 
   ur_command_list_manager &
   operator=(const ur_command_list_manager &src) = delete;
-  ur_command_list_manager &operator=(ur_command_list_manager &&src) = default;
+  // A defaulted move assignment would drop the assigned-over command list
+  // without releasing its captured kernels (see the destructor).
+  ur_command_list_manager &operator=(ur_command_list_manager &&src) = delete;
 
-  ~ur_command_list_manager() = default;
+  ~ur_command_list_manager();
 
   ze_command_list_handle_t getZeCommandList();
 
   ur_result_t releaseSubmittedKernels();
+
+  // Number of distinct kernels an immediate command list retains before
+  // releaseSubmittedKernelsOnLimit() tries to reclaim them
+  // (UR_L0_V2_MAX_SUBMITTED_KERNELS).
+  static const size_t maxSubmittedKernels;
+
+  // Called by immediate queues before a kernel launch, with the command list
+  // locked. Once the list retains maxSubmittedKernels kernels, release them if
+  // all submitted work has completed. Never waits: the list may depend on work
+  // (host tasks, external semaphores, user events) that needs the queue lock.
+  ur_result_t releaseSubmittedKernelsOnLimit();
 
   /************ Generic queue methods *************/
   // If graphExternal is set, the wait and signal are recorded as
@@ -273,7 +289,12 @@ private:
       ur_event_handle_t phEvent, wait_list_view &waitListView,
       ur_command_t callerCommand);
 
+  // Must be called right after the kernel append, with GraphMapMutex held if
+  // tracksGraphCapture() is true.
   void recordSubmittedKernel(ur_kernel_handle_t hKernel);
+
+  // Whether kernels appended to this list may be captured into a graph.
+  bool tracksGraphCapture();
 
   ze_event_handle_t getSignalEvent(ur_event_handle_t hUserEvent,
                                    ur_command_t commandType);
@@ -318,9 +339,13 @@ private:
   v2::raii::ur_context_handle_t hContext;
   v2::raii::ur_device_handle_t hDevice;
 
+  // Kernels appended outside of graph capture, released once the list is
+  // synchronized. Captured kernels are owned by the context and then by the
+  // graph, see ur_context_handle_t_::retainCapturedKernel.
   std::unordered_set<ur_kernel_handle_t> submittedKernels;
   v2::raii::command_list_unique_handle zeCommandList;
   std::vector<ze_event_handle_t> waitList;
+  bool isImmediate;
 };
 
 } // namespace ur::level_zero::v2

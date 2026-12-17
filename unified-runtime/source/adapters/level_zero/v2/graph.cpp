@@ -10,11 +10,24 @@
 #include "graph.hpp"
 #include "common.hpp"
 #include "context.hpp"
+#include "kernel.hpp"
 #include "ur_interface_loader.hpp"
 
 #include <memory>
 
 namespace ur::level_zero::v2 {
+
+// Also called from destructors, so never throws.
+static void releaseKernel(ur_kernel_handle_t hKernel) {
+  ur_result_t result;
+  try {
+    result = hKernel->release();
+  } catch (...) {
+    result = exceptionToResult(std::current_exception());
+  }
+  if (result != UR_RESULT_SUCCESS)
+    UR_LOG_SAFE(WARN, "Failed to release captured kernel: {}", result);
+}
 
 ur_exp_graph_handle_t_::ur_exp_graph_handle_t_(ur_context_handle_t hContext)
     : hContext(hContext) {
@@ -34,6 +47,18 @@ ur_exp_graph_handle_t_::~ur_exp_graph_handle_t_() {
       UR_LOG_SAFE(WARN, "Failed to destroy graph handle: {}", ZeResult);
     }
   }
+  for (auto hKernel : capturedKernels)
+    releaseKernel(hKernel);
+}
+
+void ur_exp_graph_handle_t_::adoptCapturedKernels(
+    std::unordered_set<ur_kernel_handle_t> &kernels) {
+  capturedKernels.merge(kernels);
+  // The graph needs only one reference per kernel, e.g. for a kernel that was
+  // captured on several forked lists or in several captures into this graph.
+  for (auto hKernel : kernels)
+    releaseKernel(hKernel);
+  kernels.clear();
 }
 
 ur_exp_executable_graph_handle_t_::ur_exp_executable_graph_handle_t_(
@@ -41,6 +66,12 @@ ur_exp_executable_graph_handle_t_::ur_exp_executable_graph_handle_t_(
     : hContext(hContext) {
   ZE2UR_CALL_THROWS(hContext->getPlatform()->ZeGraphExt.instantiateGraph,
                     (hGraph->getZeHandle(), nullptr, &zeExGraph));
+  std::shared_lock lock(hContext->GraphMapMutex);
+  kernels.reserve(hGraph->getCapturedKernels().size());
+  for (auto hKernel : hGraph->getCapturedKernels()) {
+    hKernel->RefCount.retain();
+    kernels.push_back(hKernel);
+  }
 }
 
 ur_exp_executable_graph_handle_t_::~ur_exp_executable_graph_handle_t_() {
@@ -53,6 +84,8 @@ ur_exp_executable_graph_handle_t_::~ur_exp_executable_graph_handle_t_() {
                   ZeResult);
     }
   }
+  for (auto hKernel : kernels)
+    releaseKernel(hKernel);
 }
 
 namespace {

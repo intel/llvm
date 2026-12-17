@@ -3,16 +3,43 @@
 //
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-// RUN: %with-v2 ./deferred_kernel-test
+// RUN: %with-v2 env UR_L0_V2_MAX_SUBMITTED_KERNELS=32 ./deferred_kernel-test
+// RUN: %with-v2 env UR_L0_V2_MAX_SUBMITTED_KERNELS=32 UR_L0_V2_DISABLE_ZE_LAUNCH_KERNEL_WITH_ARGS=1 ./deferred_kernel-test --gtest_filter=*KernelLimit*
+// RUN: %with-v2 env UR_L0_V2_MAX_SUBMITTED_KERNELS=invalid UR_LOG_LEVEL_ZERO=level:warning UR_LOG_LOADER=level:info ./deferred_kernel-test --gtest_filter=*DeferredKernelRelease*:urKernelLimitLoggingTest.* 2>&1 | FileCheck %s --check-prefix=LOGGING
+// RUN: %with-v2 env -u UR_L0_V2_MAX_SUBMITTED_KERNELS ./deferred_kernel-test --gtest_filter=urKernelLimitLoggingTest.*
 // REQUIRES: v2
 // UNSUPPORTED: system-windows
 
+// LOGGING: Invalid UR_L0_V2_MAX_SUBMITTED_KERNELS value 'invalid'; using 10000
+// LOGGING-NOT: [  FAILED  ]
+// LOGGING: ---> urLoaderTearDown() -> UR_RESULT_SUCCESS
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <vector>
 #include <ze_api.h>
 
 #include "../../../conformance/enqueue/helpers.h"
 #include "../ze_helpers.hpp"
+#include "command_list_manager.hpp"
+#include "level_zero/common/platform.hpp"
 #include "uur/fixtures.h"
 #include "uur/raii.h"
+
+TEST(urKernelLimitLoggingTest, CallbackRemainsActive) {
+  std::string message;
+  logger::Logger callbackLogger;
+  callbackLogger.setCallbackSink(
+      [](ur_logger_level_t, const char *text, void *data) {
+        *static_cast<std::string *>(data) = text;
+      },
+      &message, UR_LOGGER_LEVEL_ERROR);
+  UR_LOG_L(callbackLogger, ERR,
+           "Kernel-limit initialization preserves callbacks");
+  EXPECT_NE(message.find("Kernel-limit initialization preserves callbacks"),
+            std::string::npos);
+}
 
 struct urEnqueueKernelLaunchTest : uur::urKernelExecutionTest {
   void SetUp() override {
@@ -66,6 +93,507 @@ TEST_P(urEnqueueKernelLaunchTest, DeferredKernelRelease) {
   kernel = nullptr;
 
   ASSERT_SUCCESS(urEventRelease(event));
+}
+
+struct urKernelReclamationTest : uur::urKernelExecutionTest {
+  const size_t maxSubmittedKernels =
+      ur::level_zero::v2::ur_command_list_manager::maxSubmittedKernels;
+
+  // Makes zeCommandListIsGraphCaptureEnabledExp return a fixed result.
+  struct CaptureQueryOverride {
+    using Extension = ur::level_zero::ur_platform_handle_t_::ZeGraphExtension;
+    static inline std::atomic<ze_result_t> result{ZE_RESULT_QUERY_FALSE};
+    Extension &extension;
+    decltype(Extension::zeCommandListIsGraphCaptureEnabledExp) saved;
+
+    CaptureQueryOverride(ur_platform_handle_t platform, ze_result_t newResult)
+        : extension(ur::level_zero::common_cast(platform)->ZeGraphExt),
+          saved(extension.zeCommandListIsGraphCaptureEnabledExp) {
+      result = newResult;
+      extension.zeCommandListIsGraphCaptureEnabledExp =
+          [](ze_command_list_handle_t) { return result.load(); };
+    }
+    ~CaptureQueryOverride() {
+      extension.zeCommandListIsGraphCaptureEnabledExp = saved;
+    }
+  };
+
+  // Makes ending a capture fail after the driver has ended it.
+  struct EndCaptureFailure {
+    using Extension = ur::level_zero::ur_platform_handle_t_::ZeGraphExtension;
+    static inline decltype(Extension::zeCommandListEndGraphCaptureExp) saved;
+    static inline decltype(Extension::zeCommandListEndGraphCaptureExpLegacy)
+        savedLegacy;
+    static inline decltype(Extension::zeGraphDestroyExp) destroyGraph;
+    Extension &extension;
+
+    EndCaptureFailure(ur_platform_handle_t platform)
+        : extension(ur::level_zero::common_cast(platform)->ZeGraphExt) {
+      saved = extension.zeCommandListEndGraphCaptureExp;
+      savedLegacy = extension.zeCommandListEndGraphCaptureExpLegacy;
+      destroyGraph = extension.zeGraphDestroyExp;
+      if (saved)
+        extension.zeCommandListEndGraphCaptureExp =
+            [](ze_command_list_handle_t list, void *pNext,
+               ze_graph_handle_t *phGraph) {
+              ze_graph_handle_t graph = nullptr;
+              saved(list, pNext, &graph);
+              if (graph)
+                destroyGraph(graph);
+              *phGraph = nullptr;
+              return ZE_RESULT_ERROR_UNKNOWN;
+            };
+      if (savedLegacy)
+        extension.zeCommandListEndGraphCaptureExpLegacy =
+            [](ze_command_list_handle_t list, ze_graph_handle_t *phGraph,
+               void *pNext) {
+              ze_graph_handle_t graph = nullptr;
+              savedLegacy(list, &graph, pNext);
+              if (graph)
+                destroyGraph(graph);
+              *phGraph = nullptr;
+              return ZE_RESULT_ERROR_UNKNOWN;
+            };
+    }
+    ~EndCaptureFailure() {
+      extension.zeCommandListEndGraphCaptureExp = saved;
+      extension.zeCommandListEndGraphCaptureExpLegacy = savedLegacy;
+    }
+  };
+
+  void SetUp() override {
+    ASSERT_EQ(zeInit(ZE_INIT_FLAG_GPU_ONLY), ZE_RESULT_SUCCESS);
+    program_name = "foo";
+    UUR_RETURN_ON_FATAL_FAILURE(urKernelExecutionTest::SetUp());
+  }
+
+  size_t numCommandLists() {
+    return (getQueueMode() & UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE) ? 4
+                                                                          : 1;
+  }
+
+  bool graphSupported() {
+    ur_bool_t supported = false;
+    EXPECT_SUCCESS(urDeviceGetInfo(
+        device, UR_DEVICE_INFO_GRAPH_RECORD_AND_REPLAY_SUPPORT_EXP,
+        sizeof(supported), &supported, nullptr));
+    return supported;
+  }
+
+  void launch(ur_queue_handle_t hQueue, ur_kernel_handle_t hKernel,
+              uint32_t numWaitEvents = 0,
+              const ur_event_handle_t *phWaitEvents = nullptr,
+              ur_event_handle_t *phEvent = nullptr) {
+    size_t globalSize = 1;
+    ASSERT_SUCCESS(urEnqueueKernelLaunchWithArgsExp(
+        hQueue, hKernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+        GetArgs(), nullptr, numWaitEvents, phWaitEvents, phEvent));
+  }
+
+  // Launch every kernel once on every command list of the queue.
+  void launchOnEachList(std::vector<uur::raii::Kernel> &kernels) {
+    for (auto &k : kernels) {
+      if (!k) {
+        ASSERT_SUCCESS(urKernelCreate(program, kernel_name.c_str(), k.ptr()));
+      }
+      for (size_t i = 0; i < numCommandLists(); ++i) {
+        UUR_RETURN_ON_FATAL_FAILURE(launch(queue, k));
+      }
+    }
+  }
+
+  uint32_t references(ur_kernel_handle_t hKernel) {
+    uint32_t count = 0;
+    EXPECT_SUCCESS(urKernelGetInfo(hKernel, UR_KERNEL_INFO_REFERENCE_COUNT,
+                                   sizeof(count), &count, nullptr));
+    return count;
+  }
+
+  // Wait until every command list of the queue is idle, without
+  // urQueueFinish, which would release the retained kernels itself.
+  void waitForQueue() {
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    ur_bool_t empty = false;
+    do {
+      ASSERT_SUCCESS(urQueueGetInfo(queue, UR_QUEUE_INFO_EMPTY, sizeof(empty),
+                                    &empty, nullptr));
+    } while (!empty && std::chrono::steady_clock::now() < deadline);
+    ASSERT_TRUE(empty);
+  }
+};
+INSTANTIATE_TEST_SUITE_P(
+    , urKernelReclamationTest,
+    testing::Combine(
+        testing::ValuesIn(uur::DevicesEnvironment::instance->devices),
+        testing::Values(UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE,
+                        static_cast<ur_queue_flag_t>(
+                            UR_QUEUE_FLAG_SUBMISSION_IMMEDIATE |
+                            UR_QUEUE_FLAG_OUT_OF_ORDER_EXEC_MODE_ENABLE))),
+    uur::devicePrinter);
+
+TEST_P(urKernelReclamationTest, ReleaseAtKernelLimitWhenIdle) {
+  // Stay one kernel below the limit: relaunching a kernel does not count
+  // towards the distinct-kernel limit.
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels - 1);
+  UUR_RETURN_ON_FATAL_FAILURE(launchOnEachList(kernels));
+  UUR_RETURN_ON_FATAL_FAILURE(launchOnEachList(kernels));
+  EXPECT_EQ(references(kernels.front()), numCommandLists() + 1);
+  // Reach the limit. Reclamation only happens on the launch after that.
+  kernels.emplace_back();
+  std::vector<uur::raii::Kernel> last(1);
+  UUR_RETURN_ON_FATAL_FAILURE(launchOnEachList(last));
+  kernels.back() = std::move(last.front());
+  EXPECT_EQ(references(kernels.front()), numCommandLists() + 1);
+  EXPECT_EQ(references(kernels.back()), numCommandLists() + 1);
+
+  // Once a list at the limit is idle, the next launch on it releases the
+  // kernels it retains.
+  UUR_RETURN_ON_FATAL_FAILURE(waitForQueue());
+  for (size_t i = 0; i < numCommandLists(); ++i) {
+    UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+  }
+  EXPECT_EQ(references(kernels.front()), 1u);
+  EXPECT_EQ(references(kernels.back()), 1u);
+  EXPECT_EQ(references(kernel), numCommandLists() + 1);
+
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, KernelLimitDoesNotWaitForBusyList) {
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
+  UUR_RETURN_ON_FATAL_FAILURE(launchOnEachList(kernels));
+
+  // Block every list on a host-signalled event. A launch at the limit must
+  // neither wait for the gate nor release kernels that may still run.
+  auto zeGate = createZeEvent(context, device);
+  uur::raii::Event gate;
+  ASSERT_SUCCESS(urEventCreateWithNativeHandle(
+      reinterpret_cast<ur_native_handle_t>(zeGate.get()), context, nullptr,
+      gate.ptr()));
+  ASSERT_SUCCESS(urEnqueueEventsWaitWithBarrier(queue, 1, gate.ptr(), nullptr));
+  auto launched = std::async(std::launch::async, [&] {
+    size_t globalSize = 1;
+    for (size_t i = 0; i < numCommandLists(); ++i) {
+      auto result = urEnqueueKernelLaunchWithArgsExp(
+          queue, kernel, 1, nullptr, &globalSize, nullptr, GetNumArgs(),
+          GetArgs(), nullptr, 0, nullptr, nullptr);
+      if (result != UR_RESULT_SUCCESS)
+        return result;
+    }
+    return UR_RESULT_SUCCESS;
+  });
+  auto status = launched.wait_for(std::chrono::seconds(5));
+  // Signal even on failure so that the test cannot hang.
+  EXPECT_EQ(zeEventHostSignal(zeGate.get()), ZE_RESULT_SUCCESS);
+  ASSERT_EQ(status, std::future_status::ready);
+  ASSERT_SUCCESS(launched.get());
+  EXPECT_EQ(references(kernels.front()), numCommandLists() + 1);
+
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(kernels.front()), 1u);
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, CapturedKernelsSurviveLimitAndReplay) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  std::vector<uur::raii::Kernel> submitted(maxSubmittedKernels);
+  UUR_RETURN_ON_FATAL_FAILURE(launchOnEachList(submitted));
+  UUR_RETURN_ON_FATAL_FAILURE(waitForQueue());
+
+  // Capture more distinct kernels than the limit, twice each.
+  std::vector<uur::raii::Kernel> captured(maxSubmittedKernels + 1);
+  for (auto &k : captured) {
+    ASSERT_SUCCESS(urKernelCreate(program, kernel_name.c_str(), k.ptr()));
+  }
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(queue));
+  for (size_t repeat = 0; repeat < 2; ++repeat) {
+    for (auto &k : captured) {
+      UUR_RETURN_ON_FATAL_FAILURE(launch(queue, k));
+    }
+  }
+  // The list is capturing, so its pre-capture kernels are not reclaimed.
+  EXPECT_EQ(references(submitted.front()), numCommandLists() + 1);
+  ur_exp_graph_handle_t graph = nullptr;
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(queue, &graph));
+  // One reference for the user, one for the graph.
+  EXPECT_EQ(references(captured.front()), 2u);
+
+  // Reclamation after the capture releases list references only.
+  for (size_t i = 0; i < numCommandLists(); ++i) {
+    UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+  }
+  EXPECT_EQ(references(submitted.front()), 1u);
+  EXPECT_EQ(references(captured.front()), 2u);
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(captured.front()), 2u);
+
+  // The executable graph keeps the kernels alive after the graph, and the
+  // user's kernel handles, are gone.
+  auto retained = std::move(captured.back());
+  captured.clear();
+  ur_exp_executable_graph_handle_t executable = nullptr;
+  ASSERT_SUCCESS(urGraphInstantiateGraphExp(graph, &executable));
+  ASSERT_SUCCESS(urGraphDestroyExp(graph));
+  EXPECT_EQ(references(retained), 2u);
+  for (size_t i = 0; i < 2; ++i) {
+    ASSERT_SUCCESS(urEnqueueGraphExp(queue, executable, 0, nullptr, nullptr));
+    ASSERT_SUCCESS(urQueueFinish(queue));
+  }
+  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
+  EXPECT_EQ(references(retained), 1u);
+}
+
+TEST_P(urKernelReclamationTest, ForkedKernelBelongsToGraph) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr, getQueueMode()};
+  uur::raii::Queue primaryQueue;
+  ASSERT_SUCCESS(
+      urQueueCreate(context, device, &properties, primaryQueue.ptr()));
+  uur::raii::Kernel forkKernel;
+  ASSERT_SUCCESS(
+      urKernelCreate(program, kernel_name.c_str(), forkKernel.ptr()));
+
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(primaryQueue));
+  UUR_RETURN_ON_FATAL_FAILURE(launch(primaryQueue, kernel));
+  uur::raii::Event fork;
+  ASSERT_SUCCESS(
+      urEnqueueEventsWaitWithBarrier(primaryQueue, 0, nullptr, fork.ptr()));
+  // Depending on a capturing event makes this queue's list join the capture.
+  uur::raii::Event joined;
+  UUR_RETURN_ON_FATAL_FAILURE(
+      launch(queue, forkKernel, 1, fork.ptr(), joined.ptr()));
+  bool capturing = false;
+  ASSERT_SUCCESS(urQueueIsGraphCaptureEnabledExp(queue, &capturing));
+  ASSERT_TRUE(capturing);
+  ASSERT_SUCCESS(
+      urEnqueueEventsWaitWithBarrier(primaryQueue, 1, joined.ptr(), nullptr));
+  ur_exp_graph_handle_t graph = nullptr;
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(primaryQueue, &graph));
+
+  // Ending the primary capture hands the fork's kernel to the graph too.
+  EXPECT_EQ(references(forkKernel), 2u);
+  ASSERT_SUCCESS(urQueueFinish(primaryQueue));
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(forkKernel), 2u);
+  EXPECT_EQ(references(kernel), 2u);
+
+  ur_exp_executable_graph_handle_t executable = nullptr;
+  ASSERT_SUCCESS(urGraphInstantiateGraphExp(graph, &executable));
+  ASSERT_SUCCESS(urGraphDestroyExp(graph));
+  ASSERT_SUCCESS(
+      urEnqueueGraphExp(primaryQueue, executable, 0, nullptr, nullptr));
+  ASSERT_SUCCESS(urQueueFinish(primaryQueue));
+  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
+  EXPECT_EQ(references(forkKernel), 1u);
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, ConcurrentCapturesRetainKernelsIndependently) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr, getQueueMode()};
+  uur::raii::Queue otherQueue;
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, otherQueue.ptr()));
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(queue));
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(otherQueue));
+  for (auto captureQueue : {queue, otherQueue.get()}) {
+    UUR_RETURN_ON_FATAL_FAILURE(launch(captureQueue, kernel));
+  }
+
+  ur_exp_graph_handle_t firstGraph = nullptr;
+  ur_exp_graph_handle_t secondGraph = nullptr;
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(queue, &firstGraph));
+  // The other capture is still active, so it keeps its kernel.
+  EXPECT_EQ(references(kernel), 3u);
+  ASSERT_SUCCESS(urGraphDestroyExp(firstGraph));
+  EXPECT_EQ(references(kernel), 2u);
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(otherQueue, &secondGraph));
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  ASSERT_SUCCESS(urQueueFinish(otherQueue));
+  EXPECT_EQ(references(kernel), 2u);
+
+  ur_exp_executable_graph_handle_t executable = nullptr;
+  ASSERT_SUCCESS(urGraphInstantiateGraphExp(secondGraph, &executable));
+  ASSERT_SUCCESS(
+      urEnqueueGraphExp(otherQueue, executable, 0, nullptr, nullptr));
+  ASSERT_SUCCESS(urQueueFinish(otherQueue));
+  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
+  ASSERT_SUCCESS(urGraphDestroyExp(secondGraph));
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, CaptureQueryFailureAfterLaunch) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  {
+    // A failed query keeps the kernel alive conservatively, and neither the
+    // launch nor the finish fails because of it.
+    CaptureQueryOverride query(platform, ZE_RESULT_ERROR_UNKNOWN);
+    UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+    ASSERT_SUCCESS(urQueueFinish(queue));
+    EXPECT_EQ(references(kernel), 2u);
+  }
+  // Once the query works, finish releases the kernel.
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, CaptureQueryFailureAtEndCapture) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(queue));
+  UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+  ur_exp_graph_handle_t graph = nullptr;
+  {
+    // The ending list's kernels go to the graph without a query, so a
+    // failing query cannot keep them from it.
+    CaptureQueryOverride query(platform, ZE_RESULT_ERROR_UNKNOWN);
+    ASSERT_SUCCESS(urQueueEndGraphCaptureExp(queue, &graph));
+  }
+  EXPECT_EQ(references(kernel), 2u);
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(kernel), 2u);
+  ASSERT_SUCCESS(urGraphDestroyExp(graph));
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, CaptureQueryFailureKeepsOtherCapture) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr, getQueueMode()};
+  uur::raii::Queue otherQueue;
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, otherQueue.ptr()));
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(queue));
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(otherQueue));
+  for (auto captureQueue : {queue, otherQueue.get()}) {
+    UUR_RETURN_ON_FATAL_FAILURE(launch(captureQueue, kernel));
+  }
+
+  ur_exp_graph_handle_t firstGraph = nullptr;
+  {
+    // The state of the other capturing list is unknown, so the first graph
+    // shares its kernel instead of taking it away from the other capture.
+    CaptureQueryOverride query(platform, ZE_RESULT_ERROR_UNKNOWN);
+    ASSERT_SUCCESS(urQueueEndGraphCaptureExp(queue, &firstGraph));
+  }
+  EXPECT_EQ(references(kernel), 3u);
+  ASSERT_SUCCESS(urGraphDestroyExp(firstGraph));
+  EXPECT_EQ(references(kernel), 2u);
+
+  ur_exp_graph_handle_t secondGraph = nullptr;
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(otherQueue, &secondGraph));
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  ASSERT_SUCCESS(urQueueFinish(otherQueue));
+  EXPECT_EQ(references(kernel), 2u);
+
+  ur_exp_executable_graph_handle_t executable = nullptr;
+  ASSERT_SUCCESS(urGraphInstantiateGraphExp(secondGraph, &executable));
+  ASSERT_SUCCESS(urGraphDestroyExp(secondGraph));
+  ASSERT_SUCCESS(
+      urEnqueueGraphExp(otherQueue, executable, 0, nullptr, nullptr));
+  ASSERT_SUCCESS(urQueueFinish(otherQueue));
+  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, DestroyedForkKernelNotGivenToOtherCapture) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  ur_queue_properties_t properties = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                      nullptr, getQueueMode()};
+  uur::raii::Queue primaryQueue;
+  uur::raii::Queue forkQueue;
+  ASSERT_SUCCESS(
+      urQueueCreate(context, device, &properties, primaryQueue.ptr()));
+  ASSERT_SUCCESS(urQueueCreate(context, device, &properties, forkQueue.ptr()));
+  uur::raii::Kernel forkKernel;
+  ASSERT_SUCCESS(
+      urKernelCreate(program, kernel_name.c_str(), forkKernel.ptr()));
+
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(primaryQueue));
+  uur::raii::Event fork;
+  ASSERT_SUCCESS(
+      urEnqueueEventsWaitWithBarrier(primaryQueue, 0, nullptr, fork.ptr()));
+  uur::raii::Event joined;
+  UUR_RETURN_ON_FATAL_FAILURE(
+      launch(forkQueue, forkKernel, 1, fork.ptr(), joined.ptr()));
+  // Destroy the forked queue while its list is still part of the capture.
+  forkQueue = nullptr;
+
+  // An independent capture that ends first must not take the fork's kernel:
+  // destroying its graph would free a kernel the primary graph still needs.
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(queue));
+  UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+  ur_exp_graph_handle_t otherGraph = nullptr;
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(queue, &otherGraph));
+  ASSERT_SUCCESS(urGraphDestroyExp(otherGraph));
+  EXPECT_EQ(references(forkKernel), 2u);
+
+  ASSERT_SUCCESS(
+      urEnqueueEventsWaitWithBarrier(primaryQueue, 1, joined.ptr(), nullptr));
+  ur_exp_graph_handle_t graph = nullptr;
+  ASSERT_SUCCESS(urQueueEndGraphCaptureExp(primaryQueue, &graph));
+  ur_exp_executable_graph_handle_t executable = nullptr;
+  ASSERT_SUCCESS(urGraphInstantiateGraphExp(graph, &executable));
+  ASSERT_SUCCESS(urGraphDestroyExp(graph));
+  forkKernel = nullptr;
+  ASSERT_SUCCESS(
+      urEnqueueGraphExp(primaryQueue, executable, 0, nullptr, nullptr));
+  ASSERT_SUCCESS(urQueueFinish(primaryQueue));
+  ASSERT_SUCCESS(urGraphExecutableGraphDestroyExp(executable));
+}
+
+TEST_P(urKernelReclamationTest, EndCaptureFailureReleasesKernels) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  ASSERT_SUCCESS(urQueueBeginGraphCaptureExp(queue));
+  UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+  EXPECT_EQ(references(kernel), 2u);
+  {
+    // No graph takes the kernel, and the capture is over, so nothing needs
+    // it any more; a later capture end must not take it either.
+    EndCaptureFailure failure(platform);
+    ur_exp_graph_handle_t graph = nullptr;
+    ASSERT_NE(urQueueEndGraphCaptureExp(queue, &graph), UR_RESULT_SUCCESS);
+  }
+  EXPECT_EQ(references(kernel), 1u);
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(kernel), 1u);
+}
+
+TEST_P(urKernelReclamationTest, KernelLimitKeepsKernelsOnQueryFailure) {
+  if (!graphSupported())
+    GTEST_SKIP() << "Graph capture is not supported.";
+
+  std::vector<uur::raii::Kernel> kernels(maxSubmittedKernels);
+  UUR_RETURN_ON_FATAL_FAILURE(launchOnEachList(kernels));
+  UUR_RETURN_ON_FATAL_FAILURE(waitForQueue());
+  {
+    // The list may be capturing, and synchronizing a capturing list does not
+    // wait for the work submitted before the capture: keep the kernels.
+    CaptureQueryOverride query(platform, ZE_RESULT_ERROR_UNKNOWN);
+    for (size_t i = 0; i < numCommandLists(); ++i) {
+      UUR_RETURN_ON_FATAL_FAILURE(launch(queue, kernel));
+    }
+    EXPECT_EQ(references(kernels.front()), numCommandLists() + 1);
+  }
+  ASSERT_SUCCESS(urQueueFinish(queue));
+  EXPECT_EQ(references(kernels.front()), 1u);
+  EXPECT_EQ(references(kernel), 1u);
 }
 
 struct urMultiQueueLaunchKernelDeferFreeTest
