@@ -78,6 +78,12 @@ class SyclPerfBench(Benchmark):
     def name(self) -> str:
         return f"sycl_perf {self.test_id}"
 
+    def display_name(self) -> str:
+        # One test reports several results, all matched to this benchmark's
+        # metadata by label prefix; no display name makes the dashboard title
+        # each chart with the result's own label instead.
+        return ""
+
     def enabled(self) -> bool:
         return options.sycl is not None
 
