@@ -163,7 +163,8 @@ private:
   };
   bool LocalExceedsGlobal = false;
   for (size_t I = 0; I < NDRDesc.Dims; ++I)
-    LocalExceedsGlobal |= NDRDesc.LocalSize[I] > NDRDesc.GlobalSize[I];
+    LocalExceedsGlobal =
+        LocalExceedsGlobal || NDRDesc.LocalSize[I] > NDRDesc.GlobalSize[I];
   const std::string LocalSize = ToString(NDRDesc.LocalSize);
   const std::string GlobalSize = ToString(NDRDesc.GlobalSize);
   std::string Message =
