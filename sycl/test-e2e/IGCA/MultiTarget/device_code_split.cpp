@@ -6,8 +6,11 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
-// RUN: %{igca} --offload-arch=igca_10,igca_20ca,igca_40r -fsycl-device-code-split=per_kernel -DIGCA_TARGETS='"igca_10,igca_20ca,igca_40r"' %s -o %t.out
-// RUN: %{run} %t.out
+// RUN: %{igca} --offload-arch=igca_10,igca_20ca,igca_40r -fsycl-device-code-split=per_kernel -DIGCA_TARGETS='"igca_10,igca_20ca,igca_40r"' %s -o %t1.out
+// RUN: %{run} %t1.out
+// With a real device name, ocloc also compiles each kernel's module.
+// RUN: %{igca} --offload-arch=igca_10,xe-pvc,igca_40r -fsycl-device-code-split=per_kernel -DIGCA_TARGETS='"igca_10,igca_20ca,igca_40r"' %s -o %t2.out
+// RUN: %{run} %t2.out
 
 #include "../Inputs/igca_common.hpp"
 
