@@ -11,7 +11,8 @@
 // RUN: cp %S/Inputs/fake-ocloc/ocloc %t-ocloc/ocloc
 // RUN: chmod +x %t-ocloc/ocloc
 
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe-mtl-u --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-aot.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -34,7 +35,7 @@
 // RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
 // RUN:   --device-linker=sycl:spirv64-unknown-unknown=--opencl-aot-options=-wrong-tool \
 // RUN:   2>&1 | FileCheck %s --check-prefix=OPTS --implicit-check-not=-wrong-tool
-// OPTS: ocloc{{.*}} -device mtl-u
+// OPTS: ocloc{{.*}} -device mtl-u{{ }}
 // OPTS-SAME: -from-jit-compile
 // OPTS-SAME: -from-ocloc
 // OPTS-SAME: -from-jit-link
@@ -49,7 +50,7 @@
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
 // RUN:   "--device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device=bmg" \
 // RUN:   2>&1 | FileCheck %s --check-prefix=USER-DEVICE --implicit-check-not=ocloc
-// USER-DEVICE: error: '-device' is not supported for 'igca_30r' with code 'xe-mtl-u'
+// USER-DEVICE: error: '-device' is not supported with '--offload-arch=xe-mtl-u'
 
 /// With --no-embed-virtual-arch, ocloc drops the SPIR-V.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -60,7 +61,7 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=EMBED --implicit-check-not=-exclude_ir
-// EMBED: ocloc{{.*}} -device mtl-u
+// EMBED: ocloc{{.*}} -device mtl-u{{ }}
 
 /// Specialization constants stay native for an IGCA target, even when it is
 /// also compiled ahead of time, so no image with default values is made.
@@ -76,7 +77,8 @@
 /// records the options for JIT, e.g. the PVC large register file default.
 /// Linked with an IGCA target with Intel GPUs, the options of the IGCA target
 /// apply, so ocloc does not get the JIT options.
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   -fsycl-targets=spirv64-unknown-unknown --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-generic.o
 // RUN: rm -f %t-generic.a
@@ -86,11 +88,12 @@
 // RUN:   2>&1 | FileCheck %s --check-prefix=GENERIC-LIB \
 // RUN:       --implicit-check-not=error: --implicit-check-not=auto-large-GRF
 // GENERIC-LIB: llvm-link" --suppress-warnings {{[^ ]+}}.bc {{[^ ]+}}.bc -o
-// GENERIC-LIB: ocloc{{.*}} -device mtl-u
+// GENERIC-LIB: ocloc{{.*}} -device mtl-u{{ }}
 
 /// Without an Intel GPU, the IGCA target is kept as SPIR-V, also with the
 /// runtime target spirv64. SPIR-V compiled without --offload-arch keeps spir64.
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=igca_30r --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-jit.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -124,7 +127,8 @@
 /// runtime picks one, so --device-lib-dir is passed instead.
 // RUN: rm -rf %t-libs && mkdir -p %t-libs
 // RUN: touch %t-libs/libsycl-native-bfloat16.bc %t-libs/libsycl-fallback-bfloat16.bc
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe-pvc --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-pvc.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -132,14 +136,15 @@
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=BF16-NATIVE
 // BF16-NATIVE: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
-// BF16-NATIVE: ocloc{{.*}} -device pvc
+// BF16-NATIVE: ocloc{{.*}} -device pvc{{ }}
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc.o --dry-run \
 // RUN:   --sycl-device-library-location=%t-libs --sycl-no-offloadlib 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=BF16-NO-OFFLOADLIB \
 // RUN:       --implicit-check-not=bfloat16.bc
-// BF16-NO-OFFLOADLIB: ocloc{{.*}} -device pvc
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// BF16-NO-OFFLOADLIB: ocloc{{.*}} -device pvc{{ }}
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe_12.60.7 --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-pvc-numeric.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -147,17 +152,19 @@
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=BF16-NATIVE-NUMERIC
 // BF16-NATIVE-NUMERIC: llvm-link" --only-needed {{.*}}libsycl-native-bfloat16.bc
-// BF16-NATIVE-NUMERIC: ocloc{{.*}} -device 12.60.7
+// BF16-NATIVE-NUMERIC: ocloc{{.*}} -device 12.60.7{{ }}
 
 /// llvm-spirv enables the bfloat16 extensions only if every Intel GPU for the
 /// IGCA target supports them, also for a numeric device name.
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe-cri --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-cri.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-cri.o --dry-run 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=SPV-BF16
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe_35.11.0 --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-cri-numeric.o
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -174,12 +181,13 @@
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=BF16-FALLBACK
 // BF16-FALLBACK: llvm-link" --only-needed {{.*}}libsycl-fallback-bfloat16.bc
-// BF16-FALLBACK: ocloc{{.*}} -device mtl-u
+// BF16-FALLBACK: ocloc{{.*}} -device mtl-u{{ }}
 
 /// Both rules look at every Intel GPU in the code list. xe-cri supports the
 /// bfloat16 extensions and native bfloat16, but xe-mtl-u supports neither, so
 /// the image gets the fallback library and no extensions.
-// RUN: %clang %s -fno-sycl-use-header -fsycl --offload-new-driver \
+// RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
+// RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=xe-cri --no-offloadlib -fsycl-device-only \
 // RUN:   -fno-sycl-instrument-device-code -o %t-cri-dev.bc
 // RUN: llvm-offload-binary -o %t-mixed.out \
@@ -194,7 +202,7 @@
 // RUN:       --implicit-check-not=libsycl-native-bfloat16.bc
 // BF16-MIXED: llvm-link" --only-needed {{.*}}libsycl-fallback-bfloat16.bc
 // BF16-MIXED: llvm-spirv
-// BF16-MIXED: ocloc{{.*}} -device cri,mtl-u
+// BF16-MIXED: ocloc{{.*}} -device cri,mtl-u{{ }}
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
 // RUN:   --sycl-device-library-location=%t-libs 2>&1 \
@@ -224,7 +232,28 @@ void f() {
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-twice.o --dry-run \
 // RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device=pvc \
 // RUN:   2>&1 | FileCheck %s --check-prefix=TWICE-DEVICE
-// TWICE-DEVICE: error: '-device' is not supported for 'igca_60' with code 'xe-cri'{{$}}
+// TWICE-DEVICE: error: '-device' is not supported with '--offload-arch=xe-cri'{{$}}
+
+/// PVC given by its name and by its device version number is passed to ocloc
+/// once, by the first name.
+// RUN: llvm-offload-binary -o %t-pvc-both.out \
+// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe_12.60.7
+// RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-pvc-both.o \
+// RUN:   -fembed-offload-object=%t-pvc-both.out -x c /dev/null
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-pvc-both.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=PVC-BOTH
+// PVC-BOTH: ocloc{{.*}} -device pvc{{ }}
+
+/// An Intel GPU that this build does not know is an error.
+// RUN: llvm-offload-binary -o %t-unknown.out \
+// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,code=xe-foo
+// RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-unknown.o \
+// RUN:   -fembed-offload-object=%t-unknown.out -x c /dev/null
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-unknown.o --dry-run 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=UNKNOWN --implicit-check-not=ocloc
+// UNKNOWN: error: unknown Intel GPU 'xe-foo' in '--code'{{$}}
 
 /// The code list is only for an IGCA target. A spir64_gen image is compiled for
 /// its arch, e.g. pvc, and keeps the SPIR-V also with --no-embed-virtual-arch.

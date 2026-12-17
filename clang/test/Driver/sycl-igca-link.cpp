@@ -39,7 +39,7 @@
 // SAME-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH_A]] [[UH_B]] -o
 // SAME-DEVICES-NEXT: sycl-post-link"{{.*}} -spec-const=native
 // SAME-DEVICES-NEXT: llvm-spirv"
-// SAME-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u
+// SAME-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u{{ }}
 // SAME-DEVICES-NEXT: offload-wrapper:
 // SAME-DEVICES-NOT:  spirv-to-ir-wrapper"
 // SAME-DEVICES-NOT:  llvm-link"
@@ -53,13 +53,13 @@
 // DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[U]] -o
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"
-// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-u
+// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-u{{ }}
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
 // DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH:[^ ]*\.bc]]
 // DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH]] -o
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"
-// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u
+// DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u{{ }}
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
 
 /// ocloc gets the Intel GPUs from the code list, so a -device given when
@@ -69,7 +69,7 @@
 // RUN:   --offload-arch=xe-mtl-u -Xsycl-target-linker "-device bmg" %t-u.o \
 // RUN:   -Xlinker --dry-run -o %t.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=LINK-DEVICE --implicit-check-not=ocloc
-// LINK-DEVICE: error: '-device' is not supported for 'igca_30r' with code 'xe-mtl-u'
+// LINK-DEVICE: error: '-device' is not supported with '--offload-arch=xe-mtl-u'
 // RUN: not %clang --offload-new-driver -fsycl %{no_device_libs} \
 // RUN:   --target=x86_64-unknown-linux-gnu \
 // RUN:   --offload-arch=xe-mtl-u -Xsycl-target-backend -device=pvc %t-u.o \
@@ -93,7 +93,7 @@
 // RUN:   | FileCheck %s --check-prefix=MIXED-EMBED \
 // RUN:       --implicit-check-not=-exclude_ir
 // MIXED-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
-// MIXED-EMBED: ocloc" {{.*}}-device mtl-u
+// MIXED-EMBED: ocloc" {{.*}}-device mtl-u{{ }}
 
 /// ocloc gets the device version number of a numeric device name, e.g. 12.60.7
 /// for xe_12.60.7.
@@ -103,4 +103,4 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-numeric.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NUMERIC
-// NUMERIC: ocloc" {{.*}}-device 12.60.7 {{.*}}
+// NUMERIC: ocloc" {{.*}}-device 12.60.7{{ }}

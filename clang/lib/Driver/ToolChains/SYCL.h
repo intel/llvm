@@ -254,9 +254,9 @@ private:
                              llvm::opt::OptSpecifier Opt_EQ) const;
   const ToolChain &HostTC;
   SYCLInstallationDetector SYCLInstallation;
-  /// The Intel GPU lists, e.g. "xe-mtl-h,xe-mtl-u", for which a -device from
-  /// the user has been reported, so that the error is given once per Intel GPU
-  /// list, not once per source file.
+  /// The sorted Intel GPU lists, e.g. "xe-mtl-h,xe-mtl-u", for which a -device
+  /// from the user has been reported, so that the error is given once per Intel
+  /// GPU list, not once per source file.
   mutable llvm::StringSet<> UserDeviceDiagnosed;
 };
 

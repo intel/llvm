@@ -20,7 +20,9 @@
   code once for the GPU's IGCA target on `spirv64`, then ahead of time for the
   GPU with `ocloc`. Old Intel GPU names, e.g. `pvc` or `skl`, are now an error
   in `--offload-arch`; use the Intel GPU name, e.g. `--offload-arch=xe-pvc`, or
-  `-fsycl-targets=intel_gpu_<name>`. intel/llvm#24186
+  `-fsycl-targets=intel_gpu_<name>`. SYCLBIN does not support IGCA targets
+  yet, so an Intel GPU or IGCA target in `--offload-arch` is an error with
+  `-fsyclbin` or when `-fsycl-link` links SYCLBIN files. intel/llvm#24186
 
 ### Component A
 

@@ -27,7 +27,8 @@ inline bool supportsBFloat16(StringRef Arch) {
 /// backends. AOT tools have one namespace for compile and link options; JIT
 /// uses separate namespaces. Other targets use clang and need no prefix.
 /// \p UseOcloc selects the ocloc namespace for an IGCA target with Intel GPUs,
-/// whose triple (spirv64) is otherwise a JIT triple.
+/// whose triple (spirv64) is otherwise a JIT triple. With \p UseOcloc,
+/// \p TargetTriple and \p IsLink are not used.
 inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
                                             bool IsLink,
                                             bool UseOcloc = false) {
@@ -51,6 +52,13 @@ inline StringRef getSYCLOclocDeviceName(StringRef IntelGPU) {
   if (!IntelGPU.consume_front("xe-"))
     IntelGPU.consume_front("xe_");
   return IntelGPU;
+}
+
+/// Returns true if \p Arg is ocloc's -device option, given as "-device" or
+/// "-device=pvc". Other options that start with -device, e.g. -device_options,
+/// are not matched.
+inline bool isOclocDeviceOption(StringRef Arg) {
+  return Arg == "-device" || Arg.starts_with("-device=");
 }
 
 // Intel GPU device names with native bfloat16 hardware support.

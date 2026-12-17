@@ -471,9 +471,7 @@ static bool hasDeviceOption(const ArgStringList &CmdArgs) {
   for (StringRef Arg : CmdArgs) {
     SmallVector<StringRef> SplitArgs;
     Arg.split(SplitArgs, ' ');
-    if (llvm::any_of(SplitArgs, [](StringRef SplitArg) {
-          return SplitArg == "-device" || SplitArg.starts_with("-device=");
-        }))
+    if (llvm::any_of(SplitArgs, llvm::offloading::isOclocDeviceOption))
       return true;
   }
   return false;
@@ -1737,23 +1735,15 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       getDriver().Diag(diag::err_drv_sycl_device_with_offload_arch) << Devices;
   }
   // ocloc matches "-device_options <name>" to a name in its "-device" list.
-  // For an IGCA target, that list is the Intel GPUs from --offload-arch, e.g.
-  // "12.60.7" for xe_12.60.7, so the PVC options must use the same names.
-  SmallVector<StringRef> PVCOclocNames;
-  for (StringRef AOTDevice : AOTDevices)
-    if (llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC)
-      PVCOclocNames.push_back(
-          llvm::offloading::getSYCLOclocDeviceName(AOTDevice));
-  // Adds ocloc options for PVC, named \p DeviceName if no PVC is given in
-  // --offload-arch.
-  auto AddPVCDeviceOptions = [&](StringRef DeviceName, StringRef BackendOpt) {
-    if (PVCOclocNames.empty()) {
-      PerDeviceArgs.push_back({DeviceName, BackendOpt});
-      return;
-    }
-    for (StringRef Name : PVCOclocNames)
-      PerDeviceArgs.push_back({Name, BackendOpt});
-  };
+  // For an IGCA target, the linker wrapper lists each Intel GPU in AOTDevices
+  // once, by its first name there. So for xe-pvc and xe_12.60.7 the list has
+  // only "pvc", and the PVC options must use "pvc" too.
+  StringRef PVCOclocName;
+  const auto *PVC = llvm::find_if(AOTDevices, [](StringRef AOTDevice) {
+    return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
+  });
+  if (PVC != AOTDevices.end())
+    PVCOclocName = llvm::offloading::getSYCLOclocDeviceName(*PVC);
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
@@ -1772,7 +1762,9 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       if (IsGen) {
         // For AOT, Use ocloc's per-device options flag with the correct ocloc
         // option to honor the user's specification.
-        AddPVCDeviceOptions(DeviceName, Args.MakeArgString(BackendOptName));
+        PerDeviceArgs.push_back(
+            {PVCOclocName.empty() ? DeviceName : PVCOclocName,
+             Args.MakeArgString(BackendOptName)});
       } else if (IsJIT) {
         // For JIT, pass -ftarget-register-alloc-mode=Device:BackendOpt to
         // clang-offload-wrapper to be processed by the runtime.
@@ -1792,17 +1784,21 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     std::string DevArg;
     // Of the Intel GPUs from --offload-arch, only PVC, given as xe-pvc or
     // xe_12.60.7, gets this default, as for intel_gpu_pvc. xe-pvc-vg does not.
-    if (IsJIT || Device == "pvc" || !PVCOclocNames.empty() ||
+    // IsJIT comes first, so for JIT hasPVCDevice() does not set DevArg and the
+    // device name stays "pvc", also with -device 12.60.7 from the user.
+    if (IsJIT || Device == "pvc" || !PVCOclocName.empty() ||
         hasPVCDevice(UserBackendArgs, DevArg)) {
-      // The -device option passed in by the user may not be 'pvc'. Use the
-      // value provided by the user if it was specified.
+      // Name the PVC as in the ocloc "-device" list: the name from
+      // --offload-arch, else the name from the user's -device, else "pvc".
       StringRef DeviceName = "pvc";
-      if (!DevArg.empty())
+      if (!PVCOclocName.empty())
+        DeviceName = PVCOclocName;
+      else if (!DevArg.empty())
         DeviceName = DevArg;
       StringRef BackendOptName = SYCL::gen::getGenGRFFlag("auto");
       if (IsGen)
-        AddPVCDeviceOptions(Args.MakeArgString(DeviceName),
-                            Args.MakeArgString(BackendOptName));
+        PerDeviceArgs.push_back({Args.MakeArgString(DeviceName),
+                                 Args.MakeArgString(BackendOptName)});
       else if (IsJIT)
         BeArgs.push_back(Args.MakeArgString(RegAllocModeOptName + DeviceName +
                                             ":" + BackendOptName));
@@ -1818,9 +1814,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       ArgStringList TargArgs = getBackendArgs(Args, [](StringRef Target) {
         return Target.starts_with("intel_gpu");
       });
-      if (llvm::find_if(TargArgs, [&](auto Cur) {
-            return !strncmp(Cur, "-device", sizeof("-device") - 1);
-          }) != TargArgs.end()) {
+      if (hasDeviceOption(TargArgs)) {
         SmallString<64> Target("intel_gpu_");
         Target += DepInfo;
         getDriver().Diag(diag::err_drv_unsupported_opt_for_target)

@@ -1074,10 +1074,10 @@ static bool isSYCLBINRequested(const Compilation &C,
 /// The error suggests the Intel GPU name if there is one, e.g. xe-bmg-g21 for
 /// bmg_g21. Otherwise, or for SYCLBIN, which does not support Intel GPU names
 /// yet, it suggests -fsycl-targets=intel_gpu_<name>.
-static bool diagnoseSYCLGPUNameInOffloadArch(Compilation &C,
-                                             const llvm::opt::ArgList &Args,
-                                             StringRef ArchStr,
-                                             OffloadArch Arch) {
+static bool diagnoseOldIntelGPUNameInOffloadArch(Compilation &C,
+                                                 const llvm::opt::ArgList &Args,
+                                                 StringRef ArchStr,
+                                                 OffloadArch Arch) {
   if (!Arch.isIntelGPUPhysicalDevice() || !Arch.isIntelArchKind())
     return false;
   std::string GPUName = ("xe-" + ArchStr).str();
@@ -1162,7 +1162,7 @@ static TripleSet inferOffloadToolchains(Compilation &C,
     // Stop for an old Intel GPU name, e.g. pvc, so that no device toolchain is
     // made for it. With -fsycl-targets, getCanonicalArchString() reports it.
     if (Kind == Action::OFK_SYCL &&
-        diagnoseSYCLGPUNameInOffloadArch(C, C.getInputArgs(), Arch, ID))
+        diagnoseOldIntelGPUNameInOffloadArch(C, C.getInputArgs(), Arch, ID))
       return {};
 
     llvm::Triple Triple =
@@ -8170,7 +8170,7 @@ static StringRef getCanonicalArchString(Compilation &C,
       }
     }
   } else if (Kind == Action::OFK_SYCL &&
-             diagnoseSYCLGPUNameInOffloadArch(C, Args, ArchStr, Arch)) {
+             diagnoseOldIntelGPUNameInOffloadArch(C, Args, ArchStr, Arch)) {
     return StringRef();
   } else if (Triple.isSPIRAOT() &&
              Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen &&
