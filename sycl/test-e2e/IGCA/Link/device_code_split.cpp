@@ -1,7 +1,7 @@
 // Every mode of -fsycl-device-code-split gives device images that define the
 // same kernels for every IGCA target, so they are combined into uber-modules.
-// A kernel that one of the Intel GPUs does not support is left out of the
-// images for that GPU in every mode.
+// No kernel is left out of the images for a GPU in any mode, so a kernel that
+// one of the Intel GPUs does not support makes ocloc report an error.
 
 // REQUIRES: level_zero, ocloc, arch-intel_gpu_pvc, llvm-spirv-igca-target
 
@@ -22,16 +22,12 @@
 // RUN: %if ocloc-concat-spirv %{ %{igca} --offload-arch=xe-pvc,igca_10 -fsycl-device-code-split=off %s -o %t-mixed-off.out %}
 // RUN: %if ocloc-concat-spirv %{ %{run} %t-mixed-off.out %}
 
-// RUN: %{igca} --offload-arch=xe-pvc,xe-mtl-u -DSG8 -fsycl-device-code-split=per_kernel %s -o %t-sg8-kernel.out
-// RUN: %{run} %t-sg8-kernel.out
-// RUN: %{igca} --offload-arch=xe-pvc,xe-mtl-u -DSG8 -fsycl-device-code-split=off %s -o %t-sg8-off.out
-// RUN: %{run} %t-sg8-off.out
+// RUN: not %{igca} --offload-arch=xe-pvc,xe-mtl-u -DSG8 -fsycl-device-code-split=per_kernel %s -o %t-sg8-kernel.out 2>&1 | FileCheck %s --check-prefix=SG8
+// RUN: not %{igca} --offload-arch=xe-pvc,xe-mtl-u -DSG8 -fsycl-device-code-split=off %s -o %t-sg8-off.out 2>&1 | FileCheck %s --check-prefix=SG8
+// SG8: required subgroup size 8, which is unsupported on this platform
+// SG8: 'ocloc' failed
 
 #include "Inputs/link_common.hpp"
-
-#include <sycl/info/info_desc.hpp>
-
-#include <algorithm>
 
 int main() {
   sycl::queue Q;
@@ -42,9 +38,6 @@ int main() {
   if (!OK)
     return 1;
 #ifdef SG8
-  auto SGSizes = Q.get_device().get_info<sycl::info::device::sub_group_sizes>();
-  if (std::find(SGSizes.begin(), SGSizes.end(), 8) == SGSizes.end())
-    return 0;
   int Result = 0;
   {
     sycl::buffer<int> Buf(&Result, 1);
