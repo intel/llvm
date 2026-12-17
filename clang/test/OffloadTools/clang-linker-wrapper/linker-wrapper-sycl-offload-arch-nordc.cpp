@@ -9,6 +9,7 @@
 // RUN: llvm-as %t/two-kernels.ll -o %t/two-kernels.bc
 // RUN: llvm-as %t/one-of-two-kernels.ll -o %t/one-of-two-kernels.bc
 // RUN: llvm-as %t/bf16.ll -o %t/bf16.bc
+// RUN: llvm-as %t/features.ll -o %t/features.bc
 // RUN: mkdir -p %t/lib
 // RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-fallback-bfloat16.bc
 // RUN: llvm-as %t/bf16-lib.ll -o %t/lib/libsycl-native-bfloat16.bc
@@ -151,6 +152,42 @@
 // BF16-CONTAINER-COUNT-3: producer sycl
 // BF16-CONTAINER-NOT: OFFLOADING IMAGE
 
+// No kernels are dropped from an IGCA target compiled ahead of time for a
+// single Intel GPU, even those which the GPU does not support, because the
+// device images keep their SPIR-V for the other GPUs: the kernel requiring
+// sub-group size 8 is not supported by xe-pvc, the kernel calling a function
+// which uses fp64 not by xe-dg2, and the kernel requiring sub-group size 64 by
+// neither. Every kernel is in a vertical slice of both targets.
+// RUN: llvm-offload-binary -o %t/features.pack \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-dg2
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/features.pack -o %t/features.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=FEATURES
+// FEATURES-COUNT-3: ocloc-stub: concat {{.*}}.out {{.*}}.out -out {{.*}}.bin
+// FEATURES-NOT: ocloc-stub: concat
+// RUN: llvm-objdump --offloading %t/features.fatbin \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-CONTAINER
+// FEATURES-CONTAINER-COUNT-3: producer sycl
+// FEATURES-CONTAINER-NOT: OFFLOADING IMAGE
+// RUN: llvm-strings %t/features.fatbin \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-KERNELS
+// FEATURES-KERNELS-DAG: kernel_common
+// FEATURES-KERNELS-DAG: kernel_sg8
+// FEATURES-KERNELS-DAG: kernel_fp64
+// FEATURES-KERNELS-DAG: kernel_sg64
+
+// The same holds for --no-offload-embed-virtual-arch.
+// RUN: llvm-offload-binary -o %t/features-no-embed.pack \
+// RUN:   --image=file=%t/features.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-dg2,embed-virtual-arch=0
+// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// RUN:   --linker-path=/usr/bin/ld %t/features-no-embed.pack \
+// RUN:   -o %t/features-no-embed.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-NO-EMBED
+// FEATURES-NO-EMBED-COUNT-3: ocloc-stub: {{.*}}-device dg2 -exclude_ir
+// RUN: llvm-strings %t/features-no-embed.fatbin \
+// RUN:   | FileCheck %s --check-prefix=FEATURES-KERNELS
+
 //--- resolved.ll
 target triple = "spir64-unknown-unknown"
 
@@ -215,6 +252,35 @@ target triple = "spir64-unknown-unknown"
 define spir_func zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) %p) {
   ret i16 0
 }
+
+//--- features.ll
+target triple = "spir64-unknown-unknown"
+
+define spir_kernel void @kernel_common() {
+  ret void
+}
+
+define spir_kernel void @kernel_sg8() !intel_reqd_sub_group_size !0 {
+  ret void
+}
+
+define spir_kernel void @kernel_fp64() {
+  call spir_func void @uses_fp64()
+  ret void
+}
+
+define spir_kernel void @kernel_sg64() !intel_reqd_sub_group_size !1 {
+  ret void
+}
+
+define internal spir_func void @uses_fp64() !sycl_used_aspects !2 {
+  ret void
+}
+
+!0 = !{i32 8}
+!1 = !{i32 64}
+!2 = !{!3}
+!3 = !{!"fp64", i32 6}
 
 //--- ocloc
 #!/bin/sh

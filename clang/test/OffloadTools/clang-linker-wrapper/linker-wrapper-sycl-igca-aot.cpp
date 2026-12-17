@@ -31,6 +31,48 @@
 // MTL: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
 // MTL-NOT: -exclude_ir
 
+// sycl-post-link drops no kernels of an IGCA target compiled ahead of time,
+// also for a single Intel GPU, because the device image keeps its SPIR-V for
+// the other GPUs. Nor does it with --no-offload-embed-virtual-arch, see
+// NO-EMBED-FILTER.
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/pvc.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=NO-FILTER
+// RUN: llvm-offload-binary -o %t/ip.pack \
+// RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe_12.60.7
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/ip.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=NO-FILTER
+// NO-FILTER: sycl-post-link"
+// NO-FILTER-NOT: intel_gpu_
+// NO-FILTER-SAME: {{$}}
+
+// The default GRF mode of xe-pvc is given per device in the compile-opts, so
+// ocloc applies it only to xe-pvc, also when the image is compiled for other
+// Intel GPUs too or for the IP version of xe-pvc.
+// RUN: llvm-offload-binary -o %t/pvc-group.pack \
+// RUN:   "--image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe-pvc-vg,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/pvc-group.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=GRF-GROUP
+// GRF-GROUP: ocloc" -output_no_suffix -spirv_input -device pvc,pvc-vg -device_options pvc -ze-intel-enable-auto-large-GRF-mode -output
+// GRF-GROUP: offload-wrapper: {{.*}} compile-opts: , link-opts: {{$}}
+// RUN: llvm-offload-binary -o %t/pvc-ip.pack \
+// RUN:   "--image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe_12.60.7,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/pvc-ip.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=GRF-IP
+// GRF-IP: ocloc" -output_no_suffix -spirv_input -device 12.60.7 -device_options pvc -ze-intel-enable-auto-large-GRF-mode -output
+// The compile-opts of an IGCA target kept as SPIR-V give the default GRF mode
+// of xe-pvc in the JIT spelling, which the SYCL runtime applies only on xe-pvc.
+// RUN: llvm-offload-binary -o %t/pvc-spirv.pack \
+// RUN:   "--image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,compile-opts=-ftarget-register-alloc-mode=pvc:-ze-intel-enable-auto-large-GRF-mode"
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/pvc-spirv.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=GRF-SPIRV
+// GRF-SPIRV-NOT: ocloc"
+// GRF-SPIRV: offload-wrapper: {{.*}}.spv, compile-opts: -ftarget-register-alloc-mode=pvc:-ze-intel-enable-auto-large-GRF-mode, link-opts: {{$}}
+
 // --no-offload-embed-virtual-arch drops the SPIR-V from the native binary.
 // RUN: llvm-offload-binary -o %t/no-embed.pack \
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,embed-virtual-arch=0
@@ -38,6 +80,13 @@
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
 // RUN:   %t/no-embed.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=NO-EMBED
 // NO-EMBED: ocloc" {{.*}}-device mtl-u -exclude_ir {{.*}}
+// RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
+// RUN:   %t/no-embed.pack -o %t/a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-EMBED-FILTER
+// NO-EMBED-FILTER: sycl-post-link"
+// NO-EMBED-FILTER-NOT: intel_gpu_
+// NO-EMBED-FILTER-SAME: {{$}}
 
 // Without Intel GPUs, the device code is kept as SPIR-V and specialization
 // constants are native.
