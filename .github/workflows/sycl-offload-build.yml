@@ -48,8 +48,8 @@ jobs:
       uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       with:
         repository: llvm/llvm-project
-        # llvm-project main as of Sep 28, 2026.
-        ref: bc4c516f6e324d147eaeea1bd7d58eb57d03a671
+        # llvm-project main as of Nov 13, 2026.
+        ref: 0b2ed8da1362f07aa5a381b35c3164c4b1e0df89
         persist-credentials: false
         path: llvm-project
 
