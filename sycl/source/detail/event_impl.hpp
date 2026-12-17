@@ -465,6 +465,10 @@ protected:
   bool MIsProfilingEnabled = false;
   // The event was created with the enable_profiling property; never changes.
   bool MCreatedWithProfiling = false;
+  // The backend event can record profiling timestamps. Unlike
+  // MIsProfilingEnabled, which says whether the current signal has profiling
+  // information, this is not reset by a signal on a non-profiling queue.
+  bool MHandleHasProfiling = false;
   bool MLowPower = false;
 
   std::weak_ptr<queue_impl> MWorkerQueue;
