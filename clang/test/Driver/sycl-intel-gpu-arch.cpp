@@ -56,6 +56,16 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe_12.60.7 -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PVC-NUMERIC-OPTS %s
 // CHK-PVC-NUMERIC-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe_12.60.7,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
+/// The default GRF mode is given for xe-pvc only, also when the image is
+/// compiled for other Intel GPUs too.
+// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc,xe-pvc-vg -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-PVC-GROUP-OPTS %s
+// CHK-PVC-GROUP-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe-pvc-vg,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"{{$}}
+// RUN: %clang --offload-new-driver -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc-vg -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-PVC-VG-OPTS %s
+// CHK-PVC-VG-OPTS: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc-vg"{{$}}
 
 /// -fsycl-fp64-conv-emu is kept for an IGCA target with Intel GPUs, which is
 /// compiled ahead of time, and ignored with a warning for an IGCA target alone.
