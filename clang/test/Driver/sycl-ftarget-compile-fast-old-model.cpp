@@ -8,7 +8,7 @@
 // RUN:   | FileCheck -check-prefix=TARGET_COMPILE_FAST_GEN %s
 
 // TARGET_COMPILE_FAST_GEN: ocloc{{.*}} "-output"
-// TARGET_COMPILE_FAST_GEN: "-options" "-igc_opts 'PartitionUnit=1,SubroutineThreshold=50000' -cl-uniform-work-group-size"
+// TARGET_COMPILE_FAST_GEN: "-options" "-igc_opts 'PartitionUnit=1,SubroutineThreshold=50000'"
 
 // RUN: %clang -### -target x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver \
 // RUN:    -ftarget-compile-fast %s 2>&1 \
