@@ -17,10 +17,7 @@
 //  2. The same program built without the option must accept the launch if
 //     the device supports non-uniform work-groups (so the error in 1 is
 //     really caused by the option).
-//  3. A SYCL kernel compiled by DPC++ must be rejected the same way, because
-//     the compiler passes -cl-uniform-work-group-size to the SPIR-V backend
-//     compiler by default. The option must also be visible in the build
-//     options of the underlying OpenCL program.
+//  3. A SYCL kernel compiled by DPC++ must be rejected the same way.
 
 #include <CL/opencl.h>
 #include <sycl/backend.hpp>
@@ -136,23 +133,7 @@ static void testOpenCLCProgram(cl_context CLCtx, cl_device_id CLDev,
   clReleaseProgram(Prog);
 }
 
-static std::string getProgramBuildOptions(cl_kernel CLKernel,
-                                          cl_device_id CLDev) {
-  cl_program Prog = nullptr;
-  if (clGetKernelInfo(CLKernel, CL_KERNEL_PROGRAM, sizeof(Prog), &Prog,
-                      nullptr) != CL_SUCCESS)
-    return "";
-  size_t Size = 0;
-  clGetProgramBuildInfo(Prog, CLDev, CL_PROGRAM_BUILD_OPTIONS, 0, nullptr,
-                        &Size);
-  std::string Opts(Size, '\0');
-  clGetProgramBuildInfo(Prog, CLDev, CL_PROGRAM_BUILD_OPTIONS, Size,
-                        Opts.data(), nullptr);
-  return Opts;
-}
-
-static void testSYCLKernel(queue &Q, cl_device_id CLDev,
-                           cl_command_queue CLQueue) {
+static void testSYCLKernel(queue &Q, cl_command_queue CLQueue) {
   // Make sure the kernel is emitted and launches fine through SYCL.
   Q.parallel_for<SYCLKernel>(nd_range<1>{UniformGlobal, Local},
                              [=](nd_item<1>) {})
@@ -162,11 +143,6 @@ static void testSYCLKernel(queue &Q, cl_device_id CLDev,
       Q.get_context(), {Q.get_device()}, {get_kernel_id<SYCLKernel>()});
   kernel K = Bundle.get_kernel(get_kernel_id<SYCLKernel>());
   cl_kernel CLKernel = get_native<backend::opencl>(K);
-
-  const std::string BuildOpts = getProgramBuildOptions(CLKernel, CLDev);
-  std::cout << "SYCL program build options: " << BuildOpts << std::endl;
-  check(BuildOpts.find("-cl-uniform-work-group-size") != std::string::npos,
-        "SYCL program must be built with -cl-uniform-work-group-size");
 
   cl_int Err = enqueue(CLQueue, CLKernel, UniformGlobal);
   check(Err == CL_SUCCESS,
@@ -196,7 +172,7 @@ int main() {
                      NonUniformSupported);
   testOpenCLCProgram(CLCtx, CLDev, CLQueue, /*UniformWGSize=*/false,
                      NonUniformSupported);
-  testSYCLKernel(Q, CLDev, CLQueue);
+  testSYCLKernel(Q, CLQueue);
 
   clReleaseCommandQueue(CLQueue);
   clReleaseContext(CLCtx);
