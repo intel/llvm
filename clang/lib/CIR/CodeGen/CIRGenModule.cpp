@@ -69,6 +69,7 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::iOS:
   case TargetCXXABI::WatchOS:
   case TargetCXXABI::Fuchsia:
+  case TargetCXXABI::GenericMIPS:
     // CreateCIRGenItaniumCXXABI switches also based on the CXXABIKind to get
     // the correct ABI type, which will be a sub-class of CIRGenCXXABI (or more
     // correctly, CIRGenItaniuMCXXABI).
@@ -76,7 +77,6 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::GenericMIPS:
   case TargetCXXABI::WebAssembly:
   case TargetCXXABI::XL:
     cgm.errorNYI("createCXXABI: C++ ABI kind");
@@ -4350,6 +4350,11 @@ void CIRGenModule::release() {
     getModule()->setAttr(
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
+
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
 
   // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
   // classic codegen sets with setCodeModel and setLargeDataThreshold.
