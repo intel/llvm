@@ -245,9 +245,10 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   exit(EXIT_FAILURE);
 }
 
-/// Create an extra user-specified \p OffloadFile.
+/// Create an extra user-specified \p OffloadFile and append it to \p Binaries.
 /// TODO: We should find a way to wrap these as libraries instead.
-Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
+Error addInputBitcodeLibrary(StringRef Input,
+                             SmallVectorImpl<OffloadFile> &Binaries) {
   auto [Device, Path] = StringRef(Input).split('=');
   auto [String, Arch] = Device.rsplit('-');
   auto [Kind, Triple] = String.split('-');
@@ -273,7 +274,8 @@ Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
   auto NewBinaryOrErr = OffloadBinary::create(*Binary);
   if (!NewBinaryOrErr)
     return NewBinaryOrErr.takeError();
-  return OffloadFile(std::move((*NewBinaryOrErr)[0]));
+  Binaries.emplace_back(std::move((*NewBinaryOrErr)[0]));
+  return Error::success();
 }
 
 std::string getExecutableDir(const char *Name) {
@@ -2102,12 +2104,8 @@ Error extractBundledObjects(StringRef Filename, const ArgList &Args,
           "sycl-" +
           (Triple.isSPIROrSPIRV() ? Triple.str() + "-" : Triple.str()) + "=" +
           ObjectFilePath);
-      auto Binary = getInputBitcodeLibrary(Arg);
-
-      if (!Binary)
-        return Binary.takeError();
-
-      Binaries.push_back(std::move(*Binary));
+      if (Error Err = addInputBitcodeLibrary(Arg, Binaries))
+        return Err;
     }
   }
   return Error::success();
@@ -3401,7 +3399,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       }
 
       // Old-model objects are detected by having been unbundled rather than
-      // extracted from an embedded OffloadBinary (see getInputBitcodeLibrary).
+      // extracted from an embedded OffloadBinary (see addInputBitcodeLibrary).
       // Only those need SPIR/SPIRV device libraries resolved here.
       bool NeedsDeviceLibResolution = llvm::any_of(Input, [](const auto &File) {
         return !File.getBinary()->getString("old-offload-model").empty();
