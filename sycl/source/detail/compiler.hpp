@@ -19,13 +19,21 @@
 ///
 #define __SYCL_DEVICE_BINARY_TARGET_UNKNOWN "<unknown>"
 /// SPIR-V 32-bit image <-> "spir", 32-bit OpenCL device
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV32 "spir"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR32 "spir"
 /// SPIR-V 64-bit image <-> "spir64", 64-bit OpenCL device
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64 "spir64"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR64 "spir64"
+/// When compiling with --offload-arch for IGCA targets, all images get the
+/// "spirv64" target regardless of their format (SPIR-V, native, archive,
+/// etc.). The runtime finds these images by their [SYCL/igca metadata]
+/// property set, not by the target, and handles them differently from
+/// "spir64" and "spir64_gen" images: they only match Level Zero GPUs that
+/// support their IGCA target or native code, and they are passed to Level Zero
+/// as is, which picks the sub-module that fits the device.
+#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64 "spirv64"
 /// Device-specific binary images produced from SPIR-V 64-bit <->
 /// various "spir64_*" triples for specific 64-bit OpenCL devices
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64 "spir64_x86_64"
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN "spir64_gen"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64 "spir64_x86_64"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN "spir64_gen"
 /// PTX 64-bit image <-> "nvptx64", 64-bit NVIDIA PTX device
 #define __SYCL_DEVICE_BINARY_TARGET_NVPTX64 "nvptx64"
 #define __SYCL_DEVICE_BINARY_TARGET_AMDGCN "amdgcn"
@@ -217,12 +225,12 @@ struct sycl_device_binary_struct {
   /// null-terminated string representation of the device's target architecture
   /// which holds one of:
   /// __SYCL_DEVICE_BINARY_TARGET_UNKNOWN - unknown
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV32 - general value for 32-bit OpenCL
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR32 - general value for 32-bit OpenCL
   /// devices
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV64 - general value for 64-bit OpenCL
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR64 - general value for 64-bit OpenCL
   /// devices
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64 - 64-bit OpenCL CPU device
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN - GEN GPU device (64-bit
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64 - 64-bit OpenCL CPU device
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN - GEN GPU device (64-bit
   /// OpenCL)
   const char *DeviceTargetSpec;
   /// a null-terminated string; target- and compiler-specific options

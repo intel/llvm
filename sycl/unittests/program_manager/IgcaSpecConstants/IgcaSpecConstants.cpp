@@ -87,16 +87,16 @@ static sycl::unittest::MockDeviceImage generateImage(const char *KernelName,
 
 static sycl::unittest::MockDeviceImage Imgs[] = {
     generateImage("IgcaSpecConsts_IgcaAot", SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                   /*IsIgcaModule=*/true),
     generateImage("IgcaSpecConsts_LegacyAot", SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                   /*IsIgcaModule=*/false),
     // A JIT-only module built in --offload-arch mode for several IGCA targets
     // is a native-format fat binary from ocloc, even though it holds only
     // SPIR-V sub-modules.
     generateImage("IgcaSpecConsts_IgcaJit", SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64,
                   /*IsIgcaModule=*/true)};
 static sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};
 
@@ -239,9 +239,10 @@ TEST(IgcaSpecConstants, NotNativeOnOpenCL) {
   sycl::unittest::UrMock<sycl::backend::opencl> Mock;
   setupCallbacks();
 
-  submitWithSpecConst<IgcaAotKernel>(80);
+  // --offload-arch modules only match Level Zero GPUs.
+  sycl::queue Q;
+  EXPECT_FALSE(sycl::is_compatible<IgcaAotKernel>(Q.get_device()));
   EXPECT_FALSE(PassedValue.has_value());
-  EXPECT_FALSE(isNativeInExecutableBundle<IgcaAotKernel>());
 }
 
 TEST(IgcaSpecConstants, LegacyAotStaysEmulated) {

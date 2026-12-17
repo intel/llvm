@@ -1244,6 +1244,24 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   // Add C++ include arguments, if needed.
   if (types::isCXX(Inputs[0].getType())) {
+
+    // We provide our own <meta> header since its contents are very
+    // compiler-specific: libstdc++'s version relies heavily on how
+    // GCC has chosen to implement most meta functions, i.e. GCC simply
+    // treats them as builtins, which we don't want to do.
+    //
+    // To make sure we always use our <meta> header irrespective of what
+    // STL we're using, we place it in a separate directory that is added
+    // first to the header search paths.
+    //
+    // Skip this if if either -nostdinc or -nobuiltininc is passed.
+    if (!Args.hasArg(options::OPT_nostdinc, options::OPT_nobuiltininc)) {
+      SmallString<128> ResourceDirInclude(D.ResourceDir);
+      llvm::sys::path::append(ResourceDirInclude, "include", "cxx");
+      CmdArgs.push_back("-internal-isystem");
+      CmdArgs.push_back(Args.MakeArgString(ResourceDirInclude));
+    }
+
     bool HasStdlibxxIsystem = Args.hasArg(options::OPT_stdlibxx_isystem);
     forAllAssociatedToolChains(
         C, JA, getToolChain(),
@@ -2921,8 +2939,9 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
                                  "+hasleoncasa", "+leonpwrpsr"})
                 // As in GNU as, these have all of the V8 instructions.
-                .Cases({"-Asparclite", "-Asparclet", "-Asparc86x"},
-                       {"-v8plus", "-v9", "+v8"})
+                .Cases({"-Asparclite", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8", "+sparclite"})
+                .Case("-Asparclet", {"-v8plus", "-v9", "+v8", "+sparclet"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
@@ -3947,13 +3966,14 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
   }
 
   const std::string &TripleStr = EffectiveTriple.getTriple();
+  const bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
   StringRef GuardValue;
   if (Arg *A = Args.getLastArg(options::OPT_mstack_protector_guard_EQ)) {
     GuardValue = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
         !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() &&
-        !EffectiveTriple.isSystemZ())
+        !EffectiveTriple.isSystemZ() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     // z/OS only supports the tls mode.
@@ -4000,7 +4020,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
           << A->getOption().getName() << GuardValue << "sysreg global";
       return;
     }
-    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC()) {
+    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC() || IsHexagon) {
       if (GuardValue != "tls" && GuardValue != "global") {
         D.Diag(diag::err_drv_invalid_value_with_suggestion)
             << A->getOption().getName() << GuardValue << "tls global";
@@ -4021,7 +4041,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
     StringRef Value = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
-        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC())
+        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     int Offset;
@@ -4379,7 +4399,8 @@ clang::driver::tools::getCXX20NamedModuleOutputPath(const ArgList &Args,
 }
 
 static bool RenderModulesOptions(Compilation &C, const Driver &D,
-                                 const ArgList &Args, const InputInfo &Input,
+                                 const ToolChain &TC, const ArgList &Args,
+                                 const InputInfo &Input,
                                  const InputInfo &Output, bool HaveStd20,
                                  ArgStringList &CmdArgs) {
   const bool IsCXX = types::isCXX(Input.getType());
@@ -4458,7 +4479,14 @@ static bool RenderModulesOptions(Compilation &C, const Driver &D,
     }
 
     Args.AddLastArg(CmdArgs, options::OPT_fimplicit_modules_lock_timeout_EQ);
+
+    // User keys come first, followed by the toolchain's.
+    Args.AddAllArgs(CmdArgs, options::OPT_fimplicit_modules_validation_key_EQ);
+    TC.addImplicitModulesValidationKeys(Args, CmdArgs);
   }
+  // The keys only affect implicitly built modules; don't warn about them when
+  // a build system passes them to every compile.
+  Args.ClaimAllArgs(options::OPT_fimplicit_modules_validation_key_EQ);
 
   if (HaveModules) {
     if (Args.hasFlag(options::OPT_fprebuilt_implicit_modules,
@@ -8878,7 +8906,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
        Std->containsValue("c++2d") || Std->containsValue("gnu++2d") ||
        Std->containsValue("c++latest") || Std->containsValue("gnu++latest"));
   bool HaveModules =
-      RenderModulesOptions(C, D, Args, Input, Output, HaveCxx20, CmdArgs);
+      RenderModulesOptions(C, D, TC, Args, Input, Output, HaveCxx20, CmdArgs);
 
   // -fdelayed-template-parsing is default when targeting MSVC.
   // Many old Windows SDK versions require this to parse.
@@ -12650,6 +12678,34 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       DeviceLibDir = llvm::sys::path::parent_path(*FullLibName);
     CmdArgs.push_back(Args.MakeArgString(
         Twine("-sycl-device-library-location=") + DeviceLibDir));
+
+    // SPIR/SPIR-V device code that was not linked with the default device
+    // libraries at compile time (old offloading model) is linked with them by
+    // clang-linker-wrapper. The options below select and locate them, whatever
+    // the SYCL targets of this link are.
+    if (!Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                      true))
+      CmdArgs.push_back("--sycl-no-offloadlib");
+    if (!Args.hasFlag(options::OPT_fsycl_instrument_device_code,
+                      options::OPT_fno_sycl_instrument_device_code, true))
+      CmdArgs.push_back("--sycl-no-instrument-device-code");
+    // The untranslated arguments still hold -Xarch_device, which is dropped
+    // from the host arguments of this job.
+    StringRef SanitizerKind = SYCL::getDeviceSanitizerKind(C.getInputArgs());
+    if (!SanitizerKind.empty())
+      CmdArgs.push_back(Args.MakeArgString(Twine("--sycl-device-sanitizer=") +
+                                           SanitizerKind));
+
+    // Both libraries are only built for spirv64-unknown-unknown.
+    SmallString<128> CompilerRTDir(D.ResourceDir);
+    llvm::sys::path::append(CompilerRTDir, "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(CompilerRTDir))
+      CmdArgs.push_back(
+          Args.MakeArgString(Twine("-sycl-compiler-rt-dir=") + CompilerRTDir));
+    SmallString<128> LibcDir(D.Dir);
+    llvm::sys::path::append(LibcDir, "..", "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(LibcDir))
+      CmdArgs.push_back(Args.MakeArgString(Twine("-sycl-libc-dir=") + LibcDir));
 
     if (C.getDriver().isSaveOffloadCodeEnabled()) {
       SmallString<128> DumpDir;

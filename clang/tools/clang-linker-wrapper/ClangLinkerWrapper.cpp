@@ -220,9 +220,10 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   exit(EXIT_FAILURE);
 }
 
-/// Create an extra user-specified \p OffloadFile.
+/// Create an extra user-specified \p OffloadFile and append it to \p Binaries.
 /// TODO: We should find a way to wrap these as libraries instead.
-Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
+Error addInputBitcodeLibrary(StringRef Input,
+                             SmallVectorImpl<OffloadFile> &Binaries) {
   auto [Device, Path] = StringRef(Input).split('=');
   auto [String, Arch] = Device.rsplit('-');
   auto [Kind, Triple] = String.split('-');
@@ -237,6 +238,10 @@ Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
   Image.TheOffloadKind = getOffloadKind(Kind);
   Image.StringData["triple"] = Triple;
   Image.StringData["arch"] = Arch;
+  // This helper is only used to wrap objects extracted via unbundling, i.e.
+  // old-model device code. Tag it so later SPIR/SPIRV device-library
+  // resolution knows it's needed here.
+  Image.StringData["old-offload-model"] = "1";
   Image.Image = std::move(*ImageOrError);
 
   std::unique_ptr<MemoryBuffer> Binary = MemoryBuffer::getMemBufferCopy(
@@ -244,7 +249,8 @@ Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
   auto NewBinaryOrErr = OffloadBinary::create(*Binary);
   if (!NewBinaryOrErr)
     return NewBinaryOrErr.takeError();
-  return OffloadFile(std::move((*NewBinaryOrErr)[0]));
+  Binaries.emplace_back(std::move((*NewBinaryOrErr)[0]));
+  return Error::success();
 }
 
 /// Return the option visibility for the last '--linker-flavor=' (default
@@ -2074,6 +2080,105 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
   return *OutFileOrErr;
 }
 
+/// Default SYCL device libraries of the SPIR/SPIR-V \p Triple device image.
+/// \p OclocDevices is the value of an ocloc "-device" option given for it.
+static SmallVector<StringRef, 16>
+getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
+                             StringRef OclocDevices) {
+  using namespace llvm::offloading;
+  assert(Triple.isSPIROrSPIRV() && "caller must only resolve default device "
+                                   "libs for SPIR/SPIR-V targets");
+  bool IsGen = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
+  // Device named by -fsycl-targets=intel_gpu_<device>, if any. Old offloading
+  // model bundle triples carry it as a 4th component, not as the arch.
+  StringRef GenDevice = Args.getLastArgValue(OPT_arch_EQ);
+  // TODO: Old-model objects for different devices (e.g. pvc and skl) share
+  // one link group, so only the first object's device is seen here. Link one
+  // image per device instead. See
+  // https://github.com/intel/llvm/issues/24160.
+  if (GenDevice.empty())
+    GenDevice = Triple.getEnvironmentName();
+
+  SYCLSPIRDeviceLibOptions LibOpts;
+  LibOpts.OffloadLib = !Args.hasArg(OPT_sycl_no_offloadlib);
+  LibOpts.InstrumentDeviceCode =
+      !Args.hasArg(OPT_sycl_no_instrument_device_code);
+  LibOpts.IsWindowsMSVC = Args.hasArg(OPT_sycl_is_windows_msvc_env);
+  // Every device this image is compiled for must support bfloat16 natively.
+  if (IsGen && !OclocDevices.empty()) {
+    SmallVector<StringRef, 4> Devices;
+    OclocDevices.split(Devices, ',');
+    LibOpts.NativeBFloat16 =
+        llvm::all_of(Devices, isSYCLOclocDeviceWithNativeBF16) &&
+        (GenDevice.empty() || isSYCLGenDeviceWithNativeBF16(GenDevice));
+  } else if (IsGen) {
+    LibOpts.NativeBFloat16 = isSYCLGenDeviceWithNativeBF16(GenDevice);
+  }
+  SmallVector<StringRef, 16> Libs;
+  llvm::append_range(Libs, getSYCLSPIRDeviceLibs(Triple, LibOpts));
+
+  // Device sanitizer libraries are not provided on Windows.
+  if (!LibOpts.IsWindowsMSVC) {
+    SYCLSanitizerAOTFamily Family = SYCLSanitizerAOTFamily::JIT;
+    if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+      Family = SYCLSanitizerAOTFamily::AOT_CPU;
+    else if (IsGen)
+      Family = GenDevice.empty()
+                   ? getSYCLSanitizerAOTFamilyForOclocDevices(OclocDevices)
+                   : getSYCLSanitizerAOTFamilyForGenDevice(GenDevice);
+    StringRef SanitizerLib = getSYCLDeviceSanitizerLib(
+        Args.getLastArgValue(OPT_sycl_device_sanitizer_EQ), Family);
+    if (!SanitizerLib.empty())
+      Libs.push_back(SanitizerLib);
+  }
+
+  // As in the driver, the compiler-rt builtins are for spirv64 only.
+  if (LibOpts.OffloadLib && Triple.isArch64Bit())
+    Libs.push_back("libc.bc");
+  if (LibOpts.OffloadLib && Triple.getArch() == llvm::Triple::spirv64)
+    Libs.push_back("libclang_rt.builtins.bc");
+
+  return Libs;
+}
+
+/// Locate the default SYCL device libraries of the SPIR/SPIR-V \p Triple
+/// device image. They are linked at compile time with the new offloading
+/// model, so the driver does not pass them via --bitcode-library=; device code
+/// compiled with the old offloading model still needs them.
+static SmallVector<std::string, 16>
+findDefaultSYCLDeviceLibs(const llvm::Triple &Triple, const ArgList &Args,
+                          StringRef OclocDevices) {
+  StringRef Locations[] = {
+      Args.getLastArgValue(OPT_sycl_device_library_location_EQ),
+      Args.getLastArgValue(OPT_sycl_libc_dir_EQ),
+      Args.getLastArgValue(OPT_sycl_compiler_rt_dir_EQ)};
+  SmallVector<std::string, 16> Found;
+  SmallVector<StringRef, 4> Missing;
+  for (StringRef LibName :
+       getDefaultSYCLDeviceLibNames(Triple, Args, OclocDevices)) {
+    bool IsFound = false;
+    for (StringRef Location : Locations) {
+      if (Location.empty())
+        continue;
+      SmallString<128> LibPath(Location);
+      llvm::sys::path::append(LibPath, LibName);
+      if ((IsFound = llvm::sys::fs::exists(LibPath))) {
+        Found.emplace_back(LibPath.str());
+        break;
+      }
+    }
+    // The builtins only exist if compiler-rt was built for spirv64.
+    if (!IsFound && LibName != "libclang_rt.builtins.bc")
+      Missing.push_back(LibName);
+  }
+  if (!Missing.empty())
+    WithColor::warning(errs(), LinkerExecutable)
+        << "SYCL device libraries not found for " << Triple.str() << ": "
+        << llvm::join(Missing, ", ")
+        << "; device code may have undefined functions\n";
+  return Found;
+}
+
 /// Link all SYCL device input files into a single LLVM IR file, then link
 /// with device library files specified via --bitcode-library option.
 ///
@@ -2087,9 +2192,11 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
 ///
 /// \param InputFiles List of LLVM IR device input files to link
 /// \param Args Command line arguments for linking and wrapping device code
+/// \param DefaultDeviceLibs Default device libraries to link in addition
 /// \return Path to the final linked device file
 static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
-                                      const ArgList &Args) {
+                                      const ArgList &Args,
+                                      ArrayRef<std::string> DefaultDeviceLibs) {
   // Non-RDC callers process one user module at a time. Only skip the user
   // module link; device-library resolution below is needed in both modes.
   assert((!Args.hasArg(OPT_no_sycl_rdc) || InputFiles.size() == 1) &&
@@ -2124,6 +2231,8 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
 
     DeviceLibFiles.emplace_back(LibraryPath.str());
   }
+
+  llvm::append_range(DeviceLibFiles, DefaultDeviceLibs);
 
   // ocloc compiles an IGCA target with Intel GPUs, so link the bfloat16
   // library now, native only if every GPU supports it. For SPIR-V images the
@@ -2290,12 +2399,8 @@ Error extractBundledObjects(StringRef Filename, const ArgList &Args,
           "sycl-" +
           (Triple.isSPIROrSPIRV() ? Triple.str() + "-" : Triple.str()) + "=" +
           ObjectFilePath);
-      auto Binary = getInputBitcodeLibrary(Arg);
-
-      if (!Binary)
-        return Binary.takeError();
-
-      Binaries.push_back(std::move(*Binary));
+      if (Error Err = addInputBitcodeLibrary(Arg, Binaries))
+        return Err;
     }
   }
   return Error::success();
@@ -3090,28 +3195,129 @@ createIGCAUberModules(ArrayRef<IGCATarget> Targets,
   return std::move(UberModules);
 }
 
+/// The backend options of the device code of a SYCL target.
+struct SYCLBackendOptions {
+  /// The options passed to the device backend compiler.
+  std::string Options;
+  /// Whether the user gave "-device <arch>" via -Xsycl-target-backend.
+  bool IsDevicePassedWithSyclTargetBackend = false;
+  /// The value of that "-device" option, if any.
+  std::string OclocDevices;
+};
+
+/// Returns the backend options of the \p Triple device code, from the
+/// image-embedded \p CompileLinkOptions and the CLI \p AOTDeviceArgs.
+static SYCLBackendOptions getSYCLBackendOptions(
+    const ArgList &LinkerArgs, const llvm::Triple &Triple,
+    const std::pair<std::string, std::string> &CompileLinkOptions,
+    ArrayRef<std::string> AOTDeviceArgs) {
+  // AOT tools (ocloc/opencl-aot) don't distinguish compile vs. link options,
+  // so combine both here for image-embedded options. CLI options for AOT
+  // are accepted only with the matching tool-specific mapping prefix.
+  // CompileLinkOptions holds image-embedded options as flat strings; mapped
+  // CLI options live separately in AOTDeviceArgs and are appended without
+  // re-splitting, preserving values with embedded spaces.
+  // FIXME: Concatenating compile-opts and link-opts into one flat string
+  // here means any "-options ..." wrapper already present in compile-opts
+  // (see SYCLToolChain::getSPIRVCompilationOptions) will swallow the
+  // appended link-opts into ocloc's -options value in addOclocOptions
+  // below. This is a symptom of -Xsycl-target-backend/-Xsycl-target-linker
+  // requiring us to parse and re-serialize ocloc's option syntax; consider
+  // deprecating and removing those options so backend/linker options can be
+  // forwarded as opaque tokens without this kind of string surgery.
+  SYCLBackendOptions Result;
+  // TODO: This isSPIRAOTImage() check must stay in sync with the equivalent
+  // check in linkAndWrapDeviceFiles() above, which decides whether CLI-supplied
+  // options for this triple go into AOTDeviceArgs (token vector) or get
+  // folded into CompileLinkOptions (flat string). Nothing enforces
+  // agreement between the two.
+  if (isSPIRAOTImage(LinkerArgs, Triple)) {
+    Result.Options = CompileLinkOptions.first;
+    if (!CompileLinkOptions.second.empty()) {
+      if (!Result.Options.empty())
+        Result.Options += ' ';
+      Result.Options += CompileLinkOptions.second;
+    }
+  } else {
+    Result.Options = CompileLinkOptions.first;
+  }
+
+  // Detect whether the user already specified "-device <arch>" via
+  // -Xsycl-target-backend, either embedded in the image string above or
+  // supplied on the CLI (AOTDeviceArgs). Split every source on spaces for
+  // this search (a single CLI token can still contain an embedded space,
+  // e.g. when clang-linker-wrapper is invoked directly rather than through
+  // the driver's tokenizing -Xsycl-target-backend handling); this does not
+  // affect how AOTDeviceArgs are forwarded to the backend tool's argv below,
+  // which keeps each token intact. StringRef::split() appends to its output
+  // vector, so accumulate tokens from both sources before searching.
+  //
+  // NOTE: this mirrors a separate "-device" detector on the driver side
+  // (Driver::getOffloadArchs in clang/lib/Driver/Driver.cpp, which scans the
+  // tokenized -Xsycl-target-backend argv for spir64_gen to pick the Arch
+  // forwarded to this tool). The two detectors operate on different data
+  // shapes (pre- vs. post-serialization) and aren't required to literally
+  // match today, but if -Xsycl-target-backend's "-device" syntax ever grows
+  // (e.g. comma-separated multi-device lists, already anticipated in a
+  // comment there) only one of the two may get updated, which can desync
+  // the Arch this tool receives from whether it thinks "-device" was
+  // explicit.
+  SmallVector<StringRef, 16> CompileArgsSplit;
+  StringRef(Result.Options).split(CompileArgsSplit, ' ');
+  for (StringRef Arg : AOTDeviceArgs)
+    Arg.split(CompileArgsSplit, ' ');
+  auto DeviceTok =
+      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device");
+  Result.IsDevicePassedWithSyclTargetBackend =
+      DeviceTok != CompileArgsSplit.end();
+  if (Result.IsDevicePassedWithSyclTargetBackend &&
+      std::next(DeviceTok) != CompileArgsSplit.end())
+    Result.OclocDevices = std::next(DeviceTok)->str();
+  return Result;
+}
+
+/// Returns the default device libraries to link into the device code of
+/// \p LinkerArgs. Only device code compiled with the old offloading model
+/// (\p NeedsDeviceLibResolution) still needs them.
+static SmallVector<std::string, 16> getDefaultSYCLDeviceLibs(
+    const ArgList &LinkerArgs,
+    const std::pair<std::string, std::string> &CompileLinkOptions,
+    ArrayRef<std::string> AOTDeviceArgs, bool NeedsDeviceLibResolution) {
+  const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
+  if (!Triple.isSPIROrSPIRV() || !NeedsDeviceLibResolution)
+    return {};
+  return findDefaultSYCLDeviceLibs(Triple, LinkerArgs,
+                                   getSYCLBackendOptions(LinkerArgs, Triple,
+                                                         CompileLinkOptions,
+                                                         AOTDeviceArgs)
+                                       .OclocDevices);
+}
+
 /// Links the device code of \p InputModules together with the device
-/// libraries. In "no-rdc" mode the translation units are kept separate, so one
-/// linked module is returned for every input module.
+/// libraries, including \p DefaultDeviceLibs. In "no-rdc" mode the translation
+/// units are kept separate, so one linked module is returned for every input
+/// module.
 ///
 /// \returns The list of linked modules.
 Expected<std::vector<StringRef>>
 linkSYCLDeviceModules(ArrayRef<StringRef> InputModules,
-                      const ArgList &LinkerArgs) {
+                      const ArgList &LinkerArgs,
+                      ArrayRef<std::string> DefaultDeviceLibs) {
   std::vector<StringRef> Modules;
   if (LinkerArgs.hasArg(OPT_no_sycl_rdc)) {
     // Keep user translation units independent, but resolve device libraries
     // for each one just as in the RDC pipeline.
     Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
     for (StringRef &Module : Modules) {
-      auto LinkedFile = sycl::linkDevice({Module}, LinkerArgs);
+      auto LinkedFile =
+          sycl::linkDevice({Module}, LinkerArgs, DefaultDeviceLibs);
       if (!LinkedFile)
         return LinkedFile.takeError();
       Module = *LinkedFile;
     }
   } else {
     Expected<StringRef> OutputOrErr =
-        sycl::linkDevice(InputModules, LinkerArgs);
+        sycl::linkDevice(InputModules, LinkerArgs, DefaultDeviceLibs);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
 
@@ -3141,66 +3347,8 @@ Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
     const SpecConstantIDRangeMapTy *IGCASpecConstantIDs = nullptr) {
   const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
 
-  // AOT tools (ocloc/opencl-aot) don't distinguish compile vs. link options,
-  // so combine both here for image-embedded options. CLI options for AOT
-  // are accepted only with the matching tool-specific mapping prefix.
-  // CompileLinkOptions holds image-embedded options as flat strings; mapped
-  // CLI options live separately in AOTDeviceArgs and are appended without
-  // re-splitting, preserving values with embedded spaces.
-  // FIXME: Concatenating compile-opts and link-opts into one flat string
-  // here means any "-options ..." wrapper already present in compile-opts
-  // (see SYCLToolChain::getSPIRVCompilationOptions) will swallow the
-  // appended link-opts into ocloc's -options value in addOclocOptions
-  // below. This is a symptom of -Xsycl-target-backend/-Xsycl-target-linker
-  // requiring us to parse and re-serialize ocloc's option syntax; consider
-  // deprecating and removing those options so backend/linker options can be
-  // forwarded as opaque tokens without this kind of string surgery.
-  std::string AOTOptions;
-  // TODO: This isSPIRAOTImage() check must stay in sync with the equivalent
-  // check in linkAndWrapDeviceFiles() above, which decides whether CLI-supplied
-  // options for this triple go into AOTDeviceArgs (token vector) or get
-  // folded into CompileLinkOptions (flat string). Nothing enforces
-  // agreement between the two.
-  if (isSPIRAOTImage(LinkerArgs, Triple)) {
-    AOTOptions = CompileLinkOptions.first;
-    if (!CompileLinkOptions.second.empty()) {
-      if (!AOTOptions.empty())
-        AOTOptions += ' ';
-      AOTOptions += CompileLinkOptions.second;
-    }
-  }
-  StringRef BackendOptions = isSPIRAOTImage(LinkerArgs, Triple)
-                                 ? StringRef(AOTOptions)
-                                 : StringRef(CompileLinkOptions.first);
-
-  // Detect whether the user already specified "-device <arch>" via
-  // -Xsycl-target-backend, either embedded in the image string above or
-  // supplied on the CLI (AOTDeviceArgs). Split every source on spaces for
-  // this search (a single CLI token can still contain an embedded space,
-  // e.g. when clang-linker-wrapper is invoked directly rather than through
-  // the driver's tokenizing -Xsycl-target-backend handling); this does not
-  // affect how AOTDeviceArgs are forwarded to the backend tool's argv below,
-  // which keeps each token intact. StringRef::split() appends to its output
-  // vector, so accumulate tokens from both sources before searching.
-  //
-  // NOTE: this mirrors a separate "-device" detector on the driver side
-  // (Driver::getOffloadArchs in clang/lib/Driver/Driver.cpp, which scans the
-  // tokenized -Xsycl-target-backend argv for spir64_gen to pick the Arch
-  // forwarded to this tool). The two detectors operate on different data
-  // shapes (pre- vs. post-serialization) and aren't required to literally
-  // match today, but if -Xsycl-target-backend's "-device" syntax ever grows
-  // (e.g. comma-separated multi-device lists, already anticipated in a
-  // comment there) only one of the two may get updated, which can desync
-  // the Arch this tool receives from whether it thinks "-device" was
-  // explicit.
-  SmallVector<StringRef, 16> CompileArgsSplit;
-  BackendOptions.split(CompileArgsSplit, ' ');
-  for (StringRef Arg : AOTDeviceArgs)
-    Arg.split(CompileArgsSplit, ' ');
-  bool IsDevicePassedWithSyclTargetBackend =
-      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device") !=
-      CompileArgsSplit.end();
-
+  SYCLBackendOptions BackendOpts = getSYCLBackendOptions(
+      LinkerArgs, Triple, CompileLinkOptions, AOTDeviceArgs);
   std::vector<module_split::SplitModule> OutputModules;
   // TODO: parallelization of the loop below would lead to big performance
   // improvement.
@@ -3208,10 +3356,11 @@ Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
     // Note: sycl-post-link can produce more modules than incoming due to module
     // split.
     Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-        postLinkProcessModule(
-            Module, LinkerArgs, Triple, CompileLinkOptions, AOTDeviceArgs,
-            BackendOptions, IsDevicePassedWithSyclTargetBackend,
-            WrappedOutputCallback, IGCASlicesFile, IGCASpecConstantIDs);
+        postLinkProcessModule(Module, LinkerArgs, Triple, CompileLinkOptions,
+                              AOTDeviceArgs, BackendOpts.Options,
+                              BackendOpts.IsDevicePassedWithSyclTargetBackend,
+                              WrappedOutputCallback, IGCASlicesFile,
+                              IGCASpecConstantIDs);
     if (!ModulesOrErr)
       return ModulesOrErr.takeError();
 
@@ -3230,14 +3379,20 @@ Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
 /// \p WrappedOutputCallback allows to save output modules early for
 /// -fsycl-embed-ir case.
 ///
+/// \p NeedsDeviceLibResolution is set for device code compiled with the old
+/// offloading model, see getDefaultSYCLDeviceLibs.
+///
 /// \returns A list of split modules.
 Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
     const std::pair<std::string, std::string> &CompileLinkOptions,
     ArrayRef<std::string> AOTDeviceArgs,
-    function_ref<void(StringRef)> WrappedOutputCallback) {
-  Expected<std::vector<StringRef>> ModulesOrErr =
-      linkSYCLDeviceModules(InputModules, LinkerArgs);
+    function_ref<void(StringRef)> WrappedOutputCallback,
+    bool NeedsDeviceLibResolution) {
+  Expected<std::vector<StringRef>> ModulesOrErr = linkSYCLDeviceModules(
+      InputModules, LinkerArgs,
+      getDefaultSYCLDeviceLibs(LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
+                               NeedsDeviceLibResolution));
   if (!ModulesOrErr)
     return ModulesOrErr.takeError();
   return postLinkSYCLDeviceModules(*ModulesOrErr, LinkerArgs,
@@ -3516,15 +3671,12 @@ wrapDeviceImages(ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
             M, BuffersToWrap.front(), offloading::getOffloadEntryArray(M)))
       return std::move(Err);
     break;
-  case OFK_SYCL: {
-    // TODO: fill these options once the Driver supports them.
-    offloading::SYCLJITOptions Options;
+  case OFK_SYCL:
     if (Error Err = offloading::wrapSYCLBinaries(
-            M, BuffersToWrap.front(), Options,
+            M, BuffersToWrap.front(),
             /*IsFinalizedImage=*/Args.hasArg(OPT_relocatable)))
       return std::move(Err);
     break;
-  }
   default:
     return createStringError(getOffloadKindName(Kind) +
                              " wrapping is not supported");
@@ -4056,11 +4208,22 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         InputFiles.emplace_back(*FileNameOrErr);
       }
 
+      // Old-model objects are detected by having been unbundled rather than
+      // extracted from an embedded OffloadBinary (see addInputBitcodeLibrary).
+      // Only those need SPIR/SPIRV device libraries resolved here.
+      bool NeedsDeviceLibResolution = llvm::any_of(Input, [](const auto &File) {
+        return !File.getBinary()->getString("old-offload-model").empty();
+      });
+
       // The device images of all IGCA targets are organized into vertical
       // slices once every target is linked, so only the linking is done here.
       if (!OutputSYCLBIN && sycl::isIGCATarget(LinkerArgs)) {
         Expected<std::vector<StringRef>> LinkedModulesOrErr =
-            sycl::linkSYCLDeviceModules(InputFiles, LinkerArgs);
+            sycl::linkSYCLDeviceModules(
+                InputFiles, LinkerArgs,
+                sycl::getDefaultSYCLDeviceLibs(LinkerArgs, CompileLinkOptions,
+                                               AOTDeviceArgs,
+                                               NeedsDeviceLibResolution));
         if (!LinkedModulesOrErr)
           return LinkedModulesOrErr.takeError();
 
@@ -4095,9 +4258,9 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         IGCATargets.push_back(std::move(Target));
       } else {
         Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-            sycl::runSYCLOffloadingPipeline(InputFiles, LinkerArgs,
-                                            CompileLinkOptions, AOTDeviceArgs,
-                                            AppendImageToWrapperOutput);
+            sycl::runSYCLOffloadingPipeline(
+                InputFiles, LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
+                AppendImageToWrapperOutput, NeedsDeviceLibResolution);
         if (!ModulesOrErr)
           return ModulesOrErr.takeError();
 

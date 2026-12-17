@@ -1273,8 +1273,11 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementTypeHelper(
       if (AsArgIt != ResTypeByArg.end())
         Ty = deduceElementTypeHelper(CI->getArgOperand(AsArgIt->second),
                                      Visited, UnknownElemTypeI8);
-      else if (Type *KnownRetTy = GR->findDeducedElementType(CalledF))
-        Ty = KnownRetTy;
+      // CalledF is a pointer to a function, so its deduced element type is its
+      // function type. The pointee type of the pointer it returns is stored
+      // separately, as its return type.
+      else if (const TypedPointerType *KnownRetTy = GR->findReturnType(CalledF))
+        Ty = KnownRetTy->getElementType();
     }
   }
 
@@ -1514,12 +1517,15 @@ bool SPIRVEmitIntrinsicsImpl::deduceOperandElementTypeFunctionRet(
     Instruction *I, SmallPtrSetImpl<Instruction *> *IncompleteRets,
     const SmallPtrSetImpl<Value *> *AskOps, bool IsPostprocessing,
     Type *&KnownElemTy, Value *Op, Function *F) {
-  KnownElemTy = GR->findDeducedElementType(F);
-  if (KnownElemTy)
+  // F is a pointer to a function, so its deduced element type is its function
+  // type. The pointee type of the pointer it returns is stored separately, as
+  // its return type.
+  if (const TypedPointerType *RetTy = GR->findReturnType(F)) {
+    KnownElemTy = RetTy->getElementType();
     return false;
+  }
   if (Type *OpElemTy = GR->findDeducedElementType(Op)) {
     OpElemTy = normalizeType(OpElemTy, CanUseAnyVectorRank);
-    GR->addDeducedElementType(F, OpElemTy);
     GR->addReturnType(
         F, TypedPointerType::get(OpElemTy,
                                  getPointerAddressSpace(F->getReturnType())));
@@ -1540,7 +1546,7 @@ bool SPIRVEmitIntrinsicsImpl::deduceOperandElementTypeFunctionRet(
     }
     // Non-recursive update of types in the function uncomplete returns.
     // This may happen just once per a function, the latch is a pair of
-    // findDeducedElementType(F) / addDeducedElementType(F, ...).
+    // findReturnType(F) / addReturnType(F, ...).
     // With or without the latch it is a non-recursive call due to
     // IncompleteRets set to nullptr in this call.
     if (IncompleteRets)
@@ -1822,7 +1828,7 @@ void SPIRVEmitIntrinsicsImpl::replaceMemInstrUses(Instruction *Old,
       llvm_unreachable("illegal aggregate intrinsic user");
     }
   }
-  New->copyMetadata(*Old);
+  New->setAAMetadata(Old->getAAMetadata());
   GR->removeAssignPtrTypeInstr(Old); // Old's address could be re-used.
   TypeValidated.erase(Old);
   Old->eraseFromParent();
@@ -1962,15 +1968,22 @@ void SPIRVEmitIntrinsicsImpl::insertCompositeAggregateArms(Instruction *I,
   }
 }
 
+// Return null of the target type if V is `addrspacecast(null)`.
+static ConstantPointerNull *foldNullAddrSpaceCast(Value *V) {
+  if (auto *CE = dyn_cast<ConstantExpr>(V);
+      CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
+      isa<ConstantPointerNull>(CE->getOperand(0)))
+    return ConstantPointerNull::get(cast<PointerType>(CE->getType()));
+  return nullptr;
+}
+
 // Lower a constant aggregate member to null in the target address space
 // if it's `addrspacecast(null)`, and nested `undef/poison` because they're
 // missed in `preprocessUndefsAndPoisons()`.
 Value *SPIRVEmitIntrinsicsImpl::lowerCompositeMember(Value *Op, IRBuilder<> &B,
                                                      bool HasPoisonExt) {
-  if (auto *CE = dyn_cast<ConstantExpr>(Op);
-      CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
-      isa<ConstantPointerNull>(CE->getOperand(0)))
-    return ConstantPointerNull::get(cast<PointerType>(CE->getType()));
+  if (ConstantPointerNull *Null = foldNullAddrSpaceCast(Op))
+    return Null;
   if (isa<UndefValue>(Op))
     if (Value *Repl = lowerUndefOrPoison(Op, B, HasPoisonExt))
       return Repl;
@@ -2922,7 +2935,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitStoreInst(StoreInst &I) {
   }
   Instruction *NewI = B.CreateIntrinsicWithoutFolding(
       IntrinsicId, {I.getValueOperand()->getType(), PtrOp->getType()}, Args);
-  NewI->copyMetadata(I);
+  NewI->setAAMetadata(I.getAAMetadata());
   I.eraseFromParent();
   return NewI;
 }
@@ -3227,6 +3240,8 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
   Constant *Init = nullptr;
   if (hasInitializer(&GV, *STI)) {
     Init = GV.getInitializer();
+    if (ConstantPointerNull *Null = foldNullAddrSpaceCast(Init))
+      Init = Null;
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
       bool UsePoison =
@@ -3985,11 +4000,13 @@ void SPIRVEmitIntrinsicsImpl::applyDemangledPtrArgTypes(IRBuilder<> &B) {
         if (!Ref)
           continue;
         Function *RefF = Ref->getCalledFunction();
+        // RefF is a pointer to a function, so its deduced element type is its
+        // function type. The pointee type of the pointer it returns is stored
+        // separately, as its return type.
         if (!RefF || !isPointerTy(RefF->getReturnType()) ||
-            GR->findDeducedElementType(RefF))
+            GR->findReturnType(RefF))
           continue;
         ElemTy = normalizeType(ElemTy, CanUseAnyVectorRank);
-        GR->addDeducedElementType(RefF, ElemTy);
         GR->addReturnType(
             RefF, TypedPointerType::get(
                       ElemTy, getPointerAddressSpace(RefF->getReturnType())));

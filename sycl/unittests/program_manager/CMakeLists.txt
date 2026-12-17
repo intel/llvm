@@ -18,6 +18,7 @@ add_sycl_unittest(ProgramManagerTests OBJECT
   UnregisteredKernel.cpp
   IgcaModuleSelection.cpp
   PerTargetPropertySets.cpp
+  Spirv64Target.cpp
 )
 endif()
 

@@ -271,7 +271,7 @@ RTDeviceBinaryImage::RTDeviceBinaryImage(sycl_device_binary Bin) {
 
   // Only images built in --offload-arch mode can have per-target sets, so the
   // set names of all other images are not inspected.
-  if (isIgcaModule()) {
+  if (isIgcaImage()) {
     for (sycl_device_binary_property_set PS = Bin->PropertySetsBegin;
          PS != Bin->PropertySetsEnd; ++PS) {
       std::optional<PerTargetSetName> Name = splitPerTargetSetName(PS->Name);
@@ -340,7 +340,7 @@ std::unique_ptr<sycl_device_binary_struct> CreateDefaultDynBinary(
   Bin->Format = ur::getBinaryImageFormat(Bin->BinaryStart, DataSize);
   switch (Bin->Format) {
   case SYCL_DEVICE_BINARY_TYPE_SPIRV:
-    Bin->DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIRV64;
+    Bin->DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_SPIR64;
     break;
   default:
     Bin->DeviceTargetSpec = __SYCL_DEVICE_BINARY_TARGET_UNKNOWN;

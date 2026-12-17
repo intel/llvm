@@ -95,7 +95,7 @@ TEST(PerTargetPropertySets, SplitPerTargetSetName) {
 TEST(PerTargetPropertySets, ParsesPerTargetSets) {
   TestImage Image{makeIgcaProps()};
   const RTDeviceBinaryImage &Img = Image.get();
-  ASSERT_TRUE(Img.isIgcaModule());
+  ASSERT_TRUE(Img.isIgcaImage());
 
   const auto &Sets = Img.getPerTargetPropertySets();
   ASSERT_EQ(Sets.size(), 3u);
@@ -164,7 +164,7 @@ TEST(PerTargetPropertySets, IgnoredWithoutIgcaMarker) {
   TestImage Image{std::move(Props)};
   const RTDeviceBinaryImage &Img = Image.get();
 
-  EXPECT_FALSE(Img.isIgcaModule());
+  EXPECT_FALSE(Img.isIgcaImage());
   EXPECT_TRUE(Img.getPerTargetPropertySets().empty());
   EXPECT_TRUE(Img.getPerTargetPropertySet(DevReqs, "igca_10").empty());
   // Only the flat set is consulted.

@@ -174,6 +174,9 @@ public:
 
   virtual ~RTDeviceBinaryImage() {}
 
+  /// Returns true for an image built with --offload-arch for an IGCA target.
+  bool isIgcaImage() const { return !IgcaMetadata.empty(); }
+
   /// Returns true if specialization constant values can be passed to the
   /// backend when a program is created from this image on \p Backend.
   ///
@@ -184,7 +187,7 @@ public:
   /// next to it when non-default values are passed.
   bool supportsSpecConstants(backend Backend) const {
     return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV ||
-           (!IgcaMetadata.empty() && Backend == backend::ext_oneapi_level_zero);
+           (isIgcaImage() && Backend == backend::ext_oneapi_level_zero);
   }
 
   const sycl_device_binary_struct &getRawData() const { return *get(); }
@@ -283,10 +286,6 @@ public:
   const PropertyRange &getMiscProperties() const { return Misc; }
   const PropertyRange &getIgcaMetadata() const { return IgcaMetadata; }
 
-  /// Returns true if the image was built in --offload-arch mode and contains
-  /// one or more IGCA target sub-modules.
-  bool isIgcaModule() const { return IgcaMetadata.isAvailable(); }
-
   /// A property set that holds values for a single IGCA target.
   struct PerTargetPropertySet {
     PerTargetSetName Name;
@@ -294,7 +293,7 @@ public:
   };
 
   /// Returns all per-target property sets of the image, in image order. Empty
-  /// unless isIgcaModule() is true.
+  /// unless isIgcaImage() is true.
   const std::vector<PerTargetPropertySet> &getPerTargetPropertySets() const {
     return PerTargetPropertySets;
   }
