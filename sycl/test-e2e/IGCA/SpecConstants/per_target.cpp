@@ -6,14 +6,16 @@
 // constants must keep distinct IDs although each target uses only one.
 // With xe-pvc, the compute code is native code; set values make Level Zero
 // rebuild it from the embedded IR.
+// The kernels of spec_constants.hpp read every constant, so the builds split per
+// kernel to keep them out of this kernel's modules.
 
 // REQUIRES: level_zero, ocloc, aspect-ext_intel_igca
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
-// RUN: %{igca} --offload-arch=igca_10,igca_20c -DIGCA_TARGETS='"igca_10,igca_20c"' %s -o %t1.out
+// RUN: %{igca} --offload-arch=igca_10,igca_20c -fsycl-device-code-split=per_kernel -DIGCA_TARGETS='"igca_10,igca_20c"' %s -o %t1.out
 // RUN: %{run} %t1.out
-// RUN: %{igca} --offload-arch=igca_10,xe-pvc -DIGCA_TARGETS='"igca_10,igca_20ca"' %s -o %t2.out
+// RUN: %{igca} --offload-arch=igca_10,xe-pvc -fsycl-device-code-split=per_kernel -DIGCA_TARGETS='"igca_10,igca_20ca"' %s -o %t2.out
 // RUN: %{run} %t2.out
 
 #include "../Inputs/igca_common.hpp"
