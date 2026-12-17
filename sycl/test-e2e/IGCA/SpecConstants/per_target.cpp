@@ -6,8 +6,8 @@
 // constants must keep distinct IDs although each target uses only one.
 // With xe-pvc, the compute code is native code; set values make Level Zero
 // rebuild it from the embedded IR.
-// The kernels of spec_constants.hpp read every constant, so the builds split per
-// kernel to keep them out of this kernel's modules.
+// The kernels of spec_constants.hpp read every constant, so the builds split
+// per kernel to keep them out of this kernel's modules.
 
 // REQUIRES: level_zero, ocloc, aspect-ext_intel_igca
 // UNSUPPORTED: true
