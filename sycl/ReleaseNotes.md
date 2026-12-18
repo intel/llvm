@@ -17,6 +17,12 @@
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
 
+### SYCL Library
+
+- Fixed `command_end` profiling info being earlier than `command_start` for
+  commands with equal profiling time stamps in the Level Zero v1 adapter on
+  devices with a 64-bit timestamp counter. intel/llvm#24223
+
 ### Component A
 
 - Improved handling of ... intel/llvm#pr
