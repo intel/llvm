@@ -246,10 +246,6 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
 }
 
 /// Create an extra user-specified \p OffloadFile and append it to \p Binaries.
-/// The file is appended directly instead of being returned as an
-/// Expected<OffloadFile>: GCC at -O3 miscompiles moving the value out of that
-/// Expected (it keeps a stale copy of the moved-from pointer for the
-/// destructor), which frees the binary while \p Binaries still refers to it.
 /// TODO: We should find a way to wrap these as libraries instead.
 Error addInputBitcodeLibrary(StringRef Input,
                              SmallVectorImpl<OffloadFile> &Binaries) {
@@ -2449,6 +2445,17 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     return SplitModulesOrErr.takeError();
 
   std::vector<module_split::SplitModule> &SplitModules = *SplitModulesOrErr;
+  // Mark the device images compiled for an IGCA target, so that the SYCL RT
+  // can distinguish them from regular images. Doing it here covers every
+  // consumer of the split modules: the wrapped images, --emit-fatbin-only and
+  // --syclbin.
+  if (clang::StringToOffloadArch(LinkerArgs.getLastArgValue(OPT_arch_EQ))
+          .isIntelIGCA())
+    // TODO: Switch to isIntelGPUVirtualArch() once it is pulled down from
+    // llvm-project.
+    for (module_split::SplitModule &M : SplitModules)
+      M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
+                       "isIgcaModule", static_cast<uint32_t>(1));
   if ((Triple.isNVPTX() || Triple.isAMDGCN()) &&
       LinkerArgs.hasArg(OPT_sycl_embed_ir)) {
     // When compiling for Nvidia/AMD devices and the user requested the
