@@ -8120,6 +8120,12 @@ static bool hasSameCudaAttrs(const FunctionDecl *A, const FunctionDecl *B) {
   return true; // unattributed and __host__ functions are the same.
 }
 
+static bool hasSameSYCLAttrs(const FunctionDecl *A, const FunctionDecl *B) {
+  if (!A->getASTContext().getLangOpts().isSYCL())
+    return true;
+  return A->hasAttr<SYCLDeviceOnlyAttr>() == B->hasAttr<SYCLDeviceOnlyAttr>();
+}
+
 /// Determine whether the attributes we can overload on are identical for A and
 /// B. Will ignore any overloadable attrs represented in the type of A and B.
 static bool hasSameOverloadableAttrs(const FunctionDecl *A,
@@ -8150,7 +8156,7 @@ static bool hasSameOverloadableAttrs(const FunctionDecl *A,
     if (Cand1ID != Cand2ID)
       return false;
   }
-  return hasSameCudaAttrs(A, B);
+  return hasSameCudaAttrs(A, B) && hasSameSYCLAttrs(A, B);
 }
 
 bool ASTContext::isSameEntity(const NamedDecl *X, const NamedDecl *Y) const {
