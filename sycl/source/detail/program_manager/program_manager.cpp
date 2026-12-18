@@ -1369,17 +1369,10 @@ const RTDeviceBinaryImage *getBinImageFromMultiMap(
   if (DeviceFilteredImgs.empty())
     return nullptr;
 
-  // Level Zero picks the sub-module of an IGCA image that fits the device, and
-  // urDeviceSelectBinary does not know the target of IGCA images.
-  // An IGCA image is preferred over all other images here, even over a legacy
-  // image with native code for the device. This is only safe because
-  // doesImageTargetMatchDevice has already dropped the IGCA images that are
-  // not compatible with the device.
-  // TODO: Until doesImageTargetMatchDevice checks compatibility with
-  // zeModuleCheckCompatibility, an IGCA image may be selected even if Level
-  // Zero cannot load it on the device. Also, an IGCA image that Level Zero has
-  // to recompile from IL is still preferred over a legacy image with native
-  // code.
+  // A kernel compiled with --offload-arch is defined in exactly one IGCA
+  // image, and in no legacy image. Pass it to Level Zero as is: it picks the
+  // sub-module that fits the device. urDeviceSelectBinary does not know the
+  // target of IGCA images.
   auto IgcaImgIt = std::find_if(
       DeviceFilteredImgs.begin(), DeviceFilteredImgs.end(),
       [](const RTDeviceBinaryImage *Img) { return Img->isIgcaImage(); });
@@ -3637,18 +3630,47 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
   return {};
 }
 
+// Checks with urDeviceCheckBinaryCompatibilityExp, i.e.
+// zeModuleCheckCompatibility on Level Zero, whether the driver can load an IGCA
+// image on the device: the image has native code for the device, or IL whose
+// IGCA target the device supports.
+static bool isIgcaImageCompatibleWithDevice(const RTDeviceBinaryImage &Img,
+                                            const device_impl &DevImpl) {
+  return Img.getOrComputeCompatibility(DevImpl.getHandleRef(), [&]() {
+    CheckAndDecompressImage(&Img);
+    const sycl_device_binary_struct &RawImg = Img.getRawData();
+    const ur_exp_device_binary_format_t Format =
+        Img.getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV
+            ? UR_EXP_DEVICE_BINARY_FORMAT_IL
+            : UR_EXP_DEVICE_BINARY_FORMAT_NATIVE;
+    ur_bool_t IsCompatible = false;
+    ur_result_t Error =
+        DevImpl.getAdapter()
+            .call_nocheck<UrApiKind::urDeviceCheckBinaryCompatibilityExp>(
+                DevImpl.getHandleRef(), Format, RawImg.BinaryStart,
+                Img.getSize(), &IsCompatible);
+    if (Error == UR_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+        Error == UR_RESULT_ERROR_INVALID_BINARY)
+      return false;
+    if (Error != UR_RESULT_SUCCESS)
+      throw detail::set_ur_error(
+          exception(make_error_code(errc::runtime),
+                    "Failed to check whether an IGCA device image is "
+                    "compatible with device \"" +
+                        DevImpl.get_info<info::device::name>() +
+                        "\": " + codeToString(Error)),
+          Error);
+    return static_cast<bool>(IsCompatible);
+  });
+}
+
 bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
                                 const device_impl &DevImpl) {
-  // TODO: Also check with zeModuleCheckCompatibility that the device supports
-  // the IGCA target and the native code of the image, once UR exposes it.
-  // Alternatively, the compiler could record properties of the image in
-  // [SYCL/igca metadata], e.g. the IGCA targets of its sub-modules and whether
-  // IL is embedded, for the runtime to compare with the device. That is
-  // worse than zeModuleCheckCompatibility, though: it duplicates the driver's
-  // own compatibility rules in the runtime, and they can get out of sync.
+  // Only Level Zero can load IGCA images; skip decompressing the image for
+  // the check on other backends.
   if (Img.isIgcaImage())
-    return DevImpl.is_gpu() &&
-           DevImpl.getBackend() == sycl::backend::ext_oneapi_level_zero;
+    return DevImpl.getBackend() == sycl::backend::ext_oneapi_level_zero &&
+           isIgcaImageCompatibleWithDevice(Img, DevImpl);
 
   auto PropRange = Img.getDeviceRequirements();
   auto PropIt =

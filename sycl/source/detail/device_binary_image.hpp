@@ -21,6 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <string_view>
+#include <unordered_map>
 
 namespace sycl {
 inline namespace _V1 {
@@ -156,6 +157,21 @@ public:
 
   /// Returns true for an image built with --offload-arch for an IGCA target.
   bool isIgcaImage() const { return !IgcaMetadata.empty(); }
+
+  /// Returns the cached result of checking whether the image is compatible
+  /// with the device, computing it with Check on first use for the device.
+  template <typename CheckFuncT>
+  bool getOrComputeCompatibility(ur_device_handle_t Device,
+                                 CheckFuncT Check) const {
+    std::lock_guard<std::mutex> Lock(MCompatibilityCache->Mutex);
+    auto &Results = MCompatibilityCache->Results;
+    if (auto It = Results.find(Device); It != Results.end())
+      return It->second;
+    // Only cache the result once Check has returned, as it may throw.
+    bool IsCompatible = Check();
+    Results.emplace(Device, IsCompatible);
+    return IsCompatible;
+  }
 
   bool supportsSpecConstants() const {
     return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV;
@@ -308,6 +324,15 @@ private:
   mutable std::unique_ptr<std::once_flag> MIdQueriesRangeFlag =
       std::make_unique<std::once_flag>();
   mutable uint32_t MIdQueriesRange = 0;
+
+  // Results of getOrComputeCompatibility per device. Wrapped in a
+  // std::unique_ptr, as std::mutex is not movable.
+  struct CompatibilityCache {
+    std::mutex Mutex;
+    std::unordered_map<ur_device_handle_t, bool> Results;
+  };
+  mutable std::unique_ptr<CompatibilityCache> MCompatibilityCache =
+      std::make_unique<CompatibilityCache>();
 };
 
 // Dynamically allocated device binary image, which de-allocates its binary
