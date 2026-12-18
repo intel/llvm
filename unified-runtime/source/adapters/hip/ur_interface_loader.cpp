@@ -317,6 +317,8 @@ UR_DLLEXPORT ur_result_t UR_APICALL urGetDeviceExpProcAddrTable(
   if (UR_RESULT_SUCCESS != result) {
     return result;
   }
+  pDdiTable->pfnCheckBinaryCompatibilityExp =
+      urDeviceCheckBinaryCompatibilityExp;
   pDdiTable->pfnWaitExp = urDeviceWaitExp;
   return UR_RESULT_SUCCESS;
 }

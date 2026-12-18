@@ -43,6 +43,9 @@ ur_result_t urDeviceGetGlobalTimestamps(::ur_device_handle_t hDeviceOpque,
                                         uint64_t *pDeviceTimestamp,
                                         uint64_t *pHostTimestamp);
 ur_result_t urDeviceWaitExp(::ur_device_handle_t hDeviceOpque);
+ur_result_t urDeviceCheckBinaryCompatibilityExp(
+    ::ur_device_handle_t hDeviceOpque, ur_exp_device_binary_format_t Format,
+    const void *pBinary, size_t Size, ur_bool_t *pIsCompatible);
 
 // Platform
 ur_result_t urPlatformGet(::ur_adapter_handle_t hAdapterOpque,

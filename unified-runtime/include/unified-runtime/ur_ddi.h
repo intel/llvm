@@ -2326,12 +2326,19 @@ typedef ur_result_t(UR_APICALL *ur_pfnGetDeviceProcAddrTable_t)(
     ur_api_version_t, ur_device_dditable_t *);
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Function-pointer for urDeviceCheckBinaryCompatibilityExp
+typedef ur_result_t(UR_APICALL *ur_pfnDeviceCheckBinaryCompatibilityExp_t)(
+    ur_device_handle_t, ur_exp_device_binary_format_t, const void *, size_t,
+    ur_bool_t *);
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Function-pointer for urDeviceWaitExp
 typedef ur_result_t(UR_APICALL *ur_pfnDeviceWaitExp_t)(ur_device_handle_t);
 
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Table of DeviceExp functions pointers
 typedef struct ur_device_exp_dditable_t {
+  ur_pfnDeviceCheckBinaryCompatibilityExp_t pfnCheckBinaryCompatibilityExp;
   ur_pfnDeviceWaitExp_t pfnWaitExp;
 } ur_device_exp_dditable_t;
 

@@ -658,6 +658,8 @@ UR_APIEXPORT ur_result_t UR_APICALL urGetDeviceExpProcAddrTable(
     return result;
   }
 
+  pDdiTable->pfnCheckBinaryCompatibilityExp =
+      ur::level_zero::v1::urDeviceCheckBinaryCompatibilityExp;
   pDdiTable->pfnWaitExp = ur::level_zero::v1::urDeviceWaitExp;
 
   return result;

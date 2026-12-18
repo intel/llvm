@@ -763,7 +763,10 @@ etors:
 - name: USM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP
   desc: Enumerator for $xUSMGetHandleForAddressRangeExp
   value: '327'
-max_id: '327'
+- name: DEVICE_CHECK_BINARY_COMPATIBILITY_EXP
+  desc: Enumerator for $xDeviceCheckBinaryCompatibilityExp
+  value: '328'
+max_id: '328'
 ---
 type: enum
 desc: Defines structure types

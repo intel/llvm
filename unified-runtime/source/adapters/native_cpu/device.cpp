@@ -570,3 +570,9 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceWaitExp(ur_device_handle_t) {
 
 ur_device_handle_t_::ur_device_handle_t_(ur_platform_handle_t ArgPlt)
     : mem_size(os_memory_bounded_size()), Platform(ArgPlt) {}
+
+UR_APIEXPORT ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    ur_device_handle_t, ur_exp_device_binary_format_t, const void *, size_t,
+    ur_bool_t *) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}

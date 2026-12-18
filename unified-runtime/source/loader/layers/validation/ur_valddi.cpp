@@ -8832,6 +8832,54 @@ __urdlllocal ur_result_t UR_APICALL urBindlessImagesSignalExternalSemaphoreExp(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Intercept function for urDeviceCheckBinaryCompatibilityExp
+__urdlllocal ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    /// [in] handle of the device to check the binary against.
+    ur_device_handle_t hDevice,
+    /// [in] format of the binary.
+    ur_exp_device_binary_format_t format,
+    /// [in] pointer to the binary.
+    const void *pBinary,
+    /// [in] size of `pBinary` in bytes.
+    size_t size,
+    /// [out] returns true if the binary is compatible with the device.
+    ur_bool_t *pIsCompatible) {
+  auto pfnCheckBinaryCompatibilityExp =
+      getContext()->urDdiTable.DeviceExp.pfnCheckBinaryCompatibilityExp;
+
+  if (nullptr == pfnCheckBinaryCompatibilityExp) {
+    return UR_RESULT_ERROR_UNINITIALIZED;
+  }
+
+  if (getContext()->enableParameterValidation) {
+    if (NULL == pBinary)
+      return UR_RESULT_ERROR_INVALID_NULL_POINTER;
+
+    if (NULL == pIsCompatible)
+      return UR_RESULT_ERROR_INVALID_NULL_POINTER;
+
+    if (NULL == hDevice)
+      return UR_RESULT_ERROR_INVALID_NULL_HANDLE;
+
+    if (UR_EXP_DEVICE_BINARY_FORMAT_IL < format)
+      return UR_RESULT_ERROR_INVALID_ENUMERATION;
+
+    if (size == 0)
+      return UR_RESULT_ERROR_INVALID_SIZE;
+  }
+
+  if (getContext()->enableLifetimeValidation &&
+      !getContext()->refCountContext->isReferenceValid(hDevice)) {
+    URLOG_CTX_INVALID_REFERENCE(hDevice);
+  }
+
+  ur_result_t result = pfnCheckBinaryCompatibilityExp(hDevice, format, pBinary,
+                                                      size, pIsCompatible);
+
+  return result;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Intercept function for urDeviceWaitExp
 __urdlllocal ur_result_t UR_APICALL urDeviceWaitExp(
     /// [in] handle of the device instance.
@@ -14036,6 +14084,11 @@ UR_DLLEXPORT ur_result_t UR_APICALL urGetDeviceExpProcAddrTable(
     return UR_RESULT_ERROR_UNSUPPORTED_VERSION;
 
   ur_result_t result = UR_RESULT_SUCCESS;
+
+  dditable.pfnCheckBinaryCompatibilityExp =
+      pDdiTable->pfnCheckBinaryCompatibilityExp;
+  pDdiTable->pfnCheckBinaryCompatibilityExp =
+      ur_validation_layer::urDeviceCheckBinaryCompatibilityExp;
 
   dditable.pfnWaitExp = pDdiTable->pfnWaitExp;
   pDdiTable->pfnWaitExp = ur_validation_layer::urDeviceWaitExp;

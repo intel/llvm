@@ -574,6 +574,15 @@ ur_result_t ur_platform_handle_t_::initialize() {
   ZeMemGetPitchFor2dImageExt.Supported =
       ZeMemGetPitchFor2dImageExt.zeMemGetPitchFor2dImage != nullptr;
 
+#ifdef UR_STATIC_LEVEL_ZERO
+  zeModuleCheckCompatibility = ::zeModuleCheckCompatibility;
+#else
+  zeModuleCheckCompatibility =
+      reinterpret_cast<ze_pfnModuleCheckCompatibility_t>(
+          ur_loader::LibLoader::getFunctionPtr(GlobalAdapter->processHandle,
+                                               "zeModuleCheckCompatibility"));
+#endif
+
   if (ZeGraphExtensionSupported) {
     const bool UseExp = ZeExpGraphExtensionSupported;
     ZeGraphExt.UsesLegacyExperimentalApi = UseExp;

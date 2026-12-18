@@ -9315,6 +9315,60 @@ __urdlllocal ur_result_t UR_APICALL urBindlessImagesSignalExternalSemaphoreExp(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Intercept function for urDeviceCheckBinaryCompatibilityExp
+__urdlllocal ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    /// [in] handle of the device to check the binary against.
+    ur_device_handle_t hDevice,
+    /// [in] format of the binary.
+    ur_exp_device_binary_format_t format,
+    /// [in] pointer to the binary.
+    const void *pBinary,
+    /// [in] size of `pBinary` in bytes.
+    size_t size,
+    /// [out] returns true if the binary is compatible with the device.
+    ur_bool_t *pIsCompatible) try {
+  ur_result_t result = UR_RESULT_SUCCESS;
+
+  ur_device_check_binary_compatibility_exp_params_t params = {
+      &hDevice, &format, &pBinary, &size, &pIsCompatible};
+
+  auto beforeCallback = reinterpret_cast<ur_mock_callback_t>(
+      mock::getCallbacks().get_before_callback(
+          "urDeviceCheckBinaryCompatibilityExp"));
+  if (beforeCallback) {
+    result = beforeCallback(&params);
+    if (result != UR_RESULT_SUCCESS) {
+      return result;
+    }
+  }
+
+  auto replaceCallback = reinterpret_cast<ur_mock_callback_t>(
+      mock::getCallbacks().get_replace_callback(
+          "urDeviceCheckBinaryCompatibilityExp"));
+  if (replaceCallback) {
+    result = replaceCallback(&params);
+  } else {
+
+    result = UR_RESULT_SUCCESS;
+  }
+
+  if (result != UR_RESULT_SUCCESS) {
+    return result;
+  }
+
+  auto afterCallback = reinterpret_cast<ur_mock_callback_t>(
+      mock::getCallbacks().get_after_callback(
+          "urDeviceCheckBinaryCompatibilityExp"));
+  if (afterCallback) {
+    return afterCallback(&params);
+  }
+
+  return result;
+} catch (...) {
+  return exceptionToResult(std::current_exception());
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Intercept function for urDeviceWaitExp
 __urdlllocal ur_result_t UR_APICALL urDeviceWaitExp(
     /// [in] handle of the device instance.
@@ -14849,6 +14903,9 @@ UR_DLLEXPORT ur_result_t UR_APICALL urGetDeviceExpProcAddrTable(
     return UR_RESULT_ERROR_UNSUPPORTED_VERSION;
 
   ur_result_t result = UR_RESULT_SUCCESS;
+
+  pDdiTable->pfnCheckBinaryCompatibilityExp =
+      driver::urDeviceCheckBinaryCompatibilityExp;
 
   pDdiTable->pfnWaitExp = driver::urDeviceWaitExp;
 

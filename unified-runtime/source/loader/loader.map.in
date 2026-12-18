@@ -60,6 +60,7 @@
 		urContextRelease;
 		urContextRetain;
 		urContextSetExtendedDeleter;
+		urDeviceCheckBinaryCompatibilityExp;
 		urDeviceCreateWithNativeHandle;
 		urDeviceGet;
 		urDeviceGetGlobalTimestamps;
@@ -285,6 +286,7 @@
 		urPrintContextSetExtendedDeleterParams;
 		urPrintDeviceAffinityDomainFlags;
 		urPrintDeviceBinary;
+		urPrintDeviceCheckBinaryCompatibilityExpParams;
 		urPrintDeviceCommandBufferUpdateCapabilityFlags;
 		urPrintDeviceCreateWithNativeHandleParams;
 		urPrintDeviceExecCapabilityFlags;
@@ -373,6 +375,7 @@
 		urPrintExpCommandBufferUpdateMemobjArgDesc;
 		urPrintExpCommandBufferUpdatePointerArgDesc;
 		urPrintExpCommandBufferUpdateValueArgDesc;
+		urPrintExpDeviceBinaryFormat;
 		urPrintExpDevice_2dBlockArrayCapabilityFlags;
 		urPrintExpEnqueueExtFlags;
 		urPrintExpEnqueueExtProperties;
