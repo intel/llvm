@@ -206,6 +206,8 @@ void event_impl::setQueue(queue_impl &Queue) {
   // Inherit profiling from the queue only if not already enabled per-event,
   // per-event profiling takes precedence over queue-level profiling.
   MIsProfilingEnabled = MIsProfilingEnabled || Queue.MIsProfilingEnabled;
+  // A signal with profiling reports its completion time for all timestamps.
+  MProfilingTagEvent = MIsProfilingEnabled;
 }
 
 ur_event_handle_t event_impl::createDeviceUrEvent(device_impl &Device) {

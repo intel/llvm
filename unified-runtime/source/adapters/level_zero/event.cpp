@@ -1436,7 +1436,7 @@ EventCreate(ur_context_handle_t Context, ur_queue_handle_t Queue,
     // TODO: see if "sub-device" (ZE_EVENT_SCOPE_FLAG_SUBDEVICE) can better be
     //       used in some circumstances.
     //
-    ZeEventDesc.signal = 0;
+    ZeEventDesc.signal = ZE_EVENT_SCOPE_FLAG_DEVICE;
   }
 
   ZE2UR_CALL(zeEventCreate, (ZeEventPool, &ZeEventDesc, &ZeEvent));

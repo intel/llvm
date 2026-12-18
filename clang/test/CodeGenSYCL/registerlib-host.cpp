@@ -1,13 +1,28 @@
 // Check the per-translation-unit __sycl_registerlib_<id> reference that SYCL
-// host code generation emits under the new offload driver. The id is the
-// translation unit's -fsycl-unique-prefix, which the driver generates.
+// host code generation emits. The id is the translation unit's
+// -fsycl-unique-prefix, which the driver generates. The SYCL device link
+// defines it.
 
 // RUN: touch %t.o
 
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
 
-// Nothing is emitted without the new offload driver.
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s --check-prefix=OLD
+// With -fno-sycl-rdc, the old offloading model only emits it if the device
+// bitcode has symbols, as an object without device code may be linked without a
+// device link. With -fsycl-rdc, a device link is always needed, so it is
+// emitted even without device code.
+// RUN: echo 'define void @f() { ret void }' | llvm-as -o %t.old.dev.bc
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s
+// RUN: echo 'target datalayout = "e"' | llvm-as -o %t.old.empty.bc
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=OLD
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s
+
+// With LTO, the reference is only emitted with the new offloading model, as
+// clang-offload-wrapper never sees the old one's host bitcode to define it, see
+// https://github.com/intel/llvm/issues/24022.
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -flto=full -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -flto=thin -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s --check-prefix=OLD
 
 // Nor when the module embeds its device binary (-fno-sycl-rdc), as it then
 // registers the binary itself.
