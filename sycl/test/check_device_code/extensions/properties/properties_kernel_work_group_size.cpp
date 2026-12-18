@@ -180,38 +180,38 @@ int main() {
   // CHECK-IR: spir_kernel void @{{.*}}WGSizeKernel17(){{.*}} #[[WGSizeAttr8]]
   Q.parallel_for<class WGSizeKernel17>(R3, {Ev}, TestKernel_id3{});
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel18{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel18{{.*}}{{.*}} #[[WGSizeAttr4]]
   parallel_for<class WGSizeKernel18>(Q, R1, TestKernel_id1_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel19{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel19{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeKernel19>(Q, R1, TestKernel_id1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel20{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel20{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeKernel20>(Q, R1, TestKernel_id1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel21{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel21{{.*}}{{.*}} #[[WGSizeAttr7]]
   parallel_for<class WGSizeKernel21>(Q, R2, TestKernel_id2_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel22{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel22{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeKernel22>(Q, R2, TestKernel_id2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel23{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel23{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeKernel23>(Q, R2, TestKernel_id2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel24{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel24{{.*}}{{.*}} #[[WGSizeAttr8]]
   parallel_for<class WGSizeKernel24>(Q, R3, TestKernel_id3_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel25{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel25{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeKernel25>(Q, R3, TestKernel_id3_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel26{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel26{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeKernel26>(Q, R3, TestKernel_id3_1{}, Redu1);
@@ -254,83 +254,83 @@ int main() {
     nd_launch<class WGSizeKernel35>(CGH, NDR3, TestKernel_nd_item3{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel36{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel36{{.*}}{{.*}} #[[WGSizeAttr4]]
   nd_launch<class WGSizeKernel36>(Q, NDR1, TestKernel_nd_item1_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel37{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel37{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel37>(CGH, NDR1, TestKernel_nd_item1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel38{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel38{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel38>(CGH, NDR1, TestKernel_nd_item1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel39{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel39{{.*}}{{.*}} #[[WGSizeAttr7]]
   nd_launch<class WGSizeKernel39>(Q, NDR2, TestKernel_nd_item2_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel40{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel40{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel40>(CGH, NDR2, TestKernel_nd_item2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel41{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel41{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel41>(CGH, NDR2, TestKernel_nd_item2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel42{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel42{{.*}}{{.*}} #[[WGSizeAttr8]]
   nd_launch<class WGSizeKernel42>(Q, NDR3, TestKernel_nd_item3_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel43{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel43{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel43>(CGH, NDR3, TestKernel_nd_item3_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel44{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel44{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel44>(CGH, NDR3, TestKernel_nd_item3_1{}, Redu1);
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel45{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel45{{.*}}{{.*}} #[[WGSizeAttr4]]
   nd_launch<class WGSizeKernel45>(Q, NDR1, TestKernel_nd_item1_2{}, Redu1,
                                   Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel46{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel46{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel46>(CGH, NDR1, TestKernel_nd_item1_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel47{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel47{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel47>(CGH, NDR1, TestKernel_nd_item1_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel48{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel48{{.*}}{{.*}} #[[WGSizeAttr7]]
   nd_launch<class WGSizeKernel48>(Q, NDR2, TestKernel_nd_item2_2{}, Redu1,
                                   Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel49{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel49{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel49>(CGH, NDR2, TestKernel_nd_item2_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel50{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel50{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel50>(CGH, NDR2, TestKernel_nd_item2_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel51{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel51{{.*}}{{.*}} #[[WGSizeAttr8]]
   nd_launch<class WGSizeKernel51>(Q, NDR3, TestKernel_nd_item3_2{}, Redu1,
                                   Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel52{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel52{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel52>(CGH, NDR3, TestKernel_nd_item3_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel53{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel53{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel53>(CGH, NDR3, TestKernel_nd_item3_2{}, Redu1,
@@ -362,15 +362,15 @@ int main() {
     CGH.parallel_for<class WGSizeKernel59>(R3, TestKernel_id3{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel60{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel60{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](handler &CGH) {
     parallel_for<class WGSizeKernel60>(CGH, R1, TestKernel_id1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel61{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel61{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](handler &CGH) {
     parallel_for<class WGSizeKernel61>(CGH, R2, TestKernel_id2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel62{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel62{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](handler &CGH) {
     parallel_for<class WGSizeKernel62>(CGH, R3, TestKernel_id3_1{}, Redu1);
   });
@@ -388,30 +388,30 @@ int main() {
     nd_launch<class WGSizeKernel65>(CGH, NDR3, TestKernel_nd_item3{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel66{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel66{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeKernel66>(CGH, NDR1, TestKernel_nd_item1_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel67{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel67{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeKernel67>(CGH, NDR2, TestKernel_nd_item2_1{}, Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel68{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel68{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeKernel68>(CGH, NDR3, TestKernel_nd_item3_1{}, Redu1);
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel69{{.*}}{{.*}} #[[WGSizeAttr4]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel69{{.*}}{{.*}} #[[WGSizeAttr4]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeKernel69>(CGH, NDR1, TestKernel_nd_item1_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel70{{.*}}{{.*}} #[[WGSizeAttr7]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel70{{.*}}{{.*}} #[[WGSizeAttr7]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeKernel70>(CGH, NDR2, TestKernel_nd_item2_2{}, Redu1,
                                     Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel71{{.*}}{{.*}} #[[WGSizeAttr8]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel71{{.*}}{{.*}} #[[WGSizeAttr8]]
   Q.submit([&](handler &CGH) {
     nd_launch<class WGSizeKernel71>(CGH, NDR3, TestKernel_nd_item3_2{}, Redu1,
                                     Redu2);

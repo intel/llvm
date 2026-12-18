@@ -86,15 +86,15 @@ int main() {
   // CHECK-IR: spir_kernel void @{{.*}}WGSizeKernel5(){{.*}} #[[DHAttr2]]
   Q.parallel_for<class WGSizeKernel5>(R1, {Ev}, TestKernelHasDevice_id1{});
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel6{{.*}}{{.*}} #[[DHAttr2:[0-9]+]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel6{{.*}}{{.*}} #[[DHAttr2:[0-9]+]]
   parallel_for<class WGSizeKernel6>(Q, R1, TestKernelHasDevice_id1_1{}, Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel7{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel7{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     parallel_for<class WGSizeKernel7>(Q, R1, TestKernelHasDevice_id1_1{},
                                       Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel8{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel8{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     parallel_for<class WGSizeKernel8>(Q, R1, TestKernelHasDevice_id1_1{},
@@ -114,32 +114,32 @@ int main() {
     nd_launch<class WGSizeKernel11>(CGH, NDR1, TestKernelHasDevice_nd_item1{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel12{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel12{{.*}}{{.*}} #[[DHAttr2]]
   nd_launch<class WGSizeKernel12>(Q, NDR1, TestKernelHasDevice_nd_item1_1{},
                                   Redu1);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel13{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel13{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel13>(CGH, NDR1, TestKernelHasDevice_nd_item1_1{},
                                     Redu1);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel14{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel14{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel14>(CGH, NDR1, TestKernelHasDevice_nd_item1_1{},
                                     Redu1);
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel15{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel15{{.*}}{{.*}} #[[DHAttr2]]
   nd_launch<class WGSizeKernel15>(Q, NDR1, TestKernelHasDevice_nd_item1_2{},
                                   Redu1, Redu2);
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel16{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel16{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on(Ev);
     nd_launch<class WGSizeKernel16>(CGH, NDR1, TestKernelHasDevice_nd_item1_2{},
                                     Redu1, Redu2);
   });
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel17{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel17{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](sycl::handler &CGH) {
     CGH.depends_on({Ev});
     nd_launch<class WGSizeKernel17>(CGH, NDR1, TestKernelHasDevice_nd_item1_2{},
@@ -156,7 +156,7 @@ int main() {
     CGH.parallel_for<class WGSizeKernel19>(R1, TestKernelHasDevice_id1{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel20{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel20{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](handler &CGH) {
     CGH.parallel_for<class WGSizeKernel20>(R1, Redu1,
                                            TestKernelHasDevice_id1_1{});
@@ -168,13 +168,13 @@ int main() {
                                            TestKernelHasDevice_nd_item1{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel22{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel22{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](handler &CGH) {
     CGH.parallel_for<class WGSizeKernel22>(NDR1, Redu1,
                                            TestKernelHasDevice_nd_item1_1{});
   });
 
-  // CHECK-IR: spir_kernel void @{{.*}}MainKrn{{.*}}WGSizeKernel23{{.*}}{{.*}} #[[DHAttr2]]
+  // CHECK-IR: spir_kernel void @{{.*}}KernelEntryPoint{{.*}}WGSizeKernel23{{.*}}{{.*}} #[[DHAttr2]]
   Q.submit([&](handler &CGH) {
     CGH.parallel_for<class WGSizeKernel23>(NDR1, Redu1, Redu2,
                                            TestKernelHasDevice_nd_item1_2{});

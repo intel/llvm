@@ -59,11 +59,11 @@ void test(sycl::queue &q, int *sum) {
     // CHECK-DAG: spir_kernel void @_ZTS11RangeKernel() {{.*}} #[[RangeAttrs:[0-9]+]]
     // CHECK-DAG: spir_kernel void @{{.*}}RoundedRangeKernel{{.*}}RangeKernel{{.*}} #[[RoundedRangeAttrs:[0-9]+]]
     cgh.parallel_for<class RangeKernel>(sycl::range<1>{1000}, RangeKernel{});
-    // CHECK-DAG: spir_kernel void @{{.*}}reduction7MainKrn{{.*}}NDRangeReductionKernel{{.*}} #[[NDRangeReductionAttrs:[0-9]+]]
+    // CHECK-DAG: spir_kernel void @{{.*}}reduction16KernelEntryPoint{{.*}}NDRangeReductionKernel{{.*}} #[[NDRangeReductionAttrs:[0-9]+]]
     cgh.parallel_for<class NDRangeReductionKernel>(
         sycl::nd_range<1>{1024, 64}, sycl::reduction(sum, sycl::plus<>()),
         NDRangeReductionKernel{});
-    // CHECK-DAG: spir_kernel void @{{.*}}reduction7MainKrn{{.*}}RangeReductionKernel{{.*}} #[[RangeReductionAttrs:[0-9]+]]
+    // CHECK-DAG: spir_kernel void @{{.*}}reduction16KernelEntryPoint{{.*}}RangeReductionKernel{{.*}} #[[RangeReductionAttrs:[0-9]+]]
     cgh.parallel_for<class RangeReductionKernel>(
         sycl::range<1>{1000}, sycl::reduction(sum, sycl::plus<>()),
         RangeReductionKernel{});
