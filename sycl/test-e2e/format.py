@@ -92,6 +92,12 @@ def parse_run_if(line_number, line, output):
     return output
 
 
+def expand_run_100(command):
+    if "%{run-100}" not in command:
+        return command, 1
+    return command.replace("%{run-100}", "%{run}"), 100
+
+
 class SYCLEndToEndTest(lit.formats.ShTest):
     def parseTestScript(self, test):
         """This is based on lit.TestRunner.parseIntegratedTestScript but we
@@ -436,7 +442,12 @@ class SYCLEndToEndTest(lit.formats.ShTest):
             # Filter commands based on testing mode
             is_run_line = any(
                 i in directive.command
-                for i in ["%{run}", "%{run-unfiltered-devices}", "%{run-aux}"]
+                for i in [
+                    "%{run}",
+                    "%{run-100}",
+                    "%{run-unfiltered-devices}",
+                    "%{run-aux}",
+                ]
             )
 
             if (is_run_line and test.config.test_mode == "build-only") or (
@@ -444,7 +455,8 @@ class SYCLEndToEndTest(lit.formats.ShTest):
             ):
                 continue
 
-            if "%{run}" not in directive.command:
+            command, run_count = expand_run_100(directive.command)
+            if "%{run}" not in command:
                 new_script.append(directive)
                 continue
 
@@ -465,7 +477,7 @@ class SYCLEndToEndTest(lit.formats.ShTest):
                 expanded += " ONEAPI_DEVICE_SELECTOR={} {}".format(
                     parsed_dev_name, test.config.run_launcher
                 )
-                cmd = directive.command.replace("%{run}", expanded)
+                cmd = command.replace("%{run}", expanded)
                 # Expand device-specific condtions (%if ... %{ ... %}).
                 tmp_script = [cmd]
                 conditions = {x: True for x in parsed_dev_name.split(":")}
@@ -489,13 +501,14 @@ class SYCLEndToEndTest(lit.formats.ShTest):
                     recursion_limit=test.config.recursiveExpansionLimit,
                 )
 
-                new_script.append(
+                new_script.extend(
                     lit.TestRunner.CommandDirective(
                         directive.start_line_number,
                         directive.end_line_number,
                         directive.keyword,
                         tmp_script[0],
                     )
+                    for _ in range(run_count)
                 )
         script = new_script
 

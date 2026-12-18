@@ -13,7 +13,7 @@
 ///
 //===----------------------------------------------------------------------===//
 // RUN: %{build} -DNDEBUG %S/assert_in_kernels.cpp -o %t.out
-// RUN: %{run} %t.out 2>&1 | FileCheck %s
+// RUN: %{run-100} %t.out 2>&1 | FileCheck %s
 //
 // CHECK-NOT: One shouldn't see this message
 // CHECK-NOT: from assert statement
