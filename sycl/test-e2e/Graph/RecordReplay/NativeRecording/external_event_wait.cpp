@@ -87,7 +87,7 @@ void test(bool SignalBeforeRecording) {
 }
 
 int main() {
-  for (bool SignalBeforeRecording : {true, false})
-    test(SignalBeforeRecording);
+  test(/*SignalBeforeRecording=*/true);
+  test(/*SignalBeforeRecording=*/false);
   return 0;
 }

@@ -635,7 +635,7 @@ void queue_impl::submit_barrier_graph_external_scheduler_bypass(
       getHandleRef(), &Properties, RawWaitEvents.size(),
       RawWaitEvents.empty() ? nullptr : RawWaitEvents.data(), nullptr);
 
-  Graph->addGraphExternalEvents(WaitEvents);
+  Graph->addGraphExternalWaitEvents(WaitEvents);
 }
 
 void queue_impl::submit_barrier_graph_external_direct(

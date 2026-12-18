@@ -571,8 +571,6 @@ protected:
   // Default constructed event is created with empty ctor in host code, MContext
   // is lazily initialized with default device context on first context query.
   // MEvent is lazily created in first ur handle query.
-  // ipc::event::get and graph_external recording create MEvent early, while
-  // the event is still the default type; the first signal then reuses it.
   bool MIsDefaultConstructed = false;
   bool MIsHostEvent = false;
 };

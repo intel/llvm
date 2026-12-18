@@ -572,7 +572,7 @@ public:
   /// Keep alive for events waited on with the graph_external property with
   /// native recording.
   /// @param WaitEvents Events the native graph waits on.
-  void addGraphExternalEvents(
+  void addGraphExternalWaitEvents(
       sycl::span<const sycl::detail::EventImplPtr> WaitEvents);
 
 private:
