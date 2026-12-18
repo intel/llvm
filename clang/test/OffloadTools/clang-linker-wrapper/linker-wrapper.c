@@ -213,14 +213,13 @@ __attribute__((visibility("protected"), used)) int x;
 // OPENMP-CODE-COUNT-2: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_70 {{[^ ]*}}.o{{$}}
 // OPENMP-CODE-NOT:     --target=nvptx64-nvidia-cuda
 
-// --no-embed-virtual-arch is passed only if all non-generic device images ask
-// for it. A generic archive member is ignored.
+// The virtual architecture code is dropped only if all non-generic device
+// images ask for it. A generic archive member is ignored. Here the SYCL device
+// link runs inside clang-linker-wrapper, so only the warning shows the choice.
 // SYCL-NO-EMBED-NOT: warning:
-// SYCL-NO-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u -Xlinker --no-embed-virtual-arch{{$}}
+// SYCL-NO-EMBED: llvm-link{{.*}} {{[^ ]*}}.bc {{[^ ]*}}.bc -o
 // SYCL-SOME-NO-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
-// SYCL-SOME-NO-EMBED:      clang{{.*}} -march=igca_30r
-// SYCL-SOME-NO-EMBED-NOT:  --no-embed-virtual-arch
-// SYCL-SOME-NO-EMBED-SAME: --sycl-link -Xlinker --code=xe-mtl-u{{$}}
+// SYCL-SOME-NO-EMBED: llvm-link{{.*}} {{[^ ]*}}.bc {{[^ ]*}}.bc -o
 
 // The replayed extraction of an image without "code" does not also match one
 // with "code" for the same "arch".

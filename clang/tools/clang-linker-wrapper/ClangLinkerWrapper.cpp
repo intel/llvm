@@ -3169,12 +3169,17 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
   // image's offload kind.
   size_t NumNonGenericImages = 0;
   size_t NumNonGenericAskingToDrop = 0;
+  // Warn only if an image was compiled with --no-offload-embed-virtual-arch.
+  // An OpenMP image drops the code by default and a SYCL image keeps it, so
+  // linking the two together is not a reason to warn.
+  bool AnyCompiledWithNoEmbed = false;
   for (const OffloadFile &File : Input) {
     const OffloadBinary &Image = *File.getBinary();
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
     StringRef Embed = Image.getString("embed-virtual-arch");
+    AnyCompiledWithNoEmbed |= Embed == "0";
     bool KeepsVirtualArch =
         Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
                       : Embed != "0";
@@ -3184,7 +3189,7 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
   if (NumNonGenericImages > 0 &&
       NumNonGenericAskingToDrop == NumNonGenericImages) {
     DAL.AddFlagArg(nullptr, Tbl.getOption(OPT_no_embed_virtual_arch));
-  } else if (NumNonGenericAskingToDrop > 0) {
+  } else if (AnyCompiledWithNoEmbed) {
     std::scoped_lock<std::mutex> Lock(WarningMutex);
     raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
     Warning << "not all device images for '" << Binary.getArch() << "'";
