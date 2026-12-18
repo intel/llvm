@@ -512,8 +512,11 @@ and not recommended to use in production environment.
 
 **`-W[no-]sycl-undefined-func-in-image`**
 
-    Controls the SYCL link-time "Undefined function <name> used by <kernels>"
-    warning. Enabled by default. Use `-Wno-sycl-undefined-func-in-image`
+    Controls the SYCL link-time warning about functions and global variables
+    which a device image uses but does not define, for example
+    "Undefined function <name> used by <kernels>" or
+    "Undefined global variable <name> used by <kernels>".
+    Enabled by default. Use `-Wno-sycl-undefined-func-in-image`
     when the symbol is resolved at runtime. This option only silences the
     diagnostic; it does not change generated device code or how the SYCL
     runtime attempts to resolve the symbol.

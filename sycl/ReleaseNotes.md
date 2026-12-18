@@ -16,6 +16,12 @@
 
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
+- The SYCL link-time undefined symbol warning, controlled by
+  `-W[no-]sycl-undefined-func-in-image`, also reports undefined global
+  variables, and lists the kernels that use each undefined symbol:
+  "Undefined function <name> used by <kernels>". Applications that compile
+  without `-Wno-sycl-undefined-func-in-image` can get new warnings for
+  undefined global variables. intel/llvm#24137
 
 ### Component A
 

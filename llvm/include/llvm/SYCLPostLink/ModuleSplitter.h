@@ -314,6 +314,11 @@ SmallVector<std::unique_ptr<ModuleDesc>, 2>
 splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
              bool AllowDeviceImageDependencies);
 
+/// Creates a splitter which splits \p MD according to \p Mode.
+/// The splitter does not report undefined symbols: callers must run
+/// diagnoseUndefinedSymbols() on every module returned by nextSplit().
+/// TODO: run the check inside the splitter, see
+/// https://github.com/intel/llvm/issues/24241.
 std::unique_ptr<ModuleSplitterBase>
 getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
                       bool IROutputOnly, bool EmitOnlyKernelsAsEntryPoints,
