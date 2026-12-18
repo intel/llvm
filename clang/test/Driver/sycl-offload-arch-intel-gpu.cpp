@@ -21,7 +21,7 @@
 // RUN:   | FileCheck %s --check-prefix=OLD-NAME -DNAME=icllp -DUSE=-fsycl-targets=intel_gpu_icllp
 // RUN: not %clangxx -### -fsycl --offload-arch=mtl_s %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=OLD-NAME -DNAME=mtl_s -DUSE=-fsycl-targets=intel_gpu_mtl_s
-// RUN: not %clangxx -### -fsycl --offload-targets=spirv64-unknown-unknown \
+// RUN: not %clangxx -### -fsycl --offload-targets=spir64-unknown-unknown \
 // RUN:   --offload-arch=pvc %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=OLD-NAME -DNAME=pvc -DUSE=--offload-arch=xe-pvc
 // OLD-NAME: error: '[[NAME]]' is not supported with '--offload-arch'; use '[[USE]]' instead

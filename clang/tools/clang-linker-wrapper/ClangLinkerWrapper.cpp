@@ -660,15 +660,6 @@ static bool needsAOTCompile(const llvm::Triple &Triple, bool IsIGCAAOT) {
   return Triple.isSPIRAOT() || IsIGCAAOT;
 }
 
-/// Returns the target that the SYCL runtime matches a device image against:
-/// the arch of \p Triple, except spir64 for spirv64 outside an IGCA target.
-/// The SYCL runtime finds IGCA images by [SYCL/igca metadata], not by target.
-static StringRef getSYCLRuntimeTarget(const ArgList &LinkerArgs,
-                                      const llvm::Triple &Triple) {
-  StringRef Arch = Triple.getArchName();
-  return Arch == "spirv64" && !isIGCATarget(LinkerArgs) ? "spir64" : Arch;
-}
-
 /// Returns the name of the Intel GPU \p Code from --code without the "xe-" or
 /// "xe_" prefix, so that a numeric device name also matches, e.g.
 /// "xe_12.60.7" -> "pvc".
@@ -1364,7 +1355,9 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
   // TODO: Fix SYCL runtime to accept other triples
   std::string EmbeddedIRTarget("llvm_");
   EmbeddedIRTarget.append(Target.getArchName());
-  StringRef RegularTarget = getSYCLRuntimeTarget(Args, Target);
+  StringRef RegularTarget(Target.getArchName());
+  if (RegularTarget == "spirv64")
+    RegularTarget = "spir64";
 
   for (const module_split::SplitModule &SI : SplitModules) {
     if (!OffloadImageDumpDir.empty() && !DryRun) {
@@ -3553,7 +3546,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       const bool IsIGCAAOT = sycl::isIGCATargetAOT(LinkerArgs);
       const bool IsAOT = sycl::needsAOTCompile(TargetTriple, IsIGCAAOT);
       std::vector<std::string> AOTDeviceArgs;
-      // One spirv64 link can have both images compiled at run time and IGCA
+      // One spir64 link can have both images compiled at run time and IGCA
       // targets with Intel GPUs, so the driver passes -Xsycl-target-backend
       // and -Xsycl-target-linker options with the JIT prefix. An IGCA target
       // with Intel GPUs takes those as well as the --ocloc-options= ones.

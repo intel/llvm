@@ -27,7 +27,7 @@ inline bool supportsBFloat16(StringRef Arch) {
 /// backends. AOT tools have one namespace for compile and link options; JIT
 /// uses separate namespaces. Other targets use clang and need no prefix.
 /// \p UseOcloc selects the ocloc namespace for an IGCA target with Intel GPUs,
-/// whose triple (spirv64) is otherwise a JIT triple. With \p UseOcloc,
+/// whose triple (spir64) is otherwise a JIT triple. With \p UseOcloc,
 /// \p TargetTriple and \p IsLink are not used.
 inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
                                             bool IsLink,

@@ -13,13 +13,13 @@
 
 // RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
 // RUN:   --target=x86_64-unknown-linux-gnu \
-// RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-uh-a.o
+// RUN:   -fsycl-targets=spir64-unknown-unknown --offload-arch=xe-mtl-u,xe-mtl-h -c %s -o %t-uh-a.o
 // RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
 // RUN:   --target=x86_64-unknown-linux-gnu \
-// RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-h,xe-mtl-u -c %s -o %t-uh-b.o
+// RUN:   -fsycl-targets=spir64-unknown-unknown --offload-arch=xe-mtl-h,xe-mtl-u -c %s -o %t-uh-b.o
 // RUN: %clang --offload-new-driver -fsycl %{no_device_libs} \
 // RUN:   --target=x86_64-unknown-linux-gnu \
-// RUN:   -fsycl-targets=spirv64-unknown-unknown --offload-arch=xe-mtl-u -c %s -o %t-u.o
+// RUN:   -fsycl-targets=spir64-unknown-unknown --offload-arch=xe-mtl-u -c %s -o %t-u.o
 
 /// xe-mtl-u and xe-mtl-h share igca_30r, so the SYCL device code of both
 /// objects is linked together.
@@ -34,8 +34,8 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-uh-a.o %t-uh-b.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=SAME-DEVICES
-// SAME-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_A:[^ ]*\.bc]]
-// SAME-DEVICES-NEXT: spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-b-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_B:[^ ]*\.bc]]
+// SAME-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spir64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_A:[^ ]*\.bc]]
+// SAME-DEVICES-NEXT: spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-b-spir64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_B:[^ ]*\.bc]]
 // SAME-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH_A]] [[UH_B]] -o
 // SAME-DEVICES-NEXT: sycl-post-link"{{.*}} -spec-const=native
 // SAME-DEVICES-NEXT: llvm-spirv"
@@ -49,13 +49,13 @@
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-u.o %t-uh-a.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=DIFFERENT-DEVICES
-// DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-u-spirv64-unknown-unknown-igca_30r.xe-mtl-u-{{[^ ]*}}.bc -o [[U:[^ ]*\.bc]]
+// DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-u-spir64-unknown-unknown-igca_30r.xe-mtl-u-{{[^ ]*}}.bc -o [[U:[^ ]*\.bc]]
 // DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[U]] -o
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"
 // DIFFERENT-DEVICES-NEXT: ocloc" {{.*}}-device mtl-u{{ }}
 // DIFFERENT-DEVICES-NEXT: offload-wrapper:
-// DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH:[^ ]*\.bc]]
+// DIFFERENT-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spir64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH:[^ ]*\.bc]]
 // DIFFERENT-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH]] -o
 // DIFFERENT-DEVICES-NEXT: sycl-post-link"
 // DIFFERENT-DEVICES-NEXT: llvm-spirv"

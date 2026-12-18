@@ -346,6 +346,13 @@ bool SYCL::shouldDoPerObjectFileLinking(const Compilation &C) {
                               /*default=*/true);
 }
 
+bool SYCL::isIGCATriple(const llvm::Triple &Triple) {
+  return Triple.getArch() == llvm::Triple::spir64 &&
+         Triple.getSubArch() == llvm::Triple::NoSubArch &&
+         Triple.getVendor() == llvm::Triple::UnknownVendor &&
+         Triple.getOS() == llvm::Triple::UnknownOS;
+}
+
 // Return whether to use native bfloat16 library.
 static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
                              const llvm::Triple &Triple, const ToolChain &TC,

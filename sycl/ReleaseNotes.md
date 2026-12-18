@@ -17,9 +17,13 @@
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
 - `--offload-arch` with an Intel GPU, e.g. `xe-pvc`, now compiles SYCL device
-  code once for the GPU's IGCA target on `spirv64`, then ahead of time for the
-  GPU with `ocloc`. Old Intel GPU names, e.g. `pvc` or `skl`, are now an error
-  in `--offload-arch`; use the Intel GPU name, e.g. `--offload-arch=xe-pvc`, or
+  code once for the GPU's IGCA target on `spir64-unknown-unknown`, then ahead
+  of time for the GPU with `ocloc`. An Intel GPU or IGCA target in
+  `--offload-arch` is an error with any other target, e.g.
+  `--offload-targets=spirv64-unknown-unknown`. Options for these device
+  compiles are given for `spir64`, e.g. `-Xsycl-target-backend=spir64`. Old
+  Intel GPU names, e.g. `pvc` or `skl`, are now an error in `--offload-arch`;
+  use the Intel GPU name, e.g. `--offload-arch=xe-pvc`, or
   `-fsycl-targets=intel_gpu_<name>`. SYCLBIN does not support IGCA targets
   yet, so an Intel GPU or IGCA target in `--offload-arch` is an error with
   `-fsyclbin` or when `-fsycl-link` links SYCLBIN files. intel/llvm#24186

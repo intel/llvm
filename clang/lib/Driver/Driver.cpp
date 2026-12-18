@@ -1044,11 +1044,12 @@ getSystemOffloadArchs(Compilation &C, Action::OffloadKind Kind) {
 
 using TripleSet = std::multiset<llvm::Triple>;
 
-/// \return the SPIR-V target for SYCL on \p HostTriple: spirv64 on a 64-bit
-/// host, spirv32 otherwise.
+/// \return the SPIR target for SYCL --offload-arch on \p HostTriple: spir64 on
+/// a 64-bit host, spir otherwise. An IGCA target, e.g. igca_30r, works only
+/// with spir64, so on a 32-bit host it is rejected later.
 static llvm::Triple getSYCLDefaultTriple(const llvm::Triple &HostTriple) {
-  return llvm::Triple(HostTriple.isArch64Bit() ? llvm::Triple::spirv64
-                                               : llvm::Triple::spirv32);
+  return llvm::Triple(HostTriple.isArch64Bit() ? llvm::Triple::spir64
+                                               : llvm::Triple::spir);
 }
 
 /// Returns true if SYCL offloading is turned on: by -fsycl (unless a later
@@ -1167,10 +1168,9 @@ static TripleSet inferOffloadToolchains(Compilation &C,
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
-    // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
-    // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise. An Intel GPU name such as xe-pvc is compiled for its IGCA
-    // target.
+    // For SYCL, compile an Intel GPU, an IGCA target or "generic" for
+    // spir64-unknown-unknown on a 64-bit host, spir-unknown-unknown otherwise.
+    // An Intel GPU name such as xe-pvc is compiled for its IGCA target.
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
         (Triple.getArch() == llvm::Triple::UnknownArch ||
          ID.isIntelGPUPhysicalDevice()))
@@ -1598,11 +1598,11 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     for (Action::OffloadKind Kind : Kinds) {
       llvm::Triple TT =
           Kind == Action::OFK_SYCL ? getSYCLDeviceTriple(Target.str()) : Target;
-      // For SYCL on SPIR-V with the new offloading driver, only Intel GPUs,
-      // e.g. xe-pvc, use -fsycl-fp64-conv-emu. getOffloadArchs() knows which
-      // ones are given, so it gives this warning there instead.
+      // For SYCL on spir64-unknown-unknown with the new offloading driver, only
+      // Intel GPUs, e.g. xe-pvc, use -fsycl-fp64-conv-emu. getOffloadArchs()
+      // knows which ones are given, so it gives this warning there instead.
       if (C.getInputArgs().hasArg(options::OPT_fsycl_fp64_conv_emu) &&
-          !(Kind == Action::OFK_SYCL && TT.isSPIRV() &&
+          !(Kind == Action::OFK_SYCL && tools::SYCL::isIGCATriple(TT) &&
             getUseNewOffloadingDriver()) &&
           !(TT.isSPIRAOT() &&
             TT.getSubArch() == llvm::Triple::SPIRSubArch_gen)) {
@@ -8137,11 +8137,16 @@ static StringRef getCanonicalArchString(Compilation &C,
                                         Action::OffloadKind Kind) {
   OffloadArch Arch =
       StringToOffloadArch(getProcessorFromTargetID(Triple, ArchStr));
-  // On SPIR-V, an Intel name or "generic" takes no target features, so
+  // On SPIR or SPIR-V, an Intel name or "generic" takes no target features, so
   // "xe-pvc:foo" is not "xe-pvc".
-  if (Triple.isSPIRV() && (Arch.isIntel() || Arch.isGeneric()) &&
+  if (Triple.isSPIROrSPIRV() && (Arch.isIntel() || Arch.isGeneric()) &&
       ArchStr.contains(':'))
     Arch = OffloadArch::getUnknown();
+  // A SYCL device compiled for an IGCA target: an IGCA target, e.g. igca_30r,
+  // or an Intel GPU, e.g. xe-pvc. An old Intel GPU name, e.g. pvc, is not one.
+  const bool IsIGCADevice =
+      Kind == Action::OFK_SYCL &&
+      (Arch.hasIGCATarget() || Arch.isIntelGPUVirtualArch());
   if (Triple.isNVPTX() && (Arch.isUnknown() || !Arch.isNVPTX())) {
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "CUDA" << ArchStr;
@@ -8177,36 +8182,42 @@ static StringRef getCanonicalArchString(Compilation &C,
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "spir64_x86_64" << ArchStr;
     return StringRef();
-  } else if (Triple.isSPIRV() && ArchStr.starts_with("igca") &&
+  } else if (Triple.isSPIROrSPIRV() && ArchStr.starts_with("igca") &&
              !Arch.isIntelGPUVirtualArch()) {
     // Only an invalid IGCA target stops here; a valid one still needs the
-    // SPIR-V target checks below.
+    // triple checks below.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "IGCA" << ArchStr;
     return StringRef();
-  } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
-             (Arch.isIntelGPUPhysicalDevice() ||
-              Arch.isIntelGPUVirtualArch()) &&
-             isSYCLBINRequested(C, Args)) {
+  } else if (IsIGCADevice && !tools::SYCL::isIGCATriple(Triple)) {
+    // An IGCA target, e.g. igca_30r, or an Intel GPU, e.g. xe-pvc, is compiled
+    // only for spir64-unknown-unknown. Reject it on any other triple, e.g.
+    // spirv64-unknown-unknown or spir64_gen-unknown-unknown.
+    C.getDriver().Diag(clang::diag::err_target_unsupported_arch)
+        << ArchStr << Triple.str();
+    return StringRef();
+  } else if (IsIGCADevice && isSYCLBINRequested(C, Args)) {
     // SYCLBIN does not support IGCA targets yet, so an Intel GPU name, e.g.
-    // xe-pvc, or an IGCA target, e.g. igca_30r, is rejected on SPIR-V.
+    // xe-pvc, or an IGCA target, e.g. igca_30r, is rejected.
     const Arg *SYCLBINArg = Args.getLastArgNoClaim(options::OPT_fsyclbin_EQ);
     C.getDriver().Diag(clang::diag::err_drv_argument_not_allowed_with)
         << ("--offload-arch=" + ArchStr).str()
         << (SYCLBINArg ? SYCLBINArg->getAsString(Args) : "-fsycl-link");
     return StringRef();
-  } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
+  } else if (Kind == Action::OFK_SYCL &&
+             (isPlainSPIRV(Triple) || tools::SYCL::isIGCATriple(Triple)) &&
              !ArchStr.empty() && !Arch.isIntel() && !Arch.isGeneric()) {
-    // A SYCL device on a plain SPIR-V target is an Intel GPU or CPU, an IGCA
-    // target or "generic". Reject anything else, as for CUDA and HIP, rather
-    // than build for a device that does not exist.
+    // A SYCL device on spir64-unknown-unknown or a plain SPIR-V target is an
+    // Intel GPU or CPU, an IGCA target or "generic". Reject anything else, e.g.
+    // sm_80, as for CUDA and HIP, rather than build for a device that does not
+    // exist.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "SYCL" << ArchStr;
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && Triple.isSPIRV() &&
              !isPlainSPIRV(Triple) && Arch.isIntel()) {
-    // An Intel name or IGCA target always uses a plain SPIR-V target, so
-    // reject it on any other SPIR-V target, e.g. spirv64-amd-amdhsa.
+    // An Intel CPU name uses a plain SPIR-V target, so reject it on any other
+    // SPIR-V target, e.g. spirv64-amd-amdhsa.
     C.getDriver().Diag(clang::diag::err_target_unsupported_arch)
         << ArchStr << Triple.str();
     return StringRef();
@@ -8484,11 +8495,12 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
     }
-    // On SPIR-V, only Intel GPUs, e.g. xe-pvc, use -fsycl-fp64-conv-emu.
-    // Warn if a device job has no Intel GPU, e.g. generic, or igca_30r given
-    // without xe-mtl-u. Check after the loop, because xe-mtl-u may come after
-    // igca_30r in the list.
-    if (TC.getTriple().isSPIRV() && !SYCLFP64ConvEmuIgnoredDiagnosed &&
+    // On spir64-unknown-unknown, only Intel GPUs, e.g. xe-pvc, use
+    // -fsycl-fp64-conv-emu. Warn if a device job has no Intel GPU, e.g.
+    // generic, or igca_30r given without xe-mtl-u. Check after the loop,
+    // because xe-mtl-u may come after igca_30r in the list.
+    if (tools::SYCL::isIGCATriple(TC.getTriple()) &&
+        !SYCLFP64ConvEmuIgnoredDiagnosed &&
         Args.hasArg(options::OPT_fsycl_fp64_conv_emu) &&
         llvm::any_of(Targets, [&](StringRef Target) {
           return C.getIGCADevices(&TC, Target).empty();

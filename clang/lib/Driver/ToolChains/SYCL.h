@@ -45,6 +45,11 @@ SmallString<64> getSYCLTargetMacro(const llvm::Triple &TT, StringRef Device);
 
 bool shouldDoPerObjectFileLinking(const Compilation &C);
 
+/// Returns true if \p Triple is the only triple that --offload-arch compiles an
+/// IGCA target, e.g. igca_30r, or an Intel GPU, e.g. xe-pvc, for:
+/// spir64-unknown-unknown.
+bool isIGCATriple(const llvm::Triple &Triple);
+
 // Returns the device sanitizer ("address", "memory" or "thread") enabled by
 // -fsanitize= or forwarded with -Xsycl-target-frontend or -Xarch_device, or
 // an empty string.

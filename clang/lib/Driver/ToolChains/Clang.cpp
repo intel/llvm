@@ -11235,7 +11235,7 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
     // Ask to drop the virtual architecture code only for device code that is
     // compiled ahead of time, and keep it if the user also gave the IGCA
     // target itself in --offload-arch. The option is read only after the
-    // other checks, so on spirv64 it is reported as unused where it has no
+    // other checks, so on spir64 it is reported as unused where it has no
     // effect, e.g. for igca_30r alone.
     bool DropVirtualArch =
         !Devices.empty() && !C.isRequestedIGCATarget(TC, Arch.ArchName) &&
@@ -11780,8 +11780,7 @@ static bool allowDeviceImageDependencies(const llvm::opt::ArgList &TCArgs) {
   return false;
 }
 
-static void getNonTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
-                                              const JobAction &JA,
+static void getNonTripleBasedSYCLPostLinkOpts(const JobAction &JA,
                                               const llvm::opt::ArgList &TCArgs,
                                               ArgStringList &PostLinkArgs) {
 
@@ -11823,19 +11822,6 @@ static void getNonTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
     PostLinkArgs.push_back(
         TCArgs.MakeArgString(Twine("-id-queries-range=") + A->getValue()));
   }
-
-  // For bfloat16 conversions LLVM IR devicelib, we only need to embed it
-  // when non-AOT compilation is used.
-  if (TC.getTriple().isSPIROrSPIRV() && !TC.getTriple().isSPIRAOT()) {
-    SYCLInstallationDetector SYCLInstall(TC.getDriver(), TC.getTriple(),
-                                         TCArgs);
-    if (auto FullLibName =
-            SYCLInstall.findSYCLDeviceLib("libsycl-native-bfloat16.bc")) {
-      SmallString<128> SYCLDeviceLibDir("--device-lib-dir=");
-      SYCLDeviceLibDir += llvm::sys::path::parent_path(*FullLibName);
-      addArgs(PostLinkArgs, TCArgs, {SYCLDeviceLibDir.str()});
-    }
-  }
 }
 
 // On Intel targets we don't need non-kernel functions as entry points,
@@ -11862,6 +11848,26 @@ static bool shouldEmitOnlyKernelsAsEntryPoints(const ToolChain &TC,
   if (IsUsingLTO && LTOMode == LTOK_Thin)
     return false;
   return true;
+}
+
+// For the old offloading model, add the directory of the bfloat16 conversion
+// device libraries, which sycl-post-link embeds for SPIR-V compiled at run
+// time. With the new offloading driver, clang-linker-wrapper decides this for
+// each device image instead, because a spir64 image for an IGCA target with
+// Intel GPUs, e.g. xe-pvc, is compiled ahead of time.
+static void addSYCLBF16DeviceLibDir(const ToolChain &TC,
+                                    const llvm::opt::ArgList &TCArgs,
+                                    ArgStringList &PostLinkArgs) {
+  const llvm::Triple &Triple = TC.getTriple();
+  if (!Triple.isSPIROrSPIRV() || Triple.isSPIRAOT())
+    return;
+  SYCLInstallationDetector SYCLInstall(TC.getDriver(), Triple, TCArgs);
+  if (auto FullLibName =
+          SYCLInstall.findSYCLDeviceLib("libsycl-native-bfloat16.bc")) {
+    SmallString<128> SYCLDeviceLibDir("--device-lib-dir=");
+    SYCLDeviceLibDir += llvm::sys::path::parent_path(*FullLibName);
+    addArgs(PostLinkArgs, TCArgs, {SYCLDeviceLibDir.str()});
+  }
 }
 
 // Add any sycl-post-link options that rely on a specific Triple in addition
@@ -11949,7 +11955,8 @@ void SYCLPostLink::ConstructJob(Compilation &C, const JobAction &JA,
   ArgStringList CmdArgs;
 
   llvm::Triple T = getToolChain().getTriple();
-  getNonTripleBasedSYCLPostLinkOpts(getToolChain(), JA, TCArgs, CmdArgs);
+  getNonTripleBasedSYCLPostLinkOpts(JA, TCArgs, CmdArgs);
+  addSYCLBF16DeviceLibDir(getToolChain(), TCArgs, CmdArgs);
   getTripleBasedSYCLPostLinkOpts(getToolChain(), TCArgs, CmdArgs, T,
                                  SYCLPostLink->getRTSetsSpecConstants(),
                                  SYCLPostLink->getTrueType());
@@ -12401,15 +12408,16 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         const toolchains::SYCLToolChain &SYCLTC =
             static_cast<const toolchains::SYCLToolChain &>(*TC);
         // Explicit backend/linker passthrough is handled separately below.
-        // On SPIR-V, ocloc links the IGCA targets with Intel GPUs, which may be
-        // linked without --offload-arch, so pass the ocloc link options for the
-        // whole triple. The linker wrapper ignores them for JIT images.
-        bool IsSPIRV = SYCLTC.getTriple().isSPIRV();
+        // On spir64-unknown-unknown, ocloc links the IGCA targets with Intel
+        // GPUs, which may be linked without --offload-arch, so pass the ocloc
+        // link options for the whole triple. The linker wrapper ignores them
+        // for JIT images.
+        bool IsIGCATriple = tools::SYCL::isIGCATriple(SYCLTC.getTriple());
         for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
-                 SYCLTC.getTriple(), ToolChainArgs, /*UseOcloc=*/IsSPIRV))
+                 SYCLTC.getTriple(), ToolChainArgs, /*UseOcloc=*/IsIGCATriple))
           CmdArgs.push_back(renderSYCLBackendOption(Args, *TC, /*IsLink=*/true,
                                                     Arg, /*Device=*/{},
-                                                    /*UseOcloc=*/IsSPIRV));
+                                                    /*UseOcloc=*/IsIGCATriple));
       } else {
         // For non-SPIR-V SYCL targets or other offload kinds (CUDA, OpenMP,
         // HIP), directly convert the BaseCompilerArgs to CompilerArgs without
@@ -12668,7 +12676,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     // its own occurrence so that values are not re-split on spaces in the
     // clang-linker-wrapper. -Xdevice-post-link is processed separately later.
     ArgStringList PostLinkArgs;
-    getNonTripleBasedSYCLPostLinkOpts(getToolChain(), JA, Args, PostLinkArgs);
+    getNonTripleBasedSYCLPostLinkOpts(JA, Args, PostLinkArgs);
     for (const auto &A : PostLinkArgs)
       CmdArgs.push_back(
           Args.MakeArgString(Twine("--sycl-post-link-options=") + A));

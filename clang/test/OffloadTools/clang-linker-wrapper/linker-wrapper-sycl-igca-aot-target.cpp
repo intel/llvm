@@ -1,7 +1,8 @@
 /// SYCL device code for an IGCA target, e.g. igca_30r, is compiled ahead of
 /// time for the Intel GPUs in its code list, or kept as SPIR-V without them.
-/// Both device images keep the runtime target spirv64; the SYCL runtime finds
-/// IGCA images by [SYCL/igca metadata].
+/// Both device images get the runtime target spir64, like SPIR-V compiled
+/// without --offload-arch; the SYCL runtime finds IGCA images by
+/// [SYCL/igca metadata].
 
 // REQUIRES: x86-registered-target, spirv-to-ir-wrapper, sycl-post-link
 // REQUIRES: llvm-spirv
@@ -20,20 +21,20 @@
 // RUN:   -o %t-aot.fatbin %t-aot.o
 // RUN: llvm-strings %t-aot.fatbin | FileCheck %s --check-prefix=AOT
 // RUN: llvm-strings %t-aot.fatbin | FileCheck %s --check-prefix=AOT-OCLOC
-// AOT-NOT: {{^spir64(_gen)?$}}
-// AOT: {{^spirv64$}}
-// AOT-NOT: {{^spir64(_gen)?$}}
+// AOT-NOT: {{^spir(v64|64_gen)$}}
+// AOT: {{^spir64$}}
+// AOT-NOT: {{^spir(v64|64_gen)$}}
 /// The device image is the output of ocloc.
 // AOT-OCLOC: FAKE-OCLOC-OUTPUT
 
 /// ocloc gets both --ocloc-options= and the JIT spelling used for options
-/// that the driver passes for the whole spirv64 triple.
+/// that the driver passes for the whole spir64 triple.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
-// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-from-ocloc \
-// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
-// RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
-// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--opencl-aot-options=-wrong-tool \
+// RUN:   --device-linker=sycl:spir64-unknown-unknown=--ocloc-options=-from-ocloc \
+// RUN:   --device-linker=sycl:spir64-unknown-unknown=--jit-linker-options=-from-jit-link \
+// RUN:   --device-compiler=sycl:spir64-unknown-unknown=--jit-compiler-options=-from-jit-compile \
+// RUN:   --device-linker=sycl:spir64-unknown-unknown=--opencl-aot-options=-wrong-tool \
 // RUN:   2>&1 | FileCheck %s --check-prefix=OPTS --implicit-check-not=-wrong-tool
 // OPTS: ocloc{{.*}} -device mtl-u{{ }}
 // OPTS-SAME: -from-jit-compile
@@ -44,11 +45,11 @@
 /// error.
 // RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
-// RUN:   "--device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device bmg" \
+// RUN:   "--device-compiler=sycl:spir64-unknown-unknown=--ocloc-options=-device bmg" \
 // RUN:   2>&1 | FileCheck %s --check-prefix=USER-DEVICE --implicit-check-not=ocloc
 // RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-aot.o --dry-run \
-// RUN:   "--device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device=bmg" \
+// RUN:   "--device-compiler=sycl:spir64-unknown-unknown=--ocloc-options=-device=bmg" \
 // RUN:   2>&1 | FileCheck %s --check-prefix=USER-DEVICE --implicit-check-not=ocloc
 // USER-DEVICE: error: '-device' is not supported with '--offload-arch=xe-mtl-u'
 
@@ -79,7 +80,7 @@
 /// apply, so ocloc does not get the JIT options.
 // RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
 // RUN:   -fsycl --offload-new-driver \
-// RUN:   -fsycl-targets=spirv64-unknown-unknown --no-offloadlib \
+// RUN:   -fsycl-targets=spir64-unknown-unknown --no-offloadlib \
 // RUN:   -fno-sycl-instrument-device-code -c -o %t-generic.o
 // RUN: rm -f %t-generic.a
 // RUN: llvm-ar rcs %t-generic.a %t-generic.o
@@ -91,7 +92,7 @@
 // GENERIC-LIB: ocloc{{.*}} -device mtl-u{{ }}
 
 /// Without an Intel GPU, the IGCA target is kept as SPIR-V, also with the
-/// runtime target spirv64. SPIR-V compiled without --offload-arch keeps spir64.
+/// runtime target spir64.
 // RUN: %clang %s --target=x86_64-unknown-linux-gnu -fno-sycl-use-header \
 // RUN:   -fsycl --offload-new-driver \
 // RUN:   --offload-arch=igca_30r --no-offloadlib \
@@ -101,22 +102,15 @@
 // RUN:   -o %t-jit.fatbin %t-jit.o
 // RUN: llvm-strings %t-jit.fatbin | FileCheck %s --check-prefix=JIT \
 // RUN:     --implicit-check-not=FAKE-OCLOC-OUTPUT
-// JIT-NOT: {{^spir64(_gen)?$}}
-// JIT: {{^spirv64$}}
-// JIT-NOT: {{^spir64(_gen)?$}}
-// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
-// RUN:   --emit-fatbin-only --linker-path=/usr/bin/ld \
-// RUN:   -o %t-generic.fatbin %t-generic.o
-// RUN: llvm-strings %t-generic.fatbin | FileCheck %s --check-prefix=GENERIC
-// GENERIC-NOT: {{^spirv64$}}
-// GENERIC: {{^spir64$}}
-// GENERIC-NOT: {{^spirv64$}}
+// JIT-NOT: {{^spir(v64|64_gen)$}}
+// JIT: {{^spir64$}}
+// JIT-NOT: {{^spir(v64|64_gen)$}}
 
-/// --ocloc-options= for the whole spirv64 triple do not reach a JIT image.
+/// --ocloc-options= for the whole spir64 triple do not reach a JIT image.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-jit.o --dry-run \
-// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-library-compilation \
-// RUN:   --device-linker=sycl:spirv64-unknown-unknown=--jit-linker-options=-from-jit-link \
+// RUN:   --device-linker=sycl:spir64-unknown-unknown=--ocloc-options=-library-compilation \
+// RUN:   --device-linker=sycl:spir64-unknown-unknown=--jit-linker-options=-from-jit-link \
 // RUN:   2>&1 | FileCheck %s --check-prefix=JIT-OPTS
 // JIT-OPTS-NOT: library-compilation
 // JIT-OPTS: link-opts: -from-jit-link
@@ -191,7 +185,7 @@
 // RUN:   --offload-arch=xe-cri --no-offloadlib -fsycl-device-only \
 // RUN:   -fno-sycl-instrument-device-code -o %t-cri-dev.bc
 // RUN: llvm-offload-binary -o %t-mixed.out \
-// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_60,kind=sycl,code=xe-cri,code=xe-mtl-u
+// RUN:   --image=file=%t-cri-dev.bc,triple=spir64-unknown-unknown,arch=igca_60,kind=sycl,code=xe-cri,code=xe-mtl-u
 // RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-mixed.o \
 // RUN:   -fembed-offload-object=%t-mixed.out -x c /dev/null
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -221,7 +215,7 @@ void f() {
 /// An Intel GPU given twice in the code list is passed to ocloc and named in
 /// the -device error once.
 // RUN: llvm-offload-binary -o %t-twice.out \
-// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_60,kind=sycl,code=xe-cri,code=xe-cri
+// RUN:   --image=file=%t-cri-dev.bc,triple=spir64-unknown-unknown,arch=igca_60,kind=sycl,code=xe-cri,code=xe-cri
 // RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-twice.o \
 // RUN:   -fembed-offload-object=%t-twice.out -x c /dev/null
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -230,14 +224,14 @@ void f() {
 // TWICE: ocloc{{.*}} -device cri{{ }}
 // RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
 // RUN:   --linker-path=/usr/bin/ld -o /dev/null %t-twice.o --dry-run \
-// RUN:   --device-compiler=sycl:spirv64-unknown-unknown=--ocloc-options=-device=pvc \
+// RUN:   --device-compiler=sycl:spir64-unknown-unknown=--ocloc-options=-device=pvc \
 // RUN:   2>&1 | FileCheck %s --check-prefix=TWICE-DEVICE
 // TWICE-DEVICE: error: '-device' is not supported with '--offload-arch=xe-cri'{{$}}
 
 /// PVC given by its name and by its device version number is passed to ocloc
 /// once, by the first name.
 // RUN: llvm-offload-binary -o %t-pvc-both.out \
-// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe_12.60.7
+// RUN:   --image=file=%t-cri-dev.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,code=xe_12.60.7
 // RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-pvc-both.o \
 // RUN:   -fembed-offload-object=%t-pvc-both.out -x c /dev/null
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
@@ -247,7 +241,7 @@ void f() {
 
 /// An Intel GPU that this build does not know is an error.
 // RUN: llvm-offload-binary -o %t-unknown.out \
-// RUN:   --image=file=%t-cri-dev.bc,triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,code=xe-foo
+// RUN:   --image=file=%t-cri-dev.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,code=xe-foo
 // RUN: %clang -cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t-unknown.o \
 // RUN:   -fembed-offload-object=%t-unknown.out -x c /dev/null
 // RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu \
