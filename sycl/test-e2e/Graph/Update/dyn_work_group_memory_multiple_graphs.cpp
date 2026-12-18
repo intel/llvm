@@ -3,10 +3,6 @@
 // Extra run to check for leaks in Level Zero using UR_L0_LEAKS_DEBUG
 // RUN: %if level_zero %{%{l0_leak_check} %{run} %t.out 2>&1 | FileCheck %s --implicit-check-not=LEAK %}
 
-// Requires constructors that don't take a graph which is currently guarded by
-// the breaking changes macro
-// REQUIRES: preview-mode
-
 // Tests using dynamic_work_group_memory in a whole graph update graph.
 
 #include "../graph_common.hpp"
