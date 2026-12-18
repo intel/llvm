@@ -37,9 +37,19 @@ __devicelib_assert_fail(const char *, const char *, int32_t, const char *,
 #if defined(NDEBUG)
 #define assert(e) ((void)0)
 #else
+// The function name must mirror the host assert, or kernel lambda captures can
+// differ between host and device: in a generic lambda __PRETTY_FUNCTION__ is
+// dependent, so clang conservatively captures constexpr locals named in `e`.
+// The UCRT assert passes no function name, glibc passes __PRETTY_FUNCTION__.
+#if defined(_WIN32)
+#define __SYCL_ASSERT_FUNCTION nullptr
+#else
+#define __SYCL_ASSERT_FUNCTION __PRETTY_FUNCTION__
+#endif
 #define assert(e)                                                              \
   ((e) ? void(0)                                                               \
-       : __devicelib_assert_fail(#e, __FILE__, __LINE__, __PRETTY_FUNCTION__,  \
+       : __devicelib_assert_fail(#e, __FILE__, __LINE__,                       \
+                                 __SYCL_ASSERT_FUNCTION,                       \
                                  __spirv_BuiltInGlobalInvocationId(0),         \
                                  __spirv_BuiltInGlobalInvocationId(1),         \
                                  __spirv_BuiltInGlobalInvocationId(2),         \
