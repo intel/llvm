@@ -78,7 +78,10 @@ struct PostLinkSettings {
   bool EmitKernelNames = false;
   bool EmitExportedSymbols = false;
   bool EmitImportedSymbols = false;
-  bool SuppressUndefinedFuncWarnings = false;
+  // What to do with the functions and global variables which a device image
+  // uses but does not define.
+  module_split::UndefinedSymbolPolicy UndefinedSymbols =
+      module_split::UndefinedSymbolPolicy::Warn;
   llvm::sycl_post_link::ESIMDProcessingOptions ESIMDOptions;
 };
 

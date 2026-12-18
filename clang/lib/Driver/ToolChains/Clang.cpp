@@ -11807,12 +11807,12 @@ static void getNonTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
   if (allowDeviceImageDependencies(TCArgs))
     addArgs(PostLinkArgs, TCArgs, {"-allow-device-image-dependencies"});
 
-  // Silence sycl-post-link's "Undefined function ... found in ..." warning
-  // when the user opts out with -Wno-sycl-undefined-func-in-image.
+  // Silence sycl-post-link's "Undefined function ..." warning when the user
+  // opts out with -Wno-sycl-undefined-func-in-image.
   if (!TCArgs.hasFlag(options::OPT_Wsycl_undefined_func_in_image,
                       options::OPT_Wno_sycl_undefined_func_in_image,
                       /*Default=*/true))
-    addArgs(PostLinkArgs, TCArgs, {"-suppress-undefined-func-warnings"});
+    addArgs(PostLinkArgs, TCArgs, {"-undefined-symbols=ignore"});
 
   // Forward -fsycl-id-queries-range= to sycl-post-link.
   if (Arg *A = TCArgs.getLastArg(options::OPT_fsycl_id_queries_range_EQ)) {
@@ -12746,8 +12746,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     if (!Args.hasFlag(options::OPT_Wsycl_undefined_func_in_image,
                       options::OPT_Wno_sycl_undefined_func_in_image,
                       /*Default=*/true))
-      CmdArgs.push_back(
-          Args.MakeArgString("--sycl-suppress-undefined-func-warnings"));
+      CmdArgs.push_back(Args.MakeArgString("--sycl-undefined-symbols=ignore"));
 
     // Pass backend and linker options through the SYCL SPIR option mapping
     // (see renderSYCLBackendOption), with per-arch keys when necessary.
