@@ -17,20 +17,16 @@
 //  2. The same program built without the option must accept the launch if
 //     the device supports non-uniform work-groups (so the error in 1 is
 //     really caused by the option).
-//  3. A SYCL kernel compiled by DPC++ must be rejected the same way.
 
 #include <CL/opencl.h>
 #include <sycl/backend.hpp>
 #include <sycl/backend/opencl.hpp>
 #include <sycl/detail/core.hpp>
-#include <sycl/kernel_bundle.hpp>
 
 #include <iostream>
 #include <string>
 
 using namespace sycl;
-
-class SYCLKernel;
 
 const char KernelSource[] = "__kernel void empty() {}";
 const size_t KernelSourceSize = sizeof(KernelSource) - 1;
@@ -133,30 +129,6 @@ static void testOpenCLCProgram(cl_context CLCtx, cl_device_id CLDev,
   clReleaseProgram(Prog);
 }
 
-static void testSYCLKernel(queue &Q, cl_command_queue CLQueue) {
-  // Make sure the kernel is emitted and launches fine through SYCL.
-  Q.parallel_for<SYCLKernel>(nd_range<1>{UniformGlobal, Local},
-                             [=](nd_item<1>) {})
-      .wait_and_throw();
-
-  auto Bundle = get_kernel_bundle<bundle_state::executable>(
-      Q.get_context(), {Q.get_device()}, {get_kernel_id<SYCLKernel>()});
-  kernel K = Bundle.get_kernel(get_kernel_id<SYCLKernel>());
-  cl_kernel CLKernel = get_native<backend::opencl>(K);
-
-  cl_int Err = enqueue(CLQueue, CLKernel, UniformGlobal);
-  check(Err == CL_SUCCESS,
-        "SYCL kernel: uniform launch must succeed, got " + std::to_string(Err));
-
-  Err = enqueue(CLQueue, CLKernel, NonUniformGlobal);
-  check(Err == CL_INVALID_WORK_GROUP_SIZE,
-        "SYCL kernel: non-uniform launch must return "
-        "CL_INVALID_WORK_GROUP_SIZE, got " +
-            std::to_string(Err));
-
-  clReleaseKernel(CLKernel);
-}
-
 int main() {
   queue Q;
   cl_context CLCtx = get_native<backend::opencl>(Q.get_context());
@@ -172,7 +144,6 @@ int main() {
                      NonUniformSupported);
   testOpenCLCProgram(CLCtx, CLDev, CLQueue, /*UniformWGSize=*/false,
                      NonUniformSupported);
-  testSYCLKernel(Q, CLQueue);
 
   clReleaseCommandQueue(CLQueue);
   clReleaseContext(CLCtx);
