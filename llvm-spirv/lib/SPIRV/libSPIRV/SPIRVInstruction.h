@@ -2233,10 +2233,11 @@ protected:
     size_t TypeOpCode = this->getType()->getOpCode();
     switch (TypeOpCode) {
     case OpTypeVector:
-    case OpTypeVectorIdEXT:
-      assert(Constituents.size() > 1 &&
+      assert((Constituents.size() > 1 ||
+              Module->hasCapability(CapabilityLongVectorEXT)) &&
              "There must be at least two Constituent operands in vector");
       break;
+    case OpTypeVectorIdEXT:
     case OpTypeArray:
     case OpTypeStruct:
     case OpTypeCooperativeMatrixKHR:
