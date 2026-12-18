@@ -23,6 +23,11 @@
   `-fsycl-targets=intel_gpu_<name>`. SYCLBIN does not support IGCA targets
   yet, so an Intel GPU or IGCA target in `--offload-arch` is an error with
   `-fsyclbin` or when `-fsycl-link` links SYCLBIN files. intel/llvm#24186
+- Fixed linking SYCL device code from static libraries without
+  `--whole-archive`. An object compiled for a specific target (e.g.
+  `-fsycl-targets=intel_gpu_dg2`) now fails to link with an undefined reference
+  to `__sycl_registerlib_<id>` if no SYCL device link is run for that target.
+  intel/llvm#24051
 
 ### Component A
 
