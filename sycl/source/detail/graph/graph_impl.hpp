@@ -569,9 +569,8 @@ public:
   detail::EnqueueHostTaskData *
   addNativeHostTaskCallback(std::unique_ptr<detail::EnqueueHostTaskData> Data);
 
-  /// Keep alive for events waited on with the graph_external property with
-  /// native recording.
-  /// @param WaitEvents Events the native graph waits on.
+  /// Add waits for events that originate from outside of this graph.
+  /// @param WaitEvents Events the graph will wait on.
   void addGraphExternalWaitEvents(
       sycl::span<const sycl::detail::EventImplPtr> WaitEvents);
 
