@@ -266,6 +266,7 @@ environment:
   architecture belongs to Gen11 family;
 * **gpu-intel-gen12**  - Intel GPU Gen12 availability; Automatically set if device
   architecture belongs to Gen12 family;
+* **gpu-no-dxgi-adapter** - device is not visible to DXGI on Windows
 
 #### Manually-set features
 

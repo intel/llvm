@@ -3,6 +3,9 @@
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-no-dxgi-adapter
+// UNSUPPORTED-INTENDED: DX interop needs a DXGI adapter for the SYCL device.
+
 // DX12 semaphore signaling hangs on drivers before NEO build 38362; the Win
 // Gen12 runner is still on 34728. https://github.com/intel/llvm/issues/23404
 // REQUIRES-INTEL-DRIVER: lin: 38362

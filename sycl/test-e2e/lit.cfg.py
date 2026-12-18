@@ -1306,6 +1306,22 @@ for full_name, sycl_device in zip(
         features.add("level_zero_usm_pooling_disabled")
         lit_config.note("USM pooling is disabled for {}".format(sycl_device))
 
+    # The TCC and MCDM driver models make a GPU compute-only: DXGI cannot see it.
+    if sycl_device.startswith("cuda:") and platform.system() == "Windows":
+        driver_models = subprocess.run(
+            "{} nvidia-smi --query-gpu=driver_model.current --format=csv,noheader".format(
+                config.run_launcher or ""
+            ),
+            text=True,
+            shell=True,
+            capture_output=True,
+        ).stdout
+        if re.search(r"\b(TCC|MCDM)\b", driver_models):
+            features.add("gpu-no-dxgi-adapter")
+            lit_config.note(
+                "Compute-only driver model detected for {}".format(sycl_device)
+            )
+
     be, dev = sycl_device.split(":")
     if dev.isdigit():
         backend_devices = available_devices.get(be, "gpu")

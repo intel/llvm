@@ -4,6 +4,9 @@
 // REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-no-dxgi-adapter
+// UNSUPPORTED-INTENDED: DX interop needs a DXGI adapter for the SYCL device.
+
 // RUN: %{build} %link-directx -o %t.out
 // RUN: %{run} %t.out
 
