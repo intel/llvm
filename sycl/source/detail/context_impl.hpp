@@ -8,6 +8,7 @@
 
 #pragma once
 #include <detail/device_impl.hpp>
+#include <detail/global_handler.hpp>
 #include <detail/kernel_program_cache.hpp>
 #include <detail/memory_pool_impl.hpp>
 #include <detail/platform_impl.hpp>
@@ -86,6 +87,8 @@ public:
   // `std::shared_ptr` allocations.
   template <typename... Ts>
   static std::shared_ptr<context_impl> create(Ts &&...args) {
+    // A context must not be created while the runtime is shutting down.
+    GlobalHandler::throwIfShutdownStarted();
     return std::make_shared<context_impl>(std::forward<Ts>(args)...,
                                           private_tag{});
   }

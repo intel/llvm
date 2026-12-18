@@ -348,6 +348,10 @@ queue_impl::submit_impl(const detail::type_erased_cgfo_ty &CGF,
                         bool CallerNeedsEvent, const detail::code_location &Loc,
                         bool IsTopCodeLoc,
                         const detail::SubmissionInfo &SubmitInfo) {
+  // Only new submissions are refused, commands that are already in flight are
+  // left to finish.
+  GlobalHandler::throwIfShutdownStarted();
+
   detail::handler_impl HandlerImplVal(*this, CallerNeedsEvent);
   handler Handler(HandlerImplVal);
 
@@ -974,6 +978,8 @@ EventImplPtr queue_impl::submit_kernel_direct_impl(
     const detail::KernelPropertyHolderStructTy &Props,
     const detail::code_location &CodeLoc, bool IsTopCodeLoc) {
 
+  GlobalHandler::throwIfShutdownStarted();
+
   KernelData KData;
 
   KData.setDeviceKernelInfoPtr(DeviceKernelInfo);
@@ -1076,6 +1082,8 @@ void queue_impl::submit_kernel_args_direct_impl(
     KernelData &KData, const std::shared_ptr<detail::kernel_impl> &KernelImpl,
     sycl::span<const ArgT> Args, const detail::code_location &CodeLoc,
     bool IsTopCodeLoc) {
+  GlobalHandler::throwIfShutdownStarted();
+
   KData.getArgs().reserve(Args.size());
 
   // The kernel may have come from a bundle, and the bundle has to travel with
@@ -1222,6 +1230,8 @@ EventImplPtr queue_impl::submit_graph_direct_impl(
         ExecGraph,
     bool CallerNeedsEvent, sycl::span<const event> DepEvents,
     [[maybe_unused]] const detail::code_location &CodeLoc, bool IsTopCodeLoc) {
+  GlobalHandler::throwIfShutdownStarted();
+
   bool EventNeeded =
       CallerNeedsEvent || ExecGraph->containsHostTask() || !isInOrder();
   auto SubmitGraphFunc = [&](detail::CG::StorageInitHelper &&CGData)
