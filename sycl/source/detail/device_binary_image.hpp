@@ -9,6 +9,7 @@
 
 #include "ur_utils.hpp"
 #include <detail/compiler.hpp>
+#include <sycl/backend_types.hpp>
 #include <sycl/detail/common.hpp>
 #include <sycl/detail/os_util.hpp>
 #include <sycl/detail/ur.hpp>
@@ -157,8 +158,20 @@ public:
   /// Returns true for an image built with --offload-arch for an IGCA target.
   bool isIgcaImage() const { return !IgcaMetadata.empty(); }
 
-  bool supportsSpecConstants() const {
-    return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV;
+  /// Returns true if specialization constant values can be passed to the
+  /// backend when a program is created from this image on \p Backend.
+  ///
+  /// That is the case for SPIR-V images. It is also the case for modules built
+  /// in `--offload-arch` mode on Level Zero: their specialization constants
+  /// are always native, even when the module holds AOT-compiled native code.
+  /// For such code, `zeModuleCreate` is expected to recompile from the SPIR-V
+  /// sub-module embedded next to it when non-default values are passed, and to
+  /// fail if there is none.
+  /// TODO: Level Zero drivers do not do this yet; they build the native code
+  /// and ignore the values.
+  bool supportsSpecConstants(backend Backend) const {
+    return getFormat() == SYCL_DEVICE_BINARY_TYPE_SPIRV ||
+           (isIgcaImage() && Backend == backend::ext_oneapi_level_zero);
   }
 
   const sycl_device_binary_struct &getRawData() const { return *get(); }

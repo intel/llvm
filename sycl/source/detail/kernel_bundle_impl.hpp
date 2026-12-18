@@ -1159,20 +1159,16 @@ public:
 
     // First try and get images in current bundle state
     const bundle_state BundleState = get_bundle_state();
+    // Already set specialization constants are propagated to the new images
+    // before they are brought to the bundle state, so that a build done on
+    // the way sees the values.
     std::vector<DevImgPlainWithDeps> NewDevImgs =
         detail::ProgramManager::getInstance().getSYCLDeviceImages(
-            MContext, {Dev}, {KernelID}, BundleState);
+            MContext, {Dev}, {KernelID}, BundleState, &MSpecConstValues);
 
     // No images found so we report as not inserted
     if (NewDevImgs.empty())
       return false;
-
-    // Propagate already set specialization constants to the new images
-    for (DevImgPlainWithDeps &DevImgWithDeps : NewDevImgs)
-      for (device_image_plain &DevImg : DevImgWithDeps)
-        for (auto SpecConst : MSpecConstValues)
-          getSyclObjImpl(DevImg)->set_specialization_constant_raw_value(
-              SpecConst.first.c_str(), SpecConst.second.data());
 
     // Add the images to the collection
     MDeviceImages.insert(MDeviceImages.end(), NewDevImgs.begin(),

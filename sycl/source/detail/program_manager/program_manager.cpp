@@ -955,7 +955,8 @@ Managed<ur_program_handle_t> ProgramManager::getBuiltURProgram(
         getOrCreateURProgram(MainImg, ImgWithDeps.getAll(), ContextImpl, Devs,
                              CompileOpts + LinkOpts, SpecConsts);
 
-    if (!DeviceCodeWasInCache && MainImg.supportsSpecConstants()) {
+    if (!DeviceCodeWasInCache &&
+        MainImg.supportsSpecConstants(ContextImpl.getBackend())) {
       enableITTAnnotationsIfNeeded(NativePrg, Adapter);
       if (DevImgWithDeps)
         setSpecializationConstants(*getSyclObjImpl(DevImgWithDeps->getMain()),
@@ -975,7 +976,7 @@ Managed<ur_program_handle_t> ProgramManager::getBuiltURProgram(
         Managed<ur_program_handle_t> NativePrg =
             createURProgram(*BinImg, ContextImpl, Devs);
 
-        if (BinImg->supportsSpecConstants()) {
+        if (BinImg->supportsSpecConstants(ContextImpl.getBackend())) {
           enableITTAnnotationsIfNeeded(NativePrg, Adapter);
           if (DevImgWithDeps)
             setSpecializationConstants(
@@ -2615,10 +2616,10 @@ ProgramManager::getSYCLDeviceImages(const context &Ctx, devices_range Devs,
   return DeviceImages;
 }
 
-std::vector<DevImgPlainWithDeps>
-ProgramManager::getSYCLDeviceImages(const context &Ctx, devices_range Devs,
-                                    const std::vector<kernel_id> &KernelIDs,
-                                    bundle_state TargetState) {
+std::vector<DevImgPlainWithDeps> ProgramManager::getSYCLDeviceImages(
+    const context &Ctx, devices_range Devs,
+    const std::vector<kernel_id> &KernelIDs, bundle_state TargetState,
+    const std::map<std::string, std::vector<unsigned char>> *SpecConstValues) {
   // Fast path for when no kernel IDs are requested
   if (KernelIDs.empty())
     return {};
@@ -2638,6 +2639,18 @@ ProgramManager::getSYCLDeviceImages(const context &Ctx, devices_range Devs,
   // Collect device images with compatible state
   std::vector<DevImgPlainWithDeps> DeviceImages =
       getSYCLDeviceImagesWithCompatibleState(Ctx, Devs, TargetState, KernelIDs);
+
+  // Set the specialization constant values before bringing the images to the
+  // desired state. Images whose specialization constants are native, e.g.
+  // AOT-compiled modules built in --offload-arch mode, are already in
+  // executable state, so they are built right here, and values set after the
+  // build would not reach them.
+  if (SpecConstValues)
+    for (DevImgPlainWithDeps &DevImgWithDeps : DeviceImages)
+      for (device_image_plain &DevImg : DevImgWithDeps)
+        for (const auto &[Name, Value] : *SpecConstValues)
+          getSyclObjImpl(DevImg)->set_specialization_constant_raw_value(
+              Name.c_str(), Value.data());
 
   // Bring device images with compatible state to desired state.
   bringSYCLDeviceImagesToState(DeviceImages, TargetState);
@@ -2667,14 +2680,14 @@ ProgramManager::compile(const DevImgPlainWithDeps &ImgWithDeps,
   for (const device_image_plain &DeviceImage : ImgWithDeps.getAll()) {
     device_image_impl &InputImpl = *getSyclObjImpl(DeviceImage);
 
-    adapter_impl &Adapter =
-        getSyclObjImpl(InputImpl.get_context())->getAdapter();
+    context_impl &InputContextImpl = *getSyclObjImpl(InputImpl.get_context());
+    adapter_impl &Adapter = InputContextImpl.getAdapter();
 
     Managed<ur_program_handle_t> Prog =
-        createURProgram(*InputImpl.get_bin_image_ref(),
-                        *getSyclObjImpl(InputImpl.get_context()), Devs);
+        createURProgram(*InputImpl.get_bin_image_ref(), InputContextImpl, Devs);
 
-    if (InputImpl.get_bin_image_ref()->supportsSpecConstants())
+    if (InputImpl.get_bin_image_ref()->supportsSpecConstants(
+            InputContextImpl.getBackend()))
       setSpecializationConstants(InputImpl, Prog, Adapter);
 
     KernelNameSetT KernelNames = InputImpl.getKernelNames();

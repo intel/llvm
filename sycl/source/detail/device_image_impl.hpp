@@ -430,7 +430,13 @@ public:
     assert(hasRTDeviceBinaryImage() &&
            "native_specialization_constant() called for unimplemented case");
 
-    // IGCA images always use native specialization constants on Level Zero.
+    // Modules built in --offload-arch mode always use native specialization
+    // constants on Level Zero, even when they hold AOT-compiled native code.
+    // The backend is expected to recompile from the embedded SPIR-V sub-module
+    // when non-default values are passed, and to fail the build if that
+    // sub-module was dropped via --no-offload-embed-virtual-arch; the runtime
+    // reports that failure like any other build failure. See
+    // RTDeviceBinaryImage::supportsSpecConstants().
     if (get_bin_image_ref()->isIgcaImage())
       return MContext.get_backend() == backend::ext_oneapi_level_zero;
 
