@@ -252,14 +252,16 @@ not have to be passed.
 When all inputs are `.syclbin` files, the driver passes them directly to the
 clang-linker-wrapper together with `--syclbin=executable` and one
 `--syclbin-link-target=<triple>[=<arch>]` flag for each device target. The
-targets are selected with `--offload-arch` (for example `--offload-arch=pvc` or
-`--offload-arch=corei7` to compile the linked device code ahead of time).
-Without `--offload-arch`, the device code is linked for the JIT `spir64`
-target. The output file is named with `-o`, and defaults to `a.syclbin`. The
-following are diagnosed as errors:
+targets are selected with `-fsycl-targets` or `--offload-arch` (for example
+`-fsycl-targets=intel_gpu_pvc` or `--offload-arch=corei7` to compile the linked
+device code ahead of time). Without either, the device code is linked for the
+JIT `spir64` target. The output file is named with `-o`, and defaults to
+`a.syclbin`. The following are diagnosed as errors:
 
 * mixing `.syclbin` files with other inputs;
-* explicitly passing `-fno-sycl` or `--no-offload-new-driver`.
+* explicitly passing `-fno-sycl` or `--no-offload-new-driver`;
+* an Intel GPU name or an IGCA target in `--offload-arch`, e.g.
+  `--offload-arch=xe-pvc`, because SYCLBIN does not support IGCA targets yet.
 
 ### Linking SYCLBIN files
 

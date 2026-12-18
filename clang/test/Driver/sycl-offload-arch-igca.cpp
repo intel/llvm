@@ -1,13 +1,13 @@
 /// Tests for Intel IGCA targets in --offload-arch.
 
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_20ca \
+// RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=igca_20ca \
 // RUN:   -c %s 2>&1 | FileCheck %s
-// CHECK: llvm-offload-binary{{.*}} "--image=file={{.*}}.bc,triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl{{.*}}"
+// CHECK: llvm-offload-binary{{.*}} "--image=file={{.*}}.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl{{.*}}"
 
 /// Reject IGCA targets that no device can run:
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_42a \
+// RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=igca_42a \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-INVALID %s
 // CHK-INVALID: error: unsupported IGCA gpu architecture: igca_42a
 // CHK-INVALID-NOT: llvm-offload-binary
@@ -15,7 +15,7 @@
 /// IGCA targets should not accept feature suffixes, so a valid target followed
 /// by a feature suffix should be rejected:
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
-// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_20ca:foo \
+// RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=igca_20ca:foo \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-FEATURE %s
 // CHK-FEATURE: error: unsupported IGCA gpu architecture: igca_20ca:foo
 // CHK-FEATURE-NOT: llvm-offload-binary
@@ -34,7 +34,13 @@
 // CHK-AMDGPU: error: unsupported HIP gpu architecture: igca_20ca
 // CHK-AMDGPU-NOT: llvm-offload-binary
 
-/// A valid IGCA target, like an Intel GPU name, needs a plain SPIR-V target:
+/// A valid IGCA target, like an Intel GPU name, needs spir64-unknown-unknown:
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_20ca \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-NOT-PLAIN -DTRIPLE=spirv64-unknown-unknown %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   --offload-targets=spir64-intel-unknown --offload-arch=igca_20ca \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-NOT-PLAIN -DTRIPLE=spir64-intel-unknown %s
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
 // RUN:   --offload-targets=spirv64-amd-amdhsa --offload-arch=igca_20ca \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-NOT-PLAIN -DTRIPLE=spirv64-amd-amdhsa %s

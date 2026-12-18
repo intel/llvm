@@ -26,8 +26,14 @@ inline bool supportsBFloat16(StringRef Arch) {
 /// Option namespace shared by the driver and linker wrapper for SYCL SPIR
 /// backends. AOT tools have one namespace for compile and link options; JIT
 /// uses separate namespaces. Other targets use clang and need no prefix.
+/// \p UseOcloc selects the ocloc namespace for an IGCA target with Intel GPUs,
+/// whose triple (spir64) is otherwise a JIT triple. With \p UseOcloc,
+/// \p TargetTriple and \p IsLink are not used.
 inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
-                                            bool IsLink) {
+                                            bool IsLink,
+                                            bool UseOcloc = false) {
+  if (UseOcloc)
+    return "--ocloc-options=";
   if (TargetTriple.isSPIRAOT())
     return TargetTriple.getSubArch() == Triple::SPIRSubArch_gen
                ? "--ocloc-options="
@@ -35,6 +41,24 @@ inline StringRef getSYCLBackendOptionPrefix(const Triple &TargetTriple,
   if (TargetTriple.isSPIROrSPIRV())
     return IsLink ? "--jit-linker-options=" : "--jit-compiler-options=";
   return {};
+}
+
+/// Returns the name that ocloc takes in "-device" for the Intel GPU \p IntelGPU
+/// from --offload-arch, e.g. "mtl-u" for "xe-mtl-u" and "12.70.4" for
+/// "xe_12.70.4". The driver and the linker wrapper must use the same name,
+/// because ocloc matches "-device_options <name>" to a "-device" entry.
+/// TODO: Pass the names as given once ocloc accepts "xe-" and "xe_".
+inline StringRef getSYCLOclocDeviceName(StringRef IntelGPU) {
+  if (!IntelGPU.consume_front("xe-"))
+    IntelGPU.consume_front("xe_");
+  return IntelGPU;
+}
+
+/// Returns true if \p Arg is ocloc's -device option, given as "-device" or
+/// "-device=pvc". Other options that start with -device, e.g. -device_options,
+/// are not matched.
+inline bool isOclocDeviceOption(StringRef Arg) {
+  return Arg == "-device" || Arg.starts_with("-device=");
 }
 
 // Intel GPU device names with native bfloat16 hardware support.

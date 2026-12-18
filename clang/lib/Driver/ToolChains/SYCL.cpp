@@ -19,6 +19,7 @@
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include <sstream>
 
 using namespace clang::driver;
@@ -345,6 +346,13 @@ bool SYCL::shouldDoPerObjectFileLinking(const Compilation &C) {
                               /*default=*/true);
 }
 
+bool SYCL::isIGCATriple(const llvm::Triple &Triple) {
+  return Triple.getArch() == llvm::Triple::spir64 &&
+         Triple.getSubArch() == llvm::Triple::NoSubArch &&
+         Triple.getVendor() == llvm::Triple::UnknownVendor &&
+         Triple.getOS() == llvm::Triple::UnknownOS;
+}
+
 // Return whether to use native bfloat16 library.
 static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
                              const llvm::Triple &Triple, const ToolChain &TC,
@@ -460,6 +468,20 @@ static std::string getDeviceArg(const ArgStringList &CmdArgs) {
   }
 
   return DeviceArg;
+}
+
+/// Returns true if \p CmdArgs has a -device option: "-device pvc",
+/// "-device=pvc", or "-device" and "pvc" given as two separate values.
+/// Other options that start with -device, e.g. -device_options, are not
+/// matched.
+static bool hasDeviceOption(const ArgStringList &CmdArgs) {
+  for (StringRef Arg : CmdArgs) {
+    SmallVector<StringRef> SplitArgs;
+    Arg.split(SplitArgs, ' ');
+    if (llvm::any_of(SplitArgs, llvm::offloading::isOclocDeviceOption))
+      return true;
+  }
+  return false;
 }
 
 static bool checkPVCDevice(std::string SingleArg, std::string &DevArg) {
@@ -1659,9 +1681,25 @@ void SYCLToolChain::TranslateTargetOpt(const llvm::Triple &Triple,
   }
 }
 
+/// Returns the -Xs and -Xsycl-target-backend values. A
+/// -Xsycl-target-backend=<target> value is kept only if \p KeepTarget is true
+/// for its <target>, e.g. spir64_gen.
+static ArgStringList
+getBackendArgs(const llvm::opt::ArgList &Args,
+               llvm::function_ref<bool(StringRef)> KeepTarget) {
+  ArgStringList TargArgs;
+  Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
+  Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
+  for (const Arg *A : Args.filtered(options::OPT_Xsycl_backend_EQ))
+    if (KeepTarget(A->getValue()))
+      TargArgs.push_back(A->getValue(1));
+  return TargArgs;
+}
+
 llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     const llvm::Triple &Triple, const llvm::opt::ArgList &Args,
-    const JobAction &JA, const ToolChain &HostTC, StringRef Device) const {
+    const JobAction &JA, const ToolChain &HostTC, StringRef Device,
+    ArrayRef<StringRef> AOTDevices) const {
   llvm::opt::ArgStringList CmdArgs;
   // Current implied args are for debug information and disabling of
   // optimizations.  They are passed along to the respective areas as follows:
@@ -1673,9 +1711,13 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   // Per-device argument vector storing the device name and the backend argument
   // string
   llvm::SmallVector<std::pair<StringRef, StringRef>, 16> PerDeviceArgs;
-  bool IsGen = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
-  bool IsJIT =
-      Triple.isSPIROrSPIRV() && Triple.getSubArch() == llvm::Triple::NoSubArch;
+  // ocloc compiles an IGCA target with Intel GPUs ahead of time, so it takes
+  // the spir64_gen options.
+  bool IsIGCAAOT = !AOTDevices.empty();
+  bool IsAOT = IsIGCAAOT || Triple.getSubArch() != llvm::Triple::NoSubArch;
+  bool IsGen =
+      IsIGCAAOT || Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
+  bool IsJIT = !IsAOT && Triple.isSPIROrSPIRV();
   if (IsGen && Args.hasArg(options::OPT_fsycl_fp64_conv_emu))
     BeArgs.push_back("-ze-fp64-gen-conv-emu");
   if (Arg *A = Args.getLastArg(options::OPT_g_Group, options::OPT__SLASH_Z7))
@@ -1683,11 +1725,32 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       BeArgs.push_back("-g");
   // Only pass -cl-opt-disable for non-JIT, as the runtime
   // handles O0 for the JIT case.
-  if (Triple.getSubArch() != llvm::Triple::NoSubArch)
+  if (IsAOT)
     if (Arg *A = Args.getLastArg(options::OPT_O_Group))
       if (A->getOption().matches(options::OPT_O0))
         BeArgs.push_back("-cl-opt-disable");
   StringRef RegAllocModeOptName = "-ftarget-register-alloc-mode=";
+  // The options from -Xsycl-target-backend for this triple.
+  ArgStringList UserBackendArgs = getBackendArgs(Args, [&](StringRef Target) {
+    return getDriver().getSYCLDeviceTriple(Target) == Triple;
+  });
+  // ocloc gets the Intel GPUs from --offload-arch, e.g. xe-pvc. A -device
+  // from the user would give ocloc a second list, so report an error.
+  if (IsIGCAAOT && hasDeviceOption(UserBackendArgs)) {
+    std::string Devices = llvm::join(AOTDevices, ",");
+    if (UserDeviceDiagnosed.insert(Devices).second)
+      getDriver().Diag(diag::err_drv_sycl_device_with_offload_arch) << Devices;
+  }
+  // ocloc matches "-device_options <name>" to a name in its "-device" list.
+  // For an IGCA target, the linker wrapper lists each Intel GPU in AOTDevices
+  // once, by its first name there. So for xe-pvc and xe_12.60.7 the list has
+  // only "pvc", and the PVC options must use "pvc" too.
+  StringRef PVCOclocName;
+  const auto *PVC = llvm::find_if(AOTDevices, [](StringRef AOTDevice) {
+    return llvm::IntelGPU::parseArch(AOTDevice) == llvm::IntelGPU::GK_XE_PVC;
+  });
+  if (PVC != AOTDevices.end())
+    PVCOclocName = llvm::offloading::getSYCLOclocDeviceName(*PVC);
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
     auto ProcessElement = [&](StringRef Ele) {
@@ -1707,7 +1770,8 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
         // For AOT, Use ocloc's per-device options flag with the correct ocloc
         // option to honor the user's specification.
         PerDeviceArgs.push_back(
-            {DeviceName, Args.MakeArgString(BackendOptName)});
+            {PVCOclocName.empty() ? DeviceName : PVCOclocName,
+             Args.MakeArgString(BackendOptName)});
       } else if (IsJIT) {
         // For JIT, pass -ftarget-register-alloc-mode=Device:BackendOpt to
         // clang-offload-wrapper to be processed by the runtime.
@@ -1723,26 +1787,20 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // If -ftarget-register-alloc-mode is not specified, the default is
     // pvc:default on Windows and and pvc:auto otherwise when -device pvc is
     // provided by the user.
-    ArgStringList TargArgs;
-    Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
-    Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
-    // For -Xsycl-target-backend=<triple> the triple value is used to push
-    // specific options to the matching device compilation using that triple.
-    // Scrutinize this to make sure we are only checking the values needed
-    // for the current device compilation.
-    for (auto *A : Args) {
-      if (!A->getOption().matches(options::OPT_Xsycl_backend_EQ))
-        continue;
-      if (getDriver().getSYCLDeviceTriple(A->getValue()) == Triple)
-        TargArgs.push_back(A->getValue(1));
-    }
     // Check for any -device settings.
     std::string DevArg;
-    if (IsJIT || Device == "pvc" || hasPVCDevice(TargArgs, DevArg)) {
-      // The -device option passed in by the user may not be 'pvc'. Use the
-      // value provided by the user if it was specified.
+    // Of the Intel GPUs from --offload-arch, only PVC, given as xe-pvc or
+    // xe_12.60.7, gets this default, as for intel_gpu_pvc. xe-pvc-vg does not.
+    // IsJIT comes first, so for JIT hasPVCDevice() does not set DevArg and the
+    // device name stays "pvc", also with -device 12.60.7 from the user.
+    if (IsJIT || Device == "pvc" || !PVCOclocName.empty() ||
+        hasPVCDevice(UserBackendArgs, DevArg)) {
+      // Name the PVC as in the ocloc "-device" list: the name from
+      // --offload-arch, else the name from the user's -device, else "pvc".
       StringRef DeviceName = "pvc";
-      if (!DevArg.empty())
+      if (!PVCOclocName.empty())
+        DeviceName = PVCOclocName;
+      else if (!DevArg.empty())
         DeviceName = DevArg;
       StringRef BackendOptName = SYCL::gen::getGenGRFFlag("auto");
       if (IsGen)
@@ -1758,20 +1816,12 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // of intel_gpu_ as a target.  Handle those here, and also check that no
     // other -device was passed, as that is a conflict.
     StringRef DepInfo = JA.getOffloadingArch().ArchName;
-    if (!DepInfo.empty()) {
-      ArgStringList TargArgs;
-      Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
-      Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
-      // For -Xsycl-target-backend=<triple> we need to scrutinize the triple
-      for (auto *A : Args) {
-        if (!A->getOption().matches(options::OPT_Xsycl_backend_EQ))
-          continue;
-        if (StringRef(A->getValue()).starts_with("intel_gpu"))
-          TargArgs.push_back(A->getValue(1));
-      }
-      if (llvm::find_if(TargArgs, [&](auto Cur) {
-            return !strncmp(Cur, "-device", sizeof("-device") - 1);
-          }) != TargArgs.end()) {
+    // An IGCA target is not an intel_gpu_* name; its GPUs are AOTDevices.
+    if (!IsIGCAAOT && !DepInfo.empty()) {
+      ArgStringList TargArgs = getBackendArgs(Args, [](StringRef Target) {
+        return Target.starts_with("intel_gpu");
+      });
+      if (hasDeviceOption(TargArgs)) {
         SmallString<64> Target("intel_gpu_");
         Target += DepInfo;
         getDriver().Diag(diag::err_drv_unsupported_opt_for_target)
@@ -1813,7 +1863,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
   }
   if (BeArgs.empty())
     return CmdArgs;
-  if (Triple.getSubArch() == llvm::Triple::NoSubArch) {
+  if (!IsAOT) {
     for (StringRef A : BeArgs)
       CmdArgs.push_back(Args.MakeArgString(A));
     return CmdArgs;
@@ -1840,9 +1890,10 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
 
 llvm::opt::ArgStringList
 SYCLToolChain::getSPIRVLinkOptions(const llvm::Triple &Triple,
-                                   const llvm::opt::ArgList &Args) const {
+                                   const llvm::opt::ArgList &Args,
+                                   bool UseOcloc) const {
   llvm::opt::ArgStringList CmdArgs;
-  if (Triple.getSubArch() != llvm::Triple::SPIRSubArch_gen)
+  if (!UseOcloc && Triple.getSubArch() != llvm::Triple::SPIRSubArch_gen)
     return CmdArgs;
 
   // Exporting symbols is a linker option. SYCLBIN input/object
