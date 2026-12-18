@@ -3,6 +3,9 @@
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-no-dxgi-adapter
+// UNSUPPORTED-INTENDED: DX interop needs a DXGI adapter for the SYCL device.
+
 // REQUIRES-INTEL-DRIVER: lin: 40130
 
 // RUN: %{build} %link-directx -o %t.exe %if target-spir %{ -Wno-ignored-attributes %}
