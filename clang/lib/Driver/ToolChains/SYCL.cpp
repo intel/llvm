@@ -821,17 +821,12 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
       // Skip the prefix "libsycl-"
       std::string PureLibName =
           InputFilename.substr(LibSyclPrefix.size()).str();
-      if (isNoRDCDeviceCodeLink(II)) {
-        // Skip the final - until the . because we linked all device libs into a
-        // single BC in a previous action so we have a temp file name.
-        auto FinalDashPos = PureLibName.find_last_of('-');
-        auto DotPos = PureLibName.find_last_of('.');
-        assert((FinalDashPos != std::string::npos &&
-                DotPos != std::string::npos) &&
-               "Unexpected filename");
-        PureLibName =
-            PureLibName.substr(0, FinalDashPos) + PureLibName.substr(DotPos);
-      }
+      // All device libs were linked into a single BC by a previous action.
+      // That file is named after the first lib, followed by "-<suffix>".
+      if (isNoRDCDeviceCodeLink(II))
+        return llvm::any_of(SYCLDeviceLibList, [&](StringRef L) {
+          return StringRef(PureLibName).starts_with((L + "-").str());
+        });
       for (const auto &L : SYCLDeviceLibList) {
         std::string DeviceLibName(L);
         DeviceLibName.append(LibPostfix);
