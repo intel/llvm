@@ -432,10 +432,13 @@ object that contains the corresponding host object and a fully compiled device
 binary. It is expected that usage of `-fno-sycl-rdc` coincide with
 ahead of time compiling.
 
-When using the generated fat object in this case, the compiler will recognize
-the fat object that contains the fully linked device binary. The device binary
-will be unbundled and linked during the final host link and will not be sent
-through any additional device linking steps.
+For AOT targets, when clang compiles the host code, the device binary is
+wrapped and linked into the host object during compilation, so the object can
+be linked by a plain host linker and is not sent through any additional device
+linking steps. With `-fsycl-host-compiler`, and in fat objects created by older
+compilers, the device binary is held in an offload bundle instead; the compiler
+recognizes it and unbundles it during the final host link. Device code for JIT
+targets that are given together with AOT targets is also still bundled.
 
 1. Generation of fat object: a.cpp -> a_fat.o (contains host object and full
 device image)

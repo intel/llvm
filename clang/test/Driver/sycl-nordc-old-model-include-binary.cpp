@@ -9,7 +9,7 @@
 // RUN:   | FileCheck -check-prefix=CHK-OLD %s
 // CHK-OLD: clang-offload-wrapper
 // CHK-OLD-NOT: "-foffload-include-binary"
-// CHK-OLD: clang-offload-bundler
+// CHK-OLD: "-mlink-bitcode-file"
 
 /// The new offloading model embeds the finalized device image.
 // RUN: %clangxx -### --target=x86_64-unknown-linux-gnu -fsycl -ccc-install-dir %{clang_install_dir} \

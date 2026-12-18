@@ -318,6 +318,10 @@ static cl::opt<bool> AddOpenMPOffloadNotes(
     "add-omp-offload-notes",
     cl::desc("Add LLVMOMPOFFLOAD ELF notes to ELF device images."), cl::Hidden);
 
+static cl::opt<bool> NoBundleSections(
+    "no-bundle-sections", cl::Hidden,
+    cl::desc("Do not put device images in offload bundle sections."));
+
 namespace {
 
 /// Implements binary image information collecting and wrapping it in a host
@@ -742,7 +746,7 @@ private:
                          OldOffloadKind Kind, StringRef TargetTriple) {
     // Create global variable for the image data.
     return addArrayToModule(Buf, Name,
-                            TargetTriple.empty()
+                            TargetTriple.empty() || NoBundleSections
                                 ? ""
                                 : "__CLANG_OFFLOAD_BUNDLE__" +
                                       offloadKindToString(Kind) + "-" +
@@ -1312,6 +1316,12 @@ public:
           std::make_unique<SymPropReader>(SymPropBCFiles, ToolName);
 
     M.setTargetTriple(Triple(Target));
+    // The host compilation links in the module with -no-bundle-sections, so
+    // its data layout must match. Otherwise leave it empty and let the
+    // compiler fill it in, since a partial triple such as "x86_64" would
+    // compute a data layout that does not match the actual host target.
+    if (NoBundleSections)
+      M.setDataLayout(M.getTargetTriple().computeDataLayout());
     // Look for llvm-objcopy in the same directory, from which
     // clang-offload-wrapper is invoked. This helps OpenMP offload
     // LIT tests.

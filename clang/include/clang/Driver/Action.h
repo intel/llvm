@@ -692,6 +692,15 @@ public:
   // Get the compilation step setting.
   bool getCompileStep() const { return CompileStep; }
 
+  // Mark the wrapper module as linked into the host module by the host
+  // compilation, instead of being compiled to an object of its own.
+  void setLinkIntoHostModule() {
+    LinkIntoHostModule = true;
+    CompileStep = false;
+  }
+
+  bool isLinkedIntoHostModule() const { return LinkIntoHostModule; }
+
   // Set the individual wrapping setting.  This is used to tell the wrapper job
   // action that the wrapping (and subsequent compile step) should be done
   // with for-each instead of using -batch.
@@ -709,6 +718,7 @@ public:
 
 private:
   bool CompileStep = true;
+  bool LinkIntoHostModule = false;
   bool WrapIndividualFiles = false;
   OffloadKind Kind = OFK_None;
 };

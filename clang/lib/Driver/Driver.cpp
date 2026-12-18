@@ -5578,8 +5578,15 @@ class OffloadingActionBuilder final {
             ActionList CAList;
             CAList.push_back(A);
             ActionList DeviceLinkActions;
+            // If clang runs a host backend, it links in the wrapper module,
+            // so that a plain host linker can link the object.
+            bool LinkWrapperIntoHost =
+                !SYCLDeviceOnly && FinalPhase > phases::Compile &&
+                !Args.hasArg(options::OPT_fsycl_host_compiler_EQ);
             appendSYCLDeviceLink(CAList, TargetInfo.TC, DeviceLinkActions,
-                                 TargetInfo.BoundArch, /*SkipWrapper=*/false);
+                                 TargetInfo.BoundArch, /*SkipWrapper=*/false,
+                                 /*AddOffloadAction=*/false,
+                                 LinkWrapperIntoHost);
             // The list of actions generated from appendSYCLDeviceLink is kept
             // in DeviceLinkActions.  Instead of adding the dependency on the
             // compiled device file, add the dependency against the compiled
@@ -5588,10 +5595,17 @@ class OffloadingActionBuilder final {
           }
           DeviceCompilerInput = A;
         }
-        DA.add(*DeviceCompilerInput, *DevTarget.TC, DevTarget.BoundArch,
-               Action::OFK_SYCL);
+        if (!isEarlyAOTWrapper(DeviceCompilerInput))
+          DA.add(*DeviceCompilerInput, *DevTarget.TC, DevTarget.BoundArch,
+                 Action::OFK_SYCL);
         return SYCLDeviceOnly ? ABRT_Ignore_Host : ABRT_Success;
       }
+
+      if (CurPhase == phases::Backend)
+        for (auto [A, TargetInfo] :
+             llvm::zip(SYCLDeviceActions, SYCLTargetInfoList))
+          if (isEarlyAOTWrapper(A))
+            DA.add(*A, *TargetInfo.TC, TargetInfo.BoundArch, Action::OFK_SYCL);
 
       // Backend/Assemble actions are obsolete for the SYCL device side
       if (CurPhase == phases::Backend || CurPhase == phases::Assemble)
@@ -5821,6 +5835,8 @@ class OffloadingActionBuilder final {
              llvm::zip(SYCLDeviceActions, SYCLTargetInfoList)) {
           Action *A = std::get<0>(TargetActionInfo);
           DeviceTargetInfo &TargetInfo = std::get<1>(TargetActionInfo);
+          if (isEarlyAOTWrapper(A))
+            continue;
 
           OffloadAction::DeviceDependences Dep;
           Dep.add(*A, *TargetInfo.TC, TargetInfo.BoundArch, Action::OFK_SYCL);
@@ -5853,6 +5869,12 @@ class OffloadingActionBuilder final {
       }
     }
 
+    // Returns true if A is a wrapper module that the host backend links in.
+    static bool isEarlyAOTWrapper(const Action *A) {
+      const auto *WA = dyn_cast_or_null<OffloadWrapperJobAction>(A);
+      return WA && WA->isLinkedIntoHostModule();
+    }
+
     // Performs device specific linking steps for the SYCL based toolchain.
     // This function is used for both the early AOT flow and the typical
     // offload device link flow.
@@ -5871,7 +5893,8 @@ class OffloadingActionBuilder final {
     void appendSYCLDeviceLink(const ActionList &ListIndex, const ToolChain *TC,
                               ActionList &DeviceLinkActions,
                               ::clang::BoundArch BA, bool SkipWrapper,
-                              bool AddOffloadAction = false) {
+                              bool AddOffloadAction = false,
+                              bool LinkWrapperIntoHost = false) {
       auto addDeps = [&](Action *A, const ToolChain *TC,
                          ::clang::BoundArch BA) {
         if (AddOffloadAction) {
@@ -6245,7 +6268,10 @@ class OffloadingActionBuilder final {
 
           // After the Link, wrap the files before the final host link.
           auto *DeviceWrappingAction = C.MakeAction<OffloadWrapperJobAction>(
-              WrapperInputs, types::TY_Object);
+              WrapperInputs,
+              LinkWrapperIntoHost ? types::TY_LLVM_BC : types::TY_Object);
+          if (LinkWrapperIntoHost)
+            DeviceWrappingAction->setLinkIntoHostModule();
 
           if (IsSpirvAOT) {
             bool AddBA =

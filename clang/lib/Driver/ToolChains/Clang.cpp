@@ -9326,9 +9326,15 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back("-foffload-include-binary");
       CmdArgs.push_back(HostOffloadingInputs.front().getFilename());
     } else {
-      for (const InputInfo Input : HostOffloadingInputs)
-        CmdArgs.push_back(Args.MakeArgString("-fembed-offload-object=" +
-                                             TC.getInputFilename(Input)));
+      for (const InputInfo Input : HostOffloadingInputs) {
+        const auto *WA =
+            dyn_cast_or_null<OffloadWrapperJobAction>(Input.getAction());
+        if (WA && WA->isLinkedIntoHostModule())
+          CmdArgs.append({"-mlink-bitcode-file", Input.getFilename()});
+        else
+          CmdArgs.push_back(Args.MakeArgString("-fembed-offload-object=" +
+                                               TC.getInputFilename(Input)));
+      }
     }
   }
 
@@ -10991,6 +10997,9 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         C.addTempFile(C.getArgs().MakeArgString(OutTmpName));
     OutOpt += WrapperCompileEnabled ? WrapperFileName : Output.getFilename();
     WrapperArgs.push_back(C.getArgs().MakeArgString(OutOpt));
+    // The host compilation links in the module, which must not look bundled.
+    if (WrapperJob.isLinkedIntoHostModule())
+      WrapperArgs.push_back("-no-bundle-sections");
 
     SmallString<128> HostTripleOpt("-host=");
     const ToolChain *HostTC = C.getSingleOffloadToolChain<Action::OFK_Host>();
