@@ -523,12 +523,14 @@ TEST_F(BarrierHandlingWithHostTask, BarrierAfterHostTaskAfterEnqueuedBarrier) {
   event_impl &RunningHTEventImpl = *getSyclObjImpl(RunningHTEvent);
 
   {
-    // Postpone the cleanup that follows the completion of the first host task
-    // to the next submission, so that it runs after the second one started.
+    // Run the cleanup after the barrier has been enqueued and while the
+    // second host task is running, independently of when the completion of
+    // the first host task requests it.
     std::lock_guard<std::mutex> Guard(QueueDevImpl->MMutex);
     MainLock.unlock();
     HTEvent.wait();
     RunningHostTaskStarted.get_future().wait();
+    QueueDevImpl->doUnenqueuedCommandCleanup(nullptr);
   }
   ASSERT_TRUE(BarrierEventImpl.isEnqueued());
 
