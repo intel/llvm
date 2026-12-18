@@ -2449,9 +2449,7 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
   // consumer of the split modules: the wrapped images, --emit-fatbin-only and
   // --syclbin.
   if (clang::StringToOffloadArch(LinkerArgs.getLastArgValue(OPT_arch_EQ))
-          .isIntelIGCA())
-    // TODO: Switch to isIntelGPUVirtualArch() once it is pulled down from
-    // llvm-project.
+          .isIntelGPUVirtualArch())
     for (module_split::SplitModule &M : SplitModules)
       M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
                        "isIgcaModule", static_cast<uint32_t>(1));
