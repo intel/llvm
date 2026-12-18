@@ -86,7 +86,7 @@ inline bool isSYCLPVCDevice(StringRef Device,
 }
 
 /// AOT device family that selects a device sanitizer library variant.
-enum class SYCLSanitizerAOTFamily { JIT, AOT_CPU, AOT_DG2, AOT_PVC };
+enum class SYCLSanitizerAOTFamily { JIT, AOT_CPU, AOT_DG2, AOT_PVC, AOT_CRI };
 
 /// Sanitizer family for \p Device, a device name resolved from
 /// -fsycl-targets=intel_gpu_*.
@@ -96,6 +96,8 @@ getSYCLSanitizerAOTFamilyForGenDevice(StringRef Device) {
     return SYCLSanitizerAOTFamily::AOT_PVC;
   if (Device == "dg2" || Device.starts_with("acm_g"))
     return SYCLSanitizerAOTFamily::AOT_DG2;
+  if (Device == "cri")
+    return SYCLSanitizerAOTFamily::AOT_CRI;
   return SYCLSanitizerAOTFamily::JIT;
 }
 
@@ -109,6 +111,8 @@ getSYCLSanitizerAOTFamilyForOclocDevices(StringRef Devices) {
     return SYCLSanitizerAOTFamily::AOT_PVC;
   if (Devices == "dg2")
     return SYCLSanitizerAOTFamily::AOT_DG2;
+  if (Devices == "cri")
+    return SYCLSanitizerAOTFamily::AOT_CRI;
   return SYCLSanitizerAOTFamily::JIT;
 }
 
@@ -116,17 +120,25 @@ getSYCLSanitizerAOTFamilyForOclocDevices(StringRef Devices) {
 /// "thread"), or an empty string for any other kind.
 inline StringRef getSYCLDeviceSanitizerLib(StringRef Kind,
                                            SYCLSanitizerAOTFamily Family) {
-  // Only PVC and CPU have AOT msan and tsan libraries; DG2 uses the JIT one.
+  // Only PVC and CPU have AOT msan and tsan libraries; DG2 and CRI use the JIT
+  // one.
   // TODO: Use libsycl-tsan-dg2.bc when DG2 AOT support is added.
+  // CRI has the same device USM virtual address layout as PVC, and the
+  // sanitizer runtime detects it as a PVC device. It still needs its own ASan
+  // library, because the PVC one hardcodes a local memory shadow window that
+  // is too small for CRI's larger local memory.
   struct Libs {
-    StringLiteral JIT, CPU, DG2, PVC;
+    StringLiteral JIT, CPU, DG2, PVC, CRI;
   };
   static constexpr Libs Asan = {"libsycl-asan.bc", "libsycl-asan-cpu.bc",
-                                "libsycl-asan-dg2.bc", "libsycl-asan-pvc.bc"};
+                                "libsycl-asan-dg2.bc", "libsycl-asan-pvc.bc",
+                                "libsycl-asan-cri.bc"};
   static constexpr Libs Msan = {"libsycl-msan.bc", "libsycl-msan-cpu.bc",
-                                "libsycl-msan.bc", "libsycl-msan-pvc.bc"};
+                                "libsycl-msan.bc", "libsycl-msan-pvc.bc",
+                                "libsycl-msan.bc"};
   static constexpr Libs Tsan = {"libsycl-tsan.bc", "libsycl-tsan-cpu.bc",
-                                "libsycl-tsan.bc", "libsycl-tsan-pvc.bc"};
+                                "libsycl-tsan.bc", "libsycl-tsan-pvc.bc",
+                                "libsycl-tsan.bc"};
   const Libs *L = Kind == "address"  ? &Asan
                   : Kind == "memory" ? &Msan
                   : Kind == "thread" ? &Tsan
@@ -142,6 +154,8 @@ inline StringRef getSYCLDeviceSanitizerLib(StringRef Kind,
     return L->DG2;
   case SYCLSanitizerAOTFamily::AOT_PVC:
     return L->PVC;
+  case SYCLSanitizerAOTFamily::AOT_CRI:
+    return L->CRI;
   }
   llvm_unreachable("unhandled SYCLSanitizerAOTFamily");
 }

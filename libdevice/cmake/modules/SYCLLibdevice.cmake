@@ -33,6 +33,10 @@ string(CONCAT sycl_dg2_target_opt
   "-fsycl-targets="
   "spir64_gen-unknown-unknown")
 
+string(CONCAT sycl_cri_target_opt
+  "-fsycl-targets="
+  "intel_gpu_cri")
+
 set(compile_opts
   # suppress an error about SYCL_EXTERNAL being used for
   # a function with a raw pointer parameter.
@@ -362,6 +366,11 @@ if (NOT MSVC AND UR_SANITIZER_INCLUDE_DIR)
                                 ${sycl_dg2_target_opt}
                                 -D__LIBDEVICE_DG2__)
 
+  set(sanitizer_cri_compile_opts_obj -fsycl -c --no-offload-new-driver
+                                ${sanitizer_generic_compile_opts}
+                                ${sycl_cri_target_opt}
+                                -D__LIBDEVICE_CRI__)
+
   set(sanitizer_pvc_compile_opts_bc  ${bc_device_compile_opts}
                                 ${sanitizer_generic_compile_opts}
                                 -D__LIBDEVICE_PVC__)
@@ -373,6 +382,10 @@ if (NOT MSVC AND UR_SANITIZER_INCLUDE_DIR)
   set(sanitizer_dg2_compile_opts_bc  ${bc_device_compile_opts}
                                 ${sanitizer_generic_compile_opts}
                                 -D__LIBDEVICE_DG2__)
+
+  set(sanitizer_cri_compile_opts_bc  ${bc_device_compile_opts}
+                                ${sanitizer_generic_compile_opts}
+                                -D__LIBDEVICE_CRI__)
 
   set(msan_obj_deps
     device.h atomic.hpp spirv_vars.h
@@ -474,7 +487,7 @@ else()
                  -I${CMAKE_CURRENT_SOURCE_DIR})
 
     # asan aot
-    set(asan_devicetypes pvc cpu dg2)
+    set(asan_devicetypes pvc cpu dg2 cri)
 
     foreach(asan_ft IN LISTS filetypes)
       foreach(asan_device IN LISTS asan_devicetypes)
