@@ -1147,6 +1147,15 @@ urPrintExpImageUserPitchDesc(const struct ur_exp_image_user_pitch_desc_t params,
   return str_copy(&ss, buffer, buff_size, out_size);
 }
 
+ur_result_t
+urPrintExpDeviceBinaryFormat(enum ur_exp_device_binary_format_t value,
+                             char *buffer, const size_t buff_size,
+                             size_t *out_size) {
+  std::stringstream ss;
+  ss << value;
+  return str_copy(&ss, buffer, buff_size, out_size);
+}
+
 ur_result_t urPrintExpProgramFlags(enum ur_exp_program_flag_t value,
                                    char *buffer, const size_t buff_size,
                                    size_t *out_size) {
@@ -3463,6 +3472,14 @@ ur_result_t urPrintDeviceCreateWithNativeHandleParams(
 ur_result_t urPrintDeviceGetGlobalTimestampsParams(
     const struct ur_device_get_global_timestamps_params_t *params, char *buffer,
     const size_t buff_size, size_t *out_size) {
+  std::stringstream ss;
+  ss << params;
+  return str_copy(&ss, buffer, buff_size, out_size);
+}
+
+ur_result_t urPrintDeviceCheckBinaryCompatibilityExpParams(
+    const struct ur_device_check_binary_compatibility_exp_params_t *params,
+    char *buffer, const size_t buff_size, size_t *out_size) {
   std::stringstream ss;
   ss << params;
   return str_copy(&ss, buffer, buff_size, out_size);

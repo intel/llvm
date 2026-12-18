@@ -536,6 +536,8 @@ typedef enum ur_function_t {
   UR_FUNCTION_GRAPH_GET_ID_EXP = 326,
   /// Enumerator for ::urUSMGetHandleForAddressRangeExp
   UR_FUNCTION_USM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP = 327,
+  /// Enumerator for ::urDeviceCheckBinaryCompatibilityExp
+  UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP = 328,
   /// @cond
   UR_FUNCTION_FORCE_UINT32 = 0x7fffffff
   /// @endcond
@@ -11234,6 +11236,79 @@ UR_APIEXPORT ur_result_t UR_APICALL urBindlessImagesSignalExternalSemaphoreExp(
 #if !defined(__GNUC__)
 #pragma endregion
 #endif
+// Intel 'oneAPI' Unified Runtime Experimental APIs for checking device binary
+// compatibility
+#if !defined(__GNUC__)
+#pragma region device_binary_compatibility_(experimental)
+#endif
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Format of a device binary checked by
+///        ::urDeviceCheckBinaryCompatibilityExp.
+typedef enum ur_exp_device_binary_format_t {
+  /// Native binary, as passed to ::urProgramCreateWithBinary.
+  UR_EXP_DEVICE_BINARY_FORMAT_NATIVE = 0,
+  /// Intermediate language, as passed to ::urProgramCreateWithIL.
+  UR_EXP_DEVICE_BINARY_FORMAT_IL = 1,
+  /// @cond
+  UR_EXP_DEVICE_BINARY_FORMAT_FORCE_UINT32 = 0x7fffffff
+  /// @endcond
+
+} ur_exp_device_binary_format_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Checks whether a device binary is compatible with a device, without
+///        creating a program from it.
+///
+/// @details
+///     - The binary is compatible with the device if a program created from it
+///       for the device, with ::urProgramCreateWithBinary or
+///       ::urProgramCreateWithIL depending on `format`, does not fail to build
+///       because the binary is incompatible with the device. Building the
+///       program may still fail for other reasons.
+///     - The binary is neither compiled nor loaded.
+///     - Adapters that cannot perform the check, e.g. because the underlying
+///       driver does not support it, return
+///       ::UR_RESULT_ERROR_UNSUPPORTED_FEATURE.
+///     - The application may call this function from simultaneous threads.
+///
+/// @remarks
+///   _Analogues_
+///     - **zeModuleCheckCompatibility**
+///
+/// @returns
+///     - ::UR_RESULT_SUCCESS
+///     - ::UR_RESULT_ERROR_UNINITIALIZED
+///     - ::UR_RESULT_ERROR_DEVICE_LOST
+///     - ::UR_RESULT_ERROR_ADAPTER_SPECIFIC
+///     - ::UR_RESULT_ERROR_INVALID_NULL_HANDLE
+///         + `NULL == hDevice`
+///     - ::UR_RESULT_ERROR_INVALID_ENUMERATION
+///         + `::UR_EXP_DEVICE_BINARY_FORMAT_IL < format`
+///     - ::UR_RESULT_ERROR_INVALID_NULL_POINTER
+///         + `NULL == pBinary`
+///         + `NULL == pIsCompatible`
+///     - ::UR_RESULT_ERROR_INVALID_SIZE
+///         + `size == 0`
+///     - ::UR_RESULT_ERROR_INVALID_BINARY
+///         + If `pBinary` is malformed or of an unrecognized format.
+///     - ::UR_RESULT_ERROR_UNSUPPORTED_FEATURE
+///         + If the adapter cannot check the compatibility of the binary with
+///         the device.
+UR_APIEXPORT ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    /// [in] handle of the device to check the binary against.
+    ur_device_handle_t hDevice,
+    /// [in] format of the binary.
+    ur_exp_device_binary_format_t format,
+    /// [in] pointer to the binary.
+    const void *pBinary,
+    /// [in] size of `pBinary` in bytes.
+    size_t size,
+    /// [out] returns true if the binary is compatible with the device.
+    ur_bool_t *pIsCompatible);
+
+#if !defined(__GNUC__)
+#pragma endregion
+#endif
 // Intel 'oneAPI' Unified Runtime Experimental APIs for device-wide
 // synchronization
 #if !defined(__GNUC__)
@@ -17807,6 +17882,18 @@ typedef struct ur_device_get_global_timestamps_params_t {
   uint64_t **ppDeviceTimestamp;
   uint64_t **ppHostTimestamp;
 } ur_device_get_global_timestamps_params_t;
+
+///////////////////////////////////////////////////////////////////////////////
+/// @brief Function parameters for urDeviceCheckBinaryCompatibilityExp
+/// @details Each entry is a pointer to the parameter passed to the function;
+///     allowing the callback the ability to modify the parameter's value
+typedef struct ur_device_check_binary_compatibility_exp_params_t {
+  ur_device_handle_t *phDevice;
+  ur_exp_device_binary_format_t *pformat;
+  const void **ppBinary;
+  size_t *psize;
+  ur_bool_t **ppIsCompatible;
+} ur_device_check_binary_compatibility_exp_params_t;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// @brief Function parameters for urDeviceWaitExp

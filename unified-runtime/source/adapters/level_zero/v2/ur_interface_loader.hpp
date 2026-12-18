@@ -629,6 +629,9 @@ ur_result_t urBindlessImagesSignalExternalSemaphoreExp(
     ::ur_queue_handle_t hQueue, ::ur_exp_external_semaphore_handle_t hSemaphore,
     bool hasSignalValue, uint64_t signalValue, uint32_t numEventsInWaitList,
     const ::ur_event_handle_t *phEventWaitList, ::ur_event_handle_t *phEvent);
+ur_result_t urDeviceCheckBinaryCompatibilityExp(
+    ::ur_device_handle_t hDevice, ur_exp_device_binary_format_t format,
+    const void *pBinary, size_t size, ur_bool_t *pIsCompatible);
 ur_result_t urDeviceWaitExp(::ur_device_handle_t hDevice);
 ur_result_t urProgramDynamicLinkExp(::ur_context_handle_t hContext,
                                     uint32_t count,

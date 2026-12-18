@@ -2110,6 +2110,46 @@ ur_result_t urDeviceWaitExp(::ur_device_handle_t hDeviceOpque) {
   return UR_RESULT_SUCCESS;
 }
 
+ur_result_t urDeviceCheckBinaryCompatibilityExp(
+    ::ur_device_handle_t hDeviceOpque, ur_exp_device_binary_format_t Format,
+    const void *pBinary, size_t Size, ur_bool_t *pIsCompatible) {
+  auto hDevice = common_cast(hDeviceOpque);
+  auto *ZeModuleCheckCompatibility =
+      hDevice->Platform->zeModuleCheckCompatibility;
+  if (!ZeModuleCheckCompatibility)
+    return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+
+  // The same module descriptor as urProgramBuild passes to zeModuleCreate.
+  // Build options and specialization constants don't affect compatibility.
+  ZeStruct<ze_module_desc_t> ZeModuleDesc;
+  ZeModuleDesc.format = Format == UR_EXP_DEVICE_BINARY_FORMAT_IL
+                            ? ZE_MODULE_FORMAT_IL_SPIRV
+                            : ZE_MODULE_FORMAT_NATIVE;
+  ZeModuleDesc.inputSize = Size;
+  ZeModuleDesc.pInputModule = static_cast<const uint8_t *>(pBinary);
+
+  // zeModuleCheckCompatibility needs a context, but only the device matters
+  // for the result, so use a temporary context of the device's driver.
+  // TODO: Cache the context if the check gets called often.
+  ZeStruct<ze_context_desc_t> ContextDesc;
+  ze_context_handle_t ZeContext = nullptr;
+  ZE2UR_CALL(zeContextCreate,
+             (hDevice->Platform->ZeDriver, &ContextDesc, &ZeContext));
+
+  ZeStruct<ze_module_compatibility_properties_t> CompatibilityProperties;
+  ze_result_t ZeResult = ZE_CALL_NOCHECK_NAME(
+      ZeModuleCheckCompatibility,
+      (ZeContext, hDevice->ZeDevice, &ZeModuleDesc, &CompatibilityProperties),
+      "zeModuleCheckCompatibility");
+  ZE_CALL_NOCHECK(zeContextDestroy, (ZeContext));
+  if (ZeResult != ZE_RESULT_SUCCESS)
+    return ze2urResult(ZeResult);
+
+  *pIsCompatible = CompatibilityProperties.result ==
+                   ZE_MODULE_COMPATIBILITY_RESULT_COMPATIBLE;
+  return UR_RESULT_SUCCESS;
+}
+
 /**
  * @brief Determines the mode of immediate command lists to be used.
  *

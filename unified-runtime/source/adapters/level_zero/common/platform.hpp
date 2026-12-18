@@ -188,6 +188,12 @@ struct ur_platform_handle_t_ : ur::level_zero::ur_object_t, public ur_platform {
                                            unsigned int, size_t *);
   } ZeMemGetPitchFor2dImageExt;
 
+  // zeModuleCheckCompatibility is a core API since Level Zero 1.22. It is
+  // looked up in the loader at runtime, as the loader may be older, and the
+  // loader returns ZE_RESULT_ERROR_UNSUPPORTED_FEATURE if the driver does not
+  // implement it.
+  ze_pfnModuleCheckCompatibility_t zeModuleCheckCompatibility = nullptr;
+
   struct ZeCommandListAppendLaunchKernelWithArgumentsExtension {
     bool Supported = false;
     bool DriverSupportsCooperativeKernelLaunchWithArgs = false;

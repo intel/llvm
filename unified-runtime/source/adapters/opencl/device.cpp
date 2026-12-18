@@ -1941,4 +1941,11 @@ ur_result_t urDeviceWaitExp(ur_device_handle_t) {
   return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
 }
 
+ur_result_t urDeviceCheckBinaryCompatibilityExp(ur_device_handle_t,
+                                                ur_exp_device_binary_format_t,
+                                                const void *, size_t,
+                                                ur_bool_t *) {
+  return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+}
+
 } // namespace ur::opencl

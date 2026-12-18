@@ -4497,6 +4497,32 @@ __urdlllocal ur_result_t UR_APICALL urBindlessImagesSignalExternalSemaphoreExp(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Intercept function for urDeviceCheckBinaryCompatibilityExp
+__urdlllocal ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    /// [in] handle of the device to check the binary against.
+    ur_device_handle_t hDevice,
+    /// [in] format of the binary.
+    ur_exp_device_binary_format_t format,
+    /// [in] pointer to the binary.
+    const void *pBinary,
+    /// [in] size of `pBinary` in bytes.
+    size_t size,
+    /// [out] returns true if the binary is compatible with the device.
+    ur_bool_t *pIsCompatible) {
+
+  auto *dditable = *reinterpret_cast<ur_dditable_t **>(hDevice);
+
+  auto *pfnCheckBinaryCompatibilityExp =
+      dditable->DeviceExp.pfnCheckBinaryCompatibilityExp;
+  if (nullptr == pfnCheckBinaryCompatibilityExp)
+    return UR_RESULT_ERROR_UNINITIALIZED;
+
+  // forward to device-platform
+  return pfnCheckBinaryCompatibilityExp(hDevice, format, pBinary, size,
+                                        pIsCompatible);
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Intercept function for urDeviceWaitExp
 __urdlllocal ur_result_t UR_APICALL urDeviceWaitExp(
     /// [in] handle of the device instance.
@@ -8220,6 +8246,8 @@ UR_DLLEXPORT ur_result_t UR_APICALL urGetDeviceExpProcAddrTable(
     if (ur_loader::getContext()->platforms.size() != 1 ||
         ur_loader::getContext()->forceIntercept) {
       // return pointers to loader's DDIs
+      pDdiTable->pfnCheckBinaryCompatibilityExp =
+          ur_loader::urDeviceCheckBinaryCompatibilityExp;
       pDdiTable->pfnWaitExp = ur_loader::urDeviceWaitExp;
     } else {
       // return pointers directly to platform's DDIs

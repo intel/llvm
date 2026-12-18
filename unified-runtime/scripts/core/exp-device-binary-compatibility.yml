@@ -1,0 +1,57 @@
+#
+# Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# See YaML.md for syntax definition
+#
+--- #--------------------------------------------------------------------------
+type: header
+desc: "Intel $OneApi Unified Runtime Experimental APIs for checking device binary compatibility"
+ordinal: "99"
+--- #--------------------------------------------------------------------------
+type: enum
+desc: "Format of a device binary checked by $xDeviceCheckBinaryCompatibilityExp."
+name: $x_exp_device_binary_format_t
+etors:
+    - name: NATIVE
+      desc: "Native binary, as passed to $xProgramCreateWithBinary."
+    - name: IL
+      desc: "Intermediate language, as passed to $xProgramCreateWithIL."
+--- #--------------------------------------------------------------------------
+type: function
+desc: "Checks whether a device binary is compatible with a device, without creating a program from it."
+class: $xDevice
+name: CheckBinaryCompatibilityExp
+decl: static
+ordinal: "0"
+analogue:
+    - "**zeModuleCheckCompatibility**"
+details:
+    - "The binary is compatible with the device if a program created from it for the device, with $xProgramCreateWithBinary or $xProgramCreateWithIL depending on `format`, does not fail to build because the binary is incompatible with the device. Building the program may still fail for other reasons."
+    - "The binary is neither compiled nor loaded."
+    - "Adapters that cannot perform the check, e.g. because the underlying driver does not support it, return $X_RESULT_ERROR_UNSUPPORTED_FEATURE."
+    - "The application may call this function from simultaneous threads."
+params:
+    - type: $x_device_handle_t
+      name: hDevice
+      desc: "[in] handle of the device to check the binary against."
+    - type: $x_exp_device_binary_format_t
+      name: format
+      desc: "[in] format of the binary."
+    - type: const void*
+      name: pBinary
+      desc: "[in] pointer to the binary."
+    - type: size_t
+      name: size
+      desc: "[in] size of `pBinary` in bytes."
+    - type: $x_bool_t*
+      name: pIsCompatible
+      desc: "[out] returns true if the binary is compatible with the device."
+returns:
+    - $X_RESULT_ERROR_INVALID_SIZE:
+        - "`size == 0`"
+    - $X_RESULT_ERROR_INVALID_BINARY:
+        - "If `pBinary` is malformed or of an unrecognized format."
+    - $X_RESULT_ERROR_UNSUPPORTED_FEATURE:
+        - "If the adapter cannot check the compatibility of the binary with the device."

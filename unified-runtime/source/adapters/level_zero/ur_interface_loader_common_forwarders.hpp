@@ -71,6 +71,12 @@ inline ur_result_t urDeviceGetGlobalTimestamps(::ur_device_handle_t hDevice,
 inline ur_result_t urDeviceWaitExp(::ur_device_handle_t hDevice) {
   return ::ur::level_zero::urDeviceWaitExp(hDevice);
 }
+inline ur_result_t urDeviceCheckBinaryCompatibilityExp(
+    ::ur_device_handle_t hDevice, ur_exp_device_binary_format_t format,
+    const void *pBinary, size_t size, ur_bool_t *pIsCompatible) {
+  return ::ur::level_zero::urDeviceCheckBinaryCompatibilityExp(
+      hDevice, format, pBinary, size, pIsCompatible);
+}
 inline ur_result_t urPlatformGet(::ur_adapter_handle_t hAdapter,
                                  uint32_t NumEntries,
                                  ::ur_platform_handle_t *phPlatforms,
