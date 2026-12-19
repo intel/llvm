@@ -654,7 +654,7 @@ ur_result_t urEventGetProfilingInfo(
         // wrap arounds, and the longer term plan is to enlarge the capacity of
         // the HW timestamps.
         //
-        if (ContextEndTime <= ContextStartTime) {
+        if (ContextEndTime < ContextStartTime) {
           ContextEndTime += TimestampMaxValue;
         }
         ContextEndTime *= ZeTimerResolution;
@@ -692,8 +692,11 @@ ur_result_t urEventGetProfilingInfo(
     // Note, it will not report correct time if there were multiple wrap
     // arounds, and the longer term plan is to enlarge the capacity of the
     // HW timestamps.
+    // Equal start and end values are a zero-length command (e.g. an events
+    // wait that does no work), not a wrap-around. With a 64-bit counter,
+    // adding the mask would also overflow and put the end before the start.
     //
-    if (ContextEndTime <= ContextStartTime) {
+    if (ContextEndTime < ContextStartTime) {
       ContextEndTime += TimestampMaxValue;
     }
     ContextEndTime *= ZeTimerResolution;
