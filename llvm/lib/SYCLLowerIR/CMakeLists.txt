@@ -12,9 +12,19 @@ if (NOT TARGET LLVMGenXIntrinsics)
         "${LLVMGenXIntrinsics_GIT_TAG} from ${LLVMGenXIntrinsics_GIT_REPO}")
     endif()
     include(FetchContent)
+    find_package(Git REQUIRED)
+    # FIXME: vc-intrinsics-simplifycastinst.patch adapts the vc-intrinsics
+    # wrapper to the new llvm::simplifyCastInst signature (IsNonNeg parameter
+    # added by llvm/llvm-project#253093). Drop the patch and PATCH_COMMAND once
+    # vc-intrinsics has an equivalent fix and LLVMGenXIntrinsics_GIT_TAG is
+    # bumped past it (and remove apply-vc-intrinsics-patch.cmake).
     FetchContent_Declare(vc-intrinsics
       GIT_REPOSITORY ${LLVMGenXIntrinsics_GIT_REPO}
       GIT_TAG        ${LLVMGenXIntrinsics_GIT_TAG}
+      PATCH_COMMAND  ${CMAKE_COMMAND}
+        -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
+        -DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/vc-intrinsics-simplifycastinst.patch
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/apply-vc-intrinsics-patch.cmake
       )
     FetchContent_MakeAvailable(vc-intrinsics)
     FetchContent_GetProperties(vc-intrinsics)
