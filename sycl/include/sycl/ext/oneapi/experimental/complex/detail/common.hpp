@@ -45,6 +45,13 @@ struct is_gencomplex
                          std::is_same_v<_Tp, complex<float>> ||
                          std::is_same_v<_Tp, complex<sycl::half>>> {};
 
+namespace cplx::detail {
+// True for std::complex<T> where T is a genfloat. The primary template is
+// always false; sycl/stl_wrappers/complex provides the partial specialization
+// for std::complex, so that this header does not have to include <complex>.
+template <class _Tp> struct __is_std_gencomplex : std::false_type {};
+} // namespace cplx::detail
+
 ////////////////////////////////////////////////////////////////////////////////
 /// DEFINES
 ////////////////////////////////////////////////////////////////////////////////

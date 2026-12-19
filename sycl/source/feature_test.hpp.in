@@ -35,6 +35,7 @@ inline namespace _V1 {
 #define SYCL_EXT_ONEAPI_LOCAL_MEMORY 1
 #define SYCL_EXT_ONEAPI_MATRIX 1
 #define SYCL_EXT_ONEAPI_ASSERT 1
+#define SYCL_EXT_ONEAPI_COMPLEX 1
 #define SYCL_EXT_ONEAPI_COMPLEX_ALGORITHMS 1
 #ifndef __INTEL_PREVIEW_BREAKING_CHANGES
 // Advertise the deprecated discard queue events extension in non-preview

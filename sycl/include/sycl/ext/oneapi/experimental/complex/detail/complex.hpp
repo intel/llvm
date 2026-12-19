@@ -12,7 +12,8 @@
 
 #include <sycl/stream.hpp>
 
-#include <complex>
+#include <limits>
+#include <sstream>
 
 namespace sycl {
 inline namespace _V1 {
@@ -39,16 +40,24 @@ public:
   _SYCL_EXT_CPLX_INLINE_VISIBILITY constexpr complex(const complex<_Xp> &__c)
       : __re_(__c.real()), __im_(__c.imag()) {}
 
-  template <class _Xp, typename = std::enable_if_t<is_genfloat<_Xp>::value>>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY constexpr complex(
-      const std::complex<_Xp> &__c)
+  // Conversions from and to std::complex. STL's <complex> includes <cmath>,
+  // which pollutes the global namespace, so it cannot be included from SYCL
+  // headers. These members therefore do not name std::complex; they are
+  // constrained by a trait that sycl/stl_wrappers/complex specializes once the
+  // user includes <complex>.
+  template <class _StdCplx,
+            typename = std::enable_if_t<
+                cplx::detail::__is_std_gencomplex<_StdCplx>::value>>
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY constexpr complex(const _StdCplx &__c)
       : __re_(static_cast<value_type>(__c.real())),
         __im_(static_cast<value_type>(__c.imag())) {}
 
-  template <class _Xp, typename = std::enable_if_t<is_genfloat<_Xp>::value>>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY constexpr
-  operator std::complex<_Xp>() const {
-    return std::complex<_Xp>(static_cast<_Xp>(__re_), static_cast<_Xp>(__im_));
+  template <class _StdCplx,
+            typename = std::enable_if_t<
+                cplx::detail::__is_std_gencomplex<_StdCplx>::value>>
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY constexpr operator _StdCplx() const {
+    using _Xp = typename _StdCplx::value_type;
+    return _StdCplx(static_cast<_Xp>(__re_), static_cast<_Xp>(__im_));
   }
 
   _SYCL_EXT_CPLX_INLINE_VISIBILITY constexpr value_type real() const {
@@ -66,27 +75,23 @@ public:
     __im_ = value_type();
     return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator+=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ += __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator+=(value_type __re) {
+    __re_ += __re;
+    return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator-=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ -= __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator-=(value_type __re) {
+    __re_ -= __re;
+    return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator*=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ *= __re;
-    __c.__im_ *= __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator*=(value_type __re) {
+    __re_ *= __re;
+    __im_ *= __re;
+    return *this;
   }
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator/=(complex<value_type> &__c, value_type __re) {
-    __c.__re_ /= __re;
-    __c.__im_ /= __re;
-    return __c;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &operator/=(value_type __re) {
+    __re_ /= __re;
+    __im_ /= __re;
+    return *this;
   }
 
   template <class _Xp>
@@ -96,30 +101,30 @@ public:
     return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator+=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x.__re_ += __y.real();
-    __x.__im_ += __y.imag();
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator+=(const complex<_Xp> &__y) {
+    __re_ += __y.real();
+    __im_ += __y.imag();
+    return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator-=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x.__re_ -= __y.real();
-    __x.__im_ -= __y.imag();
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator-=(const complex<_Xp> &__y) {
+    __re_ -= __y.real();
+    __im_ -= __y.imag();
+    return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator*=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x = __x * complex(__y.real(), __y.imag());
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator*=(const complex<_Xp> &__y) {
+    *this = *this * complex(__y.real(), __y.imag());
+    return *this;
   }
   template <class _Xp>
-  _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex &
-  operator/=(complex<value_type> &__x, const complex<_Xp> &__y) {
-    __x = __x / complex(__y.real(), __y.imag());
-    return __x;
+  _SYCL_EXT_CPLX_INLINE_VISIBILITY complex &
+  operator/=(const complex<_Xp> &__y) {
+    *this = *this / complex(__y.real(), __y.imag());
+    return *this;
   }
 
   _SYCL_EXT_CPLX_INLINE_VISIBILITY friend complex<value_type>
@@ -217,8 +222,10 @@ public:
         __recalc = true;
       }
       if (__recalc) {
-        __x = value_type(INFINITY) * (__a * __c - __b * __d);
-        __y = value_type(INFINITY) * (__a * __d + __b * __c);
+        __x = value_type(std::numeric_limits<float>::infinity()) *
+              (__a * __c - __b * __d);
+        __y = value_type(std::numeric_limits<float>::infinity()) *
+              (__a * __d + __b * __c);
       }
     }
     return complex<value_type>(__x, __y);
@@ -256,16 +263,22 @@ public:
     if (sycl::isnan(__x) && sycl::isnan(__y)) {
       if ((__denom == value_type(0)) &&
           (!sycl::isnan(__a) || !sycl::isnan(__b))) {
-        __x = sycl::copysign(value_type(INFINITY), __c) * __a;
-        __y = sycl::copysign(value_type(INFINITY), __c) * __b;
+        __x = sycl::copysign(value_type(std::numeric_limits<float>::infinity()),
+                             __c) *
+              __a;
+        __y = sycl::copysign(value_type(std::numeric_limits<float>::infinity()),
+                             __c) *
+              __b;
       } else if ((sycl::isinf(__a) || sycl::isinf(__b)) &&
                  sycl::isfinite(__c) && sycl::isfinite(__d)) {
         __a = sycl::copysign(sycl::isinf(__a) ? value_type(1) : value_type(0),
                              __a);
         __b = sycl::copysign(sycl::isinf(__b) ? value_type(1) : value_type(0),
                              __b);
-        __x = value_type(INFINITY) * (__a * __c + __b * __d);
-        __y = value_type(INFINITY) * (__b * __c - __a * __d);
+        __x = value_type(std::numeric_limits<float>::infinity()) *
+              (__a * __c + __b * __d);
+        __y = value_type(std::numeric_limits<float>::infinity()) *
+              (__b * __c - __a * __d);
       } else if (sycl::isinf(__logbw) && __logbw > value_type(0) &&
                  sycl::isfinite(__a) && sycl::isfinite(__b)) {
         __c = sycl::copysign(sycl::isinf(__c) ? value_type(1) : value_type(0),

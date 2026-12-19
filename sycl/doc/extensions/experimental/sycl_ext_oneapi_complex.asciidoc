@@ -10,6 +10,7 @@
 :encoding: utf-8
 :lang: en
 :dpcpp: pass:[DPC++]
+:cpp: pass:[C++]
 :endnote: &#8212;{nbsp}end{nbsp}note
 
 // Set the default source code type in this document to C++,
@@ -53,7 +54,7 @@ specification.*
 == Overview
 
 While {dpcpp} has support for `std::complex` in device code, it limits the
-complex interface and operations to the existing C++ standard. This proposal
+complex interface and operations to the existing {cpp} standard. This proposal
 defines a SYCL complex extension based on but independent of the `std::complex`
 interface.
 
@@ -105,6 +106,11 @@ should resolve to `std::true_type`.
 _Constraints_: The `T` template parameter must be one of the types `float`,
 `double`, or `sycl::half`.
 
+The extension is available from `<sycl/sycl.hpp>`, which does not include the
+{cpp} standard library header `<complex>`. Applications that use the conversions
+between `complex` and `std::complex` must include `<complex>` themselves, either
+before or after `<sycl/sycl.hpp>`.
+
 Note: When performing operations between complex numbers and decimals,
 the decimal is treated as a complex number with a real component equal to
 the decimal and an imaginary component equal to 0.
@@ -144,25 +150,25 @@ public:
 
   /// Assigns x to the real part of the complex number. Imaginary part is set to zero.
   complex<value_type> &operator=(value_type x);
-  /// Adds and assigns real number y to complex number z.
-  friend complex<value_type> &operator+=(complex<value_type> &z, value_type y);
-  /// Subtracts and assigns real number y to complex number z.
-  friend complex<value_type> &operator-=(complex<value_type> &z, value_type y);
-  /// Multiplies and assigns real number y to complex number z.
-  friend complex<value_type> &operator*=(complex<value_type> &z, value_type y);
-  /// Divides and assigns real number y to complex number z.
-  friend complex<value_type> &operator/=(complex<value_type> &z, value_type y);
+  /// Adds real number y to this complex number.
+  complex<value_type> &operator+=(value_type y);
+  /// Subtracts real number y from this complex number.
+  complex<value_type> &operator-=(value_type y);
+  /// Multiplies this complex number by real number y.
+  complex<value_type> &operator*=(value_type y);
+  /// Divides this complex number by real number y.
+  complex<value_type> &operator/=(value_type y);
 
   /// Assigns cx.real() and cx.imag() to the real and the imaginary parts of the complex number respectively.
   complex<value_type> &operator=(const complex<value_type> &cx);
-  /// Adds and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator+=(complex<value_type> &z, const complex<X> &w);
-  /// Subtracts and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator-=(complex<value_type> &z, const complex<X> &w);
-  /// Multiplies and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator*=(complex<value_type> &z, const complex<X> &w);
-  /// Divides and assigns complex number w to complex number z.
-  template <class X> friend complex<value_type> &operator/=(complex<value_type> &z, const complex<X> &w);
+  /// Adds complex number w to this complex number.
+  template <class X> complex<value_type> &operator+=(const complex<X> &w);
+  /// Subtracts complex number w from this complex number.
+  template <class X> complex<value_type> &operator-=(const complex<X> &w);
+  /// Multiplies this complex number by complex number w.
+  template <class X> complex<value_type> &operator*=(const complex<X> &w);
+  /// Divides this complex number by complex number w.
+  template <class X> complex<value_type> &operator/=(const complex<X> &w);
 
   /// Adds complex numbers z and w and returns the value.
   friend complex<value_type> operator+(const complex<value_type> &z, const complex<value_type> &w);
@@ -223,143 +229,70 @@ public:
 } // namespace sycl::ext::oneapi::experimental
 ```
 
-=== Marray Complex Class Specialization
+=== Using marray with the complex class
 
-This proposal also introduces the specialization of the `sycl::marray` class to
-support SYCL `complex`. The `marray` class undergoes slight modification for
-this specialization, primarily involving the removal of operators that are
-inapplicable. No new functions or operators are introduced to the `marray`
-class.
+The `marray` class in the core SYCL specification allows the element type to be
+any numeric type, which includes the `complex` type. However, it is only
+possible to use those `marray` operators that have corresponding `complex`
+operators. The following `marray` operators are not available when the element
+type is `complex`, in any of their overloads:
 
-The `complex`'s `marray` specialization maintains the principles of trivial
-copyability (as seen in the <<Complex Class, `complex` class description>>),
-with the `is_device_copyable` type trait resolving to `std::true_type`.
+* The arithmetic operators `%` and `%=`.
+* The increment and decrement operators `++` and `--`, in both their prefix and
+  postfix forms.
+* The bitwise operators `&`, `|`, `^`, `~`, `&=`, `|=`, and `^=`.
+* The shift operators `<<`, `>>`, `<<=`, and `>>=`.
+* The relational operators `<`, `>`, `<=`, and `>=`.
+* The logical operators `&&`, `||`, and `!`.
 
-The `marray` specialization for `complex<T>` deletes any operator that is not
-supported by `complex<T>`.
+An `marray` whose element type is `complex` is trivially copyable, and the
+`is_device_copyable` type trait resolves to `std::true_type` for it.
 
-```C++
-namespace sycl {
+=== Built-in math functions for the complex type
 
-// Specialization of the existing `marray` class for `sycl::ext::oneapi::experimental::complex`
-template <typename T, std::size_t NumElements>
-class marray<sycl::ext::oneapi::experimental::complex<T>, NumElements> {
-public:
+This extension adds the following functions which operate on the `complex` type
+defined above. Unless otherwise specified, these functions are available in
+both host and device code. Unless otherwise specified, each behaves the same as
+its corresponding {cpp} function in the `std` namespace, including its behavior
+for NaN and Inf values.
 
-  /* ... */
+The overloads of `real`, `imag`, `arg`, `norm`, `conj`, and `proj` that take a
+single scalar template parameter of type `T` have the following constraint:
 
-  friend marray operator %(const marray &lhs, const marray &rhs) = delete;
-  friend marray operator %(const marray &lhs, const value_type &rhs) = delete;
-  friend marray operator %(const value_type &lhs, const marray &rhs) = delete;
+* `T` is `float`, or
+* `T` is `double`, or
+* `T` is `sycl::half`, or
+* `std::is_integral_v<T>` is `true`.
 
-  friend marray &operator %=(marray &lhs, const marray &rhs) = delete;
-  friend marray &operator %=(marray &lhs, const value_type &rhs) = delete;
-  friend marray &operator %=(value_type &lhs, const marray &rhs) = delete;
+Similar to the corresponding {cpp} functions, let `R` be `T` when `T` is
+`float`, `double`, or `sycl::half`, and `double` when `std::is_integral_v<T>`
+is `true`. The return type of `real`, `imag`, `arg`, and `norm` is `R`. The
+return type of `conj` and `proj` is `complex<R>`.
 
-  friend marray operator ++(marray &lhs, int) = delete;
-  friend marray &operator ++(marray & rhs) = delete;
+The overloads of `pow` with two template parameters `T` and `U` have the
+following constraint:
 
-  friend marray operator --(marray &lhs, int) = delete;
-  friend marray &operator --(marray & rhs) = delete;
+* `T` is `float`, `double`, or `sycl::half`, and
+* `U` is `float`, `double`, or `sycl::half`.
 
-  friend marray operator &(const marray &lhs, const marray &rhs) = delete;
-  friend marray operator &(const marray &lhs, const value_type &rhs) = delete;
+The behavior and return type are as follows:
 
-  friend marray operator |(const marray &lhs, const marray &rhs) = delete;
-  friend marray operator |(const marray &lhs, const value_type &rhs) = delete;
+* If either `T` or `U` are `double`, then `pow(base, exponent)` has the same
+  effect as `pow(complex<double>(base), complex<double>(exponent))`. The return
+  type is `complex<double>`.
+* Otherwise, if either `T` or `U` are `float`, then `pow(base, exponent)` has
+  the same effect as `pow(complex<float>(base), complex<float>(exponent))`. The
+  return type is `complex<float>`.
+* Otherwise, `T` and `U` are both `sycl::half`. The function call
+  `pow(base, exponent)` has the same effect as
+  `pow(complex<sycl::half>(base), complex<sycl::half>(exponent))`. The return
+  type is `complex<sycl::half>`.
 
-  friend marray operator ^(const marray &lhs, const marray &rhs) = delete;
-  friend marray operator ^(const marray &lhs, const value_type &rhs) = delete;
+All other overloads have the following constraint:
 
-  friend marray &operator &=(marray & lhs, const marray & rhs) = delete;
-  friend marray &operator &=(marray & lhs, const value_type & rhs) = delete;
-  friend marray &operator &=(value_type & lhs, const marray & rhs) = delete;
-
-  friend marray &operator |=(marray & lhs, const marray & rhs) = delete;
-  friend marray &operator |=(marray & lhs, const value_type & rhs) = delete;
-  friend marray &operator |=(value_type & lhs, const marray & rhs) = delete;
-
-  friend marray &operator ^=(marray & lhs, const marray & rhs) = delete;
-  friend marray &operator ^=(marray & lhs, const value_type & rhs) = delete;
-  friend marray &operator ^=(value_type & lhs, const marray & rhs) = delete;
-
-  friend marray<bool, NumElements> operator <<(const marray & lhs, const marray & rhs) = delete;
-  friend marray<bool, NumElements> operator <<(const marray & lhs, const value_type & rhs) = delete;
-  friend marray<bool, NumElements> operator <<(const value_type & lhs, const marray & rhs) = delete;
-
-  friend marray<bool, NumElements> operator >>(const marray & lhs, const marray & rhs) = delete;
-  friend marray<bool, NumElements> operator >>(const marray & lhs, const value_type & rhs) = delete;
-  friend marray<bool, NumElements> operator >>(const value_type & lhs, const marray & rhs) = delete;
-
-  friend marray &operator <<=(marray & lhs, const marray & rhs) = delete;
-  friend marray &operator <<=(marray & lhs, const value_type & rhs) = delete;
-
-  friend marray &operator >>=(marray & lhs, const marray & rhs) = delete;
-  friend marray &operator >>=(marray & lhs, const value_type & rhs) = delete;
-
-  friend marray<bool, NumElements> operator <(const marray & lhs, const marray & rhs) = delete;
-  friend marray<bool, NumElements> operator <(const marray & lhs, const value_type & rhs) = delete;
-  friend marray<bool, NumElements> operator <(const value_type & lhs, const marray & rhs) = delete;
-
-  friend marray<bool, NumElements> operator >(const marray & lhs, const marray & rhs) = delete;
-  friend marray<bool, NumElements> operator >(const marray & lhs, const value_type & rhs) = delete;
-  friend marray<bool, NumElements> operator >(const value_type & lhs, const marray & rhs) = delete;
-
-  friend marray<bool, NumElements> operator <=(const marray & lhs, const marray & rhs) = delete;
-  friend marray<bool, NumElements> operator <=(const marray & lhs, const value_type & rhs) = delete;
-  friend marray<bool, NumElements> operator <=(const value_type & lhs, const marray & rhs) = delete;
-
-  friend marray<bool, NumElements> operator >=(const marray & lhs, const marray & rhs) = delete;
-  friend marray<bool, NumElements> operator >=(const marray & lhs, const value_type & rhs) = delete;
-  friend marray<bool, NumElements> operator >=(const value_type & lhs, const marray & rhs) = delete;
-
-  friend marray operator ~(const marray &v) = delete;
-
-  friend marray<bool, NumElements> operator !(const marray &v) = delete;
-};
-
-} // namespace sycl
-```
-
-=== Scalar Mathematical operations
-
-This proposal extends the `sycl::ext::oneapi::experimental` namespace math
-functions to accept `complex<sycl::half>`, `complex<float>`, `complex<double>`
-as well as the scalar types `sycl::half`, `float` and `double` for a range of
-SYCL math functions.
-
-Specifically, it adds support for `abs`, `acos`, `asin`, `atan`, `acosh`,
-`asinh`, `atanh`, `arg`, `conj`, `cos`, `cosh`, `exp`, `log`, `log10`, `norm`,
-`polar`, `pow`, `proj`, `sin`, `sinh`, `sqrt`, `tan`, and `tanh`.
-
-Additionally, this extension introduces support for the `real` and `imag` free
-functions, which returns the real and imaginary component of a number,
-respectively.
-
-[_Note:_ The overloads of the functions `real(T)` and `imag(T)` match the
-behavior in ISO C++ where `T` would be treated as a complex number with a zero
-imaginary component. This is subject to the constraint that `T` must be one of
-the types `float`, `double`, `sycl::half`, or evaluate to `true` for
-`std::is_integral`.
-_{endnote}_]
-
-These functions are available in both host and device code, and each math
-function should follow the C++ standard for handling `NaN` and `Inf` values.
-
-Note: In the case of the `pow` function, additional overloads have been added
-to ensure that for their first argument `base` and second argument `exponent`:
-
-* If `base` and/or `exponent` has type `complex<double>` or `double`,
-  then `pow(base, exponent)` has the same effect as
-  `pow(complex<double>(base), complex<double>(exponent))`.
-
-* Otherwise, if `base` and/or `exponent` has type `complex<float>` or `float`,
-  then `pow(base, exponent)` has the same effect as
-  `pow(complex<float>(base), complex<float>(exponent))`.
-
-* Otherwise, if `base` and/or `exponent` has type `complex<sycl::half>` or `sycl::half`,
-  then `pow(base, exponent)` has the same effect as
-  `pow(complex<sycl::half>(base), complex<sycl::half>(exponent))`.
+* `T` is `float`, or
+* `T` is `double`, or
+* `T` is `sycl::half`.
 
 ```C++
 namespace sycl::ext::oneapi::experimental {
@@ -368,30 +301,30 @@ namespace sycl::ext::oneapi::experimental {
 /// Returns the real component of the complex number z.
 template <class T> constexpr T real(const complex<T> &);
 /// Returns the real component of the number y, treated as complex numbers with zero imaginary component.
-template <class T> constexpr T real(T);
+template <class T> constexpr __see_above__ real(T);
 /// Returns the imaginary component of the complex number z.
 template <class T> constexpr T imag(const complex<T> &);
 /// Returns the imaginary component of the number y, treated as complex numbers with zero imaginary component.
-template <class T> constexpr T imag(T);
+template <class T> constexpr __see_above__ imag(T);
 
 /// Compute the magnitude of complex number x.
 template <class T> T abs(const complex<T> &);
 /// Compute phase angle in radians of complex number x.
 template <class T> T arg(const complex<T> &);
 /// Compute phase angle in radians of complex number x, treated as complex number with positive zero imaginary component.
-template <class T> T arg(T);
+template <class T> __see_above__ arg(T);
 /// Compute the squared magnitude of complex number x.
 template <class T> T norm(const complex<T> &);
 /// Compute the squared magnitude of number x, treated as complex number with positive zero imaginary component.
-template <class T> T norm(T);
+template <class T> __see_above__ norm(T);
 /// Compute the conjugate of complex number x.
 template <class T> complex<T> conj(const complex<T> &);
 /// Compute the conjugate of number y, treated as complex number with positive zero imaginary component.
-template <class T> complex<T> conj(T);
+template <class T> __see_above__ conj(T);
 /// Compute the projection of complex number x.
 template <class T> complex<T> proj(const complex<T> &);
 /// Compute the projection of number y, treated as complex number with positive zero imaginary component.
-template <class T> complex<T> proj(T);
+template <class T> __see_above__ proj(T);
 /// Construct a complex number from polar coordinates with mangitude rho and angle theta.
 template <class T> complex<T> polar(const T &rho, const T &theta = T());
 
@@ -408,11 +341,11 @@ template <class T> complex<T> exp(const complex<T> &);
 /// Compute complex number z raised to the power of complex number y.
 template <class T> complex<T> pow(const complex<T> &, const complex<T> &);
 /// Compute complex number z raised to the power of complex number y.
-template <class T, class U> complex</*Promoted*/> pow(const complex<T> &, const complex<U> &);
+template <class T, class U> __see_above__ pow(const complex<T> &, const complex<U> &);
 /// Compute complex number z raised to the power of real number y.
-template <class T, class U> complex</*Promoted*/> pow(const complex<T> &, const U &);
+template <class T, class U> __see_above__ pow(const complex<T> &, const U &);
 /// Compute real number x raised to the power of complex number y.
-template <class T, class U> complex</*Promoted*/> pow(const T &, const complex<U> &);
+template <class T, class U> __see_above__ pow(const T &, const complex<U> &);
 
 /// Compute the inverse hyperbolic sine of complex number x.
 template <class T> complex<T> asinh(const complex<T> &);
@@ -442,38 +375,25 @@ template <class T> complex<T> tan(const complex<T> &);
 } // namespace sycl::ext::oneapi::experimental
 ```
 
-=== Element-Wise Mathematical operations
+=== Built-in math functions for marrays of the complex type
 
-In harmony with the `complex` scalar operations, this proposal extends
-furthermore the `sycl::ext::oneapi::experimental` namespace math functions
-to accept `sycl::marray<complex<T>>` for a range of SYCL math functions.
+This extension adds the following functions which operate on marrays of the
+`complex` type defined above. Unless otherwise specified, these functions are
+available in both host and device code. Unless otherwise specified, each
+behaves the same as its corresponding scalar function applied to each element
+of the marray.
 
-Specifically, it adds support for `abs`, `acos`, `asin`, `atan`, `acosh`,
-`asinh`, `atanh`, `arg`, `conj`, `cos`, `cosh`, `exp`, `log`, `log10`, `norm`,
-`polar`, `pow`, `proj`, `sin`, `sinh`, `sqrt`, `tan`, and `tanh`.
+When a function takes one marray argument and one non-marray argument, the
+non-marray argument is used with every element of the marray.
 
-Additionally, this extension introduces support for the `real` and `imag` free
-functions, which return a `sycl::marray` of scalar values representing the real
-and imaginary components, respectively.
+All of these functions have the following constraint:
 
-In scenarios where mathematical functions involve both `marray` and scalar
-parameters, two sets of overloads are introduced marray-scalar and
-scalar-marray.
-
-These mathematical operations are designed to execute element-wise across the
-`marray`, ensuring that each operation is applied to every element within the
-`sycl::marray`.
-
-Moreover, this proposal includes overloads for mathematical functions between
-`marray` and scalar inputs. In these cases, the operations are executed across
-the entire `marray`, with the scalar value held constant.
-
-For consistency, these functions are available in both host and device code,
-and each math function should follow the C++ standard for handling `NaN` and
-`Inf` values.
+* `T` is `float`, or
+* `T` is `double`, or
+* `T` is `sycl::half`.
 
 ```C++
-namespace sycl/ext/oneapi/experimental {
+namespace sycl::ext::oneapi::experimental {
 
 /// VALUES:
 /// Returns an marray of real components from the marray x.
@@ -487,10 +407,16 @@ sycl::marray<T, NumElements> imag(const marray<complex<T>, NumElements> &x);
 template <typename T, std::size_t NumElements> marray<T, NumElements> abs(const marray<complex<T>, NumElements> &x);
 /// Compute phase angle in radians for each complex number in marray x.
 template <typename T, std::size_t NumElements> marray<T, NumElements> arg(const marray<complex<T>, NumElements> &x);
+/// Compute phase angle in radians for each real number in marray x.
+template <typename T, std::size_t NumElements> marray<T, NumElements> arg(const marray<T, NumElements> &x);
 /// Compute the squared magnitude for each complex number in marray x.
 template <typename T, std::size_t NumElements> marray<T, NumElements> norm(const marray<complex<T>, NumElements> &x);
+/// Compute the squared magnitude for each real number in marray x.
+template <typename T, std::size_t NumElements> marray<T, NumElements> norm(const marray<T, NumElements> &x);
 /// Compute the conjugate for each complex number in marray x.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> conj(const marray<complex<T>, NumElements> &x);
+/// Compute the conjugate for each real number in marray x.
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> conj(const marray<T, NumElements> &x);
 /// Compute the projection for each complex number in marray x.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> proj(const marray<complex<T>, NumElements> &x);
 /// Compute the projection for each real number in marray x.
@@ -517,17 +443,17 @@ template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> p
 /// Raise each complex element in x to the power of the decimal number y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, T y);
 /// Raise complex number x to the power of each decimal element in y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<T, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const complex<T> &x, const marray<T, NumElements> &y);
 /// Raise each complex element in x to the power of the corresponding complex element in y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<complex<T>, NumElements> &y);
 /// Raise each complex element in x to the power of the complex number y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<complex<T>, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const complex<T> &y);
 /// Raise complex number x to the power of each complex element in y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<complex<T>, NumElements> &x, const marray<complex<T>, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const complex<T> &x, const marray<complex<T>, NumElements> &y);
 /// Raise each decimal element in x to the power of the corresponding complex element in y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<T, NumElements> &x, const marray<complex<T>, NumElements> &y);
 /// Raise each decimal element in x to the power of the complex number y.
-template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<T, NumElements> &x, const marray<complex<T>, NumElements> &y);
+template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(const marray<T, NumElements> &x, const complex<T> &y);
 /// Raise decimal number x to the power of each complex element in y.
 template <typename T, std::size_t NumElements> marray<complex<T>, NumElements> pow(T x, const marray<complex<T>, NumElements> &y);
 
@@ -571,8 +497,8 @@ be necessary for adding complex support with this extension.
 == Issues
 
 The motivation for adding this extension is to allow for complex support of
-`marray` and `vec`. This raises the issue of if this should be represented as
-an array of structs or a struct of arrays. The advantage of having an array
+`marray`. This raises the issue of if this should be represented as an array
+of structs or a struct of arrays. The advantage of having an array
 of structs is that this is the most intuitive format for the user. As the
 user is likely thinking about the problem as a vector of complex numbers.
 However, this would cause the real and imaginary vectors to be non-contiguous.

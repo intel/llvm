@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 using std::pair;
 using std::tuple;
@@ -149,19 +151,42 @@ template <template <typename, typename> typename test_struct>
 vector<tuple<double, double>> deci_test_cases<test_struct>::comp_test_values =
     {};
 
+// Removes the input (Inf, NaN). acos and asin return an infinite imaginary
+// part for it, whose sign is unspecified and differs between implementations.
+static vector<cmplx<double>> without_inf_nan(vector<cmplx<double>> v) {
+  v.erase(std::remove_if(v.begin(), v.end(),
+                         [](const cmplx<double> &c) {
+                           return std::isinf(c.re) && std::isnan(c.im);
+                         }),
+          v.end());
+  return v;
+}
+
 // test_acos
 template <> const char *cplx_test_cases<test_acos>::test_name = "acos test";
 
 template <>
 vector<cmplx<double>> cplx_test_cases<test_acos>::std_test_values =
-    with_large_args(cplx_default_test_values);
+    without_inf_nan(with_large_args(cplx_default_test_values));
+
+// The sign of the infinity is unspecified, so check against reference value
+template <>
+vector<tuple<cmplx<double>, cmplx<double>>>
+    cplx_test_cases<test_acos>::comp_test_values = {
+        tuple(cmplx(INFINITYd, NANd), cmplx(NANd, INFINITYd))};
 
 // test_asin
 template <> const char *cplx_test_cases<test_asin>::test_name = "asin test";
 
 template <>
 vector<cmplx<double>> cplx_test_cases<test_asin>::std_test_values =
-    with_large_args(cplx_default_test_values);
+    without_inf_nan(with_large_args(cplx_default_test_values));
+
+// The sign of the infinity is unspecified, so check against reference value
+template <>
+vector<tuple<cmplx<double>, cmplx<double>>>
+    cplx_test_cases<test_asin>::comp_test_values = {
+        tuple(cmplx(INFINITYd, NANd), cmplx(NANd, -INFINITYd))};
 
 // test_atan
 template <> const char *cplx_test_cases<test_atan>::test_name = "atan test";
