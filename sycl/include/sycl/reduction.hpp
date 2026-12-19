@@ -1373,6 +1373,14 @@ struct NDRangeReduction<
   }
 };
 
+/// Computes the least power-of-two greater than or equal to N (1 for N == 0).
+inline size_t LeastPowerOfTwoNotLess(size_t N) {
+  size_t P = 1;
+  while (P < N)
+    P <<= 1;
+  return P;
+}
+
 /// Computes the greatest power-of-two less than or equal to N.
 inline size_t GreatestPowerOfTwo(size_t N) {
   if (N == 0)
@@ -2719,30 +2727,70 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
   // for the device.
   size_t PrefWGSize = reduGetPreferredWGSize(CGH, OneElemSize);
 
+  constexpr auto StrategyToUse = [&]() {
+    if constexpr (NumArgs != 2 ||
+                  Strategy != reduction::strategy::auto_select) {
+      return Strategy;
+    } else {
+      using Reduction = std::tuple_element_t<0, decltype(ReduTuple)>;
+      // TODO: Both group_reduce_and_last_wg_detection and range_basic require
+      // memory_order::acq_rel support that isn't guaranteed by the
+      // specification. However, implementing run-time check for that would
+      // result in an extra kernel compilation(s). We probably need to
+      // investigate if the usage of kernel_bundles can mitigate that.
+      // TODO: local_atomic_and_atomic_cross_wg uses atomics on the partial
+      // results, which may add an implicit requirement on aspect::atomic64. As
+      // a temporary work-around we do not pick this if the result type is
+      // 64-bit. In the future this selection should be done at runtime based
+      // on the device.
+      // Note: Identityless reductions cannot use group reductions.
+      if constexpr (Reduction::has_fast_reduce && Reduction::has_identity)
+        return reduction::strategy::group_reduce_and_last_wg_detection;
+      else if constexpr (Reduction::has_fast_atomics &&
+                         sizeof(typename Reduction::result_type) != 8)
+        return reduction::strategy::local_atomic_and_atomic_cross_wg;
+      else
+        return reduction::strategy::range_basic;
+    }
+  }();
+
+  // A single work-group that loops over at most this many items per work-item
+  // is faster than several work-groups that combine their partial results.
+  constexpr size_t MaxItemsPerWorkItemForOneWG = 8;
   size_t NWorkItems = Range.size();
-  size_t WGSize = NWorkItems < PrefWGSize ? NWorkItems : PrefWGSize;
-  size_t NWorkGroups = NWorkItems / WGSize;
-  if (NWorkItems % WGSize)
-    NWorkGroups++;
+  size_t WGSize, NWorkGroups;
+  if (StrategyToUse ==
+          reduction::strategy::group_reduce_and_last_wg_detection &&
+      NWorkItems <= MaxItemsPerWorkItemForOneWG * PrefWGSize) {
+    // A power of two avoids a partially filled last sub-group.
+    size_t Pow2 = LeastPowerOfTwoNotLess(NWorkItems);
+    WGSize = Pow2 < PrefWGSize ? Pow2 : PrefWGSize;
+    NWorkGroups = 1;
+  } else {
+    WGSize = NWorkItems < PrefWGSize ? NWorkItems : PrefWGSize;
+    NWorkGroups = NWorkItems / WGSize;
+    if (NWorkItems % WGSize)
+      NWorkGroups++;
 #ifdef __SYCL_REDUCTION_NUM_CONCURRENT_WORKGROUPS
-  size_t MaxNWorkGroups = __SYCL_REDUCTION_NUM_CONCURRENT_WORKGROUPS;
+    size_t MaxNWorkGroups = __SYCL_REDUCTION_NUM_CONCURRENT_WORKGROUPS;
 #else
-  // The size of the biggest reduction element.
-  size_t ReduElemSize = 0;
-  std::apply(
-      [&](auto &...Reds) {
-        auto Update = [&](size_t Size) {
-          ReduElemSize = Size > ReduElemSize ? Size : ReduElemSize;
-        };
-        (Update(sizeof(
-             typename std::remove_reference_t<decltype(Reds)>::result_type)),
-         ...);
-      },
-      ReduTuple);
-  size_t MaxNWorkGroups =
-      reduGetMaxNumWorkGroupsForRange(CGH, NWorkItems, WGSize, ReduElemSize);
+    // The size of the biggest reduction element.
+    size_t ReduElemSize = 0;
+    std::apply(
+        [&](auto &...Reds) {
+          auto Update = [&](size_t Size) {
+            ReduElemSize = Size > ReduElemSize ? Size : ReduElemSize;
+          };
+          (Update(sizeof(
+               typename std::remove_reference_t<decltype(Reds)>::result_type)),
+           ...);
+        },
+        ReduTuple);
+    size_t MaxNWorkGroups =
+        reduGetMaxNumWorkGroupsForRange(CGH, NWorkItems, WGSize, ReduElemSize);
 #endif
-  NWorkGroups = NWorkGroups < MaxNWorkGroups ? NWorkGroups : MaxNWorkGroups;
+    NWorkGroups = NWorkGroups < MaxNWorkGroups ? NWorkGroups : MaxNWorkGroups;
+  }
   size_t NDRItems = NWorkGroups * WGSize;
   nd_range<1> NDRange{range<1>{NDRItems}, range<1>{WGSize}};
 
@@ -2771,33 +2819,7 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
       KernelFunc(GetDelinearized(I), Reducers...);
   };
   if constexpr (NumArgs == 2) {
-    using Reduction = std::tuple_element_t<0, decltype(ReduTuple)>;
     auto &Redu = std::get<0>(ReduTuple);
-
-    constexpr auto StrategyToUse = [&]() {
-      if constexpr (Strategy != reduction::strategy::auto_select)
-        return Strategy;
-
-      // TODO: Both group_reduce_and_last_wg_detection and range_basic require
-      // memory_order::acq_rel support that isn't guaranteed by the
-      // specification. However, implementing run-time check for that would
-      // result in an extra kernel compilation(s). We probably need to
-      // investigate if the usage of kernel_bundles can mitigate that.
-      // TODO: local_atomic_and_atomic_cross_wg uses atomics on the partial
-      // results, which may add an implicit requirement on aspect::atomic64. As
-      // a temporary work-around we do not pick this if the result type is
-      // 64-bit. In the future this selection should be done at runtime based
-      // on the device.
-      // Note: Identityless reductions cannot use group reductions.
-      if constexpr (Reduction::has_fast_reduce && Reduction::has_identity)
-        return reduction::strategy::group_reduce_and_last_wg_detection;
-      else if constexpr (Reduction::has_fast_atomics &&
-                         sizeof(typename Reduction::result_type) != 8)
-        return reduction::strategy::local_atomic_and_atomic_cross_wg;
-      else
-        return reduction::strategy::range_basic;
-    }();
-
     reduction_parallel_for<KernelName, StrategyToUse>(CGH, NDRange, Properties,
                                                       Redu, UpdatedKernelFunc);
   } else {
