@@ -1373,14 +1373,6 @@ struct NDRangeReduction<
   }
 };
 
-/// Computes the least power-of-two greater than or equal to N (1 for N == 0).
-inline size_t LeastPowerOfTwoNotLess(size_t N) {
-  size_t P = 1;
-  while (P < N)
-    P <<= 1;
-  return P;
-}
-
 /// Computes the greatest power-of-two less than or equal to N.
 inline size_t GreatestPowerOfTwo(size_t N) {
   if (N == 0)
@@ -2758,16 +2750,13 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
   // is faster than several work-groups that combine their partial results.
   constexpr size_t MaxItemsPerWorkItemForOneWG = 8;
   size_t NWorkItems = Range.size();
-  size_t WGSize, NWorkGroups;
-  if (StrategyToUse ==
-          reduction::strategy::group_reduce_and_last_wg_detection &&
-      NWorkItems <= MaxItemsPerWorkItemForOneWG * PrefWGSize) {
-    // A power of two avoids a partially filled last sub-group.
-    size_t Pow2 = LeastPowerOfTwoNotLess(NWorkItems);
-    WGSize = Pow2 < PrefWGSize ? Pow2 : PrefWGSize;
-    NWorkGroups = 1;
-  } else {
-    WGSize = NWorkItems < PrefWGSize ? NWorkItems : PrefWGSize;
+  size_t WGSize = NWorkItems < PrefWGSize ? NWorkItems : PrefWGSize;
+  size_t NWorkGroups = 1;
+  // Tuned on GPUs only; CPUs run each work-group on a single thread.
+  if (StrategyToUse !=
+          reduction::strategy::group_reduce_and_last_wg_detection ||
+      NWorkItems > MaxItemsPerWorkItemForOneWG * PrefWGSize ||
+      !getDeviceFromHandler(CGH).is_gpu()) {
     NWorkGroups = NWorkItems / WGSize;
     if (NWorkItems % WGSize)
       NWorkGroups++;
