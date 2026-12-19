@@ -13,9 +13,25 @@ This document gives general guidelines on differences in the UR L0 adapter for c
 Environment Variables
 =====================
 
+``UR_L0_V2_MAX_SUBMITTED_KERNELS`` sets the number of distinct kernels retained
+per immediate command list before the Level Zero v2 adapter tries to release
+them. Once a list reaches the limit, each kernel launch on it checks, without
+waiting, whether the list is idle, and if so releases the retained kernels. The
+limit is therefore a soft cap: a list that never becomes idle keeps its kernels
+until the queue is finished. Kernels captured into a graph are owned by the
+graph instead. The variable accepts a positive decimal integer that fits in
+``size_t``. Unset or empty values default to 10000. The value is read once when
+the adapter is loaded; invalid nonempty values emit a warning and use the
+default. Tests can use a smaller value to exercise reclamation without
+submitting thousands of kernels.
+
 +---------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------------+
 | Environment Variable                        | Description                                                  | Possible Values                                              | Default Value    |
 +=============================================+==============================================================+==============================================================+==================+
+| UR_L0_V2_MAX_SUBMITTED_KERNELS              | Distinct kernels retained per immediate command list before  | Positive decimal integer that fits in size_t.                | "10000"          |
+|                                             | they are released at the next launch on an idle list (soft   | Unset or empty uses the default. Invalid nonempty values     |                  |
+|                                             | cap). Read once when the adapter is loaded.                  | emit a warning and use the default.                          |                  |
++---------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------------+
 | UR_L0_USE_COPY_ENGINE                       | Controls the use of copy engines.                            | "0": Copy engines will not be used.                          | "1"              |
 |                                             |                                                              | "1": All available copy engines can be used.                 |                  |
 |                                             |                                                              | "lower_index:upper_index": Specifies a range of copy engines |                  |

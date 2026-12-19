@@ -13,6 +13,8 @@
 
 #include <ze_api.h>
 
+#include <unordered_set>
+
 #include "../common/interfaces.hpp"
 #include "command_list_cache.hpp"
 #include "common.hpp"
@@ -28,6 +30,7 @@ enum class PoolCacheType { Immediate, Regular };
 struct ur_context_handle_t_ : ur_context_common_t {
   ur_context_handle_t_(ze_context_handle_t hContext, uint32_t numDevices,
                        const ur_device_handle_t *phDevices, bool ownZeContext);
+  ~ur_context_handle_t_();
 
   ur_result_t retain();
 
@@ -84,6 +87,38 @@ struct ur_context_handle_t_ : ur_context_common_t {
     zeToUrGraphMap.erase(zeGraph);
   }
 
+  // Normalized result of zeCommandListIsGraphCaptureEnabledExp:
+  // ZE_RESULT_QUERY_TRUE, ZE_RESULT_QUERY_FALSE (also if the query, or graph
+  // capture on the list, is not supported), or an error.
+  ze_result_t queryGraphCaptureState(ze_command_list_handle_t commandList);
+
+  // Kernels appended to a capturing command list are referenced by the graph
+  // being recorded, not by the list. The context holds them until the capture
+  // ends, because ending a capture also ends the forks recorded on other
+  // command lists.
+  // Call with GraphMapMutex held (shared), right after the kernel append.
+  // Returns the number of kernels retained for commandList.
+  size_t retainCapturedKernel(ze_command_list_handle_t commandList,
+                              ur_kernel_handle_t hKernel);
+  // Hand the kernels of endingList to hGraph. Every other list that is not
+  // known to be capturing (a possible fork) shares its kernels with hGraph:
+  // hGraph gets its own references and the list keeps its entry until its
+  // own capture end or finish, so that the kernels stay alive whichever
+  // capture the list belongs to.
+  // Call with GraphMapMutex held exclusively, right after ending the capture.
+  void transferCapturedKernels(ur_exp_graph_handle_t hGraph,
+                               ze_command_list_handle_t endingList);
+  // Release the kernels retained for commandList if it is not capturing.
+  // If the list is being destroyed while it may still be capturing, the graph
+  // that needs its kernels is unknown, so keep them until the context is
+  // destroyed.
+  // Returns the number of kernels still retained for commandList.
+  size_t releaseCapturedKernels(ze_command_list_handle_t commandList,
+                                bool listDestroyed);
+  // Same, for a caller that already holds GraphMapMutex (in any mode).
+  size_t releaseCapturedKernelsLocked(ze_command_list_handle_t commandList,
+                                      bool listDestroyed);
+
   ur::RefCount RefCount;
 
   ur_shared_mutex GraphMapMutex;
@@ -111,6 +146,22 @@ private:
   // L0 graph handles to UR handles to query across different command list
   // managers. Caller must protect accesses with GraphMapMutex.
   std::unordered_map<ze_graph_handle_t, ur_exp_graph_handle_t> zeToUrGraphMap;
+
+  // Captured kernels by command list; each kernel holds one reference per
+  // entry. Lock order: GraphMapMutex, then capturedKernelsMutex.
+  struct captured_kernels_t {
+    std::unordered_set<ur_kernel_handle_t> kernels;
+    // Already shared with a graph whose capture ended on another list, see
+    // transferCapturedKernels. Reset whenever a kernel is recorded.
+    bool sharedWithGraph = false;
+  };
+  ur_mutex capturedKernelsMutex;
+  std::unordered_map<ze_command_list_handle_t, captured_kernels_t>
+      capturedKernels;
+  // Kernels of destroyed lists that may still have been capturing, one
+  // reference each. The graph that needs them is unknown, so they are held
+  // until the context is destroyed. Protected by capturedKernelsMutex.
+  std::unordered_set<ur_kernel_handle_t> orphanedKernels;
 };
 
 } // namespace ur::level_zero::v2
