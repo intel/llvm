@@ -133,6 +133,7 @@ public:
   void transSourceLanguage();
   bool transSourceExtension();
   void transGeneratorMD();
+  void transIGCATargetArchitectureMD();
   Value *transConvertInst(SPIRVValue *BV, Function *F, BasicBlock *BB);
   Instruction *transBuiltinFromInst(const std::string &FuncName,
                                     SPIRVInstruction *BI, BasicBlock *BB);

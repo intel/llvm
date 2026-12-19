@@ -1,0 +1,29 @@
+; REQUIRES: spirv-as
+; RUN: spirv-as --target-env spv1.0 -o %t.spv %s
+; RUN: spirv-val %t.spv
+; RUN: llvm-spirv -r -o - %t.spv | llvm-dis | FileCheck %s
+
+; Fewer than 3 operands is undefined by the spec, not a validation error -
+; the reader must skip emitting metadata for it rather than produce a
+; malformed (wrong-arity) metadata node.
+
+               OpCapability Addresses
+               OpCapability Kernel
+               OpExtension "SPV_KHR_non_semantic_info"
+         %igca = OpExtInstImport "NonSemantic.IGCA"
+               OpMemoryModel Physical64 OpenCL
+               OpEntryPoint Kernel %foo "foo"
+       %void = OpTypeVoid
+          %fnty = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+       %major = OpConstant %uint 1
+       %minor = OpConstant %uint 0
+       %module_inst = OpExtInst %void %igca 1 %major %minor
+        %foo = OpFunction %void None %fnty
+          %entry = OpLabel
+               OpReturn
+               OpFunctionEnd
+
+; CHECK: define spir_kernel void @foo()
+; CHECK-NEXT: ret void
+; CHECK-NOT: spirv.NonSemantic.IGCA.TargetArchitecture
