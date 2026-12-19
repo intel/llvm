@@ -125,6 +125,30 @@
 // EXPORT-SAME: --ocloc-options=-library-compilation
 // EXPORT-NOT: -library-compilation
 
+// ocloc also links IGCA targets with Intel GPUs on spirv64, so the driver
+// passes its link options for the whole triple, also when an object compiled
+// with --offload-arch is linked without it.
+// RUN: %clangxx --target=x86_64-unknown-linux-gnu -ccc-install-dir %{clang_install_dir} \
+// RUN:   --offload-new-driver -fsycl --offload-arch=igca_30r,xe-pvc \
+// RUN:   -ftarget-export-symbols -### %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA
+// RUN: %clangxx --target=x86_64-unknown-linux-gnu -ccc-install-dir %{clang_install_dir} \
+// RUN:   --offload-new-driver -fsycl -fsycl-targets=spirv64-unknown-unknown \
+// RUN:   -ftarget-export-symbols -### %S/Inputs/SYCL/objlin64.o 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=EXPORT-IGCA
+// EXPORT-IGCA-NOT: argument unused
+// EXPORT-IGCA: clang-linker-wrapper
+// EXPORT-IGCA-SAME: "--device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-options"
+// EXPORT-IGCA-SAME: "--device-linker=sycl:spirv64-unknown-unknown=--ocloc-options=-library-compilation"
+
+// The JIT triple spir64 gets no ocloc link options.
+// RUN: %clangxx --target=x86_64-unknown-linux-gnu -ccc-install-dir %{clang_install_dir} \
+// RUN:   --offload-new-driver -fsycl -ftarget-export-symbols \
+// RUN:   -### %S/Inputs/SYCL/objlin64.o 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=EXPORT-JIT
+// EXPORT-JIT: clang-linker-wrapper
+// EXPORT-JIT-NOT: --ocloc-options
+
 // Link-only SYCLBIN settings retain their full-context implications.
 // RUN: %clangxx --target=x86_64-unknown-linux-gnu --offload-new-driver \
 // RUN:   -fsycl -fsycl-targets=intel_gpu_pvc -fsyclbin=object \

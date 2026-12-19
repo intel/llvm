@@ -401,6 +401,9 @@ public:
                            const std::vector<SPIRVWord> &) override;
   SPIRVEntry *addAuxData(SPIRVWord, SPIRVType *TheType,
                          const std::vector<SPIRVWord> &) override;
+  SPIRVEntry *
+  addIGCATargetArchitecture(SPIRVType *TheType,
+                            const std::vector<SPIRVWord> &) override;
   SPIRVEntry *addModuleProcessed(const std::string &) override;
   std::vector<SPIRVModuleProcessed *> getModuleProcessedVec() override;
   SPIRVInstruction *addBinaryInst(Op, SPIRVType *, SPIRVValue *, SPIRVValue *,
@@ -655,6 +658,7 @@ private:
   std::unordered_map<unsigned, SPIRVConstant *> LiteralMap;
   std::vector<SPIRVExtInst *> DebugInstVec;
   std::vector<SPIRVExtInst *> AuxDataInstVec;
+  SPIRVExtInst *IGCAInst = nullptr;
   std::vector<SPIRVModuleProcessed *> ModuleProcessedVec;
   SPIRVAliasInstMDVec AliasInstMDVec;
   SPIRVAliasInstMDMap AliasInstMDMap;
@@ -884,6 +888,8 @@ void SPIRVModuleImpl::layoutEntry(SPIRVEntry *E) {
     }
     if (EI->getExtSetKind() == SPIRVEIS_NonSemantic_AuxData)
       AuxDataInstVec.push_back(EI);
+    else if (EI->getExtSetKind() == SPIRVEIS_NonSemantic_IGCA)
+      IGCAInst = EI;
     break;
   }
   case OpAsmTargetINTEL: {
@@ -1704,6 +1710,15 @@ SPIRVEntry *SPIRVModuleImpl::addAuxData(SPIRVWord InstId, SPIRVType *TheType,
       getExtInstSetId(SPIRVEIS_NonSemantic_AuxData), InstId, Args));
 }
 
+SPIRVEntry *
+SPIRVModuleImpl::addIGCATargetArchitecture(SPIRVType *TheType,
+                                           const std::vector<SPIRVWord> &Args) {
+  return addEntry(new SPIRVExtInst(this, getId(), TheType,
+                                   SPIRVEIS_NonSemantic_IGCA,
+                                   getExtInstSetId(SPIRVEIS_NonSemantic_IGCA),
+                                   NonSemanticIGCA::TargetArchitecture, Args));
+}
+
 SPIRVEntry *SPIRVModuleImpl::addModuleProcessed(const std::string &Process) {
   ModuleProcessedVec.push_back(new SPIRVModuleProcessed(this, Process));
   return ModuleProcessedVec.back();
@@ -2394,8 +2409,12 @@ spv_ostream &operator<<(spv_ostream &O, SPIRVModule &M) {
                      }),
       MI.DebugInstVec.end());
 
-  O << SPIRVNL() << MI.DebugInstVec << MI.AuxDataInstVec << SPIRVNL()
-    << MI.FuncVec;
+  O << SPIRVNL() << MI.DebugInstVec << MI.AuxDataInstVec;
+  // getParent() is unreliable until decode finishes, so check scope
+  // here rather than when IGCAInst was captured.
+  if (MI.IGCAInst && !MI.IGCAInst->getParent())
+    O << *MI.IGCAInst;
+  O << SPIRVNL() << MI.FuncVec;
   return O;
 }
 

@@ -308,6 +308,12 @@ static cl::opt<std::string> SPIRVTargetTriple(
              "derived from the SPIR-V addressing model."),
     cl::init(""));
 
+static cl::opt<std::string> SPIRVIGCATarget(
+    "spirv-igca-target",
+    cl::desc("IGCA target the module is compiled for (e.g. igca_20c). Emits "
+             "a NonSemantic.IGCA TargetArchitecture instruction."),
+    cl::value_desc("igca_<N>[c|r][a]"), cl::init(""));
+
 static cl::opt<uint32_t> FnVarCategory(
     "fnvar-category",
     cl::desc("Specify architecture category of the target device (omitting "
@@ -968,6 +974,20 @@ int main(int Ac, char **Av) {
     if (!IsReverse)
       Opts.setAllowedToUseExtension(
           SPIRV::ExtensionID::SPV_KHR_non_semantic_info);
+  }
+
+  if (SPIRVIGCATarget.getNumOccurrences() != 0) {
+    if (SPIRVIGCATarget.getNumOccurrences() > 1) {
+      errs() << "Error: --spirv-igca-target cannot be used more than once\n";
+      return -1;
+    } else if (IsReverse) {
+      errs() << "Note: --spirv-igca-target option ignored as it only "
+                "affects translation from LLVM IR to SPIR-V";
+    } else {
+      Opts.setIGCATarget(SPIRVIGCATarget);
+      Opts.setAllowedToUseExtension(
+          SPIRV::ExtensionID::SPV_KHR_non_semantic_info);
+    }
   }
 
   if (SPIRVAllowUnknownIntrinsics.getNumOccurrences() != 0) {

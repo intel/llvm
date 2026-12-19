@@ -8,13 +8,17 @@
 // UNSUPPORTED: true
 // UNSUPPORTED-INTENDED: IGCA is not supported yet.
 
-// RUN: %{igca} --offload-arch=xe-tgl -DIGCA_TARGET='"igca_10r"' %s -o %ttgl.out
+// RUN: %{igca} --offload-arch=xe-tgl -DIGCA_TARGET='"igca_10r"' \
+// RUN:   %s -o %ttgl.out
 // RUN: %{run} %ttgl.out
-// RUN: %{igca} --offload-arch=xe-dg2 -DIGCA_TARGET='"igca_15ra"' %s -o %tdg2.out
+// RUN: %{igca} --offload-arch=xe-dg2 -DIGCA_TARGET='"igca_15ra"' \
+// RUN:   %s -o %tdg2.out
 // RUN: %{run} %tdg2.out
-// RUN: %{igca} --offload-arch=xe-pvc -DIGCA_TARGET='"igca_20ca"' %s -o %tpvc.out
+// RUN: %{igca} --offload-arch=xe-pvc -DIGCA_TARGET='"igca_20ca"' \
+// RUN:   %s -o %tpvc.out
 // RUN: %{run} %tpvc.out
-// RUN: %{igca} --offload-arch=xe-bmg-g21 -DIGCA_TARGET='"igca_40r"' %s -o %tbmg.out
+// RUN: %{igca} --offload-arch=xe-bmg-g21 -DIGCA_TARGET='"igca_40r"' \
+// RUN:   %s -o %tbmg.out
 // RUN: %{run} %tbmg.out
 
 #include "../Inputs/igca_common.hpp"

@@ -15,6 +15,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
+#include "llvm/Support/PropertySetIO.h"
 
 #include <memory>
 #include <optional>
@@ -37,6 +38,15 @@ bool handleSpecializationConstants(
     llvm::SmallVectorImpl<std::unique_ptr<module_split::ModuleDesc>>
         &NewModuleDescs,
     bool GenerateModuleDescWithDefaultSpecConsts);
+
+/// Lowers the specialization constants of \p M to native ones with the
+/// numeric IDs in \p IDs, which must hold every specialization constant of
+/// \p M, and adds their properties to \p Props.
+///
+/// \returns Boolean value indicating whether the lowering has changed \p M.
+bool lowerNativeSpecConstantsWithIDs(Module &M,
+                                     const SpecConstantIDRangeMapTy &IDs,
+                                     util::PropertySetRegistry &Props);
 
 } // namespace sycl_post_link
 } // namespace llvm

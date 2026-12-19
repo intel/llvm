@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stand-in for ocloc in tests: copies the -file input to the -output file.
+set -eu
+in= out=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -output) out=$2; shift ;;
+    -file) in=$2; shift ;;
+  esac
+  shift
+done
+if [ -z "$in" ] || [ -z "$out" ]; then
+  echo "fake ocloc: -file and -output are required" >&2
+  exit 1
+fi
+cp "$in" "$out"
