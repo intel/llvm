@@ -1,0 +1,40 @@
+diff --git a/GenXIntrinsics/include/llvmVCWrapper/Analysis/InstructionSimplify.h b/GenXIntrinsics/include/llvmVCWrapper/Analysis/InstructionSimplify.h
+index 9933fd3..98cb7de 100644
+--- a/GenXIntrinsics/include/llvmVCWrapper/Analysis/InstructionSimplify.h
++++ b/GenXIntrinsics/include/llvmVCWrapper/Analysis/InstructionSimplify.h
+@@ -34,13 +34,34 @@ inline llvm::Value *SimplifyExtractElementInst(llvm::Value *Vec,
+ #endif
+ }
+ 
++#if VC_INTR_LLVM_VERSION_MAJOR > 14
++namespace detail {
++// llvm::simplifyCastInst gained an `IsNonNeg` parameter in LLVM 24
++// (llvm/llvm-project#253093). Pick the matching overload at compile time.
++template <typename QueryT>
++auto simplifyCastInstImpl(int, unsigned CastOpc, llvm::Value *Op,
++                          llvm::Type *Ty, const QueryT &Q)
++    -> decltype(llvm::simplifyCastInst(CastOpc, Op, Ty, /*IsNonNeg=*/false,
++                                       Q)) {
++  return llvm::simplifyCastInst(CastOpc, Op, Ty, /*IsNonNeg=*/false, Q);
++}
++
++template <typename QueryT>
++auto simplifyCastInstImpl(long, unsigned CastOpc, llvm::Value *Op,
++                          llvm::Type *Ty, const QueryT &Q)
++    -> decltype(llvm::simplifyCastInst(CastOpc, Op, Ty, Q)) {
++  return llvm::simplifyCastInst(CastOpc, Op, Ty, Q);
++}
++} // namespace detail
++#endif
++
+ inline llvm::Value *SimplifyCastInst(unsigned CastOpc, llvm::Value *Op,
+                                      llvm::Type *Ty,
+                                      const llvm::SimplifyQuery &Q) {
+ #if VC_INTR_LLVM_VERSION_MAJOR <= 14
+   return llvm::SimplifyCastInst(CastOpc, Op, Ty, Q);
+ #else
+-  return llvm::simplifyCastInst(CastOpc, Op, Ty, Q);
++  return detail::simplifyCastInstImpl(0, CastOpc, Op, Ty, Q);
+ #endif
+ }
+ 
