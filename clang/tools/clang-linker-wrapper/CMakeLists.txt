@@ -45,4 +45,10 @@ target_link_libraries(clang-linker-wrapper
   ${CLANG_LINKER_WRAPPER_LIB_DEPS}
   )
 
+# IGCASPIRVExtensions.def, generated from igca.grammar.json.
+target_include_directories(clang-linker-wrapper
+  PRIVATE
+  ${LLVM_MAIN_SRC_DIR}/utils/igca
+  )
+
 export_executable_symbols_for_plugins(clang-linker-wrapper)
