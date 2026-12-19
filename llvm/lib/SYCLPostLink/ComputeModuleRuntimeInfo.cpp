@@ -104,21 +104,7 @@ PropSetRegTy computeDeviceLibProperties(const Module &M,
   return PropSet;
 }
 
-PropSetRegTy computeModuleProperties(const Module &M,
-                                     const EntryPointSet &EntryPoints,
-                                     const GlobalBinImageProps &GlobProps,
-                                     bool AllowDeviceImageDependencies,
-                                     int IdQueriesRange,
-                                     bool AllowSubGroupSizeDisagreement) {
-
-  PropSetRegTy PropSet;
-  {
-    PropSet.add(
-        PropSetRegTy::SYCL_DEVICE_REQUIREMENTS,
-        computeDeviceRequirements(M, EntryPoints, AllowSubGroupSizeDisagreement)
-            .asMap());
-  }
-
+void addSpecConstantProperties(const Module &M, PropSetRegTy &PropSet) {
   // extract spec constant maps per each module
   SpecIDMapTy TmpSpecIDMap;
   SpecConstantsPass::collectSpecConstantMetadata(M, TmpSpecIDMap);
@@ -142,6 +128,24 @@ PropSetRegTy computeModuleProperties(const Module &M,
            "Unexpected metadata for spec constant defaults.");
 #endif
   }
+}
+
+PropSetRegTy computeModuleProperties(const Module &M,
+                                     const EntryPointSet &EntryPoints,
+                                     const GlobalBinImageProps &GlobProps,
+                                     bool AllowDeviceImageDependencies,
+                                     int IdQueriesRange,
+                                     bool AllowSubGroupSizeDisagreement) {
+
+  PropSetRegTy PropSet;
+  {
+    PropSet.add(
+        PropSetRegTy::SYCL_DEVICE_REQUIREMENTS,
+        computeDeviceRequirements(M, EntryPoints, AllowSubGroupSizeDisagreement)
+            .asMap());
+  }
+
+  addSpecConstantProperties(M, PropSet);
   if (GlobProps.EmitKernelParamInfo) {
     // extract kernel parameter optimization info per module
     ModuleAnalysisManager MAM;

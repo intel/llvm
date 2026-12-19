@@ -77,4 +77,28 @@ TEST(PropertySet, EmptyByteArrayValue) {
   ASSERT_EQ(Prop.getType(), PropertyValue::BYTE_ARRAY);
   ASSERT_EQ(Prop.getByteArraySize(), 0u);
 }
+
+TEST(PropertySet, ValueEquality) {
+  std::vector<uint8_t> Bytes1 = {1, 2, 3};
+  std::vector<uint8_t> Bytes2 = {1, 2, 4};
+  std::vector<uint8_t> Bytes3 = {1, 2};
+
+  EXPECT_EQ(PropertyValue(uint32_t(1)), PropertyValue(uint32_t(1)));
+  EXPECT_NE(PropertyValue(uint32_t(1)), PropertyValue(uint32_t(2)));
+
+  EXPECT_EQ(PropertyValue(Bytes1), PropertyValue(Bytes1));
+  // Same size, different contents.
+  EXPECT_NE(PropertyValue(Bytes1), PropertyValue(Bytes2));
+  // One is a prefix of the other.
+  EXPECT_NE(PropertyValue(Bytes1), PropertyValue(Bytes3));
+  EXPECT_EQ(PropertyValue(std::vector<uint8_t>{}),
+            PropertyValue(std::vector<uint8_t>{}));
+
+  // A UINT32 and a byte array with the same payload are not equal.
+  std::vector<uint8_t> FourBytes = {1, 0, 0, 0};
+  EXPECT_NE(PropertyValue(uint32_t(1)), PropertyValue(FourBytes));
+
+  EXPECT_EQ(PropertyValue(), PropertyValue());
+  EXPECT_NE(PropertyValue(), PropertyValue(uint32_t(0)));
+}
 } // namespace

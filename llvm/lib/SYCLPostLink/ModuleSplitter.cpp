@@ -35,7 +35,9 @@
 #include "llvm/SYCLPostLink/ComputeModuleRuntimeInfo.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Transforms/IPO.h"
 #include "llvm/Transforms/IPO/GlobalDCE.h"
@@ -113,32 +115,6 @@ bool isESIMDBuiltin(StringRef FName) {
 // Return true if the function name starts with "__builtin_"
 bool isGenericBuiltin(StringRef FName) {
   return FName.starts_with("__builtin_");
-}
-
-bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints) {
-  // Skip declarations, if any: they should not be included into a vector of
-  // entry points groups or otherwise we will end up with incorrectly generated
-  // list of symbols.
-  if (F.isDeclaration())
-    return false;
-
-  // Kernels are always considered to be entry points
-  if (F.hasKernelCallingConv())
-    return true;
-
-  if (!EmitOnlyKernelsAsEntryPoints) {
-    // If not disabled, SYCL_EXTERNAL functions with sycl-module-id attribute
-    // are also considered as entry points (except __spirv_* and __sycl_*
-    // functions)
-    return llvm::sycl::utils::isSYCLExternalFunction(&F) &&
-           !isSpirvSyclBuiltin(F.getName()) && !isESIMDBuiltin(F.getName()) &&
-           !isGenericBuiltin(F.getName());
-  }
-
-  // Even if we are emitting only kernels as entry points, virtual functions
-  // should still be treated as entry points, because they are going to be
-  // outlined into separate device images and linked in later.
-  return F.hasFnAttribute("indirectly-callable");
 }
 
 // Represents "dependency" or "use" graph of global objects (functions and
@@ -307,7 +283,7 @@ checkForCallsToUndefinedFunctions(const Module &M,
   if (AllowDeviceImageDependencies || SuppressUndefinedFuncWarnings)
     return;
   for (const Function &F : M) {
-    if (!isIntrinsicOrBuiltin(F) && F.isDeclaration() && !F.use_empty())
+    if (isCallToUndefinedFunction(F))
       WithColor::warning()
           << "Undefined function " << F.getName() << " found in " << M.getName()
           << ". This may result in runtime errors. Use "
@@ -508,6 +484,32 @@ StringRef convertSplitModeToString(IRSplitMode Mode) {
   }
 
   llvm_unreachable("uncovered input value");
+}
+
+bool isEntryPoint(const Function &F, bool EmitOnlyKernelsAsEntryPoints) {
+  // Skip declarations, if any: they should not be included into a vector of
+  // entry points groups or otherwise we will end up with incorrectly generated
+  // list of symbols.
+  if (F.isDeclaration())
+    return false;
+
+  // Kernels are always considered to be entry points
+  if (F.hasKernelCallingConv())
+    return true;
+
+  if (!EmitOnlyKernelsAsEntryPoints) {
+    // If not disabled, SYCL_EXTERNAL functions with sycl-module-id attribute
+    // are also considered as entry points (except __spirv_* and __sycl_*
+    // functions)
+    return llvm::sycl::utils::isSYCLExternalFunction(&F) &&
+           !isSpirvSyclBuiltin(F.getName()) && !isESIMDBuiltin(F.getName()) &&
+           !isGenericBuiltin(F.getName());
+  }
+
+  // Even if we are emitting only kernels as entry points, virtual functions
+  // should still be treated as entry points, because they are going to be
+  // outlined into separate device images and linked in later.
+  return F.hasFnAttribute("indirectly-callable");
 }
 
 bool isESIMDFunction(const Function &F) {
@@ -1064,11 +1066,10 @@ std::string computeFuncCategoryForSplitting(const Function &F,
 
 } // namespace
 
-std::unique_ptr<ModuleSplitterBase>
-getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
-                      bool IROutputOnly, bool EmitOnlyKernelsAsEntryPoints,
-                      bool AllowDeviceImageDependencies,
-                      bool SuppressUndefinedFuncWarnings) {
+std::unique_ptr<ModuleSplitterBase> getDeviceCodeSplitter(
+    std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode, bool IROutputOnly,
+    bool EmitOnlyKernelsAsEntryPoints, bool AllowDeviceImageDependencies,
+    bool SuppressUndefinedFuncWarnings, const EntryPointSlices *Slices) {
   EntryPointsGroupScope Scope =
       selectDeviceCodeGroupScope(MD->getModule(), Mode, IROutputOnly);
 
@@ -1082,6 +1083,11 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
       continue;
 
     std::string Key = computeFuncCategoryForSplitting(F, Scope);
+    if (Slices) {
+      auto It = Slices->find(F.getName());
+      if (It != Slices->end())
+        Key += "-slice" + std::to_string(It->second);
+    }
     EntryPointsMap[std::move(Key)].insert(&F);
   }
 
@@ -1109,7 +1115,8 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
     }
   }
 
-  bool DoSplit = (Mode != SPLIT_NONE &&
+  // The slices are split even if the split mode is "none".
+  bool DoSplit = ((Mode != SPLIT_NONE || Groups.size() > 1) &&
                   (Groups.size() > 1 || !Groups.cbegin()->Functions.empty()));
 
   if (DoSplit)
@@ -1262,19 +1269,76 @@ Error splitSYCLModule(
                                         /*IROutputOnly=*/false,
                                         /*EmitOnlyKernelsAsEntryPoints=*/false,
                                         Settings.AllowDeviceImageDependencies,
-                                        Settings.SuppressUndefinedFuncWarnings);
+                                        Settings.SuppressUndefinedFuncWarnings,
+                                        &Settings.Slices);
 
   size_t ID = 0;
   while (Splitter->hasMoreSplits()) {
     std::unique_ptr<ModuleDesc> MD2 = Splitter->nextSplit();
     if (Error E = PostSplitCallback(std::move(MD2)); E)
-      return createStringError(formatv(
-          "SYCL Module split failed for part index {0}. error: {1}", ID, E));
+      return createStringError(
+          formatv("SYCL Module split failed for part index {0}. error: {1}", ID,
+                  toString(std::move(E))));
 
     ++ID;
   }
 
   return Error::success();
+}
+
+Expected<EntryPointSlices> readEntryPointSlices(StringRef File) {
+  ErrorOr<std::unique_ptr<MemoryBuffer>> BufferOrErr =
+      MemoryBuffer::getFile(File);
+  if (!BufferOrErr)
+    return createFileError(File, BufferOrErr.getError());
+
+  EntryPointSlices Slices;
+  SmallVector<StringRef> Lines;
+  StringRef Buffer = (*BufferOrErr)->getBuffer();
+  Buffer.split(Lines, '\n', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
+  for (StringRef Line : Lines) {
+    auto [Name, Index] = Line.rsplit(' ');
+    unsigned SliceIndex;
+    if (Name.empty() || Index.getAsInteger(10, SliceIndex))
+      return createStringError("invalid entry point slice '" + Line + "' in '" +
+                               File + "'");
+    Slices[Name] = SliceIndex;
+  }
+  return Slices;
+}
+
+Error writeEntryPointSlices(StringRef File, const EntryPointSlices &Slices) {
+  std::error_code EC;
+  raw_fd_ostream OS(File, EC, sys::fs::OF_Text);
+  if (EC)
+    return createFileError(File, EC);
+  // The entry points are sorted, so the file does not depend on the order of
+  // the map.
+  SmallVector<StringRef> Names(Slices.keys());
+  llvm::sort(Names);
+  for (StringRef Name : Names)
+    OS << Name << ' ' << Slices.lookup(Name) << '\n';
+  return Error::success();
+}
+
+bool isCallToUndefinedFunction(const Function &F) {
+  return !isIntrinsicOrBuiltin(F) && F.isDeclaration() && !F.use_empty();
+}
+
+Error diagnoseUndefinedSymbols(const Module &M) {
+  SmallVector<StringRef> Names;
+  for (const Function &F : M)
+    if (isCallToUndefinedFunction(F))
+      Names.push_back(F.getName());
+  // SPIR-V built-in variables are resolved by the device backend.
+  for (const GlobalVariable &GV : M.globals())
+    if (GV.isDeclaration() && !GV.use_empty() &&
+        !GV.getName().starts_with("__spirv_BuiltIn"))
+      Names.push_back(GV.getName());
+  if (Names.empty())
+    return Error::success();
+  return createStringError(formatv("undefined symbol(s) {0} found in {1}",
+                                   join(Names, ", "), M.getName()));
 }
 
 bool canBeImportedFunction(const Function &F,
