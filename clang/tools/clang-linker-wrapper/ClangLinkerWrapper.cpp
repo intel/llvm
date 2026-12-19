@@ -1101,15 +1101,26 @@ runLLVMToSPIRVTranslation(StringRef File, const ArgList &Args, bool IsIGCAAOT) {
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
+  StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
   // For an IGCA target, ocloc compiles for every Intel GPU in --code, e.g.
   // xe-mtl-u. Turn on the bfloat16 SPIR-V extensions only if all of them
   // support them. More GPUs get the native bfloat16 library in linkDevice(),
   // as for spir64_gen.
-  bool BFloat16 =
-      IsIGCAAOT
-          ? allIntelGPUsInCode(Args, offloading::supportsBFloat16)
-          : offloading::supportsBFloat16(Args.getLastArgValue(OPT_arch_EQ));
+  bool BFloat16 = IsIGCAAOT
+                      ? allIntelGPUsInCode(Args, offloading::supportsBFloat16)
+                      : offloading::supportsBFloat16(Arch);
   getTripleBasedSPIRVTransOpts(CmdArgs, Triple, BFloat16);
+  // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
+  // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
+  // Keep in sync with SPIRVTranslator::ConstructJob in
+  // clang/lib/Driver/ToolChains/Clang.cpp.
+  constexpr StringLiteral SPIRVTranslatorIGCATargetOpt = "--spirv-igca-target=";
+  constexpr StringLiteral IGCATargetPrefix = "igca_";
+  std::string IGCATargetArg;
+  if (Arch.starts_with(IGCATargetPrefix)) {
+    IGCATargetArg = (SPIRVTranslatorIGCATargetOpt + Arch).str();
+    CmdArgs.push_back(IGCATargetArg);
+  }
   for (const Arg *A : Args.filtered(OPT_llvm_spirv_arg_EQ))
     CmdArgs.push_back(A->getValue());
   CmdArgs.push_back("-o");
