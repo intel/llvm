@@ -226,7 +226,8 @@ def generate(data):
 def read(path_or_url):
     """Return the contents of a local file or an http(s) URL."""
     if re.match(r"https?://", path_or_url):
-        with urllib.request.urlopen(path_or_url) as f:
+        # The check above limits the URL to http and https.
+        with urllib.request.urlopen(path_or_url) as f:  # nosec B310
             return f.read().decode("utf-8")
     with open(path_or_url) as f:
         return f.read()
