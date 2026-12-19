@@ -551,7 +551,7 @@ static bool shouldIncludePTX(const ArgList &Args, StringRef InputArch,
   // offloading model, still the default for SYCL, includes it.
   bool IncludePTX =
       llvm::object::embedsVirtualArchByDefault(
-          llvm::object::getOffloadKind(Action::GetOffloadKindName(Kind))) &&
+          Action::GetObjectOffloadKind(Kind)) &&
       !Args.hasFlag(options::OPT_offload_new_driver,
                     options::OPT_no_offload_new_driver, false);
   for (Arg *A : Args.filtered(options::OPT_cuda_include_ptx_EQ,
