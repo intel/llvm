@@ -1700,34 +1700,50 @@ struct NDRangeReduction<
 
     size_t NElements = Reduction::num_elements;
     size_t NWorkGroups = NDRange.get_group_range().size();
-    auto Out = Redu.getWriteAccForPartialReds(NWorkGroups * NElements, CGH);
+    bool IsUpdateOfUserVar = !Redu.initializeToIdentity();
 
-    bool IsUpdateOfUserVar =
-        !Reduction::is_usm && !Redu.initializeToIdentity() && NWorkGroups == 1;
+    // The kernel that computes the final value (the only work-group of the
+    // main kernel, or the last additional kernel) writes it to the user's
+    // variable directly; the others write partial sums to a temporary buffer.
+    auto GetOut = [&](auto KernelTag, size_t Size, handler &H) {
+      if constexpr (std::is_same_v<decltype(KernelTag), KernelOneWGTag>)
+        return Redu.getUserRedVarAccess(H);
+      else
+        return Redu.getWriteAccForPartialReds(Size, H);
+    };
+    auto RunMain = [&](auto KernelTag) {
+      constexpr bool IsOneWG =
+          std::is_same_v<decltype(KernelTag), KernelOneWGTag>;
+      auto Out = GetOut(KernelTag, NWorkGroups * NElements, CGH);
+      using Name = __sycl_reduction_kernel<
+          reduction::MainKrn, KernelName,
+          reduction::strategy::group_reduce_and_multiple_kernels,
+          decltype(KernelTag)>;
 
-    using Name = __sycl_reduction_kernel<
-        reduction::MainKrn, KernelName,
-        reduction::strategy::group_reduce_and_multiple_kernels>;
+      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
+        // Call user's functions. Reducer.MValue gets initialized there.
+        typename Reduction::reducer_type Reducer;
+        KernelFunc(NDIt, Reducer);
 
-    CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
-      // Call user's functions. Reducer.MValue gets initialized there.
-      typename Reduction::reducer_type Reducer;
-      KernelFunc(NDIt, Reducer);
-
-      // Compute the partial sum/reduction for the work-group.
-      size_t WGID = NDIt.get_group_linear_id();
-      typename Reduction::binary_operation BOp;
-      for (size_t E = 0; E < NElements; ++E) {
-        typename Reduction::result_type PSum;
-        PSum = *getReducerAccess(Reducer).getElement(E);
-        PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
-        if (NDIt.get_local_linear_id() == 0) {
-          if (IsUpdateOfUserVar)
-            PSum = BOp(*Out[E], PSum);
-          Out[WGID * NElements + E] = PSum;
+        // Compute the partial sum/reduction for the work-group.
+        size_t WGID = NDIt.get_group_linear_id();
+        typename Reduction::binary_operation BOp;
+        for (size_t E = 0; E < NElements; ++E) {
+          typename Reduction::result_type PSum;
+          PSum = *getReducerAccess(Reducer).getElement(E);
+          PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
+          if (NDIt.get_local_linear_id() == 0) {
+            if constexpr (IsOneWG)
+              Out[E] = IsUpdateOfUserVar ? BOp(Out[E], PSum) : PSum;
+            else
+              Out[WGID * NElements + E] = PSum;
+          }
         }
-      }
-    });
+      });
+    };
+    if (NWorkGroups == 1)
+      return RunMain(KernelOneWGTag{});
+    RunMain(KernelMultipleWGTag{});
 
     // Run the additional kernel as many times as needed to reduce all partial
     // sums into one scalar.
@@ -1756,50 +1772,51 @@ struct NDRangeReduction<
         if (!Reduction::has_fast_reduce)
           HasUniformWG = HasUniformWG && (WGSize & (WGSize - 1)) == 0;
 
-        // Get read accessor to the buffer that was used as output
-        // in the previous kernel.
-        auto In = Redu.getReadAccToPreviousPartialReds(AuxHandler);
-        auto Out =
-            Redu.getWriteAccForPartialReds(NWorkGroups * NElements, AuxHandler);
+        auto RunAux = [&](auto KernelTag) {
+          constexpr bool IsOneWG =
+              std::is_same_v<decltype(KernelTag), KernelOneWGTag>;
+          // Get read accessor to the buffer that was used as output
+          // in the previous kernel.
+          auto In = Redu.getReadAccToPreviousPartialReds(AuxHandler);
+          auto Out = GetOut(KernelTag, NWorkGroups * NElements, AuxHandler);
 
-        using Name = __sycl_reduction_kernel<
-            reduction::AuxKrn, KernelName,
-            reduction::strategy::group_reduce_and_multiple_kernels>;
+          using Name = __sycl_reduction_kernel<
+              reduction::AuxKrn, KernelName,
+              reduction::strategy::group_reduce_and_multiple_kernels,
+              decltype(KernelTag)>;
 
-        bool IsUpdateOfUserVar = !Reduction::is_usm &&
-                                 !Redu.initializeToIdentity() &&
-                                 NWorkGroups == 1;
-        range<1> GlobalRange = {HasUniformWG ? NWorkItems
-                                             : NWorkGroups * WGSize};
-        nd_range<1> Range{GlobalRange, range<1>(WGSize)};
-        AuxHandler.parallel_for<Name>(Range, [=](nd_item<1> NDIt) {
-          typename Reduction::binary_operation BOp;
-          size_t WGID = NDIt.get_group_linear_id();
-          size_t GID = NDIt.get_global_linear_id();
+          range<1> GlobalRange = {HasUniformWG ? NWorkItems
+                                               : NWorkGroups * WGSize};
+          nd_range<1> Range{GlobalRange, range<1>(WGSize)};
+          size_t NItems = NWorkItems;
+          AuxHandler.parallel_for<Name>(Range, [=](nd_item<1> NDIt) {
+            typename Reduction::binary_operation BOp;
+            size_t WGID = NDIt.get_group_linear_id();
+            size_t GID = NDIt.get_global_linear_id();
 
-          for (size_t E = 0; E < NElements; ++E) {
-            typename Reduction::result_type PSum =
-                (HasUniformWG || (GID < NWorkItems))
-                    ? *In[GID * NElements + E]
-                    : ReducerAccess<typename Reduction::reducer_type>::
-                          getIdentityStatic();
-            PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
-            if (NDIt.get_local_linear_id() == 0) {
-              if (IsUpdateOfUserVar)
-                PSum = BOp(*Out[E], PSum);
-              Out[WGID * NElements + E] = PSum;
+            for (size_t E = 0; E < NElements; ++E) {
+              typename Reduction::result_type PSum =
+                  (HasUniformWG || (GID < NItems))
+                      ? *In[GID * NElements + E]
+                      : ReducerAccess<typename Reduction::reducer_type>::
+                            getIdentityStatic();
+              PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
+              if (NDIt.get_local_linear_id() == 0) {
+                if constexpr (IsOneWG)
+                  Out[E] = IsUpdateOfUserVar ? BOp(Out[E], PSum) : PSum;
+                else
+                  Out[WGID * NElements + E] = PSum;
+              }
             }
-          }
-        });
+          });
+        };
+        if (NWorkGroups == 1)
+          RunAux(KernelOneWGTag{});
+        else
+          RunAux(KernelMultipleWGTag{});
         NWorkItems = NWorkGroups;
       });
     } // end while (NWorkItems > 1)
-
-    if constexpr (Reduction::is_usm) {
-      HandlerAccess::postProcess(CGH, [&](handler &CopyHandler) {
-        reduSaveFinalResultToUserMem<KernelName>(CopyHandler, Redu);
-      });
-    }
   }
 };
 
