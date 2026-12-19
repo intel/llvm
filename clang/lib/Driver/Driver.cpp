@@ -1143,13 +1143,16 @@ static TripleSet inferOffloadToolchains(Compilation &C,
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
-    // For SYCL, use SPIR-V: spirv64-unknown-unknown on a 64-bit host,
-    // spirv32-unknown-unknown otherwise. Invalid values, e.g. "generic", get
-    // SPIR-V too, so that getCanonicalArchString reports them with the SYCL
-    // error. Intel GPU and CPU architectures that OffloadArchToTriple already
-    // maps to a SPIR AOT triple (spir64_gen / spir64_x86_64) keep it.
+    // For SYCL, compile an Intel GPU or an IGCA target for SPIR-V:
+    // spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
+    // otherwise. An Intel GPU name such as xe-pvc is compiled for its IGCA
+    // target. Invalid values, e.g. "generic", get SPIR-V too, so that
+    // getCanonicalArchString reports them with the SYCL error. A SYCL spelling
+    // such as pvc and an Intel CPU keep the SPIR AOT triple from
+    // OffloadArchToTriple (spir64_gen / spir64_x86_64).
+    bool HasIGCATarget = ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
-        Triple.getArch() == llvm::Triple::UnknownArch)
+        (Triple.getArch() == llvm::Triple::UnknownArch || HasIGCATarget))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
       Triple.setEnvironment(llvm::Triple::LLVM);
@@ -1574,7 +1577,10 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     for (Action::OffloadKind Kind : Kinds) {
       llvm::Triple TT =
           Kind == Action::OFK_SYCL ? getSYCLDeviceTriple(Target.str()) : Target;
+      // On SPIR-V, only an IGCA target with Intel GPUs supports it, which is
+      // known per device compile, so the SYCL device compile checks it.
       if (C.getInputArgs().hasArg(options::OPT_fsycl_fp64_conv_emu) &&
+          !TT.isSPIRV() &&
           !(TT.isSPIRAOT() &&
             TT.getSubArch() == llvm::Triple::SPIRSubArch_gen)) {
         Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
