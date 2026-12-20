@@ -1666,9 +1666,61 @@ struct NDRangeReduction<
   }
 };
 
+// Reduces each work-group with reduce_over_group, then reduces the per-group
+// partial results with more kernels until one value is left. No atomics.
+//
+//   Main kernel: the user's nd_range and kernel, one partial result per group
+//   +-------+-------+-------+     +-------+
+//   | WG 0  | WG 1  | WG 2  | ... | WG N  |   reduce_over_group in each group
+//   +---+---+---+---+---+---+     +---+---+
+//       |       |       |             |       work-item 0 stores the result
+//       v       v       v             v
+//     [ p0    | p1    | p2    | ... | pN   ]  partial results buffer
+//       \_____________ ________________/
+//                     v
+//   Aux kernel(s): nd_range<1>, each work-item loads one partial result
+//   +---------------+     +---------------+
+//   |     WG 0      | ... |     WG M      |   reduce_over_group again
+//   +-------+-------+     +-------+-------+
+//           v                     v
+//     [    q0       | ... |      qM      ]    new, smaller buffer
+//                     .
+//                     .   repeated until a pass has a single work-group
+//                     v
+//   Final pass (one WG): writes the user's variable directly, combining it
+//   with its old value unless initialize_to_identity was requested.
+//
+// If the main kernel has a single work-group, it is also the final pass and no
+// aux kernel runs. Each pass is its own command group, depending on the
+// previous one through the partial results buffer.
 template <>
 struct NDRangeReduction<
     reduction::strategy::group_reduce_and_multiple_kernels> {
+  static constexpr auto Strategy =
+      reduction::strategy::group_reduce_and_multiple_kernels;
+
+  // Reduces GetValue(E) over the work-group for each element E and has
+  // work-item 0 store the result: into the user's variable if this is the
+  // pass's only work-group, otherwise as this work-group's partial result.
+  template <typename Reduction, typename WGTag, int Dims, typename OutT,
+            typename GetValueT>
+  static void reduceGroupAndStore(nd_item<Dims> NDIt, const OutT &Out,
+                                  bool IsUpdateOfUserVar, GetValueT GetValue) {
+    typename Reduction::binary_operation BOp;
+    constexpr size_t NElements = Reduction::num_elements;
+    size_t WGID = NDIt.get_group_linear_id();
+    for (size_t E = 0; E < NElements; ++E) {
+      typename Reduction::result_type PSum = GetValue(E);
+      PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
+      if (NDIt.get_local_linear_id() != 0)
+        continue;
+      if constexpr (std::is_same_v<WGTag, KernelOneWGTag>)
+        Out[E] = IsUpdateOfUserVar ? BOp(Out[E], PSum) : PSum;
+      else
+        Out[WGID * NElements + E] = PSum;
+    }
+  }
+
   template <typename KernelName, int Dims, typename PropertiesT,
             typename KernelType, typename Reduction>
   static void run(handler &CGH, nd_range<Dims> NDRange, PropertiesT &Properties,
@@ -1676,6 +1728,7 @@ struct NDRangeReduction<
     static_assert(Reduction::has_identity,
                   "Identityless reductions are not supported by the "
                   "group_reduce_and_multiple_kernels strategy.");
+    using ResultT = typename Reduction::result_type;
 
     // Before running the kernels, check that device has enough local memory
     // to hold local arrays that may be required for the reduction algorithm.
@@ -1686,7 +1739,7 @@ struct NDRangeReduction<
     // of partial sums, leaving the reduction work to the additional/aux
     // kernels.
     constexpr bool HFR = Reduction::has_fast_reduce;
-    size_t OneElemSize = HFR ? 0 : sizeof(typename Reduction::result_type);
+    size_t OneElemSize = HFR ? 0 : sizeof(ResultT);
     // TODO: currently the maximal work group size is determined for the given
     // queue/device, while it may be safer to use queries to the kernel compiled
     // for the device.
@@ -1698,39 +1751,33 @@ struct NDRangeReduction<
                             " than " +
                                 std::to_string(MaxWGSize));
 
-    size_t NElements = Reduction::num_elements;
     size_t NWorkGroups = NDRange.get_group_range().size();
-    auto Out = Redu.getWriteAccForPartialReds(NWorkGroups * NElements, CGH);
 
-    bool IsUpdateOfUserVar =
-        !Reduction::is_usm && !Redu.initializeToIdentity() && NWorkGroups == 1;
+    // Should the final result overwrite the user's variable or combine with
+    // its old value?
+    bool IsUpdateOfUserVar = !Redu.initializeToIdentity();
 
-    using Name = __sycl_reduction_kernel<
-        reduction::MainKrn, KernelName,
-        reduction::strategy::group_reduce_and_multiple_kernels>;
+    // The main kernel runs the user's kernel and reduces each work-group.
+    auto LaunchMain = [&](auto WGTag) {
+      constexpr bool IsOneWG = std::is_same_v<decltype(WGTag), KernelOneWGTag>;
+      auto Out = Redu.template getWriteMemForPartialReds<IsOneWG>(
+          NWorkGroups * Reduction::num_elements, CGH);
+      using Name = __sycl_reduction_kernel<reduction::MainKrn, KernelName,
+                                           Strategy, decltype(WGTag)>;
+      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
+        typename Reduction::reducer_type Reducer;
+        // Call user's functions. Reducer.MValue gets initialized there.
+        KernelFunc(NDIt, Reducer);
+        reduceGroupAndStore<Reduction, decltype(WGTag)>(
+            NDIt, Out, IsUpdateOfUserVar, [&](size_t E) -> ResultT {
+              return *getReducerAccess(Reducer).getElement(E);
+            });
+      });
+    };
 
-    CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
-      // Call user's functions. Reducer.MValue gets initialized there.
-      typename Reduction::reducer_type Reducer;
-      KernelFunc(NDIt, Reducer);
-
-      // Compute the partial sum/reduction for the work-group.
-      size_t WGID = NDIt.get_group_linear_id();
-      typename Reduction::binary_operation BOp;
-      for (size_t E = 0; E < NElements; ++E) {
-        typename Reduction::result_type PSum;
-        PSum = *getReducerAccess(Reducer).getElement(E);
-        PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
-        if (NDIt.get_local_linear_id() == 0) {
-          if (IsUpdateOfUserVar)
-            PSum = BOp(*Out[E], PSum);
-          Out[WGID * NElements + E] = PSum;
-        }
-      }
-    });
-
-    // Run the additional kernel as many times as needed to reduce all partial
-    // sums into one scalar.
+    if (NWorkGroups == 1)
+      return LaunchMain(KernelOneWGTag{});
+    LaunchMain(KernelMultipleWGTag{});
 
     // TODO: Create a special slow/sequential version of the kernel that would
     // handle the reduction instead of reporting an assert below.
@@ -1742,62 +1789,42 @@ struct NDRangeReduction<
                             "The maximal work group size depends on the "
                             "device and the size of the objects passed to "
                             "the reduction.");
-    size_t NWorkItems = NDRange.get_group_range().size();
+
+    // Each additional kernel reduces the previous pass's partial results, until
+    // only the final one is left.
+    size_t NWorkItems = NWorkGroups;
     while (NWorkItems > 1) {
       HandlerAccess::postProcess(CGH, [&](handler &AuxHandler) {
-        size_t NElements = Reduction::num_elements;
-        size_t NWorkGroups;
         size_t WGSize = reduComputeWGSize(NWorkItems, MaxWGSize, NWorkGroups);
-
-        // The last work-group may be not fully loaded with work, or the work
-        // group size may be not power of two. Those two cases considered
-        // inefficient as they require additional code and checks in the kernel.
+        // The last work-group may be only partially filled.
         bool HasUniformWG = NWorkGroups * WGSize == NWorkItems;
-        if (!Reduction::has_fast_reduce)
-          HasUniformWG = HasUniformWG && (WGSize & (WGSize - 1)) == 0;
-
-        // Get read accessor to the buffer that was used as output
-        // in the previous kernel.
+        nd_range<1> Range{range<1>(NWorkGroups * WGSize), range<1>(WGSize)};
+        // Must be taken before getWriteMemForPartialReds replaces the partial
+        // results buffer.
         auto In = Redu.getReadAccToPreviousPartialReds(AuxHandler);
-        auto Out =
-            Redu.getWriteAccForPartialReds(NWorkGroups * NElements, AuxHandler);
-
-        using Name = __sycl_reduction_kernel<
-            reduction::AuxKrn, KernelName,
-            reduction::strategy::group_reduce_and_multiple_kernels>;
-
-        bool IsUpdateOfUserVar = !Reduction::is_usm &&
-                                 !Redu.initializeToIdentity() &&
-                                 NWorkGroups == 1;
-        range<1> GlobalRange = {HasUniformWG ? NWorkItems
-                                             : NWorkGroups * WGSize};
-        nd_range<1> Range{GlobalRange, range<1>(WGSize)};
-        AuxHandler.parallel_for<Name>(Range, [=](nd_item<1> NDIt) {
-          typename Reduction::binary_operation BOp;
-          size_t WGID = NDIt.get_group_linear_id();
-          size_t GID = NDIt.get_global_linear_id();
-
-          for (size_t E = 0; E < NElements; ++E) {
-            typename Reduction::result_type PSum =
-                (HasUniformWG || (GID < NWorkItems))
-                    ? *In[GID * NElements + E]
-                    : ReducerAccess<typename Reduction::reducer_type>::
-                          getIdentityStatic();
-            PSum = reduce_over_group(NDIt.get_group(), PSum, BOp);
-            if (NDIt.get_local_linear_id() == 0) {
-              if (IsUpdateOfUserVar)
-                PSum = BOp(*Out[E], PSum);
-              Out[WGID * NElements + E] = PSum;
-            }
-          }
-        });
+        auto LaunchAux = [&](auto WGTag) {
+          constexpr bool IsOneWG =
+              std::is_same_v<decltype(WGTag), KernelOneWGTag>;
+          auto Out = Redu.template getWriteMemForPartialReds<IsOneWG>(
+              NWorkGroups * Reduction::num_elements, AuxHandler);
+          using Name = __sycl_reduction_kernel<reduction::AuxKrn, KernelName,
+                                               Strategy, decltype(WGTag)>;
+          AuxHandler.parallel_for<Name>(Range, [=](nd_item<1> NDIt) {
+            size_t GID = NDIt.get_global_linear_id();
+            reduceGroupAndStore<Reduction, decltype(WGTag)>(
+                NDIt, Out, IsUpdateOfUserVar, [&](size_t E) -> ResultT {
+                  return (HasUniformWG || GID < NWorkItems)
+                             ? *In[GID * Reduction::num_elements + E]
+                             : ReducerAccess<typename Reduction::reducer_type>::
+                                   getIdentityStatic();
+                });
+          });
+        };
+        if (NWorkGroups == 1)
+          LaunchAux(KernelOneWGTag{});
+        else
+          LaunchAux(KernelMultipleWGTag{});
         NWorkItems = NWorkGroups;
-      });
-    } // end while (NWorkItems > 1)
-
-    if constexpr (Reduction::is_usm) {
-      HandlerAccess::postProcess(CGH, [&](handler &CopyHandler) {
-        reduSaveFinalResultToUserMem<KernelName>(CopyHandler, Redu);
       });
     }
   }
