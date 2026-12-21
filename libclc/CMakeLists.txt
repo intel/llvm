@@ -168,6 +168,12 @@ elseif(LIBCLC_TARGET_ARCH IN_LIST LIBCLC_ARCHS_AMDGPU)
   list(APPEND target_compile_flags "SHELL:-Xclang -mcode-object-version=none")
   # SYCL-specific: Disable AMDGPU reflection, deferring to after linking
   list(APPEND target_compile_flags -mllvm --amdgpu-oclc-reflect-enable=false)
+  # SYCL-specific: USM shared/host allocations on AMDGPU (e.g. hipMallocManaged)
+  # may reside in fine-grained or remote memory. Without these flags, Clang
+  # bakes !amdgpu.no.fine.grained.memory and !amdgpu.no.remote.memory into
+  # precompiled libspirv atomic builtins, causing hardware FP atomics such as
+  # global_atomic_add_f64 to silently drop updates on gfx90a.
+  list(APPEND target_compile_flags -fatomic-fine-grained-memory -fatomic-remote-memory)
 elseif(LIBCLC_TARGET_ARCH IN_LIST LIBCLC_ARCHS_NVPTX)
   # SYCL-specific: Some targets don't have a specific GPU to target
   # Disable NVVM reflection, deferring to after linking
