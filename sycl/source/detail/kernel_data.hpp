@@ -77,7 +77,10 @@ public:
 
   detail::NDRDescT &&getNDRDesc() && { return std::move(MNDRDesc); }
 
-  void setNDRDesc(const detail::NDRDescT &NDRDesc) { MNDRDesc = NDRDesc; }
+  void setNDRDesc(const detail::NDRDescT &NDRDesc) {
+    checkUniformWorkGroups(NDRDesc);
+    MNDRDesc = NDRDesc;
+  }
 
   void *getKernelFuncPtr() const { return MKernelFuncPtr; }
 

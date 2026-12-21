@@ -94,6 +94,13 @@ def arch_EQ : Joined<["--"], "arch=">,
 def triple_EQ : Joined<["--"], "triple=">,
   Flags<[WrapperOnlyOption, DeviceOnlyOption, HelpHidden]>, MetaVarName<"<triple>">,
   HelpText<"The device target triple">;
+def code_EQ : Joined<["--"], "code=">,
+  Flags<[DeviceOnlyOption, HelpHidden]>, MetaVarName<"<device>">,
+  HelpText<"A real device to compile an image ahead of time for">;
+def no_embed_virtual_arch : Flag<["--"], "no-embed-virtual-arch">,
+  Flags<[DeviceOnlyOption, HelpHidden]>,
+  HelpText<"Drop the virtual architecture code from device code compiled "
+           "ahead of time">;
 def whole_program : Flag<["--"], "whole-program">,
   Flags<[DeviceOnlyOption, HelpHidden]>,
   HelpText<"LTO has visibility of all input files">;
@@ -153,6 +160,13 @@ def r : Flag<["-"], "r">, Alias<relocatable>;
 def shared : Flag<["--", "-"], "shared">,
     HelpText<"Link device code to create a shared library">;
 
+// ld64-style linker options.
+def syslibroot : Separate<["-"], "syslibroot">, Flags<[HelpHidden]>;
+
+// ld64-style linker options, defined so they are not parsed as -l or -o.
+def lto_library : Separate<["-"], "lto_library">, Flags<[HelpHidden]>;
+def object_path_lto : Separate<["-"], "object_path_lto">, Flags<[HelpHidden]>;
+
 // link.exe-style linker options.
 def out : Joined<["/", "-", "/?", "-?"], "out:">, Flags<[HelpHidden]>;
 def libpath : Joined<["/", "-", "/?", "-?"], "libpath:">, Flags<[HelpHidden]>;
@@ -163,6 +177,27 @@ def wholearchive_flag : Flag<["/", "-", "/?", "-?"], "wholearchive">, Flags<[Hel
 def sycl_device_library_location_EQ : Joined<["--", "-"],
   "sycl-device-library-location=">, Flags<[WrapperOnlyOption]>,
   HelpText<"Location of SYCL device library files">;
+
+def sycl_compiler_rt_dir_EQ : Joined<["--", "-"],
+  "sycl-compiler-rt-dir=">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Location of libclang_rt.builtins.bc for SYCL SPIR/SPIR-V device "
+           "code">;
+
+def sycl_libc_dir_EQ : Joined<["--", "-"],
+  "sycl-libc-dir=">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Location of libc.bc for SYCL SPIR/SPIR-V device code">;
+
+// Options that select the default SYCL device libraries linked into
+// SPIR/SPIR-V device code that was not linked with them at compile time.
+def sycl_no_offloadlib : Flag<["--", "-"], "sycl-no-offloadlib">,
+  Flags<[WrapperOnlyOption]>,
+  HelpText<"Do not link the default SYCL device libraries">;
+def sycl_no_instrument_device_code : Flag<["--", "-"],
+  "sycl-no-instrument-device-code">, Flags<[WrapperOnlyOption]>,
+  HelpText<"Do not link the SYCL ITT instrumentation device libraries">;
+def sycl_device_sanitizer_EQ : Joined<["--", "-"], "sycl-device-sanitizer=">,
+  Flags<[WrapperOnlyOption]>, MetaVarName<"<address|memory|thread>">,
+  HelpText<"Link the SYCL device library of the given sanitizer">;
 
 def sycl_post_link_options_EQ : Joined<["--", "-"], "sycl-post-link-options=">,
   Flags<[WrapperOnlyOption]>, MetaVarName<"[<kind>:][<triple>=]<value>">,

@@ -58,8 +58,7 @@ members:
             UR_PROFILING_INFO_COMMAND_START and
             UR_PROFILING_INFO_COMMAND_END timestamps when signalled. If it is
             not set, profiling info queries on this event return
-            $X_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE unless the queue used
-            to signal the event has profiling enabled.
+            $X_RESULT_ERROR_PROFILING_INFO_NOT_AVAILABLE.
 
 --- #--------------------------------------------------------------------------
 type: enum

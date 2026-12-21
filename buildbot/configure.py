@@ -90,6 +90,9 @@ def do_configure(args, passthrough_args):
     if args.native_cpu:
         runtime_targets += ";native_cpu"
         sycl_enabled_backends.append("native_cpu")
+        # Build veczc and the vecz lit tests so CI can run check-sycl-vecz.
+        if args.ci_defaults:
+            cmake_options["NATIVE_CPU_BUILD_VECZ_TEST_TOOLS"] = "ON"
 
     # all llvm compiler targets don't require 3rd party dependencies, so can be
     # built/tested even if specific runtimes are not available

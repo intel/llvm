@@ -11,13 +11,16 @@
 // REQUIRES: ocloc, target-spir, linux, lld
 // REQUIRES: gpu-intel-dg2 || arch-intel_gpu_bmg_g21
 
+// This test only uses the new offloading model, as the old one can't link
+// static libraries of LTO objects, see
+// https://github.com/intel/llvm/issues/24022.
 // DEFINE: %{ond} = --offload-new-driver -Wno-error=unused-command-line-argument
 
-// RUN: %clangxx -fsycl %{ond} -flto -fsycl-targets=spir64 -fPIC -c %S/Inputs/static-lib-registerlib-jit.cpp -o %t.jit.o
+// RUN: %clangxx -fsycl %{ond} -flto -fsycl-targets=spir64 -fPIC -c %S/../AOT/Inputs/static-lib-registerlib-jit.cpp -o %t.jit.o
 // RUN: %clangxx -fsycl %{ond} -flto -fsycl-link -fsycl-targets=spir64 -fPIC %t.jit.o -o %t.jit.pre.o
-// RUN: %clangxx -fsycl %{ond} -flto -fsycl-targets=intel_gpu_dg2 -fPIC -c %S/Inputs/static-lib-registerlib-dg2.cpp -o %t.dg2.o
+// RUN: %clangxx -fsycl %{ond} -flto -fsycl-targets=intel_gpu_dg2 -fPIC -c %S/../AOT/Inputs/static-lib-registerlib-dg2.cpp -o %t.dg2.o
 // RUN: %clangxx -fsycl %{ond} -flto -fsycl-link -fsycl-targets=intel_gpu_dg2 -fPIC %t.dg2.o -o %t.dg2.pre.o
-// RUN: %clangxx -fsycl %{ond} -flto -fsycl-targets=intel_gpu_bmg_g21 -fPIC -c %S/Inputs/static-lib-registerlib-bmg.cpp -o %t.bmg.o
+// RUN: %clangxx -fsycl %{ond} -flto -fsycl-targets=intel_gpu_bmg_g21 -fPIC -c %S/../AOT/Inputs/static-lib-registerlib-bmg.cpp -o %t.bmg.o
 // RUN: %clangxx -fsycl %{ond} -flto -fsycl-link -fsycl-targets=intel_gpu_bmg_g21 -fPIC %t.bmg.o -o %t.bmg.pre.o
 
 // RUN: rm -f %t.a
@@ -30,4 +33,4 @@
 
 // RUN: %{run} %t.exe
 
-#include "static-lib-multiple-objects-multiple-targets.cpp"
+#include "../AOT/static-lib-multiple-objects-multiple-targets.cpp"

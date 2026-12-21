@@ -292,6 +292,12 @@ jobs:
           - name: Intel Arc A-Series Graphics system
             runner: '["Linux", "arc"]'
             image_extra_opts: --device=/dev/dri
+          - name: Intel Battlemage Graphics system
+            runner: '["Linux", "bmg"]'
+            image_extra_opts: --device=/dev/dri
+          - name: Intel Ponte Vecchio GPU system
+            runner: '["Linux", "pvc"]'
+            image_extra_opts: --device=/dev/dri
           - name: CUDA system
             runner: '["Linux", "cuda"]'
             image_extra_opts: --gpus all

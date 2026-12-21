@@ -203,9 +203,11 @@ event_impl::event_impl(HostEventState State, private_tag) : MState(State) {
 
 void event_impl::setQueue(queue_impl &Queue) {
   MQueue = Queue.weak_from_this();
-  // Inherit profiling from the queue only if not already enabled per-event,
-  // per-event profiling takes precedence over queue-level profiling.
-  MIsProfilingEnabled = MIsProfilingEnabled || Queue.MIsProfilingEnabled;
+  // Profiling availability belongs to each signal: it is not carried over from
+  // earlier signals.
+  MIsProfilingEnabled = MCreatedWithProfiling || Queue.MIsProfilingEnabled;
+  // A signal with profiling reports its completion time for all timestamps.
+  MProfilingTagEvent = MIsProfilingEnabled;
 }
 
 ur_event_handle_t event_impl::createDeviceUrEvent(device_impl &Device) {
@@ -242,11 +244,14 @@ void event_impl::toDeviceEvent(queue_impl &Queue) {
 
   initContextIfNeeded();
 
+  // The backend event is created with profiling only if the queue's setting
+  // has already been inherited.
+  setQueue(Queue);
+
   // get() may have already materialized the handle for an IPC event; reuse it.
   if (getHandle() == nullptr)
     setHandle(createDeviceUrEvent(Queue.getDeviceImpl()));
 
-  setQueue(Queue);
   MIsDefaultConstructed = false;
 }
 

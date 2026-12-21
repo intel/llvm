@@ -429,6 +429,14 @@ public:
                                EventForReuse);
   }
 
+  /// Submits wait events or a signal event that is external to the graph being
+  /// recorded on this queue.
+  ///
+  /// \param WaitEvents are the events the graph waits on.
+  /// \param SignalEvent is the reusable event the graph signals, or nullptr.
+  void submit_barrier_graph_external_direct(sycl::span<const event> WaitEvents,
+                                            const EventImplPtr &SignalEvent);
+
   /// Submits an asynchronous USM device allocation to the queue, without
   /// creating a handler or a command group object.
   ///

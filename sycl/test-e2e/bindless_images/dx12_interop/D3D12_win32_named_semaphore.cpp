@@ -3,6 +3,9 @@
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-nvidia-compute-only
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
+
 // REQUIRES-INTEL-DRIVER: lin: 40130
 
 // RUN: %{build} %link-directx -o %t.exe %if target-spir %{ -Wno-ignored-attributes %}

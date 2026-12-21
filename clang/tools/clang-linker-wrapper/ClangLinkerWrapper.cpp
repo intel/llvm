@@ -32,7 +32,6 @@
 #include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
 #include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/DiagnosticPrinter.h"
-#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/LTO/LTO.h"
@@ -62,6 +61,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/Signals.h"
+#include "llvm/Support/SmallVectorMemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/TargetSelect.h"
@@ -144,11 +144,11 @@ static std::string CudaBinaryPath;
 /// Mutex lock to protect writes to shared TempFiles in parallel.
 static std::mutex TempFilesMutex;
 
+/// Serializes warnings emitted by device links that run in parallel.
+static std::mutex WarningMutex;
+
 /// Temporary files created by the linker wrapper.
 static std::list<SmallString<128>> TempFiles;
-
-/// Codegen flags for LTO backend.
-static codegen::RegisterCodeGenFlags CodeGenFlags;
 
 static std::optional<llvm::module_split::IRSplitMode> SYCLModuleSplitMode;
 
@@ -163,10 +163,11 @@ static bool LinkingSYCLBINFiles = false;
 
 static SmallString<128> OffloadImageDumpDir;
 
-using TripleAndArch = std::pair<std::string, std::string>;
+/// The triple, arch and code of a device image, as in OffloadFile::TargetID.
+using TripleAndArch = std::tuple<std::string, std::string, std::string>;
 struct TripleAndArchInfo {
   static unsigned getHashValue(const TripleAndArch &K) {
-    return hash_combine(K.first, K.second);
+    return hash_combine(std::get<0>(K), std::get<1>(K), std::get<2>(K));
   }
   static bool isEqual(const TripleAndArch &L, const TripleAndArch &R) {
     return L == R;
@@ -246,9 +247,10 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   exit(EXIT_FAILURE);
 }
 
-/// Create an extra user-specified \p OffloadFile.
+/// Create an extra user-specified \p OffloadFile and append it to \p Binaries.
 /// TODO: We should find a way to wrap these as libraries instead.
-Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
+Error addInputBitcodeLibrary(StringRef Input,
+                             SmallVectorImpl<OffloadFile> &Binaries) {
   auto [Device, Path] = StringRef(Input).split('=');
   auto [String, Arch] = Device.rsplit('-');
   auto [Kind, Triple] = String.split('-');
@@ -263,6 +265,10 @@ Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
   Image.TheOffloadKind = getOffloadKind(Kind);
   Image.StringData["triple"] = Triple;
   Image.StringData["arch"] = Arch;
+  // This helper is only used to wrap objects extracted via unbundling, i.e.
+  // old-model device code. Tag it so later SPIR/SPIRV device-library
+  // resolution knows it's needed here.
+  Image.StringData["old-offload-model"] = "1";
   Image.Image = std::move(*ImageOrError);
 
   std::unique_ptr<MemoryBuffer> Binary = MemoryBuffer::getMemBufferCopy(
@@ -270,7 +276,8 @@ Expected<OffloadFile> getInputBitcodeLibrary(StringRef Input) {
   auto NewBinaryOrErr = OffloadBinary::create(*Binary);
   if (!NewBinaryOrErr)
     return NewBinaryOrErr.takeError();
-  return OffloadFile(std::move((*NewBinaryOrErr)[0]));
+  Binaries.emplace_back(std::move((*NewBinaryOrErr)[0]));
+  return Error::success();
 }
 
 std::string getExecutableDir(const char *Name) {
@@ -602,7 +609,8 @@ fatbinary(ArrayRef<std::tuple<StringRef, StringRef, StringRef>> InputFiles,
   llvm::Triple HostTriple(
       Args.getLastArgValue(OPT_host_triple_EQ, sys::getDefaultTargetTriple()));
   SmallVector<StringRef> Targets = {
-      Saver.save("-targets=host-" + HostTriple.normalize())};
+      Saver.save("-targets=host-" +
+                 HostTriple.normalize(Triple::CanonicalForm::FOUR_IDENT))};
   for (const auto &[File, TripleRef, Arch] : InputFiles) {
     std::string NormalizedTriple =
         clang::normalizeForBundler(Triple(TripleRef), Arch);
@@ -1010,8 +1018,19 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
-  getTripleBasedSPIRVTransOpts(CmdArgs, Triple,
-                               Args.getLastArgValue(OPT_arch_EQ));
+  StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
+  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch);
+  // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
+  // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
+  // Keep in sync with SPIRVTranslator::ConstructJob in
+  // clang/lib/Driver/ToolChains/Clang.cpp.
+  constexpr StringLiteral SPIRVTranslatorIGCATargetOpt = "--spirv-igca-target=";
+  constexpr StringLiteral IGCATargetPrefix = "igca_";
+  std::string IGCATargetArg;
+  if (Arch.starts_with(IGCATargetPrefix)) {
+    IGCATargetArg = (SPIRVTranslatorIGCATargetOpt + Arch).str();
+    CmdArgs.push_back(IGCATargetArg);
+  }
   for (const Arg *A : Args.filtered(OPT_llvm_spirv_arg_EQ))
     CmdArgs.push_back(A->getValue());
   CmdArgs.push_back("-o");
@@ -1114,32 +1133,19 @@ static void defineRegisterLibFuncs(Module &M, const ArgList &Args) {
   // specified, but we need it to be "generic" for the areTargetsCompatible
   // call.
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
+  std::string Code = llvm::join(Args.getAllArgValues(OPT_code_EQ), ",");
   OffloadFile::TargetID Target(Args.getLastArgValue(OPT_triple_EQ),
-                               Arch.empty() ? "generic" : Arch);
+                               Arch.empty() ? "generic" : Arch, Code);
   // We need to keep track of the triple and arch because we may not use all
   // device images passed to the tool and we don't want to force unused objects
   // to be linked in. Define the symbols for every device image that can be
   // linked into this target, using the same check as getDeviceInput.
   for (const auto &[Key, Names] : SYCLRegisterLibFuncMap) {
-    if (!object::areTargetsCompatible(Key, Target))
+    const auto &[KeyTriple, KeyArch, KeyCode] = Key;
+    if (!object::areTargetsCompatible({KeyTriple, KeyArch, KeyCode}, Target))
       continue;
-    for (const std::string &Name : Names) {
-      if (M.getFunction(Name))
-        continue;
-      llvm::FunctionType *FTy = llvm::FunctionType::get(
-          llvm::Type::getVoidTy(M.getContext()), /*isVarArg=*/false);
-      auto *Fn = llvm::Function::Create(FTy, llvm::GlobalValue::WeakAnyLinkage,
-                                        Name, &M);
-      llvm::BasicBlock *Entry =
-          llvm::BasicBlock::Create(M.getContext(), "entry", Fn);
-      llvm::IRBuilder<> Builder(Entry);
-      Builder.CreateRetVoid();
-      if (M.getTargetTriple().supportsCOMDAT()) {
-        llvm::Comdat *C = M.getOrInsertComdat(Name);
-        C->setSelectionKind(llvm::Comdat::Any);
-        Fn->setComdat(C);
-      }
-    }
+    for (const std::string &Name : Names)
+      offloading::defineSYCLRegisterLibFunc(M, Name);
   }
 }
 
@@ -1804,6 +1810,105 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
   return *OutFileOrErr;
 }
 
+/// Default SYCL device libraries of the SPIR/SPIR-V \p Triple device image.
+/// \p OclocDevices is the value of an ocloc "-device" option given for it.
+static SmallVector<StringRef, 16>
+getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
+                             StringRef OclocDevices) {
+  using namespace llvm::offloading;
+  assert(Triple.isSPIROrSPIRV() && "caller must only resolve default device "
+                                   "libs for SPIR/SPIR-V targets");
+  bool IsGen = Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen;
+  // Device named by -fsycl-targets=intel_gpu_<device>, if any. Old offloading
+  // model bundle triples carry it as a 4th component, not as the arch.
+  StringRef GenDevice = Args.getLastArgValue(OPT_arch_EQ);
+  // TODO: Old-model objects for different devices (e.g. pvc and skl) share
+  // one link group, so only the first object's device is seen here. Link one
+  // image per device instead. See
+  // https://github.com/intel/llvm/issues/24160.
+  if (GenDevice.empty())
+    GenDevice = Triple.getEnvironmentName();
+
+  SYCLSPIRDeviceLibOptions LibOpts;
+  LibOpts.OffloadLib = !Args.hasArg(OPT_sycl_no_offloadlib);
+  LibOpts.InstrumentDeviceCode =
+      !Args.hasArg(OPT_sycl_no_instrument_device_code);
+  LibOpts.IsWindowsMSVC = Args.hasArg(OPT_sycl_is_windows_msvc_env);
+  // Every device this image is compiled for must support bfloat16 natively.
+  if (IsGen && !OclocDevices.empty()) {
+    SmallVector<StringRef, 4> Devices;
+    OclocDevices.split(Devices, ',');
+    LibOpts.NativeBFloat16 =
+        llvm::all_of(Devices, isSYCLOclocDeviceWithNativeBF16) &&
+        (GenDevice.empty() || isSYCLGenDeviceWithNativeBF16(GenDevice));
+  } else if (IsGen) {
+    LibOpts.NativeBFloat16 = isSYCLGenDeviceWithNativeBF16(GenDevice);
+  }
+  SmallVector<StringRef, 16> Libs;
+  llvm::append_range(Libs, getSYCLSPIRDeviceLibs(Triple, LibOpts));
+
+  // Device sanitizer libraries are not provided on Windows.
+  if (!LibOpts.IsWindowsMSVC) {
+    SYCLSanitizerAOTFamily Family = SYCLSanitizerAOTFamily::JIT;
+    if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+      Family = SYCLSanitizerAOTFamily::AOT_CPU;
+    else if (IsGen)
+      Family = GenDevice.empty()
+                   ? getSYCLSanitizerAOTFamilyForOclocDevices(OclocDevices)
+                   : getSYCLSanitizerAOTFamilyForGenDevice(GenDevice);
+    StringRef SanitizerLib = getSYCLDeviceSanitizerLib(
+        Args.getLastArgValue(OPT_sycl_device_sanitizer_EQ), Family);
+    if (!SanitizerLib.empty())
+      Libs.push_back(SanitizerLib);
+  }
+
+  // As in the driver, the compiler-rt builtins are for spirv64 only.
+  if (LibOpts.OffloadLib && Triple.isArch64Bit())
+    Libs.push_back("libc.bc");
+  if (LibOpts.OffloadLib && Triple.getArch() == llvm::Triple::spirv64)
+    Libs.push_back("libclang_rt.builtins.bc");
+
+  return Libs;
+}
+
+/// Locate the default SYCL device libraries of the SPIR/SPIR-V \p Triple
+/// device image. They are linked at compile time with the new offloading
+/// model, so the driver does not pass them via --bitcode-library=; device code
+/// compiled with the old offloading model still needs them.
+static SmallVector<std::string, 16>
+findDefaultSYCLDeviceLibs(const llvm::Triple &Triple, const ArgList &Args,
+                          StringRef OclocDevices) {
+  StringRef Locations[] = {
+      Args.getLastArgValue(OPT_sycl_device_library_location_EQ),
+      Args.getLastArgValue(OPT_sycl_libc_dir_EQ),
+      Args.getLastArgValue(OPT_sycl_compiler_rt_dir_EQ)};
+  SmallVector<std::string, 16> Found;
+  SmallVector<StringRef, 4> Missing;
+  for (StringRef LibName :
+       getDefaultSYCLDeviceLibNames(Triple, Args, OclocDevices)) {
+    bool IsFound = false;
+    for (StringRef Location : Locations) {
+      if (Location.empty())
+        continue;
+      SmallString<128> LibPath(Location);
+      llvm::sys::path::append(LibPath, LibName);
+      if ((IsFound = llvm::sys::fs::exists(LibPath))) {
+        Found.emplace_back(LibPath.str());
+        break;
+      }
+    }
+    // The builtins only exist if compiler-rt was built for spirv64.
+    if (!IsFound && LibName != "libclang_rt.builtins.bc")
+      Missing.push_back(LibName);
+  }
+  if (!Missing.empty())
+    WithColor::warning(errs(), LinkerExecutable)
+        << "SYCL device libraries not found for " << Triple.str() << ": "
+        << llvm::join(Missing, ", ")
+        << "; device code may have undefined functions\n";
+  return Found;
+}
+
 /// Link all SYCL device input files into a single LLVM IR file, then link
 /// with device library files specified via --bitcode-library option.
 ///
@@ -1816,9 +1921,11 @@ linkDeviceLibFiles(SmallVectorImpl<StringRef> &InputFiles,
 ///
 /// \param InputFiles List of LLVM IR device input files to link
 /// \param Args Command line arguments for linking and wrapping device code
+/// \param DefaultDeviceLibs Default device libraries to link in addition
 /// \return Path to the final linked device file
 static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
-                                      const ArgList &Args) {
+                                      const ArgList &Args,
+                                      ArrayRef<std::string> DefaultDeviceLibs) {
   // Non-RDC callers process one user module at a time. Only skip the user
   // module link; device-library resolution below is needed in both modes.
   assert((!Args.hasArg(OPT_no_sycl_rdc) || InputFiles.size() == 1) &&
@@ -1853,6 +1960,8 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
 
     DeviceLibFiles.emplace_back(LibraryPath.str());
   }
+
+  llvm::append_range(DeviceLibFiles, DefaultDeviceLibs);
 
   // No device library files provided, second device linking step not required.
   if (DeviceLibFiles.empty())
@@ -1993,12 +2102,8 @@ Error extractBundledObjects(StringRef Filename, const ArgList &Args,
           "sycl-" +
           (Triple.isSPIROrSPIRV() ? Triple.str() + "-" : Triple.str()) + "=" +
           ObjectFilePath);
-      auto Binary = getInputBitcodeLibrary(Arg);
-
-      if (!Binary)
-        return Binary.takeError();
-
-      Binaries.push_back(std::move(*Binary));
+      if (Error Err = addInputBitcodeLibrary(Arg, Binaries))
+        return Err;
     }
   }
   return Error::success();
@@ -2057,6 +2162,11 @@ Expected<StringRef> clang(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   // input filename already has the device and architecture.
   std::string OutputFileBase =
       "." + Triple.getArchName().str() + "." + Arch.str();
+  // Two device links can have the same architecture, e.g. igca_30r for
+  // xe-mtl-u and for xe-mtl-h, so add the real devices to the output name.
+  std::vector<std::string> Devices = Args.getAllArgValues(OPT_code_EQ);
+  for (const std::string &Device : Devices)
+    OutputFileBase += "." + Device;
   auto TempFileOrErr = createOutputFile(ExecutableName + OutputFileBase, "img");
   if (!TempFileOrErr)
     return TempFileOrErr.takeError();
@@ -2333,6 +2443,17 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     return SplitModulesOrErr.takeError();
 
   std::vector<module_split::SplitModule> &SplitModules = *SplitModulesOrErr;
+  // Mark the device images compiled for an IGCA target, so that the SYCL RT
+  // can distinguish them from regular images. Doing it here covers every
+  // consumer of the split modules: the wrapped images, --emit-fatbin-only and
+  // --syclbin.
+  if (clang::StringToOffloadArch(LinkerArgs.getLastArgValue(OPT_arch_EQ))
+          .isIntelIGCA())
+    // TODO: Switch to isIntelGPUVirtualArch() once it is pulled down from
+    // llvm-project.
+    for (module_split::SplitModule &M : SplitModules)
+      M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
+                       "isIgcaModule", static_cast<uint32_t>(1));
   if ((Triple.isNVPTX() || Triple.isAMDGCN()) &&
       LinkerArgs.hasArg(OPT_sycl_embed_ir)) {
     // When compiling for Nvidia/AMD devices and the user requested the
@@ -2414,7 +2535,8 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
     const std::pair<std::string, std::string> &CompileLinkOptions,
     ArrayRef<std::string> AOTDeviceArgs,
-    function_ref<void(StringRef)> WrappedOutputCallback) {
+    function_ref<void(StringRef)> WrappedOutputCallback,
+    bool NeedsDeviceLibResolution) {
   const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
 
   // AOT tools (ocloc/opencl-aot) don't distinguish compile vs. link options,
@@ -2473,9 +2595,22 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   BackendOptions.split(CompileArgsSplit, ' ');
   for (StringRef Arg : AOTDeviceArgs)
     Arg.split(CompileArgsSplit, ' ');
+  auto DeviceTok =
+      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device");
   bool IsDevicePassedWithSyclTargetBackend =
-      std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device") !=
-      CompileArgsSplit.end();
+      DeviceTok != CompileArgsSplit.end();
+  StringRef OclocDevices =
+      IsDevicePassedWithSyclTargetBackend &&
+              std::next(DeviceTok) != CompileArgsSplit.end()
+          ? *std::next(DeviceTok)
+          : StringRef();
+
+  // Only device code compiled with the old offloading model still needs the
+  // default device libraries. Find them once for all modules.
+  SmallVector<std::string, 16> DefaultDeviceLibs;
+  if (Triple.isSPIROrSPIRV() && NeedsDeviceLibResolution)
+    DefaultDeviceLibs =
+        findDefaultSYCLDeviceLibs(Triple, LinkerArgs, OclocDevices);
 
   // Note: pipeline can skip linking due to -fno-sycl-rdc option.
   // In that case, we apply sycl processing to several modules.
@@ -2485,14 +2620,15 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     // for each one just as in the RDC pipeline.
     Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
     for (StringRef &Module : Modules) {
-      auto LinkedFile = sycl::linkDevice({Module}, LinkerArgs);
+      auto LinkedFile =
+          sycl::linkDevice({Module}, LinkerArgs, DefaultDeviceLibs);
       if (!LinkedFile)
         return LinkedFile.takeError();
       Module = *LinkedFile;
     }
   } else {
     Expected<StringRef> OutputOrErr =
-        sycl::linkDevice(InputModules, LinkerArgs);
+        sycl::linkDevice(InputModules, LinkerArgs, DefaultDeviceLibs);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
 
@@ -2558,6 +2694,25 @@ Error containerizeRawImage(std::unique_ptr<MemoryBuffer> &Img, OffloadKind Kind,
   return Error::success();
 }
 
+/// \return the real devices that \p Binary lists in "code".
+SmallVector<StringRef> getCodeDevices(const OffloadBinary &Binary) {
+  SmallVector<StringRef> Devices;
+  Binary.getString("code").split(Devices, ',', /*MaxSplit=*/-1,
+                                 /*KeepEmpty=*/false);
+  return Devices;
+}
+
+/// \return the name to extract \p Binary to.
+std::string getExtractedFileName(const OffloadBinary &Binary) {
+  std::string Name =
+      (sys::path::stem(Binary.getMemoryBufferRef().getBufferIdentifier()) +
+       "-" + Binary.getTriple() + "-" + Binary.getArch())
+          .str();
+  for (StringRef Device : getCodeDevices(Binary))
+    Name += ("." + Device).str();
+  return Name;
+}
+
 // TODO: Remove HasSYCLOffloadKind dependence when aligning with community code.
 Expected<StringRef> writeOffloadFile(const OffloadFile &File,
                                      bool HasSYCLOffloadKind = false) {
@@ -2567,9 +2722,11 @@ Expected<StringRef> writeOffloadFile(const OffloadFile &File,
       sys::path::stem(Binary.getMemoryBufferRef().getBufferIdentifier());
 
   StringRef BinArch = (Binary.getArch() == "*") ? "any" : Binary.getArch();
+  std::string Name = (Prefix + "-" + Binary.getTriple() + "-" + BinArch).str();
+  for (StringRef Device : getCodeDevices(Binary))
+    Name += ("." + Device).str();
   auto TempFileOrErr = createOutputFile(
-      Prefix + "-" + Binary.getTriple() + "-" + BinArch,
-      HasSYCLOffloadKind ? getImageKindName(Binary.getImageKind()) : "o");
+      Name, HasSYCLOffloadKind ? getImageKindName(Binary.getImageKind()) : "o");
   if (!TempFileOrErr)
     return TempFileOrErr.takeError();
 
@@ -2587,16 +2744,15 @@ Expected<StringRef> writeOffloadFile(const OffloadFile &File,
 
 // Compile the module to an object file using the appropriate target machine for
 // the host triple.
-Expected<StringRef>
-compileModule(const cl::LibraryOptionsContext &LibraryOptions, Module &M,
-              OffloadKind Kind) {
+Expected<StringRef> compileModule(Module &M, OffloadKind Kind) {
   llvm::TimeTraceScope TimeScope("Compile module");
   std::string Msg;
   const Target *T = TargetRegistry::lookupTarget(M.getTargetTriple(), Msg);
   if (!T)
     return createStringError(Msg);
 
-  auto Options = codegen::getTargetOptions(LibraryOptions, M.getTargetTriple());
+  auto Options = codegen::getTargetOptions(M.getContext().getLibraryOptions(),
+                                           M.getTargetTriple());
   StringRef CPU = "";
   StringRef Features = "";
   std::unique_ptr<TargetMachine> TM(
@@ -2634,9 +2790,8 @@ static std::unique_ptr<Module> createHostWrapperModule(LLVMContext &C,
   return M;
 }
 
-static Expected<StringRef>
-emitWrapperObject(const cl::LibraryOptionsContext &LibraryOptions, Module &M,
-                  const ArgList &Args, OffloadKind Kind) {
+static Expected<StringRef> emitWrapperObject(Module &M, const ArgList &Args,
+                                             OffloadKind Kind) {
   if (Args.hasArg(OPT_print_wrapped_module))
     errs() << M;
   if (Args.hasArg(OPT_save_temps)) {
@@ -2655,17 +2810,15 @@ emitWrapperObject(const cl::LibraryOptionsContext &LibraryOptions, Module &M,
     return createOutputFile(ExecutableName + "." + getOffloadKindName(Kind) +
                                 ".image.wrapper",
                             "o");
-  return compileModule(LibraryOptions, M, Kind);
+  return compileModule(M, Kind);
 }
 
 /// Emit the host object required by device pre-linking when there are no device
 /// inputs, without requiring a device triple or introducing runtime references.
-static Expected<StringRef>
-emitEmptySYCLWrapperObject(const cl::LibraryOptionsContext &LibraryOptions,
-                           const ArgList &Args) {
+static Expected<StringRef> emitEmptySYCLWrapperObject(const ArgList &Args) {
   LLVMContext C;
   auto M = createHostWrapperModule(C, Args);
-  return emitWrapperObject(LibraryOptions, *M, Args, OFK_SYCL);
+  return emitWrapperObject(*M, Args, OFK_SYCL);
 }
 
 /// Performs the wrapping stage with individual tool invocations for verbose
@@ -2694,7 +2847,8 @@ wrapDeviceImagesVerbose(ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
       "-o",
       *BitcodeOrErr,
   };
-  if (Kind == OFK_OpenMP && Args.hasArg(OPT_relocatable))
+  if ((Kind == OFK_OpenMP || Kind == OFK_OpenACC || Kind == OFK_SYCL) &&
+      Args.hasArg(OPT_relocatable))
     WrapperArgs.push_back("--relocatable");
   for (const auto &Buffer : Buffers)
     WrapperArgs.push_back(Buffer->getBufferIdentifier());
@@ -2732,8 +2886,7 @@ wrapDeviceImagesVerbose(ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
 /// Creates the object file containing the device image and runtime
 /// registration code from the device images stored in \p Images.
 Expected<StringRef>
-wrapDeviceImages(const cl::LibraryOptionsContext &LibraryOptions,
-                 ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
+wrapDeviceImages(ArrayRef<std::unique_ptr<MemoryBuffer>> Buffers,
                  const ArgList &Args, OffloadKind Kind) {
   llvm::TimeTraceScope TimeScope("Wrap bundled images");
 
@@ -2757,6 +2910,12 @@ wrapDeviceImages(const cl::LibraryOptionsContext &LibraryOptions,
             /*Suffix=*/"", /*Relocatable=*/Args.hasArg(OPT_relocatable)))
       return std::move(Err);
     break;
+  case OFK_OpenACC:
+    if (Error Err = offloading::wrapOpenACCBinaries(
+            M, BuffersToWrap, offloading::getOffloadEntryArray(M),
+            /*Relocatable=*/Args.hasArg(OPT_relocatable)))
+      return std::move(Err);
+    break;
   case OFK_Cuda:
     if (Error Err = offloading::wrapCudaBinary(
             M, BuffersToWrap.front(), offloading::getOffloadEntryArray(M),
@@ -2771,8 +2930,9 @@ wrapDeviceImages(const cl::LibraryOptionsContext &LibraryOptions,
   case OFK_SYCL: {
     // TODO: fill these options once the Driver supports them.
     offloading::SYCLJITOptions Options;
-    if (Error Err =
-            offloading::wrapSYCLBinaries(M, BuffersToWrap.front(), Options))
+    if (Error Err = offloading::wrapSYCLBinaries(
+            M, BuffersToWrap.front(), Options,
+            /*IsFinalizedImage=*/Args.hasArg(OPT_relocatable)))
       return std::move(Err);
     break;
   }
@@ -2781,12 +2941,13 @@ wrapDeviceImages(const cl::LibraryOptionsContext &LibraryOptions,
                              " wrapping is not supported");
   }
 
-  return emitWrapperObject(LibraryOptions, M, Args, Kind);
+  return emitWrapperObject(M, Args, Kind);
 }
 
-/// Perform the OpenMP bundling with 'llvm-offload-binary' in verbose mode.
+/// Perform the OpenMP and OpenACC bundling with 'llvm-offload-binary' in
+/// verbose mode.
 Expected<SmallVector<std::unique_ptr<MemoryBuffer>>>
-bundleOpenMPVerbose(ArrayRef<OffloadingImage> Images) {
+bundleOmpAccVerbose(ArrayRef<OffloadingImage> Images) {
   Expected<std::string> OffloadBinaryPath = findProgram(
       "llvm-offload-binary", {getExecutableDir("llvm-offload-binary")});
   if (!OffloadBinaryPath)
@@ -2829,7 +2990,7 @@ bundleOpenMPVerbose(ArrayRef<OffloadingImage> Images) {
 }
 
 Expected<SmallVector<std::unique_ptr<MemoryBuffer>>>
-bundleOpenMP(ArrayRef<OffloadingImage> Images) {
+bundleOmpAcc(ArrayRef<OffloadingImage> Images) {
   SmallVector<std::unique_ptr<MemoryBuffer>> Buffers;
   for (const OffloadingImage &Image : Images)
     Buffers.emplace_back(
@@ -2841,14 +3002,63 @@ bundleOpenMP(ArrayRef<OffloadingImage> Images) {
 Expected<SmallVector<std::unique_ptr<MemoryBuffer>>>
 bundleSYCL(ArrayRef<OffloadingImage> Images) {
   SmallVector<std::unique_ptr<MemoryBuffer>> Buffers;
-  for (const OffloadingImage &Image : Images) {
-    // clang-sycl-linker packs outputs into one binary blob. Therefore, it is
-    // passed to Offload Wrapper as is.
-    StringRef S(Image.Image->getBufferStart(), Image.Image->getBufferSize());
-    Buffers.emplace_back(
-        MemoryBuffer::getMemBufferCopy(S, Image.Image->getBufferIdentifier()));
+  assert(!Images.empty() && "expected at least one linked image");
+  if (Images.size() == 1) {
+    const MemoryBuffer &Image = *Images.front().Image;
+    Buffers.emplace_back(MemoryBuffer::getMemBufferCopy(
+        Image.getBuffer(), Image.getBufferIdentifier()));
+    return std::move(Buffers);
   }
 
+  // The SYCL runtime registers one offload binary per wrapper, so merge the
+  // device images of all device links into one.
+  SmallVector<std::unique_ptr<OffloadBinary>> Binaries;
+  SmallVector<OffloadingImage> Merged;
+  for (const OffloadingImage &Image : Images) {
+    // A dry run has no linked output to read.
+    if (Image.Image->getBufferSize() == 0)
+      continue;
+
+    auto BinariesOrErr = OffloadBinary::create(Image.Image->getMemBufferRef());
+    if (!BinariesOrErr)
+      return BinariesOrErr.takeError();
+    for (std::unique_ptr<OffloadBinary> &Binary : *BinariesOrErr) {
+      OffloadingImage Entry;
+      Entry.TheImageKind = Binary->getImageKind();
+      Entry.TheOffloadKind = Binary->getOffloadKind();
+      Entry.Flags = Binary->getFlags();
+      for (const auto &[Key, Value] : Binary->strings())
+        Entry.StringData[Key] = Value;
+      Entry.Image =
+          MemoryBuffer::getMemBuffer(Binary->getImage(), "",
+                                     /*RequiresNullTerminator=*/false);
+      Merged.push_back(std::move(Entry));
+      Binaries.push_back(std::move(Binary));
+    }
+  }
+
+  SmallString<0> Data;
+  if (!Merged.empty())
+    Data = OffloadBinary::write(Merged);
+
+  // With --save-temps, also write the merged offload binary to its own file,
+  // which --wrapper-verbose passes to llvm-offload-wrapper.
+  StringRef Identifier = Images.front().Image->getBufferIdentifier();
+  if (SaveTemps) {
+    auto FileOrErr = createOutputFile(ExecutableName + ".sycl.merged", "out");
+    if (!FileOrErr)
+      return FileOrErr.takeError();
+    if (!DryRun) {
+      int FD = -1;
+      if (std::error_code EC = sys::fs::openFileForWrite(*FileOrErr, FD))
+        return errorCodeToError(EC);
+      llvm::raw_fd_ostream OS(FD, true);
+      OS << Data;
+    }
+    Identifier = *FileOrErr;
+  }
+  Buffers.emplace_back(std::make_unique<SmallVectorMemoryBuffer>(
+      std::move(Data), Identifier, /*RequiresNullTerminator=*/false));
   return std::move(Buffers);
 }
 
@@ -2913,8 +3123,9 @@ bundleLinkedOutput(ArrayRef<OffloadingImage> Images, const ArgList &Args,
   llvm::TimeTraceScope TimeScope("Bundle linked output");
   switch (Kind) {
   case OFK_OpenMP:
-    return (Verbose && SaveTemps) ? bundleOpenMPVerbose(Images)
-                                  : bundleOpenMP(Images);
+  case OFK_OpenACC:
+    return (Verbose && SaveTemps) ? bundleOmpAccVerbose(Images)
+                                  : bundleOmpAcc(Images);
   case OFK_SYCL:
     return bundleSYCL(Images);
   case OFK_Cuda:
@@ -2937,12 +3148,54 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
 
   // Set the subarchitecture and target triple for this compilation.
   const OptTable &Tbl = getOptTable();
-  StringRef Arch = Args.MakeArgString(Input.front().getBinary()->getArch());
+  const OffloadBinary &Binary = *Input.front().getBinary();
+  StringRef Arch = Args.MakeArgString(Binary.getArch());
   DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_arch_EQ),
                    Arch == "generic" ? "" : Arch);
   DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_triple_EQ),
-                   Args.MakeArgString(Input.front().getBinary()->getTriple()));
+                   Args.MakeArgString(Binary.getTriple()));
   llvm::Triple T(Input.front().getBinary()->getTriple());
+
+  for (StringRef Device : getCodeDevices(Binary))
+    DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_code_EQ),
+                     Args.MakeArgString(Device));
+
+  // Pass --no-embed-virtual-arch only if there is at least one non-generic
+  // image (generic ones, arch=generic, come from objects compiled without
+  // --offload-arch), and all of them ask to drop the virtual architecture
+  // code. A missing "embed-virtual-arch" entry means the default for the
+  // image's offload kind.
+  size_t NumNonGenericImages = 0;
+  size_t NumNonGenericAskingToDrop = 0;
+  // Warn only if an image was compiled with --no-offload-embed-virtual-arch.
+  // An OpenMP image drops the code by default and a SYCL image keeps it, so
+  // linking the two together is not a reason to warn.
+  bool AnyCompiledWithNoEmbed = false;
+  for (const OffloadFile &File : Input) {
+    const OffloadBinary &Image = *File.getBinary();
+    if (Image.getArch() == "generic")
+      continue;
+    ++NumNonGenericImages;
+    StringRef Embed = Image.getString("embed-virtual-arch");
+    AnyCompiledWithNoEmbed |= Embed == "0";
+    bool KeepsVirtualArch =
+        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
+                      : Embed != "0";
+    if (!KeepsVirtualArch)
+      ++NumNonGenericAskingToDrop;
+  }
+  if (NumNonGenericImages > 0 &&
+      NumNonGenericAskingToDrop == NumNonGenericImages) {
+    DAL.AddFlagArg(nullptr, Tbl.getOption(OPT_no_embed_virtual_arch));
+  } else if (AnyCompiledWithNoEmbed) {
+    std::scoped_lock<std::mutex> Lock(WarningMutex);
+    raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
+    Warning << "not all device images for '" << Binary.getArch() << "'";
+    if (StringRef Code = Binary.getString("code"); !Code.empty())
+      Warning << " with code '" << Code << "'";
+    Warning << " were compiled with --no-offload-embed-virtual-arch; keeping "
+               "the virtual architecture code\n";
+  }
 
   // If every input file is bitcode we have whole program visibility as we
   // do only support static linking with bitcode.
@@ -3073,8 +3326,7 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
 /// be registered by the runtime. If EmitFatbinOnly is true, writes bundled
 /// output directly without wrapping or host linking.
 Expected<SmallVector<StringRef>>
-linkAndWrapDeviceFiles(const cl::LibraryOptionsContext &LibraryOptions,
-                       ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
+linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                        const InputArgList &Args, char **Argv, int Argc,
                        bool EmitFatbinOnly) {
   llvm::TimeTraceScope TimeScope("Handle all device input");
@@ -3192,10 +3444,17 @@ linkAndWrapDeviceFiles(const cl::LibraryOptionsContext &LibraryOptions,
         InputFiles.emplace_back(*FileNameOrErr);
       }
 
+      // Old-model objects are detected by having been unbundled rather than
+      // extracted from an embedded OffloadBinary (see addInputBitcodeLibrary).
+      // Only those need SPIR/SPIRV device libraries resolved here.
+      bool NeedsDeviceLibResolution = llvm::any_of(Input, [](const auto &File) {
+        return !File.getBinary()->getString("old-offload-model").empty();
+      });
+
       Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-          sycl::runSYCLOffloadingPipeline(InputFiles, LinkerArgs,
-                                          CompileLinkOptions, AOTDeviceArgs,
-                                          AppendImageToWrapperOutput);
+          sycl::runSYCLOffloadingPipeline(
+              InputFiles, LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
+              AppendImageToWrapperOutput, NeedsDeviceLibResolution);
       if (!ModulesOrErr)
         return ModulesOrErr.takeError();
 
@@ -3283,7 +3542,7 @@ linkAndWrapDeviceFiles(const cl::LibraryOptionsContext &LibraryOptions,
         return OutputOrErr.takeError();
 
       // Store the offloading image for each linked output file.
-      for (OffloadKind Kind = OFK_OpenMP; Kind != OFK_LAST;
+      for (OffloadKind Kind = OFK_FIRST; Kind != OFK_LAST;
            Kind = static_cast<OffloadKind>((uint16_t)(Kind) << 1)) {
         if ((ActiveOffloadKindMask & Kind) == 0)
           continue;
@@ -3311,6 +3570,9 @@ linkAndWrapDeviceFiles(const cl::LibraryOptionsContext &LibraryOptions,
             Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_triple_EQ));
         TheImage.StringData["arch"] =
             Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_arch_EQ));
+        if (LinkerArgs.hasArg(OPT_code_EQ))
+          TheImage.StringData["code"] = Args.MakeArgString(
+              llvm::join(LinkerArgs.getAllArgValues(OPT_code_EQ), ","));
         TheImage.Image = std::move(*FileOrErr);
 
         Images[Kind].emplace_back(std::move(TheImage));
@@ -3343,6 +3605,10 @@ linkAndWrapDeviceFiles(const cl::LibraryOptionsContext &LibraryOptions,
         return TripleA > TripleB;
       if (ArchA != ArchB)
         return ArchA > ArchB;
+      StringRef CodeA = A.StringData.lookup("code");
+      StringRef CodeB = B.StringData.lookup("code");
+      if (CodeA != CodeB)
+        return CodeA > CodeB;
       return A.TheOffloadKind < B.TheOffloadKind;
     });
     if (Kind == OFK_SYCL) {
@@ -3391,8 +3657,7 @@ linkAndWrapDeviceFiles(const cl::LibraryOptionsContext &LibraryOptions,
       continue;
     }
 
-    auto OutputOrErr = wrapDeviceImages(LibraryOptions, *BundledImagesOrErr,
-                                        Args, WrapperKind);
+    auto OutputOrErr = wrapDeviceImages(*BundledImagesOrErr, Args, WrapperKind);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
     WrappedOutput.push_back(*OutputOrErr);
@@ -3424,11 +3689,15 @@ findFromSearchPaths(StringRef Name, StringRef Root,
 
 std::optional<std::string>
 searchLibraryBaseName(StringRef Name, StringRef Root,
-                      ArrayRef<StringRef> SearchPaths, bool IsWindows) {
+                      ArrayRef<StringRef> SearchPaths,
+                      const llvm::Triple &HostTriple) {
   SmallVector<std::string> Candidates;
-  if (IsWindows)
+  if (HostTriple.isOSWindows())
     Candidates = {"lib" + Name.str() + ".dll.a", Name.str() + ".dll.a",
                   "lib" + Name.str() + ".a", Name.str() + ".lib"};
+  else if (HostTriple.isOSBinFormatMachO())
+    Candidates = {"lib" + Name.str() + ".tbd", "lib" + Name.str() + ".dylib",
+                  "lib" + Name.str() + ".so", "lib" + Name.str() + ".a"};
   else
     Candidates = {"lib" + Name.str() + ".so", "lib" + Name.str() + ".a"};
 
@@ -3443,12 +3712,12 @@ searchLibraryBaseName(StringRef Name, StringRef Root,
 /// `-lfoo` or `-l:libfoo.a`.
 std::optional<std::string> searchLibrary(StringRef Input, StringRef Root,
                                          ArrayRef<StringRef> SearchPaths,
-                                         bool IsWindows) {
+                                         const llvm::Triple &HostTriple) {
   if (Input.starts_with(":"))
     return findFromSearchPaths(Input.drop_front(), Root, SearchPaths);
   if (Input.ends_with(".lib"))
     return findFromSearchPaths(Input, Root, SearchPaths);
-  return searchLibraryBaseName(Input, Root, SearchPaths, IsWindows);
+  return searchLibraryBaseName(Input, Root, SearchPaths, HostTriple);
 }
 
 /// Search for an input file given by name, e.g. `foo.lib`. COFF linkers use
@@ -3475,6 +3744,13 @@ Error emitExtractCommands(
   StringSaver Saver(Alloc);
   MapVector<StringRef, SmallVector<StringRef>> Commands;
   DenseSet<StringRef> Seen;
+  // Filter on an empty "code" only if some image has one, so that an image
+  // without "code" does not also match one with it for the same architecture.
+  bool AnyCode = llvm::any_of(InputsForTarget, [](const auto &Input) {
+    return llvm::any_of(Input, [](const OffloadFile &File) {
+      return !File.getBinary()->getString("code").empty();
+    });
+  });
   for (const auto &Input : InputsForTarget) {
     for (const OffloadFile &File : Input) {
       const OffloadBinary &Binary = *File.getBinary();
@@ -3483,10 +3759,7 @@ Error emitExtractCommands(
       if (Source.empty())
         Source = Identifier;
 
-      auto OutputOrErr =
-          createOutputFile(sys::path::stem(Identifier) + "-" +
-                               Binary.getTriple() + "-" + Binary.getArch(),
-                           "o");
+      auto OutputOrErr = createOutputFile(getExtractedFileName(Binary), "o");
       if (!OutputOrErr)
         return OutputOrErr.takeError();
 
@@ -3496,6 +3769,11 @@ Error emitExtractCommands(
               .str();
       if (!Binary.getArch().empty())
         ImageArg += (",arch=" + Binary.getArch()).str();
+      SmallVector<StringRef> Devices = getCodeDevices(Binary);
+      if (Devices.empty() && AnyCode)
+        ImageArg += ",code=";
+      for (StringRef Device : Devices)
+        ImageArg += (",code=" + Device).str();
       file_magic Magic;
       if (!identify_magic(Source, Magic) && Magic == file_magic::archive)
         ImageArg += (",member=" + sys::path::filename(Identifier)).str();
@@ -3518,9 +3796,10 @@ Error emitExtractCommands(
 }
 
 /// Extract the offload binaries embedded in the single host object \p Buffer
-/// into \p Binaries. If any were found, also record the object's undefined
+/// into \p Binaries. If any were found, or it is an old offloading model object
+/// with bundled device code, record its undefined
 /// __sycl_registerlib_<unique_identifier> references in SYCLRegisterLibFuncMap
-/// for the triple and arch of each of those binaries.
+/// for the triple, arch and code of each of those binaries or bundles.
 static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     MemoryBufferRef Buffer, llvm::SmallVectorImpl<OffloadFile> &Binaries) {
   size_t OldNumBinaries = Binaries.size();
@@ -3530,11 +3809,12 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     // fall through to the SYCL bundled objects extraction path.
     consumeError(std::move(Err));
   }
-  // No need to process the symbols if the object contains no device code.
-  if (OldNumBinaries == Binaries.size())
-    return Error::success();
+  SmallVector<TripleAndArch> Targets;
+  for (size_t Idx = OldNumBinaries; Idx < Binaries.size(); Idx++)
+    Targets.push_back({Binaries[Idx].getBinary()->getTriple().str(),
+                       Binaries[Idx].getBinary()->getArch().str(),
+                       Binaries[Idx].getBinary()->getString("code").str()});
   LLVMContext Context;
-  static constexpr StringRef SYCLRegisterLibPrefix = "__sycl_registerlib_";
   Expected<std::unique_ptr<SymbolicFile>> ObjOrErr =
       SymbolicFile::createSymbolicFile(Buffer, file_magic::unknown, &Context);
   if (!ObjOrErr) {
@@ -3542,29 +3822,34 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
     consumeError(ObjOrErr.takeError());
     return Error::success();
   }
-  SmallSet<std::string, 4> FuncNames;
-  for (const BasicSymbolRef &Sym : (*ObjOrErr)->symbols()) {
-    Expected<uint32_t> FlagsOrErr = Sym.getFlags();
-    if (!FlagsOrErr)
-      return FlagsOrErr.takeError();
-    std::string Name;
-    llvm::raw_string_ostream OS(Name);
-    if (Error Err = Sym.printName(OS))
-      return Err;
-    if (!StringRef(Name).starts_with(SYCLRegisterLibPrefix))
-      continue;
-    if (*FlagsOrErr & SymbolRef::SF_Undefined)
-      FuncNames.insert(Name);
+  if (Targets.empty() && (*ObjOrErr)->isObject()) {
+    // If there are no new offload model binaries, check whether this is an old
+    // offload model object instead. Those have their device code in bundle
+    // sections, use the same triple and arch as sycl::extractBundledObjects.
+    // Only the section headers are read at first, which is cheaper than
+    // reading the symbols.
+    auto BundlesOrErr =
+        offloading::getSYCLBundleTargets(cast<ObjectFile>(**ObjOrErr));
+    if (!BundlesOrErr)
+      return BundlesOrErr.takeError();
+    for (StringRef TripleStr : *BundlesOrErr) {
+      StringRef Arch;
+      // Non-SPIR bundles are <triple>-<arch> (e.g. nvptx64-nvidia-cuda-sm_80),
+      // but SPIR bundles are taken whole as the triple with no arch.
+      if (!llvm::Triple(TripleStr).isSPIROrSPIRV())
+        std::tie(TripleStr, Arch) = TripleStr.rsplit('-');
+      Targets.push_back({TripleStr.str(), Arch.str(), ""});
+    }
   }
-  if (FuncNames.empty())
+  // No need to process the symbols if the object contains no device code.
+  if (Targets.empty())
     return Error::success();
-  for (size_t Idx = OldNumBinaries; Idx < Binaries.size(); Idx++) {
-    const OffloadFile &Binary = Binaries[Idx];
-    std::string Triple = Binary.getBinary()->getTriple().str();
-    std::string Arch = Binary.getBinary()->getArch().str();
-    SYCLRegisterLibFuncMap[{Triple, Arch}].insert(FuncNames.begin(),
-                                                  FuncNames.end());
-  }
+  auto FuncNamesOrErr = offloading::getSYCLRegisterLibRefs(**ObjOrErr);
+  if (!FuncNamesOrErr)
+    return FuncNamesOrErr.takeError();
+  for (const TripleAndArch &Target : Targets)
+    SYCLRegisterLibFuncMap[Target].insert(FuncNamesOrErr->begin(),
+                                          FuncNamesOrErr->end());
   return Error::success();
 }
 
@@ -3641,6 +3926,11 @@ getDeviceInput(const ArgList &Args) {
   BumpPtrAllocator Alloc;
   StringSaver Saver(Alloc);
 
+  // ld64 also searches its default library paths under each -syslibroot.
+  for (StringRef Dir : {"/usr/lib", "/usr/local/lib"})
+    for (const opt::Arg *Arg : Args.filtered(OPT_syslibroot))
+      LibraryPaths.push_back(Saver.save(Twine(Arg->getValue()) + Dir));
+
   // The targets to link the device code from SYCLBIN input files for.
   auto SYCLBINLinkTargetsOrErr = sycl::getSYCLBINLinkTargets(Args);
   if (!SYCLBINLinkTargetsOrErr)
@@ -3666,8 +3956,7 @@ getDeviceInput(const ArgList &Args) {
 
     std::optional<std::string> Filename =
         Arg->getOption().matches(OPT_library)
-            ? searchLibrary(Arg->getValue(), Root, LibraryPaths,
-                            HostTriple.isOSWindows())
+            ? searchLibrary(Arg->getValue(), Root, LibraryPaths, HostTriple)
             : searchInput(Arg->getValue(), Root, InputPaths);
 
     if (!Filename && Arg->getOption().matches(OPT_library))
@@ -3789,7 +4078,7 @@ getDeviceInput(const ArgList &Args) {
     for (const auto &[Index, ID] : llvm::enumerate(CompatibleTargets)) {
       // Only extract if we have an object matching this target or it
       // was specifically requested.
-      if (!InputFiles.count(ID) && !ShouldExtract.contains(ID.second) &&
+      if (!InputFiles.count(ID) && !ShouldExtract.contains(ID.Arch) &&
           !(ExtractSYCLFromArchives &&
             Binary.getBinary()->getOffloadKind() == OFK_SYCL))
         continue;
@@ -3967,8 +4256,8 @@ int main(int Argc, char **Argv) {
 
     // Link and process the device images. The function may emit a direct fat
     // binary if --emit-fatbin-only is specified.
-    auto FilesOrErr = linkAndWrapDeviceFiles(LibraryOptions, *DeviceInputFiles,
-                                             Args, Argv, Argc, EmitFatbinOnly);
+    auto FilesOrErr = linkAndWrapDeviceFiles(*DeviceInputFiles, Args, Argv,
+                                             Argc, EmitFatbinOnly);
     if (!FilesOrErr)
       reportError(FilesOrErr.takeError());
 
@@ -3981,7 +4270,7 @@ int main(int Argc, char **Argv) {
         // Skip host linker if --sycl-device-link option is set.
         // Just copy the output of device linking and wrapping action.
         if (FilesOrErr->empty()) {
-          auto OutputFile = emitEmptySYCLWrapperObject(LibraryOptions, Args);
+          auto OutputFile = emitEmptySYCLWrapperObject(Args);
           if (!OutputFile)
             reportError(OutputFile.takeError());
           FilesOrErr->push_back(*OutputFile);

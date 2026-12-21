@@ -3590,6 +3590,82 @@ bool LLVMToSPIRVBase::transBuiltinSet() {
   return true;
 }
 
+// Decodes an IGCA target like "igca_20ca" into the (Architecture,
+// Specifiers) operands of a NonSemantic.IGCA TargetArchitecture
+// instruction. Returns false if Value is not an IGCA target.
+//
+// The spelling is a superset of upstream's device table
+// (IntelGPUTargetParser.def), which only ever has one of "c"/"r" and
+// doesn't check the number or specifier combination against real
+// devices. The NonSemantic.IGCA spec doesn't define this spelling either;
+// it defines only the resulting operands.
+static bool parseIGCATarget(StringRef Value, uint32_t &Architecture,
+                            uint32_t &Specifiers) {
+  if (!Value.consume_front("igca_"))
+    return false;
+  StringRef Digits =
+      Value.take_while([](char C) { return C >= '0' && C <= '9'; });
+  // No real device uses Architecture 0 (see IntelGPUTargetParser.def), and
+  // some consumers already use 0 to mean "no IGCA target", so it can never
+  // be a legitimate value here.
+  if (Digits.getAsInteger(10, Architecture) || Architecture == 0)
+    return false;
+  Value = Value.drop_front(Digits.size());
+
+  // "c"/"r" may appear in either order but not repeated; "a" only
+  // follows them. Bare "a" is undefined by the spec and not a real
+  // spelling either way.
+  Specifiers = 0;
+  auto ConsumeSpecifier = [&](StringRef Char, NonSemanticIGCA::Specifiers Bit) {
+    if ((Specifiers & Bit) || !Value.consume_front(Char))
+      return false;
+    Specifiers |= Bit;
+    return true;
+  };
+  // At most one "c" and one "r", so two passes suffice regardless of order.
+  for (int I = 0; I != 2; ++I)
+    if (!ConsumeSpecifier("c", NonSemanticIGCA::Compute) &&
+        !ConsumeSpecifier("r", NonSemanticIGCA::Render))
+      break;
+  if (Specifiers != 0 && Value.consume_front("a"))
+    Specifiers |= NonSemanticIGCA::Exact;
+  return Value.empty();
+}
+
+bool LLVMToSPIRVBase::transIGCATargetArchitecture() {
+  StringRef Target = BM->getIGCATarget();
+  if (Target.empty())
+    return true;
+  uint32_t Architecture = 0, Specifiers = 0;
+  if (!BM->getErrorLog().checkError(
+          parseIGCATarget(Target, Architecture, Specifiers),
+          SPIRVEC_InvalidIGCATarget, Target.str()))
+    return false;
+
+  SPIRVId EISId;
+  if (!BM->importBuiltinSet(
+          SPIRVBuiltinSetNameMap::map(SPIRVEIS_NonSemantic_IGCA), &EISId))
+    return false;
+  if (!BM->isAllowedToUseVersion(VersionNumber::SPIRV_1_6))
+    BM->addExtension(SPIRV::ExtensionID::SPV_KHR_non_semantic_info);
+  else
+    BM->setMinSPIRVVersion(VersionNumber::SPIRV_1_6);
+
+  auto *I32Ty = BM->addIntegerType(32);
+  std::vector<SPIRVWord> Ops;
+  constexpr uint32_t IGCAMajorVersion = 1;
+  constexpr uint32_t IGCAMinorVersion = 0;
+  Ops.push_back(BM->addConstant(I32Ty, IGCAMajorVersion)->getId());
+  Ops.push_back(BM->addConstant(I32Ty, IGCAMinorVersion)->getId());
+  Ops.push_back(BM->addConstant(I32Ty, Architecture)->getId());
+  if (Specifiers != 0)
+    Ops.push_back(BM->addConstant(I32Ty, Specifiers)->getId());
+
+  BM->addIGCATargetArchitecture(transType(Type::getVoidTy(M->getContext())),
+                                Ops);
+  return true;
+}
+
 /// Translate sampler* spcv.cast(i32 arg) or
 /// sampler* __translate_sampler_initializer(i32 arg)
 /// Three cases are possible:
@@ -4266,6 +4342,7 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::nearbyint:
   case Intrinsic::pow:
   case Intrinsic::powi:
+  case Intrinsic::ptrmask:
   case Intrinsic::rint:
   case Intrinsic::round:
   case Intrinsic::roundeven:
@@ -4318,6 +4395,9 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::umulh:
   case Intrinsic::smul_fix:
   case Intrinsic::umul_fix:
+  case Intrinsic::sadd_with_overflow:
+  case Intrinsic::ssub_with_overflow:
+  case Intrinsic::smul_with_overflow:
   case Intrinsic::arithmetic_fence:
   case Intrinsic::masked_gather:
   case Intrinsic::masked_scatter:
@@ -4549,7 +4629,7 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
   case Intrinsic::fmuladd: {
     Type *Ty = II->getType();
     if (Ty->isBFloatTy())
-      BM->addCapability(internal::CapabilityBFloat16ArithmeticINTEL);
+      BM->addCapability(CapabilityBFloat16ArithmeticEXT);
     break;
   }
   default:
@@ -5158,6 +5238,52 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
     return BM->addBinaryInst(OpISubBorrow, transType(II->getType()),
                              transValue(II->getArgOperand(0), BB),
                              transValue(II->getArgOperand(1), BB), BB);
+  }
+  case Intrinsic::sadd_with_overflow:
+  case Intrinsic::ssub_with_overflow:
+  case Intrinsic::smul_with_overflow: {
+    Type *OpLLVMTy = II->getArgOperand(0)->getType();
+    if (!BM->getErrorLog().checkError(!OpLLVMTy->isIntOrIntVectorTy(1),
+                                      SPIRVEC_InvalidFunctionCall, II,
+                                      "i1 operands are not supported."))
+      return nullptr;
+    SPIRVType *OpTy = transType(OpLLVMTy);
+    SPIRVType *FlagTy =
+        transType(cast<StructType>(II->getType())->getElementType(1));
+    SPIRVValue *A = transValue(II->getArgOperand(0), BB);
+    SPIRVValue *B = transValue(II->getArgOperand(1), BB);
+    SPIRVValue *Res = nullptr;
+    SPIRVValue *Overflow = nullptr;
+    if (IID == Intrinsic::smul_with_overflow) {
+      // Overflow iff the high half is not the sign extension of the low half.
+      SPIRVValue *Ext = BM->addBinaryInst(
+          OpSMulExtended, transType(StructType::get(OpLLVMTy, OpLLVMTy)), A, B,
+          BB);
+      Res = BM->addCompositeExtractInst(OpTy, Ext, {0}, BB);
+      SPIRVValue *High = BM->addCompositeExtractInst(OpTy, Ext, {1}, BB);
+      SPIRVValue *Sign = BM->addBinaryInst(
+          OpShiftRightArithmetic, OpTy, Res,
+          transValue(
+              ConstantInt::get(OpLLVMTy, OpLLVMTy->getScalarSizeInBits() - 1),
+              BB),
+          BB);
+      Overflow = BM->addCmpInst(OpINotEqual, FlagTy, High, Sign, BB);
+    } else {
+      // Overflow iff sign of (A^Res)&(B^Res) (add), (A^B)&(A^Res) (sub) is set.
+      bool IsAdd = IID == Intrinsic::sadd_with_overflow;
+      Res = BM->addBinaryInst(IsAdd ? OpIAdd : OpISub, OpTy, A, B, BB);
+      SPIRVValue *X1 =
+          BM->addBinaryInst(OpBitwiseXor, OpTy, A, IsAdd ? Res : B, BB);
+      SPIRVValue *X2 =
+          BM->addBinaryInst(OpBitwiseXor, OpTy, IsAdd ? B : A, Res, BB);
+      SPIRVValue *And = BM->addBinaryInst(OpBitwiseAnd, OpTy, X1, X2, BB);
+      Overflow =
+          BM->addCmpInst(OpSLessThan, FlagTy, And,
+                         transValue(Constant::getNullValue(OpLLVMTy), BB), BB);
+    }
+    SPIRVValue *Struct = BM->addCompositeInsertInst(
+        Res, BM->addUndef(transType(II->getType())), {0}, BB);
+    return BM->addCompositeInsertInst(Overflow, Struct, {1}, BB);
   }
   case Intrinsic::vector_reduce_add:
   case Intrinsic::vector_reduce_mul:
@@ -5953,11 +6079,11 @@ SPIRVValue *LLVMToSPIRVBase::transFenceInst(FenceInst *FI,
   }
 
   // A fence is not associated with a particular memory object, so make its
-  // memory semantics cover every storage class reachable in the OpenCL
-  // environment.
+  // memory semantics cover every pointer-addressable storage class in the
+  // OpenCL environment. Image ordering is requested explicitly via
+  // CLK_IMAGE_MEM_FENCE.
   MemorySemantics |= MemorySemanticsWorkgroupMemoryMask |
-                     MemorySemanticsCrossWorkgroupMemoryMask |
-                     MemorySemanticsImageMemoryMask;
+                     MemorySemanticsCrossWorkgroupMemoryMask;
 
   Module *M = FI->getParent()->getModule();
   spv::Scope S = toSPIRVScope(FI->getContext(), FI->getSyncScopeID());
@@ -6174,7 +6300,7 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
     if (const auto *FirstArg = F->getArg(0)) {
       const auto *Type = FirstArg->getType();
       if (Type->isBFloatTy())
-        BM->addCapability(internal::CapabilityBFloat16ArithmeticINTEL);
+        BM->addCapability(CapabilityBFloat16ArithmeticEXT);
     }
     if (DemangledName.find("__spirv_ocl_printf") != StringRef::npos) {
       auto *FormatStrPtr = cast<PointerType>(CI->getArgOperand(0)->getType());
@@ -6243,9 +6369,22 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
 
   Function *Callee = CI->getCalledFunction();
   if (Callee->isDeclaration()) {
-    SPIRVDBG(dbgs() << "[fp-contract] disabled for " << F->getName().str()
-                    << ": call to an undefined function " << *CI << '\n');
-    joinFPContract(CI->getFunction(), FPContract::DISABLED);
+    // These device-library functions, whose bodies are supplied by the
+    // backend/driver, contain no FP code. Calling them must not disable
+    // contraction for the whole kernel.
+    bool IsFPFreeDecl =
+        StringSwitch<bool>(Callee->getName())
+            .Cases({"__devicelib_assert_fail", "__devicelib_exit"}, true)
+            .Default(false);
+    if (IsFPFreeDecl) {
+      SPIRVDBG(dbgs() << "[fp-contract] unchanged for " << F->getName().str()
+                      << ": call to an FP-free device-library function " << *CI
+                      << '\n');
+    } else {
+      SPIRVDBG(dbgs() << "[fp-contract] disabled for " << F->getName().str()
+                      << ": call to an undefined function " << *CI << '\n');
+      joinFPContract(CI->getFunction(), FPContract::DISABLED);
+    }
   } else {
     FPContract CalleeFPC = getFPContract(Callee);
     joinFPContract(CI->getFunction(), CalleeFPC);
@@ -6804,6 +6943,8 @@ bool LLVMToSPIRVBase::translate() {
     return false;
   if (!transBuiltinSet())
     return false;
+  if (!transIGCATargetArchitecture())
+    return false;
   if (!transAddressingMode())
     return false;
   if (!transGlobalVariables())
@@ -6943,9 +7084,9 @@ void LLVMToSPIRVBase::setExecutionModeFPFastMathDefault(
 
   SPIRVConstant *Flags = BM->getLiteralAsConstant(FlagsLiteral);
   for (SPIRVTypeFloat *FloatSPIRVType : FloatSPIRVTypes) {
-    BF->addExecutionMode(
+    BF->addExecutionMode(BM->add(
         new SPIRVExecutionModeId(BF, spv::ExecutionModeFPFastMathDefault,
-                                 FloatSPIRVType->getId(), Flags->getId()));
+                                 FloatSPIRVType->getId(), Flags->getId())));
   }
 
   BM->addCapability(CapabilityFloatControls2);

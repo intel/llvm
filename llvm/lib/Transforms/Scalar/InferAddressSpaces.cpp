@@ -716,6 +716,15 @@ InferAddressSpacesImpl::collectFlatAddressExpressions(Function &F) const {
     appendsFlatAddressExpressionToPostorderStack(Ptr, PostorderStack, Visited);
   };
 
+  // Constant expressions in instruction operands that were already checked for
+  // an addrspacecast from flat, see below.
+  DenseSet<ConstantExpr *> VisitedCE;
+  SmallVector<ConstantExpr *, 8> CEWorklist;
+  auto PushConstantExpr = [&](Value *V) {
+    if (auto *CE = dyn_cast<ConstantExpr>(V); CE && VisitedCE.insert(CE).second)
+      CEWorklist.push_back(CE);
+  };
+
   // Look at operations that may be interesting accelerate by moving to a known
   // address space. We aim at generating after loads and stores, but pure
   // addressing calculations may also be faster.
@@ -755,6 +764,21 @@ InferAddressSpacesImpl::collectFlatAddressExpressions(Function &F) const {
       if (auto *RV = RI->getReturnValue();
           RV && RV->getType()->isPtrOrPtrVectorTy())
         PushPtrOperand(RV);
+    }
+
+    // An addrspacecast from flat folded into a constant expression, possibly
+    // nested, is not an AddrSpaceCastInst, so the checks above miss it, e.g. in
+    // a call operand. Use its pointer operand as a root in the same way. Other
+    // constant expressions only produce another flat pointer.
+    for (Value *Op : I.operands())
+      PushConstantExpr(Op);
+    while (!CEWorklist.empty()) {
+      ConstantExpr *CE = CEWorklist.pop_back_val();
+      if (auto *ASC = dyn_cast<AddrSpaceCastOperator>(CE);
+          ASC && ASC->getSrcAddressSpace() == FlatAddrSpace)
+        PushPtrOperand(ASC->getPointerOperand());
+      for (Value *Op : CE->operands())
+        PushConstantExpr(Op);
     }
   }
 
@@ -1146,6 +1170,15 @@ unsigned InferAddressSpacesImpl::joinAddressSpaces(unsigned AS1,
   if (AS2 == UninitializedAddressSpace)
     return AS1;
 
+  // When compiling for SPIR, we don't have a proper TargetMachine and hence a
+  // proper TTI for the join. If we're in this boat (check for us overriding the
+  // default getFlatAddressSpace), then fallback to the override we use rather
+  // than relying on the incorrect flat address space for the join.
+  unsigned TTIFlatAddrSpace = TTI->getFlatAddressSpace();
+  if (TTIFlatAddrSpace == UninitializedAddressSpace &&
+      TTIFlatAddrSpace != FlatAddrSpace)
+    return FlatAddrSpace;
+
   return TTI->getAddressSpaceJoin(AS1, AS2);
 }
 
@@ -1513,15 +1546,15 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
   User *CurUser = U.getUser();
 
-  if (replaceIfSimplePointerUse(*TTI, CurUser, V, NewV))
-    return;
-
   // Skip if the current user is the new value itself.
   if (CurUser == NewV)
     return;
 
   auto *CurUserI = dyn_cast<Instruction>(CurUser);
   if (!CurUserI || CurUserI->getFunction() != F)
+    return;
+
+  if (replaceIfSimplePointerUse(*TTI, CurUser, V, NewV))
     return;
 
   // Handle more complex cases like intrinsic that need to be remangled.
@@ -1646,8 +1679,6 @@ bool InferAddressSpacesImpl::rewriteWithNewAddressSpaces(
   }
 
   SmallVector<Instruction *, 16> DeadInstructions;
-  ValueToValueMapTy VMap;
-  ValueMapper VMapper(VMap, RF_NoModuleLevelChanges | RF_IgnoreMissingLocals);
 
   // Replaces the uses of the old address expressions with the new ones.
   for (const WeakTrackingVH &WVH : Postorder) {
@@ -1676,7 +1707,13 @@ bool InferAddressSpacesImpl::rewriteWithNewAddressSpaces(
           }
         }
         if (!WorkList.empty()) {
+          // Use a new map for each constant. The mapper caches every constant
+          // that it visits, so an entry from an earlier constant could stop
+          // this remap, e.g. when one instruction uses two rewritten constants.
+          ValueToValueMapTy VMap;
           VMap[C] = Replace;
+          ValueMapper VMapper(VMap,
+                              RF_NoModuleLevelChanges | RF_IgnoreMissingLocals);
           DenseSet<User *> Visited{WorkList.begin(), WorkList.end()};
           while (!WorkList.empty()) {
             User *U = WorkList.pop_back_val();
