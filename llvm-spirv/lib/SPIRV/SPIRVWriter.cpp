@@ -610,6 +610,8 @@ SPIRVType *LLVMToSPIRVBase::transType(Type *T) {
         return mapType(T, BM->addQueueType());
       case OpTypeDeviceEvent:
         return mapType(T, BM->addDeviceEventType());
+      case OpTypePipeStorage:
+        return mapType(T, BM->addPipeStorageType());
       case OpTypeBufferSurfaceINTEL: {
         ArrayRef<unsigned> Ops = TargetTy->int_params();
         return mapType(T, BM->addBufferSurfaceINTELType(CastAccess(Ops[0])));
@@ -4594,8 +4596,7 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
       Align AlignVal = *DestAlignVal;
       MemoryAccess[0] |= MemoryAccessAlignedMask;
       if (auto *MTI = dyn_cast<MemCpyInst>(MI)) {
-        MaybeAlign SourceAlignVal = MTI->getSourceAlign();
-        assert(SourceAlignVal && "Missed Source alignment!");
+        MaybeAlign SourceAlignVal = MTI->getSourceAlign().valueOrOne();
 
         // In a case when alignment of source differs from dest one
         // we either preserve both (allowed since SPIR-V 1.4), or the least
