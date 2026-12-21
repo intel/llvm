@@ -45,11 +45,14 @@
 ; CHECK-ALL-NEXT: _5.sym
 ; CHECK-ALL-EMPTY:
 
-; PVC does not support sg8 (=1) or sg64 (=2)
-; CHECK-PVC:      _0.intel_gpu_pvc.prop|{{.*}}_0.sym
-; CHECK-PVC-NEXT: _3.intel_gpu_pvc.prop|{{.*}}_3.sym
-; CHECK-PVC-NEXT: _4.intel_gpu_pvc.prop|{{.*}}_4.sym
-; CHECK-PVC-NEXT: _5.intel_gpu_pvc.prop|{{.*}}_5.sym
+; PVC does not support sg8 (=1) or sg64 (=2), so those modules
+; are replaced by placeholders
+; CHECK-PVC:      _0.bc|{{.*}}_0.intel_gpu_pvc.prop|{{.*}}_0.sym
+; CHECK-PVC-NEXT: _1.intel_gpu_pvc.placeholder.bc|{{.*}}_1.intel_gpu_pvc.prop|{{.*}}_1.sym
+; CHECK-PVC-NEXT: _2.intel_gpu_pvc.placeholder.bc|{{.*}}_2.intel_gpu_pvc.prop|{{.*}}_2.sym
+; CHECK-PVC-NEXT: _3.bc|{{.*}}_3.intel_gpu_pvc.prop|{{.*}}_3.sym
+; CHECK-PVC-NEXT: _4.bc|{{.*}}_4.intel_gpu_pvc.prop|{{.*}}_4.sym
+; CHECK-PVC-NEXT: _5.bc|{{.*}}_5.intel_gpu_pvc.prop|{{.*}}_5.sym
 ; CHECK-PVC-EMPTY:
 
 ; RUN: FileCheck %s -input-file=%t_0.intel_gpu_pvc.prop -check-prefix=CHECK-PVC-PROP
@@ -58,11 +61,19 @@
 ; RUN: FileCheck %s -input-file=%t_5.intel_gpu_pvc.prop -check-prefix=CHECK-PVC-PROP
 ; CHECK-PVC-PROP: compile_target=2|oBAAAAAAAAQauRXZs91ZwV3XwZ3Y
 
-; TGLLP does not support fp64 (=0) or sg64 (=2)
-; CHECK-TGLLP:      _1.intel_gpu_tgllp.prop|{{.*}}_1.sym
-; CHECK-TGLLP-NEXT: _3.intel_gpu_tgllp.prop|{{.*}}_3.sym
-; CHECK-TGLLP-NEXT: _4.intel_gpu_tgllp.prop|{{.*}}_4.sym
-; CHECK-TGLLP-NEXT: _5.intel_gpu_tgllp.prop|{{.*}}_5.sym
+; RUN: FileCheck %s -input-file=%t_1.intel_gpu_pvc.prop -check-prefix=CHECK-PLACEHOLDER-PROP
+; RUN: FileCheck %s -input-file=%t_0.intel_gpu_pvc.prop -check-prefix=CHECK-NO-PLACEHOLDER-PROP
+; CHECK-PLACEHOLDER-PROP: unsupported_by_compile_target=1|1
+; CHECK-NO-PLACEHOLDER-PROP-NOT: unsupported_by_compile_target
+
+; TGLLP does not support fp64 (=0) or sg64 (=2), so those modules
+; are replaced by placeholders
+; CHECK-TGLLP:      _0.intel_gpu_tgllp.placeholder.bc|{{.*}}_0.intel_gpu_tgllp.prop|{{.*}}_0.sym
+; CHECK-TGLLP-NEXT: _1.bc|{{.*}}_1.intel_gpu_tgllp.prop|{{.*}}_1.sym
+; CHECK-TGLLP-NEXT: _2.intel_gpu_tgllp.placeholder.bc|{{.*}}_2.intel_gpu_tgllp.prop|{{.*}}_2.sym
+; CHECK-TGLLP-NEXT: _3.bc|{{.*}}_3.intel_gpu_tgllp.prop|{{.*}}_3.sym
+; CHECK-TGLLP-NEXT: _4.bc|{{.*}}_4.intel_gpu_tgllp.prop|{{.*}}_4.sym
+; CHECK-TGLLP-NEXT: _5.bc|{{.*}}_5.intel_gpu_tgllp.prop|{{.*}}_5.sym
 ; CHECK-TGLLP-EMPTY:
 
 ; RUN: FileCheck %s -input-file=%t_1.intel_gpu_tgllp.prop -check-prefix=CHECK-TGLLP-PROP
@@ -71,12 +82,14 @@
 ; RUN: FileCheck %s -input-file=%t_5.intel_gpu_tgllp.prop -check-prefix=CHECK-TGLLP-PROP
 ; CHECK-TGLLP-PROP: compile_target=2|4BAAAAAAAAQauRXZs91ZwV3X0dGbsBH
 
-; CFL does not support sg64 (=2)
-; CHECK-CFL:      _0.intel_gpu_cfl.prop|{{.*}}_0.sym
-; CHECK-CFL-NEXT: _1.intel_gpu_cfl.prop|{{.*}}_1.sym
-; CHECK-CFL-NEXT: _3.intel_gpu_cfl.prop|{{.*}}_3.sym
-; CHECK-CFL-NEXT: _4.intel_gpu_cfl.prop|{{.*}}_4.sym
-; CHECK-CFL-NEXT: _5.intel_gpu_cfl.prop|{{.*}}_5.sym
+; CFL does not support sg64 (=2), so those modules
+; are replaced by placeholders
+; CHECK-CFL:      _0.bc|{{.*}}_0.intel_gpu_cfl.prop|{{.*}}_0.sym
+; CHECK-CFL-NEXT: _1.bc|{{.*}}_1.intel_gpu_cfl.prop|{{.*}}_1.sym
+; CHECK-CFL-NEXT: _2.intel_gpu_cfl.placeholder.bc|{{.*}}_2.intel_gpu_cfl.prop|{{.*}}_2.sym
+; CHECK-CFL-NEXT: _3.bc|{{.*}}_3.intel_gpu_cfl.prop|{{.*}}_3.sym
+; CHECK-CFL-NEXT: _4.bc|{{.*}}_4.intel_gpu_cfl.prop|{{.*}}_4.sym
+; CHECK-CFL-NEXT: _5.bc|{{.*}}_5.intel_gpu_cfl.prop|{{.*}}_5.sym
 ; CHECK-CFL-EMPTY:
 
 ; RUN: FileCheck %s -input-file=%t_0.intel_gpu_cfl.prop -check-prefix=CHECK-CFL-PROP
@@ -86,18 +99,24 @@
 ; RUN: FileCheck %s -input-file=%t_5.intel_gpu_cfl.prop -check-prefix=CHECK-CFL-PROP
 ; CHECK-CFL-PROP: compile_target=2|oBAAAAAAAAQauRXZs91ZwV3XjZGb
 
-; LNL does not support sg8 (=1) or sg64 (=2)
-; CHECK-LNL:      _0.intel_gpu_lnl_m.prop|{{.*}}_0.sym
-; CHECK-LNL-NEXT: _3.intel_gpu_lnl_m.prop|{{.*}}_3.sym
-; CHECK-LNL-NEXT: _4.intel_gpu_lnl_m.prop|{{.*}}_4.sym
-; CHECK-LNL-NEXT: _5.intel_gpu_lnl_m.prop|{{.*}}_5.sym
+; LNL does not support sg8 (=1) or sg64 (=2), so those modules
+; are replaced by placeholders
+; CHECK-LNL:      _0.bc|{{.*}}_0.intel_gpu_lnl_m.prop|{{.*}}_0.sym
+; CHECK-LNL-NEXT: _1.intel_gpu_lnl_m.placeholder.bc|{{.*}}_1.intel_gpu_lnl_m.prop|{{.*}}_1.sym
+; CHECK-LNL-NEXT: _2.intel_gpu_lnl_m.placeholder.bc|{{.*}}_2.intel_gpu_lnl_m.prop|{{.*}}_2.sym
+; CHECK-LNL-NEXT: _3.bc|{{.*}}_3.intel_gpu_lnl_m.prop|{{.*}}_3.sym
+; CHECK-LNL-NEXT: _4.bc|{{.*}}_4.intel_gpu_lnl_m.prop|{{.*}}_4.sym
+; CHECK-LNL-NEXT: _5.bc|{{.*}}_5.intel_gpu_lnl_m.prop|{{.*}}_5.sym
 ; CHECK-LNL-EMPTY:
 
-; BMG does not support sg8 (=1) or sg64 (=2)
-; CHECK-BMG:      _0.intel_gpu_bmg_g21.prop|{{.*}}_0.sym
-; CHECK-BMG-NEXT: _3.intel_gpu_bmg_g21.prop|{{.*}}_3.sym
-; CHECK-BMG-NEXT: _4.intel_gpu_bmg_g21.prop|{{.*}}_4.sym
-; CHECK-BMG-NEXT: _5.intel_gpu_bmg_g21.prop|{{.*}}_5.sym
+; BMG does not support sg8 (=1) or sg64 (=2), so those modules
+; are replaced by placeholders
+; CHECK-BMG:      _0.bc|{{.*}}_0.intel_gpu_bmg_g21.prop|{{.*}}_0.sym
+; CHECK-BMG-NEXT: _1.intel_gpu_bmg_g21.placeholder.bc|{{.*}}_1.intel_gpu_bmg_g21.prop|{{.*}}_1.sym
+; CHECK-BMG-NEXT: _2.intel_gpu_bmg_g21.placeholder.bc|{{.*}}_2.intel_gpu_bmg_g21.prop|{{.*}}_2.sym
+; CHECK-BMG-NEXT: _3.bc|{{.*}}_3.intel_gpu_bmg_g21.prop|{{.*}}_3.sym
+; CHECK-BMG-NEXT: _4.bc|{{.*}}_4.intel_gpu_bmg_g21.prop|{{.*}}_4.sym
+; CHECK-BMG-NEXT: _5.bc|{{.*}}_5.intel_gpu_bmg_g21.prop|{{.*}}_5.sym
 ; CHECK-BMG-EMPTY:
 
 ; RUN: sycl-post-link -properties %t.dir/atomic16.ll -symbols -split=auto \
@@ -121,8 +140,10 @@
 ; CHECK-ATOMIC16-ALL-EMPTY:
 ; CHECK-ATOMIC16-ALL-NOT: {{.}}
 
+; Targets without atomic16 get a placeholder for the atomic16 module.
 ; CHECK-NO-ATOMIC16: [Code|Properties|Symbols]
-; CHECK-NO-ATOMIC16-NEXT: _1.sym
+; CHECK-NO-ATOMIC16-NEXT: _0.intel_gpu_{{[a-z0-9_]+}}.placeholder.bc|{{.*}}_0.sym
+; CHECK-NO-ATOMIC16-NEXT: _1.bc|{{.*}}_1.sym
 ; CHECK-NO-ATOMIC16-EMPTY:
 ; CHECK-NO-ATOMIC16-NOT: {{.}}
 

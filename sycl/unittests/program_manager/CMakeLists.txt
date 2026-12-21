@@ -17,6 +17,7 @@ add_sycl_unittest(ProgramManagerTests OBJECT
   FreeFunctionKernelInfo.cpp
   UnregisteredKernel.cpp
   Spirv64Target.cpp
+  UnsupportedByCompileTarget.cpp
 )
 endif()
 

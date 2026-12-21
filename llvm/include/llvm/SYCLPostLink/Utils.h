@@ -46,6 +46,14 @@ llvm::Error saveModuleIR(Module &M, StringRef Filename, bool OutputAssembly);
 bool isTargetCompatibleWithModule(const std::string &Target,
                                   module_split::ModuleDesc &IrMD);
 
+/// Creates a placeholder module for \p MD, to be used in place of \p MD for a
+/// target that does not support the device requirements of \p MD. The
+/// placeholder defines every entry point of \p MD with its original name,
+/// signature and calling convention, and an empty body. Nothing else of \p MD
+/// is kept, so the placeholder can be compiled for any target.
+std::unique_ptr<Module>
+createUnsupportedTargetPlaceholder(const module_split::ModuleDesc &MD);
+
 /// \brief Saves module properties to a file with optional target specification.
 ///
 /// \param MD Module descriptor containing the module and entry points
@@ -56,6 +64,8 @@ bool isTargetCompatibleWithModule(const std::string &Target,
 /// dependencies
 /// \param SplitMode The module splitting mode used
 /// \param IdQueriesRange SYCL id queries range.
+/// \param UnsupportedByTarget If true, the properties describe the placeholder
+/// image emitted because \p Target does not support the requirements of \p MD.
 ///
 /// \return Error::success() on success, or error details on failure
 llvm::Error saveModuleProperties(const module_split::ModuleDesc &MD,
@@ -63,7 +73,8 @@ llvm::Error saveModuleProperties(const module_split::ModuleDesc &MD,
                                  StringRef Filename, StringRef Target,
                                  bool AllowDeviceImageDependencies,
                                  module_split::IRSplitMode SplitMode,
-                                 int IdQueriesRange);
+                                 int IdQueriesRange,
+                                 bool UnsupportedByTarget = false);
 
 /// \brief Saves the symbol table (entry point names) for a module to a file.
 ///

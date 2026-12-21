@@ -232,6 +232,12 @@ public:
 
   static constexpr char PROPERTY_REQD_WORK_GROUP_SIZE[] =
       "reqd_work_group_size_uint64_t";
+  // Marks a placeholder image emitted for a module whose device requirements
+  // the compile target does not support. The image contains no usable code
+  // and must never be built; it only lets the runtime report the kernels as
+  // unsupported instead of unknown.
+  static constexpr char PROPERTY_UNSUPPORTED_BY_COMPILE_TARGET[] =
+      "unsupported_by_compile_target";
 
   // SYCLBIN specific property sets.
   static constexpr char SYCLBIN_GLOBAL_METADATA[] = "SYCLBIN/global metadata";

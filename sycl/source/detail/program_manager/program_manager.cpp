@@ -558,6 +558,17 @@ static std::string_view getCompileTarget(const RTDeviceBinaryImage &Img) {
                                : DeviceBinaryProperty(*PropIt).asStringView();
 }
 
+// The compiler emits a placeholder image, with no usable code, in place of a
+// module whose device requirements its compile target does not support. The
+// placeholder only tells the runtime the kernels exist.
+static bool isUnsupportedByCompileTarget(const RTDeviceBinaryImage &Img) {
+  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
+  return std::any_of(Range.begin(), Range.end(), [](const auto &Prop) {
+    return Prop->Name == std::string_view("unsupported_by_compile_target") &&
+           DeviceBinaryProperty(Prop).asUint32() != 0;
+  });
+}
+
 // An image with a compile_target was built for that device architecture only,
 // so it only matches a device of that architecture. Images without a
 // compile_target are not filtered here.
@@ -1361,13 +1372,20 @@ const RTDeviceBinaryImage *getBinImageFromMultiMap(
   // for final selection.
   std::vector<const RTDeviceBinaryImage *> DeviceFilteredImgs;
   DeviceFilteredImgs.reserve(std::distance(ItBegin, ItEnd));
+  const RTDeviceBinaryImage *PlaceholderImg = nullptr;
   for (auto It = ItBegin; It != ItEnd; ++It) {
-    if (doesImageTargetMatchDevice(*It->second, DeviceImpl))
+    if (!doesImageTargetMatchDevice(*It->second, DeviceImpl))
+      continue;
+    // Prefer any other image, e.g. a SPIR-V one, over a placeholder.
+    if (isUnsupportedByCompileTarget(*It->second))
+      PlaceholderImg = It->second;
+    else
       DeviceFilteredImgs.push_back(It->second);
   }
 
+  // Selecting a placeholder makes the caller report the kernel as unsupported.
   if (DeviceFilteredImgs.empty())
-    return nullptr;
+    return PlaceholderImg;
 
   // Level Zero picks the sub-module of an IGCA image that fits the device, and
   // urDeviceSelectBinary does not know the target of IGCA images.
@@ -3424,10 +3442,10 @@ std::optional<sycl::exception> checkDevSupportJointMatrixMad(
   return std::nullopt;
 }
 
-std::optional<sycl::exception>
-checkDevSupportDeviceRequirements(const device_impl &Dev,
-                                  const RTDeviceBinaryImage &Img,
-                                  const NDRDescT &NDRDesc) {
+static std::optional<sycl::exception>
+checkDevSupportImageRequirements(const device_impl &Dev,
+                                 const RTDeviceBinaryImage &Img,
+                                 const NDRDescT &NDRDesc) {
   auto getPropIt = [&Img](const std::string &PropName) {
     auto &PropRange = Img.getDeviceRequirements();
     RTDeviceBinaryImage::PropertyRange::ConstIterator PropIt = std::find_if(
@@ -3635,6 +3653,25 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
   }
 
   return {};
+}
+
+std::optional<sycl::exception>
+checkDevSupportDeviceRequirements(const device_impl &Dev,
+                                  const RTDeviceBinaryImage &Img,
+                                  const NDRDescT &NDRDesc) {
+  std::optional<sycl::exception> Result =
+      checkDevSupportImageRequirements(Dev, Img, NDRDesc);
+  if (!isUnsupportedByCompileTarget(Img))
+    return Result;
+  // A placeholder image never runs on any device. Report the unsupported
+  // requirement the device itself fails, if any, as it is the most precise.
+  if (Result && Result->code() == errc::kernel_not_supported)
+    return Result;
+  return sycl::exception(
+      errc::kernel_not_supported,
+      "The kernel was not compiled for target '" +
+          std::string(getCompileTarget(Img)) +
+          "' because the target does not support the kernel's requirements");
 }
 
 bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,

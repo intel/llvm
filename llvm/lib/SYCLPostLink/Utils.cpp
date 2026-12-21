@@ -10,6 +10,10 @@
 
 #include "llvm/SYCLPostLink/Utils.h"
 #include "llvm/Bitcode/BitcodeWriterPass.h"
+#include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/Instructions.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/SYCLLowerIR/DeviceConfigFile.hpp"
@@ -118,17 +122,46 @@ bool llvm::sycl_post_link::isTargetCompatibleWithModule(
   return true;
 }
 
+std::unique_ptr<Module>
+llvm::sycl_post_link::createUnsupportedTargetPlaceholder(
+    const module_split::ModuleDesc &MD) {
+  const Module &M = MD.getModule();
+  auto Placeholder =
+      std::make_unique<Module>(M.getModuleIdentifier(), M.getContext());
+  Placeholder->setTargetTriple(M.getTargetTriple());
+  Placeholder->setDataLayout(M.getDataLayout());
+
+  for (const Function *F : MD.entries()) {
+    Function *NewF =
+        Function::Create(F->getFunctionType(), GlobalValue::ExternalLinkage,
+                         F->getName(), *Placeholder);
+    NewF->setCallingConv(F->getCallingConv());
+    BasicBlock *BB = BasicBlock::Create(M.getContext(), "entry", NewF);
+    Type *RetTy = F->getReturnType();
+    if (RetTy->isVoidTy())
+      ReturnInst::Create(M.getContext(), BB);
+    else
+      ReturnInst::Create(M.getContext(), PoisonValue::get(RetTy), BB);
+  }
+  return Placeholder;
+}
+
 Error llvm::sycl_post_link::saveModuleProperties(
     const module_split::ModuleDesc &MD,
     const sycl::GlobalBinImageProps &GlobProps, StringRef Filename,
     StringRef Target, bool AllowDeviceImageDependencies,
-    module_split::IRSplitMode SplitMode, int IdQueriesRange) {
+    module_split::IRSplitMode SplitMode, int IdQueriesRange,
+    bool UnsupportedByTarget) {
   PropSetRegTy PropSet = computeModulePropertiesHelper(
       MD, GlobProps, AllowDeviceImageDependencies, SplitMode, IdQueriesRange);
 
   if (!Target.empty())
     PropSet.add(PropSetRegTy::SYCL_DEVICE_REQUIREMENTS, "compile_target",
                 Target);
+  if (UnsupportedByTarget)
+    PropSet.add(PropSetRegTy::SYCL_DEVICE_REQUIREMENTS,
+                PropSetRegTy::PROPERTY_UNSUPPORTED_BY_COMPILE_TARGET,
+                uint32_t{1});
 
   return writeToOutput(Filename, [&](raw_ostream &OS) -> Error {
     PropSet.write(OS);

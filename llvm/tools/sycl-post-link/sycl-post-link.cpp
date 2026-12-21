@@ -333,14 +333,36 @@ Error saveModule(
   }
 
   for (const auto &[Table, OutputFile] : zip_equal(OutTables, OutputFiles)) {
-    if (!sycl_post_link::isTargetCompatibleWithModule(OutputFile.Target, MD))
+    StringRef Target = OutputFile.Target;
+    bool UnsupportedByTarget =
+        !sycl_post_link::isTargetCompatibleWithModule(OutputFile.Target, MD);
+    // The target cannot compile the module. Instead of dropping the module,
+    // emit a placeholder image so that the runtime still knows its kernels and
+    // reports them as unsupported rather than unknown. This needs the kernel
+    // names (symbol table) and the device requirements (properties). ESIMD
+    // modules are not handled and are still dropped.
+    if (UnsupportedByTarget && (!DoSymGen || !DoPropGen || MD.isESIMD()))
       continue;
     auto CopyTriple = BaseTriple;
+    if (UnsupportedByTarget) {
+      StringRef IRExtension = OutputAssembly ? ".ll" : ".bc";
+      CopyTriple.Ir =
+          (OutputPrefix + "." + Target + ".placeholder" + IRExtension).str();
+      std::unique_ptr<Module> Placeholder =
+          sycl_post_link::createUnsupportedTargetPlaceholder(MD);
+      if (Error E = sycl_post_link::saveModuleIR(*Placeholder, CopyTriple.Ir,
+                                                 OutputAssembly))
+        return E;
+    }
     if (DoPropGen) {
-      GlobalBinImageProps Props = {EmitKernelParamInfo, EmitProgramMetadata,
-                                   EmitKernelNames,     EmitExportedSymbols,
-                                   EmitImportedSymbols, DeviceGlobals};
-      StringRef Target = OutputFile.Target;
+      // A placeholder provides no symbols and no device globals, so other
+      // images must not resolve against it.
+      GlobalBinImageProps Props = {EmitKernelParamInfo,
+                                   EmitProgramMetadata,
+                                   EmitKernelNames,
+                                   EmitExportedSymbols && !UnsupportedByTarget,
+                                   EmitImportedSymbols && !UnsupportedByTarget,
+                                   DeviceGlobals && !UnsupportedByTarget};
       std::string NewSuff = Suffix.str();
       if (!Target.empty())
         NewSuff = (Twine(".") + Target).str();
@@ -348,7 +370,8 @@ Error saveModule(
       CopyTriple.Prop = (OutputPrefix + NewSuff + ".prop").str();
       if (Error E = sycl_post_link::saveModuleProperties(
               MD, Props, CopyTriple.Prop, Target, AllowDeviceImageDependencies,
-              SplitMode, static_cast<int>(IdQueriesRange.getValue())))
+              SplitMode, static_cast<int>(IdQueriesRange.getValue()),
+              UnsupportedByTarget))
         return E;
     }
     addTableRow(*Table, CopyTriple);
