@@ -23,6 +23,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/TargetParser/Triple.h"
 
+#include <numeric>
 #include <vector>
 
 #define DEBUG_TYPE "SpecConst"
@@ -950,7 +951,16 @@ PreservedAnalyses SpecConstantsPass::run(Module &M,
         if (IsNewSpecConstant) {
           // For any spec constant type there will be always at least one ID
           // generated.
-          IDs.push_back(NextID);
+          if (NativeIDs) {
+            auto It = NativeIDs->find(SymID);
+            if (It == NativeIDs->end())
+              report_fatal_error("no numeric ID is assigned to the "
+                                 "specialization constant '" +
+                                 SymID + "'");
+            IDs.push_back({It->second, false});
+          } else {
+            IDs.push_back(NextID);
+          }
         }
 
         //  3. Transform to spirv intrinsic _Z*__spirv_SpecConstant* or
@@ -1060,6 +1070,34 @@ PreservedAnalyses SpecConstantsPass::run(Module &M,
     }
   }
 
+  if (NativeIDCounts)
+    for (const auto &[SymID, IDs] : IDMap)
+      NativeIDCounts->try_emplace(SymID, IDs.size());
+
+  // With given numeric IDs, the specialization constants are listed in the
+  // order of their IDs rather than of their uses, so that modules which use
+  // the same specialization constants in a different order get the same
+  // metadata. In native mode there is a default value for every specialization
+  // constant, in the same order.
+  if (NativeIDs) {
+    assert(DefaultsMetadata.size() == SCMetadata.size() &&
+           "Expected a default value for every specialization constant");
+    SmallVector<size_t> Order(SCMetadata.size());
+    std::iota(Order.begin(), Order.end(), 0);
+    llvm::sort(Order, [&](size_t A, size_t B) {
+      return NativeIDs->lookup(SCMetadata.begin()[A].first) <
+             NativeIDs->lookup(SCMetadata.begin()[B].first);
+    });
+    MapVector<StringRef, MDNode *> SortedSCMetadata;
+    SmallVector<MDNode *, 4> SortedDefaultsMetadata;
+    for (size_t I : Order) {
+      SortedSCMetadata.insert(SCMetadata.begin()[I]);
+      SortedDefaultsMetadata.push_back(DefaultsMetadata[I]);
+    }
+    SCMetadata = std::move(SortedSCMetadata);
+    DefaultsMetadata = std::move(SortedDefaultsMetadata);
+  }
+
   // Emit metadata about encountered specializaiton constants. This metadata
   // is later queried by sycl-post-link in order to be converted into device
   // image properties.
@@ -1138,6 +1176,27 @@ bool SpecConstantsPass::collectSpecConstantDefaultValuesMetadata(
   }
 
   return true;
+}
+
+void SpecConstantsPass::collectNativeSpecConstantIDCounts(
+    Module &M, StringMap<unsigned> &Counts) {
+  SpecConstantsPass Pass(HandlingMode::native);
+  Pass.NativeIDCounts = &Counts;
+  ModuleAnalysisManager MAM;
+  Pass.run(M, MAM);
+}
+
+NativeSpecConstantIDMapTy SpecConstantsPass::assignNativeSpecConstantIDs(
+    const StringMap<unsigned> &Counts) {
+  SmallVector<StringRef> SymIDs(Counts.keys());
+  llvm::sort(SymIDs);
+  NativeSpecConstantIDMapTy IDs;
+  unsigned NextID = 0;
+  for (StringRef SymID : SymIDs) {
+    IDs[SymID] = NextID;
+    NextID += Counts.lookup(SymID);
+  }
+  return IDs;
 }
 
 bool llvm::checkModuleContainsSpecConsts(const Module &M) {

@@ -243,25 +243,24 @@ static bool ShouldEnableAutolink(const ArgList &Args, const ToolChain &TC,
                       Default);
 }
 
-/// Add a CC1 option to specify the debug compilation directory.
-static const char *addDebugCompDirArg(const ArgList &Args,
-                                      ArgStringList &CmdArgs,
-                                      const llvm::vfs::FileSystem &VFS) {
-  std::string DebugCompDir;
-  if (Arg *A = Args.getLastArg(options::OPT_ffile_compilation_dir_EQ,
-                               options::OPT_fdebug_compilation_dir_EQ))
-    DebugCompDir = A->getValue();
+/// Add a CC1 option to specify a compilation directory.
+static const char *addCompDirArg(const ArgList &Args, ArgStringList &CmdArgs,
+                                 const llvm::vfs::FileSystem &VFS,
+                                 llvm::opt::OptSpecifier Opt,
+                                 StringRef CC1Flag) {
+  std::string CompDir;
+  if (Arg *A = Args.getLastArg(options::OPT_ffile_compilation_dir_EQ, Opt))
+    CompDir = A->getValue();
 
-  if (DebugCompDir.empty()) {
+  if (CompDir.empty()) {
     if (llvm::ErrorOr<std::string> CWD = VFS.getCurrentWorkingDirectory())
-      DebugCompDir = std::move(*CWD);
+      CompDir = std::move(*CWD);
     else
       return nullptr;
   }
-  CmdArgs.push_back(
-      Args.MakeArgString("-fdebug-compilation-dir=" + DebugCompDir));
-  StringRef Path(CmdArgs.back());
-  return Path.substr(Path.find('=') + 1).data();
+  assert(CC1Flag.ends_with("="));
+  CmdArgs.push_back(Args.MakeArgString(Twine(CC1Flag) + CompDir));
+  return CmdArgs.back() + CC1Flag.size();
 }
 
 static void addDebugObjectName(const ArgList &Args, ArgStringList &CmdArgs,
@@ -608,17 +607,9 @@ static void addPGOAndCoverageFlags(const ToolChain &TC, Compilation &C,
     CmdArgs.push_back("-fcoverage-mcdc");
   }
 
-  StringRef CoverageCompDir;
-  if (Arg *A = Args.getLastArg(options::OPT_ffile_compilation_dir_EQ,
-                               options::OPT_fcoverage_compilation_dir_EQ))
-    CoverageCompDir = A->getValue();
-  if (CoverageCompDir.empty()) {
-    if (auto CWD = D.getVFS().getCurrentWorkingDirectory())
-      CmdArgs.push_back(
-          Args.MakeArgString(Twine("-fcoverage-compilation-dir=") + *CWD));
-  } else
-    CmdArgs.push_back(Args.MakeArgString(Twine("-fcoverage-compilation-dir=") +
-                                         CoverageCompDir));
+  addCompDirArg(Args, CmdArgs, D.getVFS(),
+                options::OPT_fcoverage_compilation_dir_EQ,
+                "-fcoverage-compilation-dir=");
 
   if (Args.hasArg(options::OPT_fprofile_exclude_files_EQ)) {
     auto *Arg = Args.getLastArg(options::OPT_fprofile_exclude_files_EQ);
@@ -1253,6 +1244,24 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   // Add C++ include arguments, if needed.
   if (types::isCXX(Inputs[0].getType())) {
+
+    // We provide our own <meta> header since its contents are very
+    // compiler-specific: libstdc++'s version relies heavily on how
+    // GCC has chosen to implement most meta functions, i.e. GCC simply
+    // treats them as builtins, which we don't want to do.
+    //
+    // To make sure we always use our <meta> header irrespective of what
+    // STL we're using, we place it in a separate directory that is added
+    // first to the header search paths.
+    //
+    // Skip this if if either -nostdinc or -nobuiltininc is passed.
+    if (!Args.hasArg(options::OPT_nostdinc, options::OPT_nobuiltininc)) {
+      SmallString<128> ResourceDirInclude(D.ResourceDir);
+      llvm::sys::path::append(ResourceDirInclude, "include", "cxx");
+      CmdArgs.push_back("-internal-isystem");
+      CmdArgs.push_back(Args.MakeArgString(ResourceDirInclude));
+    }
+
     bool HasStdlibxxIsystem = Args.hasArg(options::OPT_stdlibxx_isystem);
     forAllAssociatedToolChains(
         C, JA, getToolChain(),
@@ -1281,6 +1290,14 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-internal-isystem");
     CmdArgs.push_back(Args.MakeArgString(P));
   }
+
+  // Add HIP toolkit include paths after C++ stdlib but before system headers.
+  // This ensures the selected ROCm headers beat distro-installed HIP headers
+  // in /usr/include without breaking C++ #include_next chains.
+  // Skip when using LLVM offloading (-foffload-via-llvm): that mode uses its
+  // own offload headers instead of vendor ROCm headers.
+  if (JA.isOffloading(Action::OFK_HIP) && !UsesLLVMOffloading)
+    getToolChain().AddHIPIncludeArgsLate(Args, CmdArgs);
 
   // Add system include arguments for all targets but IAMCU.
   if (!IsIAMCU)
@@ -2913,18 +2930,53 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av8", {"-v8plus"})
+                // The architectures GNU as accepts for -A. LLVM has no
+                // features for IMA, FJFMAU or the M7 and M8 additions, so those
+                // get the nearest set of features. -Aleon leaves out leonstbar,
+                // since it changes how fences are emitted on other LEON CPUs.
+                .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
+                .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
+                .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
+                                 "+hasleoncasa", "+leonpwrpsr"})
+                // As in GNU as, these have all of the V8 instructions.
+                .Cases({"-Asparclite", "-Asparc86x"},
+                       {"-v8plus", "-v9", "+v8", "+sparclite"})
+                .Case("-Asparclet", {"-v8plus", "-v9", "+v8", "+sparclet"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
+                .Case("-Av8plusc",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av8plusd", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
                                     "+ua2005", "+ua2007"})
-                .Case("-Av9", {"+v9"})
-                .Case("-Av9a", {"+v9", "+vis"})
-                .Case("-Av9b", {"+v9", "+vis", "+vis2"})
+                .Cases({"-Av8pluse", "-Av8plusv", "-Av8plusm", "-Av8plusm8"},
+                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                        "+ua2007", "+osa2011", "+crypto"})
+                .Cases({"-Av9", "-Asparc"}, {"+v9"})
+                .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
+                .Cases({"-Av9b", "-Asparcvis2"}, {"+v9", "+vis", "+vis2"})
+                .Case("-Av9c", {"+v9", "+vis", "+vis2", "+ua2005"})
                 .Case("-Av9d",
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
+                .Cases({"-Av9e", "-Av9v", "-Av9m", "-Av9m8", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto"})
+                .Cases({"-Asparcfmaf", "-Asparcima"},
+                       {"+v9", "+vis", "+vis2", "+ua2007"})
+                .Cases({"-Asparcvis3", "-Asparcvis3r"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2007"})
                 .Default({});
+        // As in GNU as, -Asparc and the other V9 based -Asparc* names select
+        // the -Av8plus* environment when the word size is 32-bit.
+        if (C.getDefaultToolChain().getArch() != llvm::Triple::sparcv9 &&
+            llvm::StringSwitch<bool>(Value)
+                .Cases({"-Asparc", "-Asparcvis", "-Asparcvis2", "-Asparcfmaf",
+                        "-Asparcima", "-Asparcvis3", "-Asparcvis3r", "-Asparc4",
+                        "-Asparc5", "-Asparc6"},
+                       true)
+                .Default(false))
+          SparcTargetFeatures.insert(SparcTargetFeatures.begin(), "+v8plus");
         if (!SparcTargetFeatures.empty())
           continue;
         break;
@@ -3103,6 +3155,7 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
                                        bool OFastEnabled, const ArgList &Args,
                                        ArgStringList &CmdArgs,
                                        const JobAction &JA,
+                                       types::ID InputType,
                                        bool &NoOffloadFP32PrecDiv,
                                        bool &NoOffloadFP32PrecSqrt) {
   // List of veclibs which when used with -fveclib imply -fno-math-errno.
@@ -3141,16 +3194,19 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
   llvm::DenormalMode DenormalFP32Math =
       TC.getDefaultDenormalModeForType(Args, JA, &llvm::APFloat::IEEEsingle());
 
-  // CUDA and HIP don't rely on the frontend to pass an ffp-contract option.
-  // If one wasn't given by the user, don't pass it here.
+  // CUDA, HLSL, and HIP don't rely on the frontend to pass an ffp-contract
+  // option. If one wasn't given by the user, don't pass it here.
   StringRef FPContract;
   // Explicit contraction options and unsafe math establish a fallback.
   // Without one, disabling unsafe math leaves precise/strict models unchanged.
   std::optional<StringRef> FPContractFallback;
   StringRef LastFpContractOverrideOption;
+  const bool IsHLSL = types::isHLSL(InputType);
   const bool UseFrontendFPContractDefault =
       JA.isDeviceOffloading(Action::OFK_Cuda) ||
-      JA.isOffloading(Action::OFK_HIP);
+      JA.isOffloading(Action::OFK_HIP) || IsHLSL;
+  const bool RestoreFPContractFallback =
+      !UseFrontendFPContractDefault || IsHLSL;
   if (!UseFrontendFPContractDefault)
     FPContract = "on";
   bool StrictFPModel = false;
@@ -3168,11 +3224,30 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
       FPContractFallback = "on";
   };
 
+  // Lambda to set the individual flags that make up -ffast-math.
+  auto setFastMathFlags = [&](bool Enable) {
+    HonorINFs = !Enable;
+    HonorNaNs = !Enable;
+    // Turning on -ffast-math removes the need for MathErrno. However, turning
+    // *off* -ffast-math merely restores the toolchain default (which may be
+    // false), unless -fp-accuracy is used.
+    if (Enable || FPAccuracy.empty())
+      MathErrno = !Enable && TC.IsMathErrnoDefault();
+    AssociativeMath = Enable;
+    ReciprocalMath = Enable;
+    ApproxFunc = Enable;
+    SignedZeros = !Enable;
+  };
+
+  // HLSL enables fast math by default in the frontend, so start from that
+  // state. Anything that moves away from it is forwarded as -fno-fast-math.
+  if (IsHLSL)
+    setFastMathFlags(true);
+
   // Lambda to set fast-math options. This is also used by -ffp-model=fast
   auto applyFastMath = [&](bool Aggressive, StringRef CallerOption) {
+    setFastMathFlags(true);
     if (Aggressive) {
-      HonorINFs = false;
-      HonorNaNs = false;
       setComplexRange(D, CallerOption, LangOptions::ComplexRangeKind::CX_Basic,
                       LastComplexRangeOption, Range);
     } else {
@@ -3182,11 +3257,6 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
                       LangOptions::ComplexRangeKind::CX_Promoted,
                       LastComplexRangeOption, Range);
     }
-    MathErrno = false;
-    AssociativeMath = true;
-    ReciprocalMath = true;
-    ApproxFunc = true;
-    SignedZeros = false;
     TrappingMath = false;
     RoundingFPMath = false;
     FPExceptionBehavior = "";
@@ -3201,7 +3271,7 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
 
   // Lambda to consolidate common handling for fp-contract
   auto restoreFPContractState = [&]() {
-    if (!UseFrontendFPContractDefault && FPContractFallback)
+    if (RestoreFPContractFallback && FPContractFallback)
       FPContract = *FPContractFallback;
     LastFpContractOverrideOption = "";
   };
@@ -3566,18 +3636,10 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
         LastFpContractOverrideOption = "-ffast-math";
       break;
     case options::OPT_fno_fast_math:
-      HonorINFs = true;
-      HonorNaNs = true;
-      // Turning on -ffast-math (with either flag) removes the need for
-      // MathErrno. However, turning *off* -ffast-math merely restores the
-      // toolchain default (which may be false), unless -fp-accuracy is used.
-      if (FPAccuracy.empty())
-        MathErrno = TC.IsMathErrnoDefault();
-      AssociativeMath = false;
-      ReciprocalMath = false;
-      ApproxFunc = false;
-      SignedZeros = true;
+      setFastMathFlags(false);
       restoreFPContractState();
+      if (IsHLSL && FPContract.empty())
+        FPContract = "on";
       if (Range != LangOptions::ComplexRangeKind::CX_Full)
         setComplexRange(D, A->getSpelling(),
                         LangOptions::ComplexRangeKind::CX_None,
@@ -3706,6 +3768,12 @@ static void RenderFloatingPointOptions(const ToolChain &TC, const Driver &D,
   if (!HonorINFs && !HonorNaNs && !MathErrno && AssociativeMath && ApproxFunc &&
       ReciprocalMath && !SignedZeros && !TrappingMath && !RoundingFPMath)
     CmdArgs.push_back("-ffast-math");
+  // HLSL enables fast math by default in the frontend, which also implies the
+  // individual fast-math flags. If the options above moved away from full fast
+  // math (e.g. -ffp-model=strict or -fno-finite-math-only), explicitly disable
+  // it so the frontend default does not override them.
+  else if (IsHLSL)
+    CmdArgs.push_back("-fno-fast-math");
 
   // Handle __FINITE_MATH_ONLY__ similarly.
   // The -ffinite-math-only is added to CmdArgs when !HonorINFs && !HonorNaNs.
@@ -3898,13 +3966,14 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
   }
 
   const std::string &TripleStr = EffectiveTriple.getTriple();
+  const bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
   StringRef GuardValue;
   if (Arg *A = Args.getLastArg(options::OPT_mstack_protector_guard_EQ)) {
     GuardValue = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
         !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() &&
-        !EffectiveTriple.isSystemZ())
+        !EffectiveTriple.isSystemZ() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     // z/OS only supports the tls mode.
@@ -3951,7 +4020,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
           << A->getOption().getName() << GuardValue << "sysreg global";
       return;
     }
-    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC()) {
+    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC() || IsHexagon) {
       if (GuardValue != "tls" && GuardValue != "global") {
         D.Diag(diag::err_drv_invalid_value_with_suggestion)
             << A->getOption().getName() << GuardValue << "tls global";
@@ -3972,7 +4041,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
     StringRef Value = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
-        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC())
+        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     int Offset;
@@ -4330,7 +4399,8 @@ clang::driver::tools::getCXX20NamedModuleOutputPath(const ArgList &Args,
 }
 
 static bool RenderModulesOptions(Compilation &C, const Driver &D,
-                                 const ArgList &Args, const InputInfo &Input,
+                                 const ToolChain &TC, const ArgList &Args,
+                                 const InputInfo &Input,
                                  const InputInfo &Output, bool HaveStd20,
                                  ArgStringList &CmdArgs) {
   const bool IsCXX = types::isCXX(Input.getType());
@@ -4409,7 +4479,14 @@ static bool RenderModulesOptions(Compilation &C, const Driver &D,
     }
 
     Args.AddLastArg(CmdArgs, options::OPT_fimplicit_modules_lock_timeout_EQ);
+
+    // User keys come first, followed by the toolchain's.
+    Args.AddAllArgs(CmdArgs, options::OPT_fimplicit_modules_validation_key_EQ);
+    TC.addImplicitModulesValidationKeys(Args, CmdArgs);
   }
+  // The keys only affect implicitly built modules; don't warn about them when
+  // a build system passes them to every compile.
+  Args.ClaimAllArgs(options::OPT_fimplicit_modules_validation_key_EQ);
 
   if (HaveModules) {
     if (Args.hasFlag(options::OPT_fprebuilt_implicit_modules,
@@ -5351,8 +5428,9 @@ renderDebugOptions(const ToolChain &TC, const Driver &D, const llvm::Triple &T,
   }
 
   // Add in -fdebug-compilation-dir if necessary.
-  const char *DebugCompilationDir =
-      addDebugCompDirArg(Args, CmdArgs, D.getVFS());
+  const char *DebugCompilationDir = addCompDirArg(
+      Args, CmdArgs, D.getVFS(), options::OPT_fdebug_compilation_dir_EQ,
+      "-fdebug-compilation-dir=");
 
   addDebugPrefixMapArg(D, TC, Args, CmdArgs);
 
@@ -6188,9 +6266,14 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
 
     if (Arg *A = Args.getLastArg(options::OPT_fsycl_fp64_conv_emu)) {
-      if (Triple.isSPIRAOT() &&
-          Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen)
+      // ocloc compiles an IGCA target with Intel GPUs, so it takes the option
+      // as for spir64_gen.
+      if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
+          !C.getIGCADevices(&getToolChain(), JA.getOffloadingArch().ArchName)
+               .empty())
         A->render(Args, CmdArgs);
+      else if (Triple.isSPIRV())
+        D.Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
     }
 
     // Add the Unique ID prefix
@@ -6236,6 +6319,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   if (Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir, false))
     CmdArgs.push_back("-fclangir");
+
+  // cc1 parses these in order and rejects values that are not ClangIR
+  // analysis warnings.
+  Args.addAllArgs(CmdArgs, {options::OPT_fclangir_analysis_warnings_EQ,
+                            options::OPT_fno_clangir_analysis_warnings});
 
   if (IsOpenMPDevice) {
     // We have to pass the triple of the host if compiling for an OpenMP device.
@@ -6601,8 +6689,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
                        options::OPT_fno_offload_use_alloca_addrspace_for_srets);
 
     RenderFloatingPointOptions(TC, D, isOptimizationLevelFast(Args), Args,
-                               CmdArgs, JA, NoOffloadFP32PrecDiv,
-                               NoOffloadFP32PrecSqrt);
+                               CmdArgs, JA, Input.getType(),
+                               NoOffloadFP32PrecDiv, NoOffloadFP32PrecSqrt);
 
     // Render ABI arguments
     switch (TC.getArch()) {
@@ -6777,6 +6865,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       if (!findMacroDefinition("_XOPEN_SOURCE"))
         CmdArgs.push_back("-D_XOPEN_SOURCE=600");
     }
+    // The default (and only supported) character mode is ascii.
+    const Arg *CharMode = Args.getLastArg(options::OPT_fzos_le_char_mode_EQ);
+    if ((!CharMode || StringRef(CharMode->getValue()) == "ascii") &&
+        !findMacroDefinition("_ENHANCED_ASCII_EXT"))
+      CmdArgs.push_back("-D_ENHANCED_ASCII_EXT=0x410A0000");
   }
 
   llvm::Reloc::Model RelocationModel;
@@ -7129,7 +7222,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-fprotect-parens");
 
   RenderFloatingPointOptions(TC, D, OFastEnabled, Args, CmdArgs, JA,
-                             NoOffloadFP32PrecDiv, NoOffloadFP32PrecSqrt);
+                             Input.getType(), NoOffloadFP32PrecDiv,
+                             NoOffloadFP32PrecSqrt);
 
   Args.addOptInFlag(CmdArgs, options::OPT_fatomic_remote_memory,
                     options::OPT_fno_atomic_remote_memory);
@@ -7174,6 +7268,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
     else if (TC.getTriple().isPPC() &&
              (A->getOption().getID() != options::OPT_mlong_double_80))
+      A->render(Args, CmdArgs);
+    else if (TC.getTriple().isSPARC() &&
+             (A->getOption().matches(options::OPT_mlong_double_128) ||
+              (TC.getTriple().isSPARC32() &&
+               A->getOption().matches(options::OPT_mlong_double_64))))
       A->render(Args, CmdArgs);
     else
       D.Diag(diag::err_drv_unsupported_opt_for_target)
@@ -7306,26 +7405,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs,
                   options::OPT_fallow_runtime_check_skip_hot_cutoff_EQ);
 
-  // This is a coarse approximation of what llvm-gcc actually does, both
-  // -fasynchronous-unwind-tables and -fnon-call-exceptions interact in more
-  // complicated ways.
-  bool IsAsyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Asynchronous;
-  bool IsSyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Synchronous;
-
-  bool AsyncUnwindTables = Args.hasFlag(
-      options::OPT_fasynchronous_unwind_tables,
-      options::OPT_fno_asynchronous_unwind_tables,
-      (IsAsyncUnwindTablesDefault || SanitizeArgs.needsUnwindTables()) &&
-          !Freestanding);
-  bool UnwindTables =
-      Args.hasFlag(options::OPT_funwind_tables, options::OPT_fno_unwind_tables,
-                   IsSyncUnwindTablesDefault && !Freestanding);
-  if (AsyncUnwindTables)
-    CmdArgs.push_back("-funwind-tables=2");
-  else if (UnwindTables)
-     CmdArgs.push_back("-funwind-tables=1");
+  ToolChain::UnwindTableLevel UnwindTables = renderUnwindTableArgs(
+      TC, Args, CmdArgs, SanitizeArgs.needsUnwindTables(), Freestanding);
 
   // Sframe unwind tables are independent of the other types. Although also
   // defined for aarch64, only x86_64 support is implemented at the moment.
@@ -7589,6 +7670,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // NVPTX doesn't support PGO or coverage
   if (!Triple.isNVPTX())
     addPGOAndCoverageFlags(TC, C, JA, Output, Args, SanitizeArgs, CmdArgs);
+
+  addCompDirArg(Args, CmdArgs, D.getVFS(),
+                options::OPT_fsanitize_compilation_dir_EQ,
+                "-fsanitize-compilation-dir=");
 
   Args.AddLastArg(CmdArgs, options::OPT_fclang_abi_compat_EQ);
 
@@ -8448,7 +8533,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
             << "SampleUse with PGO options";
 
       StringRef fname = A->getValue();
-      if (!llvm::sys::fs::exists(fname))
+      if (!D.getVFS().exists(fname))
         D.Diag(diag::err_drv_no_such_file) << fname;
       else
         A->render(Args, CmdArgs);
@@ -8807,7 +8892,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
        Std->containsValue("c++2d") || Std->containsValue("gnu++2d") ||
        Std->containsValue("c++latest") || Std->containsValue("gnu++latest"));
   bool HaveModules =
-      RenderModulesOptions(C, D, Args, Input, Output, HaveCxx20, CmdArgs);
+      RenderModulesOptions(C, D, TC, Args, Input, Output, HaveCxx20, CmdArgs);
 
   // -fdelayed-template-parsing is default when targeting MSVC.
   // Many old Windows SDK versions require this to parse.
@@ -8964,13 +9049,12 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   // Honor -fpack-struct= and -fpack-struct, if given. Note that
   // -fno-pack-struct doesn't apply to -fpack-struct=.
-  if (Arg *A = Args.getLastArg(options::OPT_fpack_struct_EQ)) {
+  if (Arg *A = Args.getLastArg(options::OPT_fpack_struct_EQ))
     CmdArgs.push_back(
         Args.MakeArgString("-fpack-struct=" + Twine(A->getValue())));
-  } else if (Args.hasFlag(options::OPT_fpack_struct,
-                          options::OPT_fno_pack_struct, false)) {
-    CmdArgs.push_back("-fpack-struct=1");
-  }
+  if (Args.hasFlag(options::OPT_fpack_struct, options::OPT_fno_pack_struct,
+                   false))
+    CmdArgs.push_back("-fpack-struct");
 
   // Handle -fmax-type-align=N and -fno-type-align
   bool SkipMaxTypeAlign = Args.hasArg(options::OPT_fno_max_type_align);
@@ -9004,6 +9088,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (!Args.hasFlag(options::OPT_ffor_scope, options::OPT_fno_for_scope, true))
     D.Diag(diag::err_drv_clang_unsupported)
         << Args.getLastArg(options::OPT_fno_for_scope)->getAsString(Args);
+
+  // -fzos-le-char-mode=ascii is the default; cc1 diagnoses unsupported values.
+  if (Arg *A = Args.getLastArg(options::OPT_fzos_le_char_mode_EQ))
+    CmdArgs.push_back(Args.MakeArgString(A->getAsString(Args)));
 
   // -finput_charset=UTF-8 is default. Reject others
   if (Arg *inputCharset = Args.getLastArg(options::OPT_finput_charset_EQ)) {
@@ -9562,7 +9650,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   const bool HasDefaultDwarf2CFIASM =
       (Triple.isOSBinFormatELF() || Triple.isOSBinFormatMachO()) &&
-      (EH || UnwindTables || AsyncUnwindTables ||
+      (EH || UnwindTables != ToolChain::UnwindTableLevel::None ||
        DebugInfoKind != llvm::codegenoptions::NoDebugInfo);
   if (Args.hasFlag(options::OPT_fdwarf2_cfi_asm,
                    options::OPT_fno_dwarf2_cfi_asm, HasDefaultDwarf2CFIASM))
@@ -10354,8 +10442,9 @@ void ClangAs::ConstructJob(Compilation &C, const JobAction &JA,
       llvm::codegenoptions::NoDebugInfo;
 
   // Add the -fdebug-compilation-dir flag if needed.
-  const char *DebugCompilationDir =
-      addDebugCompDirArg(Args, CmdArgs, C.getDriver().getVFS());
+  const char *DebugCompilationDir = addCompDirArg(
+      Args, CmdArgs, C.getDriver().getVFS(),
+      options::OPT_fdebug_compilation_dir_EQ, "-fdebug-compilation-dir=");
 
   if (SourceAction->getType() == types::TY_Asm ||
       SourceAction->getType() == types::TY_PP_Asm) {
@@ -11238,7 +11327,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
                         options::OPT_no_offload_embed_virtual_arch,
                         llvm::object::embedsVirtualArchByDefault(
-                            llvm::object::getOffloadKind(Kind)));
+                            Action::GetObjectOffloadKind(
+                                OffloadAction->getOffloadingDeviceKind())));
     if (DropVirtualArch)
       Parts.emplace_back("embed-virtual-arch=0");
 
@@ -11293,9 +11383,9 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
       // Interpret the complete target context, but serialize only options
       // owned by compilation. Linker options are emitted by the
       // linker wrapper driver, not copied into each compilation's metadata.
-      llvm::append_range(
-          BuildArgs, SYCLTC.getSPIRVCompilationOptions(
-                         TC->getTriple(), Args, JA, *HostTC, Arch.ArchName));
+      llvm::append_range(BuildArgs, SYCLTC.getSPIRVCompilationOptions(
+                                        TC->getTriple(), Args, JA, *HostTC,
+                                        Arch.ArchName, Devices));
       // Filter -Xsycl-target-backend tokens by arch when this image is
       // bound to a single arch. Archs.size() > 1 happens on the legacy
       // syntax where a single -fsycl-targets=spir64_gen entry names
@@ -12216,9 +12306,10 @@ static bool requiresUBSanRT(unsigned ID) {
 static const char *renderSYCLBackendOption(const ArgList &Args,
                                            const ToolChain &TC, bool IsLink,
                                            StringRef Value,
-                                           StringRef Device = {}) {
-  StringRef Prefix =
-      llvm::offloading::getSYCLBackendOptionPrefix(TC.getTriple(), IsLink);
+                                           StringRef Device = {},
+                                           bool UseOcloc = false) {
+  StringRef Prefix = llvm::offloading::getSYCLBackendOptionPrefix(
+      TC.getTriple(), IsLink, UseOcloc);
   StringRef WrapperOption = IsLink || TC.getTriple().isSPIRAOT()
                                 ? "--device-linker=sycl:"
                                 : "--device-compiler=sycl:";
@@ -12402,10 +12493,15 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         const toolchains::SYCLToolChain &SYCLTC =
             static_cast<const toolchains::SYCLToolChain &>(*TC);
         // Explicit backend/linker passthrough is handled separately below.
-        for (StringRef Arg :
-             SYCLTC.getSPIRVLinkOptions(SYCLTC.getTriple(), ToolChainArgs))
-          CmdArgs.push_back(
-              renderSYCLBackendOption(Args, *TC, /*IsLink=*/true, Arg));
+        // On SPIR-V, ocloc links the IGCA targets with Intel GPUs, which may be
+        // linked without --offload-arch, so pass the ocloc link options for the
+        // whole triple. The linker wrapper ignores them for JIT images.
+        bool IsSPIRV = SYCLTC.getTriple().isSPIRV();
+        for (StringRef Arg : SYCLTC.getSPIRVLinkOptions(
+                 SYCLTC.getTriple(), ToolChainArgs, /*UseOcloc=*/IsSPIRV))
+          CmdArgs.push_back(renderSYCLBackendOption(Args, *TC, /*IsLink=*/true,
+                                                    Arg, /*Device=*/{},
+                                                    /*UseOcloc=*/IsSPIRV));
       } else {
         // For non-SPIR-V SYCL targets or other offload kinds (CUDA, OpenMP,
         // HIP), directly convert the BaseCompilerArgs to CompilerArgs without
@@ -12428,7 +12524,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
         // TODO: Drop the SYCL check along with the one in getOffloadArchs.
         if (Kind == Action::OFK_SYCL && !TC->getTriple().isSPIRAOT())
           if (OffloadArch ID = StringToOffloadArch(Name);
-              ID.isIntelGPU() && !ID.isIntelArchKind())
+              ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind())
             Name = OffloadArchToVirtualArchString(ID);
         // Intel GPUs that share an IGCA target ask for it once.
         if (ShouldExtract.insert(Name).second)
@@ -12506,6 +12602,13 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       }
     }
   }
+
+  // GNU is the wrapper's default flavor. Pass any other flavor, so that a new
+  // flavor reaches the wrapper with no change here.
+  if (LinkerFlavor Flavor = Linker->getLinkerFlavor();
+      Flavor != LinkerFlavor::GNU)
+    CmdArgs.push_back(
+        Args.MakeArgString("--linker-flavor=" + getLinkerFlavorName(Flavor)));
 
   if (const llvm::Triple *AuxTriple = getToolChain().getAuxTriple())
     CmdArgs.push_back(

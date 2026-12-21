@@ -551,7 +551,7 @@ static bool shouldIncludePTX(const ArgList &Args, StringRef InputArch,
   // offloading model, still the default for SYCL, includes it.
   bool IncludePTX =
       llvm::object::embedsVirtualArchByDefault(
-          llvm::object::getOffloadKind(Action::GetOffloadKindName(Kind))) &&
+          Action::GetObjectOffloadKind(Kind)) &&
       !Args.hasFlag(options::OPT_offload_new_driver,
                     options::OPT_no_offload_new_driver, false);
   for (Arg *A : Args.filtered(options::OPT_cuda_include_ptx_EQ,
@@ -982,27 +982,7 @@ void NVPTXToolChain::adjustDebugInfoKind(
 
 Expected<SmallVector<std::string>>
 NVPTXToolChain::getSystemGPUArchs(const ArgList &Args) const {
-  // Detect NVIDIA GPUs availible on the system.
-  std::string Program;
-  if (Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
-    Program = A->getValue();
-  else
-    Program = GetProgramPath("nvptx-arch");
-
-  auto StdoutOrErr = getDriver().executeProgram({Program});
-  if (!StdoutOrErr)
-    return StdoutOrErr.takeError();
-
-  SmallVector<std::string, 1> GPUArchs;
-  for (StringRef Arch : llvm::split((*StdoutOrErr)->getBuffer(), "\n"))
-    if (!Arch.empty())
-      GPUArchs.push_back(Arch.str());
-
-  if (GPUArchs.empty())
-    return llvm::createStringError(std::error_code(),
-                                   "No NVIDIA GPU detected in the system");
-
-  return std::move(GPUArchs);
+  return runGPUArchTool(Args, "nvptx-arch", {}, "NVIDIA");
 }
 
 /// CUDA toolchain.  Our assembler is ptxas, and our "linker" is fatbinary,

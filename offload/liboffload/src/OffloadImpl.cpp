@@ -256,7 +256,8 @@ struct ol_context_impl_t {
   ///
   /// Queues may be added to the outstanding queue list by olDestroyQueue if
   /// they are destroyed but not completed.
-  __tgt_async_info *getOutstandingQueue(ol_device_handle_t Device) {
+  llvm::Expected<__tgt_async_info *>
+  getOutstandingQueue(ol_device_handle_t Device) {
     std::lock_guard<std::mutex> Lock(OutstandingQueuesMutex);
     auto It = OutstandingQueues.find(Device);
     if (It == OutstandingQueues.end() || It->second.empty())
@@ -266,7 +267,10 @@ struct ol_context_impl_t {
     // As queues are pulled and popped from this list, longer running queues
     // naturally bubble to the start of the array. Hence looping backwards.
     for (auto Q = Bucket.rbegin(); Q != Bucket.rend(); Q++) {
-      if (!Device->Device->hasPendingWork(*Q)) {
+      auto PendingOrErr = Device->Device->hasPendingWork(*Q);
+      if (!PendingOrErr)
+        return PendingOrErr.takeError();
+      if (!*PendingOrErr) {
         auto OutstandingQueue = *Q;
         *Q = Bucket.back();
         Bucket.pop_back();
@@ -810,7 +814,8 @@ Error olIterateCompatibleDevices_impl(const void *ProgData, size_t ProgDataSize,
   return Error::success();
 }
 
-Error olCreateContext_impl(size_t DevicesCount, ol_device_handle_t *Devices,
+Error olCreateContext_impl(size_t DevicesCount,
+                           const ol_device_handle_t *Devices,
                            ol_context_handle_t *Context) {
   ol_platform_impl_t *Platform = &Devices[0]->Platform;
   llvm::SmallVector<ol_device_handle_t> DeviceList;
@@ -864,6 +869,10 @@ Error olGetContextInfoImplDetail(ol_context_handle_t Context,
   case OL_CONTEXT_INFO_PLATFORM:
     return Info.write<ol_platform_handle_t>(Context->Platform);
   case OL_CONTEXT_INFO_NATIVE_HANDLE: {
+    // Contexts on the host platform have no plugin context.
+    if (!Context->PluginCtx)
+      return createOffloadError(ErrorCode::UNSUPPORTED,
+                                "native context handle is not supported");
     auto HandleOrErr = Context->PluginCtx->getNativeHandle();
     if (!HandleOrErr)
       return HandleOrErr.takeError();
@@ -1005,8 +1014,10 @@ Error olCreateQueue_impl(ol_context_handle_t Context, ol_device_handle_t Device,
   auto CreatedQueue =
       std::make_unique<ol_queue_impl_t>(nullptr, Context, Device);
 
-  auto OutstandingQueue = Context->getOutstandingQueue(Device);
-  if (OutstandingQueue) {
+  auto OutstandingQueueOrErr = Context->getOutstandingQueue(Device);
+  if (!OutstandingQueueOrErr)
+    return OutstandingQueueOrErr.takeError();
+  if (auto *OutstandingQueue = *OutstandingQueueOrErr) {
     // The queue is empty, but we still need to sync it to release any temporary
     // memory allocations or do other cleanup.
     if (auto Err =
@@ -1040,6 +1051,14 @@ Error olDestroyQueue_impl(ol_queue_handle_t Queue) {
     if (auto Err = Device->Device->synchronize(Queue->AsyncInfo,
                                                /*Release=*/true))
       return Err;
+
+    // Remove reference to the AsyncInfo from kernel traces,
+    // because the queue is already synchoronized it cannot
+    // call trap anymore.
+    Device->Device->KernelLaunchTraces.getExclusiveAccessor()->clearAsyncInfo(
+        Queue->AsyncInfo);
+
+    delete Queue->AsyncInfo;
   } else {
     // The queue still has outstanding work. Store it so we can check it later.
     Context->addOutstandingQueue(Device, Queue->AsyncInfo);
@@ -1062,10 +1081,11 @@ Error olSyncQueue_impl(ol_queue_handle_t Queue) {
   return Error::success();
 }
 
-Error olWaitEvents_impl(ol_queue_handle_t Queue, ol_event_handle_t *Events,
-                        size_t NumEvents) {
+Error olWaitEvents_impl(ol_queue_handle_t Queue,
+                        const ol_event_handle_t *Events, size_t NumEvents) {
   auto *Device = Queue->Device->Device;
 
+  SmallVector<void *, 8> EventInfos;
   for (size_t I = 0; I < NumEvents; I++) {
     auto *Event = Events[I];
 
@@ -1078,11 +1098,12 @@ Error olWaitEvents_impl(ol_queue_handle_t Queue, ol_event_handle_t *Events,
     if (Event->QueueId == Queue->Id || !Event->EventInfo)
       continue;
 
-    if (auto Err = Device->waitEvent(Event->EventInfo, Queue->AsyncInfo))
-      return Err;
+    EventInfos.push_back(Event->EventInfo);
   }
 
-  return Error::success();
+  if (EventInfos.empty())
+    return Error::success();
+  return Device->waitEvents(EventInfos, Queue->AsyncInfo);
 }
 
 Error olGetQueueInfoImplDetail(ol_queue_handle_t Queue,
@@ -1511,10 +1532,13 @@ Error olDestroyProgram_impl(ol_program_handle_t Program) {
   // Unregister the image first: unloading frees it, and deinit must not run
   // its destructors a second time if something below fails. A failed unload
   // therefore leaks the image instead of retrying it at deinit.
-  auto &LoadedImages = Device.LoadedImages;
-  auto It = std::find(LoadedImages.begin(), LoadedImages.end(), Image);
-  if (It != LoadedImages.end())
-    LoadedImages.erase(It);
+  {
+    std::lock_guard<std::mutex> Lock(Device.LoadedImagesMutex);
+    auto &LoadedImages = Device.LoadedImages;
+    auto It = std::find(LoadedImages.begin(), LoadedImages.end(), Image);
+    if (It != LoadedImages.end())
+      LoadedImages.erase(It);
+  }
 
   Error Result = Device.callGlobalDestructors(Device.Plugin, *Image);
   Result = joinErrors(std::move(Result), Device.unloadBinary(Image));

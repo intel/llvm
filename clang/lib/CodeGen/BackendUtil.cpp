@@ -164,8 +164,6 @@ class EmitAssemblyHelper {
   llvm::Module *TheModule;
   IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS;
 
-  std::unique_ptr<raw_pwrite_stream> OS;
-
   Triple TargetTriple;
 
   TargetIRAnalysis getTargetIRAnalysis() const {
@@ -1487,7 +1485,8 @@ static void
 runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
                   llvm::Module *M, std::unique_ptr<raw_pwrite_stream> OS,
                   std::string SampleProfile, std::string ProfileRemapping,
-                  BackendAction Action) {
+                  BackendAction Action,
+                  IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS) {
   DiagnosticsEngine &Diags = CI.getDiagnostics();
   const auto &CGOpts = CI.getCodeGenOpts();
   const auto &TOpts = CI.getTargetOpts();
@@ -1597,10 +1596,9 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
           Conf, -1, AddStream, *M, *CombinedIndex, ImportList,
           ModuleToDefinedGVSummaries[M->getModuleIdentifier()],
           /*ModuleMap=*/nullptr, Conf.CodeGenOnly, /*BitcodeLibFuncs=*/{},
-          /*IRAddStream=*/nullptr, CGOpts.CmdArgs)) {
-    handleAllErrors(std::move(E), [&](ErrorInfoBase &EIB) {
-      errs() << "Error running ThinLTO backend: " << EIB.message() << '\n';
-    });
+          /*IRAddStream=*/nullptr, CGOpts.CmdArgs, FS)) {
+    Diags.Report(diag::err_fe_error_backend)
+        << "Error running ThinLTO backend: " + toString(std::move(E));
   }
 }
 
@@ -1724,7 +1722,7 @@ void clang::emitBackendOutput(CompilerInstance &CI, CodeGenOptions &CGOpts,
     std::unique_ptr<ModuleSummaryIndex> CombinedIndex;
     if (Error E = llvm::getModuleSummaryIndexForFile(
                       CGOpts.ThinLTOIndexFile,
-                      /*IgnoreEmptyThinLTOIndexFile*/ true)
+                      /*IgnoreEmptyThinLTOIndexFile*/ true, VFS.get())
                       .moveInto(CombinedIndex)) {
       logAllUnhandledErrors(std::move(E), errs(),
                             "Error loading index file '" +
@@ -1739,7 +1737,7 @@ void clang::emitBackendOutput(CompilerInstance &CI, CodeGenOptions &CGOpts,
       if (!CombinedIndex->skipModuleByDistributedBackend()) {
         runThinLTOBackend(CI, CombinedIndex.get(), M, std::move(OS),
                           CGOpts.SampleProfileFile, CGOpts.ProfileRemappingFile,
-                          Action);
+                          Action, VFS);
         return;
       }
       // Distributed indexing detected that nothing from the module is needed

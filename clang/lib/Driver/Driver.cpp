@@ -68,6 +68,7 @@
 #include "clang/Driver/Tool.h"
 #include "clang/Driver/ToolChain.h"
 #include "clang/Driver/Types.h"
+#include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Options/OptionUtils.h"
 #include "clang/Options/Options.h"
 #include "clang/ScalableStaticAnalysis/Core/Serialization/SerializationFormatRegistry.h"
@@ -112,6 +113,7 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include <cassert>
 #include <cstdlib> // ::getenv
@@ -1050,6 +1052,14 @@ static llvm::Triple getSYCLDefaultTriple(const llvm::Triple &HostTriple) {
                                                : llvm::Triple::spirv32);
 }
 
+/// List the Intel GPU names --offload-arch accepts, e.g. after SYCL rejects
+/// "xe-pcv", so the user can see what to type instead.
+static void noteValidIntelGPUNames(const Driver &D) {
+  SmallVector<StringRef, 64> Names;
+  llvm::IntelGPU::fillValidGPUNameList(Names);
+  D.Diag(diag::note_drv_valid_intel_gpu_names) << llvm::join(Names, ", ");
+}
+
 /// Returns true if SYCL offloading is turned on: by -fsycl (unless a later
 /// -fno-sycl turns it off), -fsycl-device-only or -fsyclbin=.
 static bool isSYCLEnabled(const ArgList &Args) {
@@ -1123,17 +1133,26 @@ static TripleSet inferOffloadToolchains(Compilation &C,
     if (ID.isUnknown() || ID.isUnused()) {
       C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
           << "offload" << Arch;
+      // CUDA and HIP with -foffload-via-llvm also get here, e.g. for
+      // "sm_999", and a bad IGCA target, e.g. "igca_42a", is not a GPU name,
+      // so list the Intel GPU names only for a bad SYCL GPU name.
+      if (Kind == Action::OFK_SYCL && !Arch.starts_with("igca"))
+        noteValidIntelGPUNames(C.getDriver());
       return {};
     }
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
-    // For SYCL, compile an Intel GPU or CPU, an IGCA target or "generic" for
-    // SPIR-V: spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise. Intel GPU and CPU architectures that OffloadArchToTriple
-    // already maps to a SPIR AOT triple (spir64_gen / spir64_x86_64) keep it.
+    // For SYCL, compile an Intel GPU or an IGCA target for SPIR-V:
+    // spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
+    // otherwise. An Intel GPU name such as xe-pvc is compiled for its IGCA
+    // target. Invalid values, e.g. "generic", get SPIR-V too, so that
+    // getCanonicalArchString reports them with the SYCL error. A SYCL spelling
+    // such as pvc and an Intel CPU keep the SPIR AOT triple from
+    // OffloadArchToTriple (spir64_gen / spir64_x86_64).
+    bool HasIGCATarget = ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()) &&
-        Triple.getArch() == llvm::Triple::UnknownArch)
+        (Triple.getArch() == llvm::Triple::UnknownArch || HasIGCATarget))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
       Triple.setEnvironment(llvm::Triple::LLVM);
@@ -1558,7 +1577,10 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     for (Action::OffloadKind Kind : Kinds) {
       llvm::Triple TT =
           Kind == Action::OFK_SYCL ? getSYCLDeviceTriple(Target.str()) : Target;
+      // On SPIR-V, only an IGCA target with Intel GPUs supports it, which is
+      // known per device compile, so the SYCL device compile checks it.
       if (C.getInputArgs().hasArg(options::OPT_fsycl_fp64_conv_emu) &&
+          !TT.isSPIRV() &&
           !(TT.isSPIRAOT() &&
             TT.getSubArch() == llvm::Triple::SPIRSubArch_gen)) {
         Diag(diag::warn_unsupported_fsycl_fp64_conv_emu_use);
@@ -2109,6 +2131,13 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
   if (Arg *WD = Args.getLastArg(options::OPT_working_directory))
     if (VFS->setCurrentWorkingDirectory(WD->getValue()))
       Diag(diag::err_drv_unable_to_set_working_directory) << WD->getValue();
+
+  // Apply VFS overlays so the driver sees the same files as -cc1.
+  std::vector<std::string> VFSOverlayFiles;
+  for (const Arg *A :
+       Args.filtered(options::OPT_ivfsoverlay, options::OPT_vfsoverlay))
+    VFSOverlayFiles.push_back(A->getValue());
+  VFS = createVFSFromOverlayFiles(VFSOverlayFiles, Diags, std::move(VFS));
 
   // Check for missing include directories.
   if (!Diags.isIgnored(diag::warn_missing_include_dirs, SourceLocation())) {
@@ -6466,7 +6495,7 @@ class OffloadingActionBuilder final {
                   << ArchStr;
               continue;
             }
-            ArchStr = OffloadArchToString(Arch);
+            ArchStr = Args.MakeArgString(OffloadArchToString(Arch));
           } else if (TargetBE->isAMDGCN()) {
             llvm::StringMap<bool> Features;
             auto Arch = parseTargetID(llvm::Triple("amdgcn-amd-amdhsa"),
@@ -6490,8 +6519,8 @@ class OffloadingActionBuilder final {
         if (Triple.isNVPTX() && llvm::none_of(GpuArchList, [&](auto &P) {
               return P.first.isNVPTX();
             })) {
-          const char *DefaultArch =
-              OffloadArchToString(StringToOffloadArch("sm_75"));
+          const char *DefaultArch = Args.MakeArgString(
+              OffloadArchToString(StringToOffloadArch("sm_75")));
           GpuArchList.emplace_back(Triple, DefaultArch);
         }
 
@@ -8119,7 +8148,7 @@ static StringRef getCanonicalArchString(Compilation &C,
     }
   } else if (Triple.isSPIRAOT() &&
              Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen &&
-             (Arch.isUnknown() || !Arch.isIntelGPU())) {
+             (Arch.isUnknown() || !Arch.isIntelGPUPhysicalDevice())) {
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "spir64_gen" << ArchStr;
     return StringRef();
@@ -8130,19 +8159,22 @@ static StringRef getCanonicalArchString(Compilation &C,
         << "spir64_x86_64" << ArchStr;
     return StringRef();
   } else if (Triple.isSPIRV() && ArchStr.starts_with("igca") &&
-             !Arch.isIntelIGCA()) {
+             !Arch.isIntelGPUVirtualArch()) {
     // Only an invalid IGCA target stops here; a valid one still needs the
     // SPIR-V target checks below.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "IGCA" << ArchStr;
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && isPlainSPIRV(Triple) &&
-             !ArchStr.empty() && !Arch.isIntel() && !Arch.isGeneric()) {
-    // A SYCL device on a plain SPIR-V target is an Intel GPU or CPU, an IGCA
-    // target or "generic". Reject anything else, as for CUDA and HIP, rather
-    // than build for a device that does not exist.
+             !ArchStr.empty() && !Arch.isIntelGPUPhysicalDevice() &&
+             !Arch.isIntelGPUVirtualArch()) {
+    // A SYCL device on a plain SPIR-V target is an Intel GPU or an IGCA
+    // target. Reject anything else, as for CUDA and HIP. This includes
+    // "generic" and an Intel CPU: --offload-arch supports only GPUs for SYCL,
+    // and -fsycl without --offload-arch already builds generic SPIR-V.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "SYCL" << ArchStr;
+    noteValidIntelGPUNames(C.getDriver());
     return StringRef();
   } else if (Kind == Action::OFK_SYCL && Triple.isSPIRV() &&
              !isPlainSPIRV(Triple) && Arch.isIntel()) {
@@ -8163,7 +8195,7 @@ static StringRef getCanonicalArchString(Compilation &C,
     }
     return Args.MakeArgStringRef(*TargetID);
   }
-  if (Arch.isIntelGPU()) {
+  if (Arch.isIntelGPUPhysicalDevice()) {
     return Args.MakeArgStringRef(ArchStr);
   }
 
@@ -8417,16 +8449,35 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       // The device job for an Intel GPU is named after its IGCA target; other
       // values are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice = ID.isIntelGPU() && !ID.isIntelArchKind();
+      bool IsIGCADevice =
+          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);
       if (IsIGCADevice)
         C.addIGCADevice(&TC, Target, Arch);
-      else if (ID.isIntelIGCA())
+      else if (ID.isIntelGPUVirtualArch())
         C.addRequestedIGCATarget(&TC, Arch);
     }
     Archs = std::move(Targets);
+
+    // For SYCL, the device compile for an Intel GPU is named after its IGCA
+    // target, so e.g. -Xarch_xe-bmg-g21 never matches it, but -Xarch_igca_40r
+    // does. If that IGCA target is compiled, suggest it instead of the plain
+    // "unused" warning, unless -Qunused-arguments is given. Claim the argument
+    // so this warns only once, as it runs for each device toolchain.
+    for (Arg *A : Args.filtered(options::OPT_Xarch__)) {
+      StringRef XArchName = A->getValue(0);
+      OffloadArch XArch = StringToOffloadArch(XArchName);
+      if (A->isClaimed() || !XArch.isIntelGPUPhysicalDevice())
+        continue;
+      StringRef IGCATarget = OffloadArchToVirtualArchString(XArch);
+      if (!Archs.contains(IGCATarget))
+        continue;
+      A->claim();
+      if (!C.getArgs().hasArg(options::OPT_Qunused_arguments))
+        Diag(diag::warn_drv_xarch_intel_gpu) << XArchName << IGCATarget;
+    }
   }
 
   SmallVector<StringRef> Sorted(Archs.begin(), Archs.end());
@@ -8495,7 +8546,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
         getFinalPhase(Args) == phases::Preprocess))
     return HostAction;
 
-  bool UsesLLVMOffloading = Args.hasArg(
+  bool UsesLLVMOffloading = Args.hasFlag(
       options::OPT_foffload_via_llvm, options::OPT_fno_offload_via_llvm, false);
 
   ActionList OffloadActions;
@@ -10566,6 +10617,10 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
   std::string BoundArchStr = sanitizeTargetIDInFileName(BA.ArchName);
   llvm::PrettyStackTraceString CrashInfo("Computing output path");
 
+  const bool IsDeviceOffload =
+      JA.getOffloadingDeviceKind() != Action::OFK_None &&
+      JA.getOffloadingDeviceKind() != Action::OFK_Host;
+
   auto CreateTempOutputPath = [&](StringRef Prefix) {
     const char *Suffix =
         types::getTypeTempSuffix(JA.getType(), IsCLMode() || IsDXCMode());
@@ -10573,10 +10628,7 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     // file name for binaries to be deterministic, therefore it needs unique
     // directory.
     const llvm::Triple Triple(C.getDriver().getTargetTriple());
-    const bool NeedUniqueDirectory =
-        (JA.getOffloadingDeviceKind() == Action::OFK_None ||
-         JA.getOffloadingDeviceKind() == Action::OFK_Host) &&
-        Triple.isOSDarwin();
+    const bool NeedUniqueDirectory = !IsDeviceOffload && Triple.isOSDarwin();
     return CreateTempFile(C, Prefix, Suffix, MultipleArchs, BoundArchStr,
                           JA.getType(), NeedUniqueDirectory);
   };
@@ -10752,8 +10804,14 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
                           JA.getType(), false);
   }
 
+  // /Fo and /o name a single file, so they can only name the host output or a
+  // top-level device output. Intermediate device outputs (one per offload
+  // arch) are named as if /Fo and /o were absent.
+  const bool HonorCLObjectOutput = AtTopLevel || !IsDeviceOffload;
+
   // Output to a temporary file?
-  if ((!AtTopLevel && !SaveTempsEnabled && (!HasFo || FoInvalidForOffload)) ||
+  if ((!AtTopLevel && !SaveTempsEnabled &&
+       (!HasFo || !HonorCLObjectOutput || FoInvalidForOffload)) ||
       CCGenDiagnostics) {
     StringRef Name = llvm::sys::path::filename(BaseInput);
     return CreateTempOutputPath(Name.split('.').first);
@@ -10796,7 +10854,8 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
   // Determine what the derived output name should be.
   const char *NamedOutput;
 
-  if ((JA.getType() == types::TY_Object || JA.getType() == types::TY_LTO_BC ||
+  if (HonorCLObjectOutput &&
+      (JA.getType() == types::TY_Object || JA.getType() == types::TY_LTO_BC ||
        JA.getType() == types::TY_LLVM_BC ||
        JA.getType() == types::TY_LLVM_IR) &&
       C.getArgs().hasArg(options::OPT__SLASH_Fo, options::OPT__SLASH_o)) {
@@ -10929,13 +10988,14 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
     }
 
     // If the temp file conflicts with any resulting file, then avoid
-    // overwriting it.
+    // overwriting it. The top-level output always keeps the name the user
+    // requested (e.g. via -o, /o or /Fo).
     const auto &ResultFiles = C.getResultFiles();
     const auto CollidingFilenameIt =
         llvm::find_if(ResultFiles, [NamedOutput](const auto &It) {
           return StringRef(NamedOutput) == It.second;
         });
-    if (CollidingFilenameIt != ResultFiles.end()) {
+    if (!AtTopLevel && CollidingFilenameIt != ResultFiles.end()) {
       // Upon any collision, a unique hash will be appended to the filename,
       // similar to what is done for temporary files in the regular flow.
       StringRef CollidingName(CollidingFilenameIt->second);
@@ -11230,7 +11290,6 @@ const ToolChain &Driver::getOffloadToolChain(
     // Detect the toolchain based off of the target architecture if that failed.
     switch (Target.getArch()) {
     case llvm::Triple::amdgpu:
-    case llvm::Triple::r600:
       TC = std::make_unique<toolchains::AMDGPUToolChain>(*this, Target, Args,
                                                          HostTC.get(), Kind);
       break;
@@ -11486,7 +11545,6 @@ const ToolChain &Driver::getToolChain(const ArgList &Args,
         TC = std::make_unique<toolchains::BareMetal>(*this, Target, Args);
         break;
       case llvm::Triple::amdgpu:
-      case llvm::Triple::r600:
         TC = std::make_unique<toolchains::AMDGPUToolChain>(*this, Target, Args);
         break;
       default:

@@ -71,6 +71,9 @@ struct PostLinkSettings {
 
   std::optional<SpecConstantsPass::HandlingMode> SpecConstMode;
   bool GenerateModuleDescWithDefaultSpecConsts = false;
+  // In native mode, the numeric IDs of the specialization constants, if not
+  // empty, see SpecConstantsPass.
+  NativeSpecConstantIDMapTy SpecConstIDs;
 
   bool EmitOnlyKernelsAsEntryPoints = false;
   bool EmitParamInfo = false;
@@ -79,6 +82,10 @@ struct PostLinkSettings {
   bool EmitExportedSymbols = false;
   bool EmitImportedSymbols = false;
   bool SuppressUndefinedFuncWarnings = false;
+  // Report undefined symbols as errors rather than warnings.
+  bool UndefinedSymbolsAreErrors = false;
+  // Entry points of different slices are put into different device images.
+  module_split::EntryPointSlices Slices;
   llvm::sycl_post_link::ESIMDProcessingOptions ESIMDOptions;
 };
 

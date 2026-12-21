@@ -226,8 +226,8 @@ DEBUG_COUNTER(DebugInstrumentInstruction, "msan-instrument-instruction",
               "Controls which instruction to instrument");
 
 static const unsigned kOriginSize = 4;
-static const Align kMinOriginAlignment = Align(4);
-static const Align kShadowTLSAlignment = Align(8);
+static constexpr Align kMinOriginAlignment = Align::fromLog2(2);
+static constexpr Align kShadowTLSAlignment = Align::fromLog2(3);
 
 // These constants must be kept in sync with the ones in msan.h.
 // TODO: increase size to match SVE/SVE2/SME/SME2 limits
@@ -624,7 +624,7 @@ void insertModuleCtor(const InstrumentationOptions &Opts, Module &M) {
       // This callback is invoked when the functions are created the first
       // time. Hook them into the global ctors list in that case:
       [&](Function *Ctor, FunctionCallee) {
-        if (!Opts.msan_with_comdat) {
+        if (!Opts.msan_with_comdat || !M.getTargetTriple().isOSBinFormatELF()) {
           appendToGlobalCtors(M, Ctor, 0);
           return;
         }
@@ -1364,15 +1364,19 @@ void MemorySanitizer::createUserspaceApi(Module &M,
   IRBuilder<> IRB(M);
 
   // Create the callback.
-  // FIXME: this function should have "Cold" calling conv,
-  // which is not yet implemented.
+  AttrBuilder WarnAttrs(*C);
+  WarnAttrs.addAttribute(Attribute::NoUnwind);
+  WarnAttrs.addAttribute(Attribute::Cold);
+  if (!Recover)
+    WarnAttrs.addAttribute(Attribute::NoReturn);
   if (TrackOrigins) {
     StringRef WarningFnName = Recover ? "__msan_warning_with_origin"
                                       : "__msan_warning_with_origin_noreturn";
     if (!TargetTriple.isSPIROrSPIRV()) {
-      WarningFn = M.getOrInsertFunction(
-          WarningFnName, TLI.getAttrList(C, {0}, /*Signed=*/false),
-          IRB.getVoidTy(), IRB.getInt32Ty());
+      AttributeList WarnAL = TLI.getAttrList(C, {0}, /*Signed=*/false)
+                                 .addFnAttributes(*C, WarnAttrs);
+      WarningFn = M.getOrInsertFunction(WarningFnName, WarnAL, IRB.getVoidTy(),
+                                        IRB.getInt32Ty());
     } else {
       // __msan_warning_with_origin[_noreturn](
       //   uint32_t origin,
@@ -1389,7 +1393,9 @@ void MemorySanitizer::createUserspaceApi(Module &M,
     StringRef WarningFnName =
         Recover ? "__msan_warning" : "__msan_warning_noreturn";
     if (!TargetTriple.isSPIROrSPIRV()) {
-      WarningFn = M.getOrInsertFunction(WarningFnName, IRB.getVoidTy());
+      AttributeList WarnAL =
+          AttributeList::get(*C, AttributeList::FunctionIndex, WarnAttrs);
+      WarningFn = M.getOrInsertFunction(WarningFnName, WarnAL, IRB.getVoidTy());
     } else {
       // __msan_warning[_noreturn](
       //   char* file,
@@ -1902,7 +1908,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   const InstrumentationOptions &Opts;
   Function &F;
   MemorySanitizer &MS;
-  SmallVector<PHINode *, 16> ShadowPHINodes, OriginPHINodes;
+  SmallVector<PHINode *, 16> ShadowPHINodes;
   ValueMap<Value *, Value *> ShadowMap, OriginMap;
   std::unique_ptr<VarArgHelper> VAHelper;
   const TargetLibraryInfo *TLI;
@@ -2112,6 +2118,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       IRBuilder<> IRB(SI);
       Value *Val = SI->getValueOperand();
       Value *Addr = SI->getPointerOperand();
+      // No shadow for memory in untracked address spaces (see visitStoreInst).
+      if (isUntrackedAddrSpace(Addr))
+        continue;
       Value *Shadow = SI->isAtomic() ? getCleanShadow(Val) : getShadow(Val);
       Value *ShadowPtr, *OriginPtr;
       Type *ShadowTy = Shadow->getType();
@@ -2740,10 +2749,60 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     return {ShadowPtrs, OriginPtrs};
   }
 
+  /// Returns true if the memory pointed to by \p Addr has no associated shadow
+  /// memory. Pointers into such memory (e.g., x86 segment-relative pointers)
+  /// cannot be mapped to shadow, nor be passed to the runtime library. Values
+  /// loaded from such memory are treated as fully initialized, and values
+  /// stored to it are checked eagerly.
+  ///
+  /// Conservatively, any non-default address space is treated as untracked.
+  /// This includes address spaces that refer to ordinary memory (e.g., x86
+  /// __ptr32/__ptr64), matching what ASan and TSan do.
+  ///
+  /// SPIR/SPIR-V device code is an exception: the device runtime maps shadow
+  /// for every address space (see getShadowOriginPtrUserspace), so no address
+  /// space is untracked there.
+  bool isUntrackedAddrSpace(const Value *Addr) const {
+    if (SpirOrSpirv)
+      return false;
+    return Addr->getType()->getScalarType()->getPointerAddressSpace() != 0;
+  }
+
+  /// Mark the \p Size bytes of memory at \p Addr as initialized. In the
+  /// kernel, this is done by calling \p KmsanUnpoisonFn(Addr, Size). If \p Ty
+  /// is given, it is the type of the memory being unpoisoned.
+  void unpoisonMemoryRange(IRBuilder<> &IRB, Value *Addr, Value *Size,
+                           FunctionCallee KmsanUnpoisonFn, Type *Ty = nullptr) {
+    Size = IRB.CreateZExtOrTrunc(Size, MS.IntptrTy);
+    if (MS.CompileKernel) {
+      IRB.CreateCall(KmsanUnpoisonFn, {Addr, Size});
+      return;
+    }
+    // The alignment of Addr is not known, so conservatively assume that the
+    // shadow memory is unaligned.
+    auto [ShadowPtr, _] =
+        getShadowOriginPtrUserspace(Addr, IRB, IRB.getInt8Ty(), Align(1));
+    // When Size is large, avoid StoreInst as it would expand to many
+    // instructions.
+    if (auto *CSize = dyn_cast<ConstantInt>(Size)) {
+      uint64_t N = CSize->getZExtValue();
+      if (N == 0)
+        return;
+      if (N <= 32) {
+        Value *Clean = Ty ? getCleanShadow(Ty) : IRB.getIntN(N * 8, 0);
+        IRB.CreateAlignedStore(Clean, ShadowPtr, Align(1));
+        return;
+      }
+    }
+    IRB.CreateMemSet(ShadowPtr, IRB.getInt8(0), Size, Align(1));
+  }
+
   std::pair<Value *, Value *> getShadowOriginPtr(Value *Addr, IRBuilder<> &IRB,
                                                  Type *ShadowTy,
                                                  MaybeAlign Alignment,
                                                  bool isStore) {
+    assert(!isUntrackedAddrSpace(Addr) &&
+           "no shadow for memory in untracked address spaces");
     if (MS.CompileKernel)
       return getShadowOriginPtrKernel(Addr, IRB, ShadowTy, isStore);
     return getShadowOriginPtrUserspace(Addr, IRB, ShadowTy, Alignment);
@@ -3181,7 +3240,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     Value *Addr = I.getPointerOperand();
     Value *ShadowPtr = nullptr, *OriginPtr = nullptr;
     const Align Alignment = I.getAlign();
-    if (PropagateShadow) {
+    const bool LoadShadow = PropagateShadow && !isUntrackedAddrSpace(Addr);
+    if (LoadShadow) {
       std::tie(ShadowPtr, OriginPtr) =
           getShadowOriginPtr(Addr, IRB, ShadowTy, Alignment, /*isStore*/ false);
       setShadow(&I,
@@ -3197,7 +3257,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       I.setOrdering(addAcquireOrdering(I.getOrdering()));
 
     if (MS.TrackOrigins) {
-      if (PropagateShadow) {
+      if (LoadShadow) {
         const Align OriginAlignment = std::max(kMinOriginAlignment, Alignment);
         setOrigin(
             &I, IRB.CreateAlignedLoad(MS.OriginTy, OriginPtr, OriginAlignment));
@@ -3215,6 +3275,11 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     StoreList.push_back(&I);
     if (Opts.msan_check_access_address)
       insertCheckShadowOf(I.getPointerOperand(), &I);
+    // There is no shadow to store for memory in untracked address spaces, so
+    // the value would come back as initialized when loaded again. Check the
+    // stored value eagerly instead, as is done for inline asm inputs.
+    if (isUntrackedAddrSpace(I.getPointerOperand()))
+      insertCheckShadowOf(I.getValueOperand(), &I);
   }
 
   void handleCASOrRMW(Instruction &I) {
@@ -3223,9 +3288,11 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     IRBuilder<> IRB(&I);
     Value *Addr = I.getOperand(0);
     Value *Val = I.getOperand(1);
-    Value *ShadowPtr = getShadowOriginPtr(Addr, IRB, getShadowTy(Val), Align(1),
-                                          /*isStore*/ true)
-                           .first;
+    Value *ShadowPtr = nullptr;
+    if (!isUntrackedAddrSpace(Addr))
+      ShadowPtr = getShadowOriginPtr(Addr, IRB, getShadowTy(Val), Align(1),
+                                     /*isStore*/ true)
+                      .first;
 
     if (Opts.msan_check_access_address)
       insertCheckShadowOf(Addr, &I);
@@ -3236,7 +3303,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     if (isa<AtomicCmpXchgInst>(I))
       insertCheckShadowOf(Val, &I);
 
-    IRB.CreateStore(getCleanShadow(Val), ShadowPtr);
+    if (ShadowPtr)
+      IRB.CreateStore(getCleanShadow(Val), ShadowPtr);
 
     setShadow(&I, getCleanShadow(&I));
     setOrigin(&I, getCleanOrigin());
@@ -3631,6 +3699,23 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     IRBuilder<> &IRB;
     MemorySanitizerVisitor *MSV;
 
+    /// Returns the type in which to combine two shadows, at least one of which
+    /// is a scalable vector: a scalable vector with their element count and the
+    /// wider element type. A clean constant scalar shadow doesn't widen it.
+    static Type *getScalableCombinedTy(Value *A, Value *B) {
+      auto *VTy = dyn_cast<ScalableVectorType>(A->getType());
+      if (!VTy)
+        VTy = cast<ScalableVectorType>(B->getType());
+      unsigned Bits = 0;
+      for (Value *V : {A, B}) {
+        auto *C = dyn_cast<Constant>(V);
+        if (V->getType()->isVectorTy() || !C || !C->isNullValue())
+          Bits = std::max(Bits, V->getType()->getScalarSizeInBits());
+      }
+      return VectorType::get(IntegerType::get(VTy->getContext(), Bits),
+                             VTy->getElementCount());
+    }
+
   public:
     Combiner(MemorySanitizerVisitor *MSV, IRBuilder<> &IRB)
         : IRB(IRB), MSV(MSV) {}
@@ -3641,7 +3726,13 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         assert(OpShadow);
         if (!Shadow)
           Shadow = OpShadow;
-        else {
+        else if (isa<ScalableVectorType>(Shadow->getType()) ||
+                 isa<ScalableVectorType>(OpShadow->getType())) {
+          Type *Ty = getScalableCombinedTy(Shadow, OpShadow);
+          Value *Cast = MSV->CreateShadowCast(IRB, Shadow, Ty);
+          Value *OpCast = MSV->CreateShadowCast(IRB, OpShadow, Ty);
+          Shadow = IRB.CreateOr(Cast, OpCast, "_msprop");
+        } else {
           OpShadow = MSV->CreateShadowCast(IRB, OpShadow, Shadow->getType());
           Shadow = IRB.CreateOr(Shadow, OpShadow, "_msprop");
         }
@@ -3716,6 +3807,23 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
                             : Ty->getPrimitiveSizeInBits();
   }
 
+  Value *CreateScalableShadowCast(IRBuilder<> &IRB, Value *V,
+                                  ScalableVectorType *DstVTy, bool Signed) {
+    Type *SrcTy = V->getType();
+    auto *SrcVTy = dyn_cast<VectorType>(SrcTy);
+    assert(SrcTy->isIntOrIntVectorTy() &&
+           DstVTy->getElementType()->isIntegerTy() && "Invalid shadow type");
+    assert(
+        (!SrcVTy || SrcVTy->getElementCount() == DstVTy->getElementCount()) &&
+        "Unsupported scalable shadow cast");
+    Type *CastTy = SrcVTy ? DstVTy : DstVTy->getElementType();
+    if (SrcTy->getScalarSizeInBits() > CastTy->getScalarSizeInBits())
+      V = IRB.CreateSExt(IRB.CreateICmpNE(V, getCleanShadow(V)), CastTy);
+    else
+      V = IRB.CreateIntCast(V, CastTy, Signed);
+    return SrcVTy ? V : IRB.CreateVectorSplat(DstVTy->getElementCount(), V);
+  }
+
   /// Cast between two shadow types, extending or truncating as
   /// necessary.
   Value *CreateShadowCast(IRBuilder<> &IRB, Value *V, Type *dstTy,
@@ -3723,6 +3831,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     Type *srcTy = V->getType();
     if (srcTy == dstTy)
       return V;
+    if (auto *DstVTy = dyn_cast<ScalableVectorType>(dstTy))
+      return CreateScalableShadowCast(IRB, V, DstVTy, Signed);
     size_t srcSizeInBits = VectorOrPrimitiveTypeSizeInBits(srcTy);
     size_t dstSizeInBits = VectorOrPrimitiveTypeSizeInBits(dstTy);
     if (srcSizeInBits > 1 && dstSizeInBits == 1)
@@ -3940,31 +4050,25 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   // multiplication by 0, which may occur in some elements of a vector operand.
   void handleMulByConstant(BinaryOperator &I, Constant *ConstArg,
                            Value *OtherArg) {
-    Constant *ShadowMul;
-    Type *Ty = ConstArg->getType();
-    if (auto *VTy = dyn_cast<VectorType>(Ty)) {
-      unsigned NumElements = cast<FixedVectorType>(VTy)->getNumElements();
-      Type *EltTy = VTy->getElementType();
-      SmallVector<Constant *, 16> Elements;
-      for (unsigned Idx = 0; Idx < NumElements; ++Idx) {
-        if (ConstantInt *Elt =
-                dyn_cast<ConstantInt>(ConstArg->getAggregateElement(Idx))) {
-          const APInt &V = Elt->getValue();
-          APInt V2 = APInt(V.getBitWidth(), 1) << V.countr_zero();
-          Elements.push_back(ConstantInt::get(EltTy, V2));
-        } else {
-          Elements.push_back(ConstantInt::get(EltTy, 1));
-        }
-      }
-      ShadowMul = ConstantVector::get(Elements);
-    } else {
-      if (ConstantInt *Elt = dyn_cast<ConstantInt>(ConstArg)) {
+    auto GetShadowMul = [](Constant *C, Type *Ty) -> Constant * {
+      if (auto *Elt = dyn_cast_if_present<ConstantInt>(C)) {
         const APInt &V = Elt->getValue();
         APInt V2 = APInt(V.getBitWidth(), 1) << V.countr_zero();
-        ShadowMul = ConstantInt::get(Ty, V2);
-      } else {
-        ShadowMul = ConstantInt::get(Ty, 1);
+        return ConstantInt::get(Ty, V2);
       }
+      return ConstantInt::get(Ty, 1);
+    };
+    Constant *ShadowMul;
+    Type *Ty = ConstArg->getType();
+    if (auto *VTy = dyn_cast<FixedVectorType>(Ty)) {
+      SmallVector<Constant *, 16> Elements;
+      for (unsigned Idx = 0, E = VTy->getNumElements(); Idx < E; ++Idx)
+        Elements.push_back(GetShadowMul(ConstArg->getAggregateElement(Idx),
+                                        VTy->getElementType()));
+      ShadowMul = ConstantVector::get(Elements);
+    } else {
+      ShadowMul = GetShadowMul(
+          Ty->isVectorTy() ? ConstArg->getSplatValue() : ConstArg, Ty);
     }
 
     IRBuilder<> IRB(&I);
@@ -4228,6 +4332,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         return;
     }
 
+    if (handleUntrackedMemIntrinsic(I))
+      return;
     getShadow(I.getArgOperand(1)); // Ensure shadow initialized
     IRBuilder<> IRB(&I);
     IRB.CreateCall(SpirOrSpirv ? MS.MemmoveOffloadFn[I.getDestAddressSpace()]
@@ -4236,6 +4342,77 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
                    {I.getArgOperand(0), I.getArgOperand(1),
                     IRB.CreateIntCast(I.getArgOperand(2), MS.IntptrTy, false)});
     I.eraseFromParent();
+  }
+
+  /// Handle a memory intrinsic that accesses memory in an address space that
+  /// has no shadow (see isUntrackedAddrSpace). Such intrinsics cannot be
+  /// replaced with calls into the runtime library, so leave them alone, and
+  ///  - if data is copied from untracked memory into regular memory, mark the
+  ///    destination as initialized;
+  ///  - if data is copied from regular memory into untracked memory, check the
+  ///    source eagerly (like stores into untracked memory) if its size is a
+  ///    small constant.
+  /// Like for regular memset, the shadow of the memset value is ignored.
+  /// Returns true if \p I was handled.
+  bool handleUntrackedMemIntrinsic(MemIntrinsic &I) {
+    Value *Dst = I.getRawDest();
+    auto *MTI = dyn_cast<MemTransferInst>(&I);
+    const bool DstUntracked = isUntrackedAddrSpace(Dst);
+    const bool SrcUntracked = MTI && isUntrackedAddrSpace(MTI->getRawSource());
+    if (!DstUntracked && !SrcUntracked)
+      return false;
+
+    IRBuilder<> IRB(&I);
+    if (!DstUntracked) {
+      // __msan_unpoison_alloca() unpoisons arbitrary memory, not only allocas.
+      unpoisonMemoryRange(IRB, Dst, I.getLength(), MS.MsanUnpoisonAllocaFn);
+    } else if (MTI && !SrcUntracked) {
+      checkMemoryRangeIsInitialized(IRB, MTI->getRawSource(), MTI->getLength(),
+                                    &I);
+    }
+    return true;
+  }
+
+  /// Insert a check that the \p Size bytes of memory at \p Addr are
+  /// initialized, if \p Size is a small enough constant.
+  void checkMemoryRangeIsInitialized(IRBuilder<> &IRB, Value *Addr, Value *Size,
+                                     Instruction *OrigIns) {
+    // Larger sizes are not checked, and the check is lost. This is
+    // acceptable, as large copies into untracked memory are rare.
+    constexpr uint64_t kMaxCheckedSize = 64;
+    auto *CSize = dyn_cast<ConstantInt>(Size);
+    if (!CSize || CSize->isZero() || CSize->getZExtValue() > kMaxCheckedSize)
+      return;
+    Type *ShadowTy = IRB.getIntNTy(CSize->getZExtValue() * 8);
+    auto [ShadowPtr, OriginPtr] =
+        getShadowOriginPtr(Addr, IRB, ShadowTy, Align(1), /*isStore*/ false);
+    Value *Shadow = IRB.CreateAlignedLoad(ShadowTy, ShadowPtr, Align(1));
+    Value *Origin =
+        MS.TrackOrigins
+            ? IRB.CreateAlignedLoad(MS.OriginTy, OriginPtr, kMinOriginAlignment)
+            : nullptr;
+    insertCheckShadow(Shadow, Origin, OrigIns);
+  }
+
+  /// Handle an intrinsic that accesses memory through a pointer argument in an
+  /// untracked address space (see isUntrackedAddrSpace), for which there is no
+  /// shadow to propagate: check the arguments eagerly (only the pointers, if
+  /// the intrinsic only reads memory), and consider the result initialized.
+  /// Returns true if \p I was handled.
+  bool maybeHandleUntrackedMemoryIntrinsic(IntrinsicInst &I) {
+    if (!I.mayReadOrWriteMemory() || none_of(I.args(), [this](const Use &U) {
+          return U->getType()->isPtrOrPtrVectorTy() &&
+                 isUntrackedAddrSpace(U.get());
+        }))
+      return false;
+
+    for (const Use &U : I.args())
+      if (U->getType()->isSized() &&
+          (!I.onlyReadsMemory() || U->getType()->isPtrOrPtrVectorTy()))
+        insertCheckShadowOf(U.get(), &I);
+    setShadow(&I, getCleanShadow(&I));
+    setOrigin(&I, getCleanOrigin());
+    return true;
   }
 
   /// Instrument memcpy
@@ -4268,6 +4445,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         return;
     }
 
+    if (handleUntrackedMemIntrinsic(I))
+      return;
     getShadow(I.getArgOperand(1)); // Ensure shadow initialized
     IRBuilder<> IRB(&I);
     IRB.CreateCall(SpirOrSpirv ? MS.MemcpyOffloadFn[I.getDestAddressSpace()]
@@ -4295,6 +4474,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         return;
     }
 
+    if (handleUntrackedMemIntrinsic(I))
+      return;
     IRBuilder<> IRB(&I);
     IRB.CreateCall(
         SpirOrSpirv ? MS.MemsetOffloadFn[I.getDestAddressSpace()] : MS.MemsetFn,
@@ -8682,6 +8863,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   }
 
   void visitIntrinsicInst(IntrinsicInst &I) {
+    if (maybeHandleUntrackedMemoryIntrinsic(I))
+      return;
+
     if (maybeHandleCrossPlatformIntrinsic(I))
       return;
 
@@ -9361,23 +9545,15 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     }
     if (!ElemTy->isSized())
       return;
-    auto Size = DL.getTypeStoreSize(ElemTy);
-    Value *SizeVal = IRB.CreateTypeSize(MS.IntptrTy, Size);
-    if (MS.CompileKernel) {
-      IRB.CreateCall(MS.MsanInstrumentAsmStoreFn, {Operand, SizeVal});
-    } else {
-      // ElemTy, derived from elementtype(), does not encode the alignment of
-      // the pointer. Conservatively assume that the shadow memory is unaligned.
-      // When Size is large, avoid StoreInst as it would expand to many
-      // instructions.
-      auto [ShadowPtr, _] =
-          getShadowOriginPtrUserspace(Operand, IRB, IRB.getInt8Ty(), Align(1));
-      if (Size <= 32)
-        IRB.CreateAlignedStore(getCleanShadow(ElemTy), ShadowPtr, Align(1));
-      else
-        IRB.CreateMemSet(ShadowPtr, ConstantInt::getNullValue(IRB.getInt8Ty()),
-                         SizeVal, Align(1));
-    }
+    // There is no shadow to unpoison for memory in other address spaces.
+    if (isUntrackedAddrSpace(Operand))
+      return;
+    // ElemTy, derived from elementtype(), does not encode the alignment of
+    // the pointer.
+    Value *SizeVal =
+        IRB.CreateTypeSize(MS.IntptrTy, DL.getTypeStoreSize(ElemTy));
+    unpoisonMemoryRange(IRB, Operand, SizeVal, MS.MsanInstrumentAsmStoreFn,
+                        ElemTy);
   }
 
   /// Get the number of output arguments returned by pointers.
