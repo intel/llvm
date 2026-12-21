@@ -25,11 +25,29 @@
 #include "common/ur_ref_count.hpp"
 #include "helpers/shared_helpers.hpp"
 #include "interfaces.hpp"
+#include "sysman_memory.hpp"
 #include "ur_util.hpp"
 #include <unified-runtime/ur_ddi.h>
 #include <ur/ur.hpp>
 #include <ze_api.h>
 #include <zes_api.h>
+
+// Minimum Intel Level Zero driver build number starting from which USM
+// pooling in the adapter is disabled on Xe2 or newer devices.
+//
+// The detection logic (Xe2 or newer = Intel GPU with IP version >= 0x05004000,
+// i.e. 20.1.0, plus this driver build via intel_driver_build()) can be
+// queried through the UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP device info
+// query, which is implemented using
+// ur_device_handle_t_::isUsmPoolingDisabled(). It is also duplicated in
+// sycl/test-e2e/lit.cfg.py (level_zero_usm_pooling_disabled feature), which
+// cannot call into UR and must parse sycl-ls output instead; keep that copy in
+// sync with ur_device_handle_t_::isUsmPoolingDisabled().
+#define UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD 41439u
+
+namespace usm {
+struct pool_descriptor;
+} // namespace usm
 
 namespace ur::level_zero {
 
@@ -212,6 +230,8 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
   // _ur_device_handle_t.
   const ze_device_handle_t ZeDevice;
 
+  SysmanMemoryScopeCache SysmanMemoryScope;
+
   // Keep the subdevices that are partitioned from this ur_device_handle_t for
   // reuse The order of sub-devices in this vector is repeated from the
   // ze_device_handle_t array that are returned from zeDeviceGetSubDevices()
@@ -305,6 +325,11 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
             ZeDeviceIpVersionExt->ipVersion >= 0x05004000);
   }
 
+  // USM pooling in the adapter is disabled on Xe2 or newer devices with
+  // Intel L0 driver build UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD or
+  // newer.
+  bool isUsmPoolingDisabled();
+
   bool isIntegrated() {
     return (ZeDeviceProperties->flags & ZE_DEVICE_PROPERTY_FLAG_INTEGRATED);
   }
@@ -333,11 +358,16 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
     ZeStruct<ze_pitched_alloc_2dimage_linear_pitch_exp_info_t> PitchInfo;
   };
 
+  struct ZeDeviceSrgbInfo {
+    bool BindlessSupported = false;
+  };
+
   // Cache of the immutable device properties.
   ZeCache<ZeStruct<ze_device_properties_t>> ZeDeviceProperties;
   ZeCache<ZeStruct<ze_device_compute_properties_t>> ZeDeviceComputeProperties;
   ZeCache<ZeStruct<ze_device_image_properties_t>> ZeDeviceImageProperties;
   ZeCache<ZeDevicePitchedAllocInfo> ZeDevicePitchedAllocProperties;
+  ZeCache<ZeDeviceSrgbInfo> ZeDeviceSrgbProperties;
   ZeCache<ZeStruct<ze_device_module_properties_t>> ZeDeviceModuleProperties;
   ZeCache<ZeStruct<ze_float_atomic_ext_properties_t>>
       ZeDeviceFloatAtomicExtProperties;
@@ -412,5 +442,15 @@ inline std::vector<ur_device_handle_t> CollectDevicesForUsmPoolCreation(
 
   return DevicesAndSubDevices;
 }
+
+// Returns true if USM pooling is disabled for memory of the given Device in
+// Context. A null Device denotes host memory, which is not associated with any
+// device, so its pooling is disabled only if it is disabled for all devices in
+// the context.
+bool isUsmPoolingDisabled(const ur_context_common_t *Context,
+                          ur_device_handle_t Device);
+
+// Same as above for the pool described by Desc.
+bool isUsmPoolingDisabled(const usm::pool_descriptor &Desc);
 
 } // namespace ur::level_zero

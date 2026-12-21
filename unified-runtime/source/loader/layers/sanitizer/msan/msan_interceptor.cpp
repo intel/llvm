@@ -374,12 +374,14 @@ MsanInterceptor::registerDeviceGlobals(ur_program_handle_t Program) {
       for (size_t i = 0; i < NumOfDeviceGlobal; i++) {
         const auto &GVInfo = GVInfos[i];
 
-        // Only support device global USM
+        // Only device globals in device USM are supported on GPUs. Others,
+        // e.g. the strings of assert, are in host memory, which may not be
+        // covered by the shadow memory, and aren't read by instrumented code
         if (DeviceInfo->Type == DeviceType::CPU ||
             (DeviceInfo->Type == DeviceType::GPU_PVC &&
              MsanShadowMemoryPVC::IsDeviceUSM(GVInfo.Addr)) ||
             (DeviceInfo->Type == DeviceType::GPU_DG2 &&
-             MsanShadowMemoryDG2::IsDeviceUSM(GVInfo.Addr))) {
+             MsanDG2IsDeviceUSM(GVInfo.Addr))) {
           UR_CALL(DeviceInfo->Shadow->EnqueuePoisonShadow(
               Queue, GVInfo.Addr, GVInfo.Size, &kMemInitializedMagic));
           ContextInfo->CleanShadowSize =
@@ -558,6 +560,7 @@ ur_result_t MsanInterceptor::prepareLaunch(
   auto ContextInfo = getContextInfo(LaunchInfo.Context);
   LaunchInfo.Data.Host.GlobalShadowOffset = DeviceInfo->Shadow->ShadowBegin;
   LaunchInfo.Data.Host.GlobalShadowOffsetEnd = DeviceInfo->Shadow->ShadowEnd;
+  LaunchInfo.Data.Host.GlobalShadow = DeviceInfo->Shadow->GlobalShadow;
 
   LaunchInfo.Data.Host.DeviceTy = DeviceInfo->Type;
   LaunchInfo.Data.Host.Debug = getContext()->Options.Debug ? 1 : 0;

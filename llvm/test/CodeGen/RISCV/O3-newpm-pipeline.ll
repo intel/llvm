@@ -36,8 +36,8 @@
 ; CHECK-NEXT:   ee-instrument<post-inline>
 ; CHECK-NEXT:   scalarize-masked-mem-intrin
 ; CHECK-NEXT:   expand-reductions
-; CHECK-NEXT:   fpbuiltin-fn-selection
 ; CHECK-NEXT:   select-optimize
+; CHECK-NEXT:   fpbuiltin-fn-selection
 ; CHECK-NEXT:   typepromotion
 ; CHECK-NEXT:   codegenprepare
 ; CHECK-NEXT:   sjlj-eh-prepare
@@ -93,6 +93,7 @@
 ; CHECK-NEXT:     riscv-dead-defs
 ; CHECK-NEXT:     greedy<all>
 ; CHECK-NEXT:     virt-reg-rewriter
+; CHECK-NEXT:     regalloc-scoring
 ; CHECK-NEXT:     stack-slot-coloring
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     machinelicm
@@ -122,8 +123,8 @@
 ; CHECK-NEXT:     riscv-make-compressible
 ; CHECK-NEXT:     funclet-layout
 ; CHECK-NEXT:     remove-loads-into-fake-uses
-; CHECK-NEXT:     StackMapLivenessPass
-; CHECK-NEXT:     live-debug-values<emit-debug-entry-values>
+; CHECK-NEXT:     stackmap-liveness
+; CHECK-NEXT:     live-debug-values
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT: MachineOutlinerPass
 ; CHECK-NEXT: function

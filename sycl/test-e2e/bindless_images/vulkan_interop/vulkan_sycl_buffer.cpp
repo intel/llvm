@@ -5,10 +5,12 @@
 
 // RUN: %{build} %link-vulkan -o %t.out %if target-spir %{ -Wno-ignored-attributes %}
 // RUN: %{run} %t.out
-// RUN-IF: ext_oneapi_external_semaphore_import, %{run} %t.out --semaphores
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// RUN-IF: ext_oneapi_external_semaphore_import && (!linux || cuda), %{run} %t.out --semaphores
 
 // RUN-IF: level_zero, %{run} %t.out --dmabuf
-// RUN-IF: (level_zero && ext_oneapi_external_semaphore_import), %{run} %t.out --semaphores --dmabuf
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// RUN-IF: level_zero && ext_oneapi_external_semaphore_import && !linux, %{run} %t.out --semaphores --dmabuf
 
 
 /*
@@ -34,7 +36,8 @@
   - Exports memory handles (Win32/FD/DMABUF)
   - Imports to SYCL via generic bindless_images extension (external_memory)
   - Maps to USM Pointers (map_external_linear_memory)
-  - Kernel: Output[i] = Input[i] * 2
+  - Zeroes the output with queue::memset
+  - Kernel: Output[i] += Input[i] * 2
   - Verifies results on Host via Vulkan
 
   Usage:
@@ -244,7 +247,8 @@ int main(int argc, char **argv) {
       currentHandleType);
   BufferResources outBuf = createExportableBuffer(
       vkCtx, bufferSize,
-      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+      VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+          VK_BUFFER_USAGE_TRANSFER_DST_BIT,
       currentHandleType);
 
   // Create Semaphores
@@ -259,6 +263,7 @@ int main(int argc, char **argv) {
   std::vector<uint32_t> hostInput(numElements);
   std::iota(hostInput.begin(), hostInput.end(), 0);
   uploadBufferData(vkCtx, inBuf, hostInput);
+  uploadBufferData(vkCtx, outBuf, hostInput); // zeroed by SYCL
 
   if (useSemaphores) {
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -357,12 +362,13 @@ int main(int argc, char **argv) {
       });
     }
 
+    q.memset(outPtr, 0, bufferSize);
     sycl::event kernelEvent = q.submit([&](sycl::handler &h) {
       if (useSemaphores)
         h.depends_on(waitEvent);
       h.parallel_for(sycl::range<1>(numElements), [=](sycl::item<1> item) {
         size_t id = item.get_id(0);
-        outPtr[id] = inPtr[id] * 2;
+        outPtr[id] += inPtr[id] * 2;
       });
     });
 

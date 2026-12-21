@@ -26,7 +26,6 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprObjC.h"
 #include "clang/Frontend/ASTUnit.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace clang;
 using namespace cxcursor;
@@ -963,6 +962,9 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
     break;
   case Stmt::OMPTargetParallelGenericLoopDirectiveClass:
     K = CXCursor_OMPTargetParallelGenericLoopDirective;
+    break;
+  case Stmt::OMPTargetGenericLoopDirectiveClass:
+    K = CXCursor_OMPTargetGenericLoopDirective;
     break;
   case Stmt::BuiltinBitCastExprClass:
     K = CXCursor_BuiltinBitCastExpr;

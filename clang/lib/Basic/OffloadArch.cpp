@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 #include "clang/Basic/OffloadArch.h"
 
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
@@ -124,11 +123,12 @@ OffloadArch OffloadArch::getIntelIGCA(llvm::IntelGPU::IGCATarget T) {
 }
 
 llvm::IntelGPU::IGCATarget OffloadArch::igcaTarget() const {
-  assert(isIntelIGCA() && "cannot get IGCA target from a non-IGCA OffloadArch");
+  assert(isIntelGPUVirtualArch() &&
+         "cannot get IGCA target from a non-IGCA OffloadArch");
   return llvm::IntelGPU::IGCATarget::unpack(Kind);
 }
 
-const char *OffloadArchToString(OffloadArch A) {
+llvm::StringRef OffloadArchToString(OffloadArch A) {
   switch (A.targetArch()) {
   case OffloadArch::TargetArch::Unused:
     return "";
@@ -150,17 +150,17 @@ const char *OffloadArchToString(OffloadArch A) {
     }
     if (A.isIntelCPU())
       return "graniterapids";
-    return llvm::IntelGPU::getArchName(A.intelGPUKind()).data();
+    return llvm::IntelGPU::getArchName(A.intelGPUKind());
   }
   case OffloadArch::TargetArch::IntelIGCA:
-    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget()).data();
+    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget());
   case OffloadArch::TargetArch::Generic:
     return "generic";
   }
   return "unknown";
 }
 
-const char *OffloadArchToVirtualArchString(OffloadArch A) {
+llvm::StringRef OffloadArchToVirtualArchString(OffloadArch A) {
   switch (A.targetArch()) {
   case OffloadArch::TargetArch::NVPTX:
     return llvm::NVPTX::getVirtualArch(A.nvptxKind()).data();
@@ -170,10 +170,12 @@ const char *OffloadArchToVirtualArchString(OffloadArch A) {
   case OffloadArch::TargetArch::Unknown:
     return "unknown";
   case OffloadArch::TargetArch::IntelIGCA:
-    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget()).data();
+    return llvm::IntelGPU::getIGCATargetName(A.igcaTarget());
+  case OffloadArch::TargetArch::IntelGPU:
+    return llvm::IntelGPU::getIGCATargetName(
+        llvm::IntelGPU::getIGCATarget(A.intelGPUKind()));
   case OffloadArch::TargetArch::Unused:
   case OffloadArch::TargetArch::IntelCPU:
-  case OffloadArch::TargetArch::IntelGPU:
   case OffloadArch::TargetArch::Generic:
     return "";
   }
@@ -243,25 +245,10 @@ llvm::Triple OffloadArchToTriple(const llvm::Triple &DefaultToolchainTriple,
   if (ID.isIntelCPU())
     return llvm::Triple("spir64_x86_64-unknown-unknown");
 
-  if (ID.isIntelGPU())
+  if (ID.isIntelGPUPhysicalDevice())
     return llvm::Triple("spir64_gen-unknown-unknown");
 
   return {};
-}
-
-bool IsAMDGenericGPUArch(OffloadArch Arch) {
-  return Arch.isAMDGPU() && llvm::AMDGPU::isPseudoTarget(Arch.amdgpuKind());
-}
-
-bool IsSYCLSupportedAMDGPUArch(OffloadArch Arch) {
-  return Arch.isAMDGPU() && !IsAMDGenericGPUArch(Arch);
-}
-
-bool IsSYCLSupportedNVidiaGPUArch(OffloadArch Arch) {
-  if (!Arch.isNVPTX())
-    return false;
-  unsigned SmVersion = llvm::NVPTX::getSmVersion(Arch.nvptxKind());
-  return SmVersion >= 500 && SmVersion <= 900;
 }
 
 } // namespace clang

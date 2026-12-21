@@ -61,6 +61,7 @@
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/VectorUtils.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/Constants.h"
@@ -1466,6 +1467,35 @@ void SPIRVToLLVM::transGeneratorMD() {
       .done();
 }
 
+// Exposes module-scope TargetArchitecture as named metadata; always all
+// four operands, with Specifiers 0 if the instruction omitted it.
+void SPIRVToLLVM::transIGCATargetArchitectureMD() {
+  SPIRVExtInst *BC = BM->getIGCATargetArchitecture();
+  if (!BC)
+    return;
+  std::vector<SPIRVWord> Args = BC->getArguments();
+  if (Args.size() != 3 && Args.size() != 4) {
+    LLVM_DEBUG(dbgs() << "TargetArchitecture has an unexpected operand "
+                         "count; ignoring.\n");
+    return;
+  }
+  SmallVector<Metadata *, 4> Ops;
+  for (SPIRVWord ArgId : Args) {
+    auto *CI = dyn_cast<ConstantInt>(
+        transValue(BC->getModule()->get<SPIRVValue>(ArgId), nullptr, nullptr));
+    if (!CI || CI->getBitWidth() != 32) {
+      LLVM_DEBUG(dbgs() << "TargetArchitecture has a non-i32 operand; "
+                           "ignoring.\n");
+      return;
+    }
+    Ops.push_back(ConstantAsMetadata::get(CI));
+  }
+  if (Ops.size() == 3)
+    Ops.push_back(ConstantAsMetadata::get(getUInt32(M, 0)));
+  M->getOrInsertNamedMetadata(kSPIRVMD::IGCATargetArchitecture)
+      ->addOperand(MDNode::get(*Context, Ops));
+}
+
 Value *SPIRVToLLVM::oclTransConstantSampler(SPIRV::SPIRVConstantSampler *BCS,
                                             BasicBlock *BB) {
   auto *SamplerT = getSPIRVType(OpTypeSampler, true);
@@ -2641,16 +2671,46 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
     switch (static_cast<size_t>(BV->getType()->getOpCode())) {
     case OpTypeVectorIdEXT:
     case OpTypeVector: {
-      if (!HasRtValues)
-        return mapValue(BV, ConstantVector::get(CV));
+      // A vector constituent provides as many consecutive components of the
+      // result as it has components itself.
+      if (!HasRtValues) {
+        std::vector<Constant *> Elems;
+        for (Constant *C : CV) {
+          if (auto *CVT = dyn_cast<FixedVectorType>(C->getType())) {
+            for (unsigned J = 0; J < CVT->getNumElements(); ++J)
+              Elems.push_back(C->getAggregateElement(J));
+          } else {
+            Elems.push_back(C);
+          }
+        }
+        if (!is_contained(Elems, nullptr))
+          return mapValue(BV, ConstantVector::get(Elems));
+      }
+
+      Type *FirstTy = Constituents.front()->getType();
+      if (Constituents.size() > 1 && FirstTy->isVectorTy() &&
+          all_of(Constituents,
+                 [FirstTy](Value *C) { return C->getType() == FirstTy; })) {
+        IRBuilder<> Builder(BB);
+        return mapValue(BV, concatenateVectors(Builder, Constituents));
+      }
 
       auto *VT = cast<FixedVectorType>(transType(CC->getType()));
       Value *NewVec = ConstantVector::getSplat(
           VT->getElementCount(), PoisonValue::get(VT->getElementType()));
 
-      for (size_t I = 0; I < Constituents.size(); I++) {
-        NewVec = InsertElementInst::Create(NewVec, Constituents[I],
-                                           getInt32(M, I), "", BB);
+      unsigned Idx = 0;
+      for (Value *C : Constituents) {
+        if (auto *CVT = dyn_cast<FixedVectorType>(C->getType())) {
+          for (unsigned J = 0; J < CVT->getNumElements(); ++J) {
+            Value *Elem = ExtractElementInst::Create(C, getInt32(M, J), "", BB);
+            NewVec = InsertElementInst::Create(NewVec, Elem, getInt32(M, Idx++),
+                                               "", BB);
+          }
+        } else {
+          NewVec =
+              InsertElementInst::Create(NewVec, C, getInt32(M, Idx++), "", BB);
+        }
       }
       return mapValue(BV, NewVec);
     }
@@ -2952,6 +3012,9 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
     case SPIRVEIS_NonSemantic_Unknown:
       // Non-semantic instruction sets unknown to the translator are
       // silently skipped.
+      return mapValue(BV, nullptr);
+    case SPIRVEIS_NonSemantic_IGCA:
+      // The spec leaves one inside a function undefined; skip, don't abort.
       return mapValue(BV, nullptr);
     default:
       llvm_unreachable("Unknown extended instruction set!");
@@ -4353,6 +4416,7 @@ bool SPIRVToLLVM::translate() {
   if (!transSourceExtension())
     return false;
   transGeneratorMD();
+  transIGCATargetArchitectureMD();
   if (!lowerBuiltins(BM, M))
     return false;
   if (BM->getDesiredBIsRepresentation() == BIsRepresentation::SPIRVFriendlyIR) {
@@ -4657,8 +4721,10 @@ void SPIRVToLLVM::transIntelFPGADecorations(SPIRVValue *BV, Value *V) {
           Type *IntTy = nullptr;
 
           if (!PtrAnnFirstArg) {
-            GetElementPtrInst *GEP = cast<GetElementPtrInst>(
-                Builder.CreateConstInBoundsGEP2_32(AllocatedTy, AL, 0, I));
+            GetElementPtrInst *GEP =
+                Builder.Insert(GetElementPtrInst::CreateInBounds(
+                    AllocatedTy, AL,
+                    {Builder.getInt32(0), Builder.getInt32(I)}));
 
             IntTy = GEP->getResultElementType()->isIntegerTy()
                         ? GEP->getType()
@@ -5016,7 +5082,35 @@ void SPIRVToLLVM::transGlobalCtorDtors(SPIRVVariableBase *BV) {
     return;
 
   Value *V = transValue(BV, nullptr, nullptr);
-  cast<GlobalValue>(V)->setLinkage(GlobalValue::AppendingLinkage);
+  auto *GV = cast<GlobalVariable>(V);
+  GV->setLinkage(GlobalValue::AppendingLinkage);
+
+  // The verifier requires the function pointer field to be in the program
+  // address space. The field type comes from SPIR-V and may use another one.
+  auto *FuncPtrTy =
+      PointerType::get(*Context, M->getDataLayout().getProgramAddressSpace());
+  auto *ArrTy = dyn_cast<ArrayType>(GV->getValueType());
+  auto *STy = ArrTy ? dyn_cast<StructType>(ArrTy->getElementType()) : nullptr;
+  if (!GV->hasInitializer() || !STy || STy->getNumElements() != 3 ||
+      !STy->getElementType(1)->isPointerTy() ||
+      STy->getElementType(1) == FuncPtrTy)
+    return;
+
+  auto *NewSTy = StructType::get(STy->getElementType(0), FuncPtrTy,
+                                 STy->getElementType(2));
+  SmallVector<Constant *, 2> ArrayElts;
+  for (unsigned I = 0, E = ArrTy->getNumElements(); I != E; ++I) {
+    Constant *Entry = GV->getInitializer()->getAggregateElement(I);
+    // Keep null entries null: an addrspacecast of null is not folded.
+    Constant *Func = Entry->getAggregateElement(1u);
+    Func = Func->isNullValue() ? ConstantPointerNull::get(FuncPtrTy)
+                               : ConstantExpr::getPointerCast(Func, FuncPtrTy);
+    ArrayElts.push_back(
+        ConstantStruct::get(NewSTy, {Entry->getAggregateElement(0u), Func,
+                                     Entry->getAggregateElement(2u)}));
+  }
+  GV->replaceInitializer(
+      ConstantArray::get(ArrayType::get(NewSTy, ArrayElts.size()), ArrayElts));
 }
 
 void SPIRVToLLVM::createCXXStructor(const char *ListName,
@@ -5031,7 +5125,8 @@ void SPIRVToLLVM::createCXXStructor(const char *ListName,
 
   // Type of a structor entry: { i32, void ()*, i8* }
   Type *PriorityTy = Type::getInt32Ty(*Context);
-  PointerType *CtorTy = PointerType::getUnqual(*Context);
+  PointerType *CtorTy =
+      PointerType::get(*Context, M->getDataLayout().getProgramAddressSpace());
   PointerType *ComdatTy = PointerType::getUnqual(*Context);
   StructType *StructorTy = StructType::get(PriorityTy, CtorTy, ComdatTy);
 
@@ -5048,7 +5143,7 @@ void SPIRVToLLVM::createCXXStructor(const char *ListName,
     // SPIR-V does not specify an order between Initializers, so set default
     // priority.
     Elts.push_back(ConstantInt::get(PriorityTy, 65535));
-    Elts.push_back(ConstantExpr::getBitCast(F, CtorTy));
+    Elts.push_back(ConstantExpr::getPointerCast(F, CtorTy));
     Elts.push_back(ConstantPointerNull::get(ComdatTy));
     ArrayElts.push_back(ConstantStruct::get(StructorTy, Elts));
   }

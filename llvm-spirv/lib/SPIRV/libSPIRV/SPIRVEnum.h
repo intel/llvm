@@ -81,6 +81,7 @@ enum SPIRVExtInstSetKind {
   SPIRVEIS_NonSemantic_Shader_DebugInfo_100,
   SPIRVEIS_NonSemantic_Shader_DebugInfo_200,
   SPIRVEIS_NonSemantic_AuxData,
+  SPIRVEIS_NonSemantic_IGCA,
   // Sentinel kind for any "NonSemantic.*" extended instruction set the
   // translator does not recognize.
   SPIRVEIS_NonSemantic_Unknown,
@@ -140,6 +141,7 @@ template <> inline void SPIRVMap<SPIRVExtInstSetKind, std::string>::init() {
   add(SPIRVEIS_NonSemantic_Shader_DebugInfo_200,
       "NonSemantic.Shader.DebugInfo.200");
   add(SPIRVEIS_NonSemantic_AuxData, "NonSemantic.AuxData");
+  add(SPIRVEIS_NonSemantic_IGCA, "NonSemantic.IGCA");
 }
 typedef SPIRVMap<SPIRVExtInstSetKind, std::string> SPIRVBuiltinSetNameMap;
 
@@ -227,8 +229,7 @@ template <> inline void SPIRVMap<SPIRVCapabilityKind, SPIRVCapVec>::init() {
                {CapabilityBFloat16TypeKHR, CapabilityCooperativeMatrixKHR});
   ADD_VEC_INIT(CapabilityInt4CooperativeMatrixINTEL,
                {CapabilityInt4TypeINTEL, CapabilityCooperativeMatrixKHR});
-  ADD_VEC_INIT(internal::CapabilityBFloat16ArithmeticINTEL,
-               {CapabilityBFloat16TypeKHR});
+  ADD_VEC_INIT(CapabilityBFloat16ArithmeticEXT, {CapabilityBFloat16TypeKHR});
   ADD_VEC_INIT(internal::CapabilityAtomicInt16CompareExchangeINTEL,
                {CapabilityInt16});
   ADD_VEC_INIT(internal::CapabilityInt16AtomicsINTEL,

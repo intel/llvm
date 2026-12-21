@@ -52,9 +52,7 @@ using namespace llvm::opt;
 
 static bool canExecute(llvm::vfs::FileSystem &VFS, StringRef Path) {
   auto Status = VFS.status(Path);
-  if (!Status)
-    return false;
-  return (Status->getPermissions() & llvm::sys::fs::perms::all_exe) != 0;
+  return Status && Status->isExecutable();
 }
 
 // Try to find Exe from a Visual Studio distribution.  This first tries to find
@@ -419,10 +417,6 @@ void visualstudio::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-defaultlib:sycl-devicelib-host.lib");
   }
 
-  // Suppress multiple section warning LNK4078
-  if (Args.hasFlag(options::OPT_fsycl, options::OPT_fno_sycl, false))
-    CmdArgs.push_back("/IGNORE:4078");
-
   // If the VC environment hasn't been configured (perhaps because the user
   // did not run vcvarsall), try to build a consistent link environment.  If
   // the environment variable is set however, assume the user knows what
@@ -585,6 +579,16 @@ void visualstudio::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   if (JA.getType() == types::TY_Host_Dependencies_Image && Output.isFilename())
     CmdArgs.push_back(
         Args.MakeArgString(std::string("-out:") + Output.getFilename()));
+
+  // When performing a link for dependency file information, undefined symbols
+  // are OK. True link time errors for symbols will be captured at host link.
+  // The Gnu toolchain does the same.
+  if (JA.getType() == types::TY_Host_Dependencies_Image &&
+      TC.getTriple().isWindowsMSVCEnvironment() &&
+      C.hasOffloadToolChain<Action::OFK_SYCL>()) {
+    CmdArgs.push_back("/WX:NO");
+    CmdArgs.push_back("/FORCE:UNRESOLVED");
+  }
 
   // Control Flow Guard checks
   for (const Arg *A : Args.filtered(options::OPT__SLASH_guard)) {
@@ -804,6 +808,18 @@ void visualstudio::Linker::ConstructJob(Compilation &C, const JobAction &JA,
       Args.MakeArgString(linkPath), CmdArgs, Inputs, Output);
   if (!Environment.empty())
     LinkCmd->setEnvironment(Environment);
+
+  // With SYCL, the dependency link reports the
+  // __sycl_registerlib_<unique_identifier> references as unresolved and
+  // even though we made it not error earlier, it prints the warning with no way
+  // to suppress it. Drop all command output. The final host link reports any
+  // real problems.
+  if (JA.getType() == types::TY_Host_Dependencies_Image &&
+      TC.getTriple().isWindowsMSVCEnvironment() &&
+      C.hasOffloadToolChain<Action::OFK_SYCL>())
+    LinkCmd->setRedirectFiles({/*stdin=*/std::nullopt, /*stdout=*/std::string(),
+                               /*stderr=*/std::string()});
+
   C.addCommand(std::move(LinkCmd));
 }
 

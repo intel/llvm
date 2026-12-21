@@ -972,6 +972,11 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
     // CUDA does support sampled image gather.
     return ReturnValue(static_cast<ur_bool_t>(true));
   }
+  case UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP: {
+    // CUDA exposes sRGB decode through cudaTextureDesc::sRGB, but the adapter
+    // does not wire it up yet.
+    return ReturnValue(static_cast<ur_bool_t>(false));
+  }
   case UR_DEVICE_INFO_TIMESTAMP_RECORDING_SUPPORT_EXP: {
     // CUDA supports recording timestamp events.
     return ReturnValue(static_cast<ur_bool_t>(true));
@@ -1103,7 +1108,10 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
   case UR_DEVICE_INFO_HOST_PIPE_READ_WRITE_SUPPORT:
     return ReturnValue(static_cast<ur_bool_t>(false));
   case UR_DEVICE_INFO_VIRTUAL_MEMORY_SUPPORT:
-    return ReturnValue(static_cast<ur_bool_t>(true));
+    return ReturnValue(static_cast<ur_bool_t>(
+        getAttribute(
+            hDevice,
+            CU_DEVICE_ATTRIBUTE_VIRTUAL_ADDRESS_MANAGEMENT_SUPPORTED) != 0));
   case UR_DEVICE_INFO_ESIMD_SUPPORT:
     return ReturnValue(static_cast<ur_bool_t>(false));
   case UR_DEVICE_INFO_GLOBAL_VARIABLE_SUPPORT:
@@ -1255,6 +1263,14 @@ UR_APIEXPORT ur_result_t UR_APICALL urDeviceGetInfo(ur_device_handle_t hDevice,
     // std::array<std::byte, 8> the node mask as uint32_t.
     // For details about this extension,
     // see sycl/doc/extensions/supported/sycl_ext_intel_device_info.md.
+
+    // CUDA documents the LUID as undefined for devices in TCC mode.
+    int IsTCC = 0;
+    UR_CHECK_ERROR(cuDeviceGetAttribute(&IsTCC, CU_DEVICE_ATTRIBUTE_TCC_DRIVER,
+                                        hDevice->get()));
+    if (IsTCC) {
+      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+    }
 
     std::array<char, 8> LUID{};
     uint32_t nodeMask = 0;

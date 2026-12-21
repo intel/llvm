@@ -182,6 +182,10 @@ public:
   ///        it's pointing to is then set according to the outcome.
   void waitInternal(bool *Success = nullptr);
 
+  /// Waits for the events attached to this one with attachEventToComplete()
+  /// or attachEventToCompleteWeak().
+  void waitForPostCompleteEvents();
+
   /// Marks this event as completed.
   void setComplete();
 
@@ -383,6 +387,11 @@ public:
 
   void setProfilingEnabled(bool Value) { MIsProfilingEnabled = Value; }
 
+  void setCreatedWithProfiling(bool Value) {
+    MCreatedWithProfiling = Value;
+    MIsProfilingEnabled = Value;
+  }
+
   void setLowPower(bool Value) { MLowPower = Value; }
 
   // Sets a command-buffer command when this event represents an enqueue to a
@@ -398,6 +407,18 @@ public:
   const std::vector<EventImplPtr> &getPostCompleteEvents() const {
     return MPostCompleteEvents;
   }
+
+  /// \return true if other events were attached to this one with
+  /// attachEventToComplete(). Waiting for such an event also waits for the
+  /// attached ones, which the backend knows nothing about (e.g. the host-task
+  /// partitions of an executable graph), so a UR-level wait on the queue or
+  /// device is not a substitute for waiting on the event itself.
+  ///
+  /// Like getPostCompleteEvents(), this takes no lock: events are attached
+  /// before the event is handed out to the queue or the user (see
+  /// exec_graph_impl::enqueuePartitions()), and the list does not change
+  /// afterwards.
+  bool hasPostCompleteEvents() const { return !MPostCompleteEvents.empty(); }
 
   void setEnqueued() { MIsEnqueued = true; }
 
@@ -442,6 +463,8 @@ protected:
   Command *MCommand = nullptr;
   std::weak_ptr<queue_impl> MQueue;
   bool MIsProfilingEnabled = false;
+  // The event was created with the enable_profiling property; never changes.
+  bool MCreatedWithProfiling = false;
   bool MLowPower = false;
 
   std::weak_ptr<queue_impl> MWorkerQueue;
