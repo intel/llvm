@@ -242,11 +242,18 @@ cl::opt<bool> AllowDeviceImageDependencies{
     cl::desc("Allow dependencies between device images"), cl::cat(PostLinkCat),
     cl::init(false)};
 
-cl::opt<bool> SuppressUndefinedFuncWarnings{
-    "suppress-undefined-func-warnings",
-    cl::desc("Suppress warning about undefined functions "
-             "in a device image."),
-    cl::cat(PostLinkCat), cl::init(false)};
+cl::opt<module_split::UndefinedSymbolPolicy> UndefinedSymbols{
+    "undefined-symbols",
+    cl::desc("What to do with the functions and global variables which a "
+             "device image uses but does not define. Has no effect with "
+             "-allow-device-image-dependencies."),
+    cl::values(clEnumValN(module_split::UndefinedSymbolPolicy::Ignore, "ignore",
+                          "Do not report them"),
+               clEnumValN(module_split::UndefinedSymbolPolicy::Warn, "warn",
+                          "Report them as warnings"),
+               clEnumValN(module_split::UndefinedSymbolPolicy::Error, "error",
+                          "Report them as errors")),
+    cl::init(module_split::UndefinedSymbolPolicy::Warn), cl::cat(PostLinkCat)};
 
 enum class IdQueriesRangeMode { IDQR_INT = 0, IDQR_UINT = 1, IDQR_SIZE_T = 2 };
 
@@ -446,7 +453,7 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
       module_split::getDeviceCodeSplitter(
           std::make_unique<module_split::ModuleDesc>(std::move(M)), SplitMode,
           IROutputOnly, EmitOnlyKernelsAsEntryPoints,
-          AllowDeviceImageDependencies, SuppressUndefinedFuncWarnings);
+          AllowDeviceImageDependencies);
   bool SplitOccurred = Splitter->remainingSplits() > 1;
   Modified |= SplitOccurred;
 
@@ -467,13 +474,15 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
     std::unique_ptr<module_split::ModuleDesc> MDesc = Splitter->nextSplit();
     DUMP_ENTRY_POINTS(MDesc->entries(), MDesc->Name.c_str(), 1);
 
+    ExitOnErr(module_split::diagnoseUndefinedSymbols(
+        *MDesc, UndefinedSymbols, AllowDeviceImageDependencies));
+
     MDesc->fixupLinkageOfDirectInvokeSimdTargets();
 
     llvm::sycl_post_link::ESIMDProcessingOptions Options = {
         SplitMode,
         EmitOnlyKernelsAsEntryPoints,
         AllowDeviceImageDependencies,
-        SuppressUndefinedFuncWarnings,
         LowerEsimd,
         SplitEsimd,
         getOptLevel(),

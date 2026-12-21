@@ -32,6 +32,12 @@
   `-fsycl-targets=intel_gpu_dg2`) now fails to link with an undefined reference
   to `__sycl_registerlib_<id>` if no SYCL device link is run for that target.
   intel/llvm#24051
+- The SYCL link-time undefined symbol warning, controlled by
+  `-W[no-]sycl-undefined-func-in-image`, also reports undefined global
+  variables, and lists the kernels that use each undefined symbol:
+  "Undefined function <name> used by <kernels>". Applications that compile
+  without `-Wno-sycl-undefined-func-in-image` can get new warnings for
+  undefined global variables. intel/llvm#24137
 
 ### Component A
 
