@@ -131,7 +131,14 @@ using IsReduOptForFastReduce =
                         is_sgenfloat_v<T>) &&
                        (IsPlus<T, BinaryOperation>::value ||
                         IsMinimum<T, BinaryOperation>::value ||
-                        IsMaximum<T, BinaryOperation>::value)>;
+                        IsMaximum<T, BinaryOperation>::value ||
+                        IsBitAND<T, BinaryOperation>::value ||
+                        IsBitOR<T, BinaryOperation>::value ||
+                        IsBitXOR<T, BinaryOperation>::value ||
+                        // The group multiply of 64-bit integers is wrong on
+                        // some Intel GPUs.
+                        (IsMultiplies<T, BinaryOperation>::value &&
+                         !(is_sgeninteger_v<T> && sizeof(T) == 8)))>;
 
 // std::tuple seems to be a) too heavy and b) not copyable to device now
 // Thus sycl::detail::tuple is used instead.
