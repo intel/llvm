@@ -1317,7 +1317,7 @@ for full_name, sycl_device in zip(
             capture_output=True,
         ).stdout
         if re.search(r"\b(TCC|MCDM)\b", driver_models):
-            features.add("gpu-no-dxgi-adapter")
+            features.add("gpu-nvidia-compute-only")
             lit_config.note(
                 "Compute-only driver model detected for {}".format(sycl_device)
             )

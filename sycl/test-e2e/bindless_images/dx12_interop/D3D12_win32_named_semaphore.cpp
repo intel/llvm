@@ -3,7 +3,7 @@
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
-// UNSUPPORTED: gpu-no-dxgi-adapter
+// UNSUPPORTED: gpu-nvidia-compute-only
 // UNSUPPORTED-INTENDED: DX interop needs a DXGI adapter for the SYCL device.
 
 // REQUIRES-INTEL-DRIVER: lin: 40130
