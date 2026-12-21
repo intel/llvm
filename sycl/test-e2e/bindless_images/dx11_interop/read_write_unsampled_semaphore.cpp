@@ -4,6 +4,9 @@
 // REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-nvidia-compute-only
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
+
 // RUN: %{build} %link-directx -o %t.out
 // RUN: %{run} %t.out
 
