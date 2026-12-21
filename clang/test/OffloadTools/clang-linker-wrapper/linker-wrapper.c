@@ -161,6 +161,18 @@ __attribute__((visibility("protected"), used)) int x;
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t.sycl-noembed.o %t.sycl-u.o -o a.out 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=SYCL-SOME-NO-EMBED
+// RUN: llvm-offload-binary -o %t.sycl-badembed.out \
+// RUN:   --image=file=%t.spirv.bc,kind=sycl,triple=spirv64-unknown-unknown,arch=igca_30r,code=xe-mtl-u,embed-virtual-arch=2
+// RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.sycl-badembed.o -fembed-offload-object=%t.sycl-badembed.out
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t.sycl-badembed.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SYCL-BAD-EMBED
+// RUN: llvm-offload-binary -o %t.sycl-emptyembed.out \
+// RUN:   --image=file=%t.spirv.bc,kind=sycl,triple=spirv64-unknown-unknown,arch=igca_30r,code=xe-mtl-u,embed-virtual-arch=
+// RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.sycl-emptyembed.o -fembed-offload-object=%t.sycl-emptyembed.out
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t.sycl-emptyembed.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SYCL-EMPTY-EMBED
 // RUN: llvm-offload-binary -o %t.openmp-code.out \
 // RUN:   --image=file=%t.elf.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_70,code=a \
 // RUN:   --image=file=%t.elf.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_70,code=b
@@ -213,14 +225,17 @@ __attribute__((visibility("protected"), used)) int x;
 // OPENMP-CODE-COUNT-2: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_70 {{[^ ]*}}.o{{$}}
 // OPENMP-CODE-NOT:     --target=nvptx64-nvidia-cuda
 
-// --no-embed-virtual-arch is passed only if all non-generic device images ask
-// for it. A generic archive member is ignored.
+// The virtual architecture code is dropped only if all non-generic device
+// images ask for it. A generic archive member is ignored. Here the SYCL device
+// link runs inside clang-linker-wrapper, so only the warning shows the choice.
 // SYCL-NO-EMBED-NOT: warning:
-// SYCL-NO-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u -Xlinker --no-embed-virtual-arch{{$}}
+// SYCL-NO-EMBED: llvm-link{{.*}} {{[^ ]*}}.bc {{[^ ]*}}.bc -o
 // SYCL-SOME-NO-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
-// SYCL-SOME-NO-EMBED:      clang{{.*}} -march=igca_30r
-// SYCL-SOME-NO-EMBED-NOT:  --no-embed-virtual-arch
-// SYCL-SOME-NO-EMBED-SAME: --sycl-link -Xlinker --code=xe-mtl-u{{$}}
+// SYCL-SOME-NO-EMBED: llvm-link{{.*}} {{[^ ]*}}.bc {{[^ ]*}}.bc -o
+// An "embed-virtual-arch" value other than 0 or 1, including an empty one, is
+// an error.
+// SYCL-BAD-EMBED: error: invalid 'embed-virtual-arch' value '2' in a device image for 'igca_30r' with code 'xe-mtl-u'
+// SYCL-EMPTY-EMBED: error: invalid 'embed-virtual-arch' value '' in a device image for 'igca_30r' with code 'xe-mtl-u'
 
 // The replayed extraction of an image without "code" does not also match one
 // with "code" for the same "arch".

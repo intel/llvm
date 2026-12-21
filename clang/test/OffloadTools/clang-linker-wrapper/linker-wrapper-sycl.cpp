@@ -28,11 +28,13 @@
 // RUN: touch %t.devicelib.bc
 
 // A mixed target group (same triple and arch) needs separate kind-scoped
-// arguments for SYCL post-link and the OpenMP clang backend.
+// arguments for SYCL post-link and the OpenMP clang backend. OpenMP drops the
+// virtual architecture code by default and SYCL keeps it, which is no reason
+// to warn.
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.openmp.o
 // RUN: llvm-offload-binary -o %t.mixed.bin --image=file=%t.openmp.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_50
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.mixed.o -fembed-offload-object=%t.mixed.bin
-// RUN: clang-linker-wrapper --dry-run --linker-path=/usr/bin/ld -o /dev/null %t_nvptx.o %t.mixed.o --device-compiler=sycl:nvptx64=-gSYCL --device-compiler=openmp:nvptx64-nvidia-cuda=-gOMP 2>&1 | FileCheck -check-prefix=CHK-MIXED-KIND %s
+// RUN: clang-linker-wrapper --dry-run --linker-path=/usr/bin/ld -o /dev/null %t_nvptx.o %t.mixed.o --device-compiler=sycl:nvptx64=-gSYCL --device-compiler=openmp:nvptx64-nvidia-cuda=-gOMP 2>&1 | FileCheck -check-prefix=CHK-MIXED-KIND --implicit-check-not=warning: %s
 // CHK-MIXED-KIND: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_50{{.*}} -gSYCL
 // CHK-MIXED-KIND-NOT: -gOMP
 // CHK-MIXED-KIND: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_50{{.*}} -gOMP

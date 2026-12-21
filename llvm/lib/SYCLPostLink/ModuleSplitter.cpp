@@ -748,8 +748,14 @@ void ModuleDesc::cleanup(bool AllowDeviceImageDependencies) {
     for (Function *F : EntryPoints.Functions)
       F->addFnAttr("sycl-entry-point");
 
+  // StripDeadPrototypesPass requires FunctionAnalysisManagerModuleProxy. FAM
+  // must outlive MAM.
+  FunctionAnalysisManager FAM;
+  FAM.registerPass([&] { return PassInstrumentationAnalysis(); });
   ModuleAnalysisManager MAM;
   MAM.registerPass([&] { return PassInstrumentationAnalysis(); });
+  MAM.registerPass([&] { return FunctionAnalysisManagerModuleProxy(FAM); });
+  FAM.registerPass([&] { return ModuleAnalysisManagerFunctionProxy(MAM); });
   ModulePassManager MPM;
   // Do cleanup.
   MPM.addPass(

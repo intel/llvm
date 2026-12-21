@@ -58,9 +58,15 @@ cloneModuleWithSpecConstsReplacedByDefaultValues(const ModuleDesc &MD) {
   NewMD->setSpecConstantDefault(true);
 
   ModulePassManager MPM;
+  // StripDeadPrototypesPass requires FunctionAnalysisManagerModuleProxy. FAM
+  // must outlive MAM.
+  FunctionAnalysisManager FAM;
+  FAM.registerPass([&] { return PassInstrumentationAnalysis(); });
   ModuleAnalysisManager MAM;
   SpecConstantsPass SCP(SpecConstantsPass::HandlingMode::default_values);
   MAM.registerPass([&] { return PassInstrumentationAnalysis(); });
+  MAM.registerPass([&] { return FunctionAnalysisManagerModuleProxy(FAM); });
+  FAM.registerPass([&] { return ModuleAnalysisManagerFunctionProxy(MAM); });
   MPM.addPass(std::move(SCP));
   MPM.addPass(StripDeadPrototypesPass());
 
