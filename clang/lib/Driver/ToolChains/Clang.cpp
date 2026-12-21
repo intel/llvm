@@ -11293,9 +11293,19 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
       // Interpret the complete target context, but serialize only options
       // owned by compilation. Linker options are emitted by the
       // linker wrapper driver, not copied into each compilation's metadata.
-      llvm::append_range(
-          BuildArgs, SYCLTC.getSPIRVCompilationOptions(
-                         TC->getTriple(), Args, JA, *HostTC, Arch.ArchName));
+      ArgStringList ImpliedArgs = SYCLTC.getSPIRVCompilationOptions(
+          TC->getTriple(), Args, JA, *HostTC, Arch.ArchName);
+      ArgStringList ImpliedOclocOptions;
+      if (TC->getTriple().getSubArch() == llvm::Triple::SPIRSubArch_gen) {
+        auto *It = llvm::find_if(ImpliedArgs, [](const char *A) {
+          return StringRef(A) == "-options";
+        });
+        if (It != ImpliedArgs.end() && std::next(It) != ImpliedArgs.end()) {
+          ImpliedOclocOptions.append(It, std::next(It, 2));
+          ImpliedArgs.erase(It, std::next(It, 2));
+        }
+      }
+      llvm::append_range(BuildArgs, ImpliedArgs);
       // Filter -Xsycl-target-backend tokens by arch when this image is
       // bound to a single arch. Archs.size() > 1 happens on the legacy
       // syntax where a single -fsycl-targets=spir64_gen entry names
@@ -11305,6 +11315,7 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
       StringRef PerArch = Archs.size() == 1 ? Arch.ArchName : StringRef();
       SYCLTC.TranslateBackendTargetArgs(TC->getTriple(), Args, BuildArgs,
                                         PerArch);
+      llvm::append_range(BuildArgs, ImpliedOclocOptions);
       createArgString("compile-opts=");
       BuildArgs.clear();
       SYCLTC.TranslateLinkerTargetArgs(TC->getTriple(), Args, BuildArgs,
