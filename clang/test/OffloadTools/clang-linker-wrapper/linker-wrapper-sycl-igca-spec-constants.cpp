@@ -9,7 +9,6 @@
 // RUN: split-file %s %t
 // RUN: llvm-as %t/a.ll -o %t/a.bc
 // RUN: llvm-as %t/b.ll -o %t/b.bc
-// RUN: llvm-as %t/b-scalar.ll -o %t/b-scalar.bc
 // RUN: chmod +x %t/ocloc
 
 // The kernel 'both' of igca_20ca uses B before A and the one of igca_30r uses
@@ -51,16 +50,6 @@
 // CHECK-NEXT: c" \00\00\00\00\00\00\00!\00\00\00"
 // CHECK: c"SYCL/specialization constants default values\00"
 // CHECK-NOT: c"SYCL/igca_{{[0-9a-z]+}}/specialization constants
-
-// A specialization constant must take the same number of IDs in all modules.
-// RUN: llvm-offload-binary -o %t/mismatch.pack \
-// RUN:   --image=file=%t/a.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
-// RUN:   --image=file=%t/b-scalar.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
-// RUN: not clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
-// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/mismatch.pack -o %t/mismatch.syclfb 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=MISMATCH
-// MISMATCH: error: the specialization constant 'A' takes {{[12]}} and {{[12]}} numeric IDs in different device images
 
 //--- a.ll
 target triple = "spir64-unknown-unknown"
@@ -114,21 +103,6 @@ define spir_kernel void @both() {
 
 declare i32 @_Z37__sycl_getScalar2020SpecConstantValueIiET_PKcPvS3_(ptr addrspace(1), ptr addrspace(1), ptr)
 declare void @_Z40__sycl_getComposite2020SpecConstantValueI1AET_PKcPvS3_(ptr sret(%struct.A), ptr addrspace(1), ptr addrspace(1), ptr)
-//--- b-scalar.ll
-target triple = "spir64-unknown-unknown"
-
-%class.specialization_id.int = type { i32 }
-
-@id_a = dso_local addrspace(1) global %class.specialization_id.int { i32 11 }, align 4
-@name_a = private unnamed_addr addrspace(1) constant [2 x i8] c"A\00", align 1
-
-; A is a scalar here.
-define spir_kernel void @both() {
-  %a = call i32 @_Z37__sycl_getScalar2020SpecConstantValueIiET_PKcPvS3_(ptr addrspace(1) @name_a, ptr addrspace(1) @id_a, ptr null)
-  ret void
-}
-
-declare i32 @_Z37__sycl_getScalar2020SpecConstantValueIiET_PKcPvS3_(ptr addrspace(1), ptr addrspace(1), ptr)
 //--- host.cpp
 void f() {}
 //--- ocloc

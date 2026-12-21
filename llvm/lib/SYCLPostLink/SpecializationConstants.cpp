@@ -92,7 +92,7 @@ bool llvm::sycl_post_link::handleSpecializationConstants(
 }
 
 bool llvm::sycl_post_link::lowerNativeSpecConstantsWithIDs(
-    Module &M, const SpecConstantIDRangeMapTy &IDs,
+    Module &M, const NativeSpecConstantIDMapTy &IDs,
     util::PropertySetRegistry &Props) {
   ModulePassManager MPM;
   ModuleAnalysisManager MAM;

@@ -2710,7 +2710,7 @@ compileDeviceAndBundle(StringRef ModuleFilePath, const ArgList &LinkerArgs,
 /// so that the sub-modules of an uber-module agree on them.
 static Error
 lowerIGCASpecConstants(module_split::SplitModule &Image,
-                       const SpecConstantIDRangeMapTy &SpecConstantIDs) {
+                       const NativeSpecConstantIDMapTy &SpecConstantIDs) {
   // The device images don't exist in a dry run.
   if (DryRun)
     return Error::success();
@@ -2769,7 +2769,7 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     bool IsDevicePassedWithSyclTargetBackend,
     function_ref<void(StringRef)> WrappedOutputCallback,
     StringRef IGCASlicesFile,
-    const SpecConstantIDRangeMapTy *IGCASpecConstantIDs) {
+    const NativeSpecConstantIDMapTy *IGCASpecConstantIDs) {
   SmallVector<StringRef> InputFilesSYCL = {ModuleFilePath};
   Expected<std::vector<module_split::SplitModule>> SplitModulesOrErr =
       UseSYCLPostLinkTool
@@ -2915,26 +2915,15 @@ struct IGCASlices {
   std::vector<std::vector<module_split::SplitModule>> ImagesWithoutEntryPoints;
 };
 
-/// The entry points defined by a linked module of an IGCA target.
-struct IGCAEntryPoints {
-  std::vector<std::string> Names;
-  /// The specialization constants used in the module, mapped to the number of
-  /// numeric IDs they take, see
-  /// SpecConstantsPass::collectNativeSpecConstantIDCounts.
-  StringMap<unsigned> SpecConstantIDCounts;
-};
-
-/// Collects the entry points defined by the module in \p File and the
-/// specialization constants it uses.
-static Expected<IGCAEntryPoints>
+/// \returns The names of the entry points defined by the module in \p File.
+static Expected<std::vector<std::string>>
 collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
   // The linked modules don't exist in a dry run, so nothing is known about
   // their entry points.
   if (DryRun)
-    return IGCAEntryPoints();
+    return std::vector<std::string>();
 
-  // Only the function declarations are needed to find the entry points, so
-  // the bodies are loaded only if needed.
+  // Only the function declarations are needed, so the bodies are not loaded.
   LLVMContext Context;
   SMDiagnostic Err;
   std::unique_ptr<Module> M = getLazyIRFileModule(File, Err, Context);
@@ -2942,33 +2931,38 @@ collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
     return createStringError("failed to load module '" + File +
                              "': " + Err.getMessage());
 
-  // The uses of specialization constants are in the function bodies.
-  if (checkModuleContainsSpecConsts(*M))
-    if (Error Err = M->materializeAll())
-      return std::move(Err);
-
-  IGCAEntryPoints EntryPoints;
+  std::vector<std::string> EntryPoints;
   for (const Function &F : *M)
     if (module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints))
-      EntryPoints.Names.push_back(F.getName().str());
-  SpecConstantsPass::collectNativeSpecConstantIDCounts(
-      *M, EntryPoints.SpecConstantIDCounts);
+      EntryPoints.push_back(F.getName().str());
   return EntryPoints;
 }
 
-/// Adds the specialization constants in \p From to \p Into, which map them to
-/// the number of numeric IDs they take. A specialization constant must take
-/// the same number of IDs everywhere.
-static Error mergeSpecConstantIDCounts(StringMap<unsigned> &Into,
-                                       const StringMap<unsigned> &From) {
-  for (const auto &[SymID, Count] : From) {
-    auto [It, Inserted] = Into.try_emplace(SymID, Count);
-    if (!Inserted && It->second != Count)
-      return createStringError("the specialization constant '" + SymID +
-                               "' takes " + Twine(Count) + " and " +
-                               Twine(It->second) +
-                               " numeric IDs in different device images");
-  }
+/// Adds the specialization constants used by the module in \p File to
+/// \p Counts, mapped to the number of numeric IDs they take, see
+/// SpecConstantsPass::collectNativeSpecConstantIDCounts.
+static Error collectSpecConstantIDCounts(StringRef File,
+                                         StringMap<unsigned> &Counts) {
+  // The linked modules don't exist in a dry run.
+  if (DryRun)
+    return Error::success();
+
+  LLVMContext Context;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = getLazyIRFileModule(File, Err, Context);
+  if (!M)
+    return createStringError("failed to load module '" + File +
+                             "': " + Err.getMessage());
+
+  // The declarations of the specialization constant intrinsics tell whether
+  // the module uses any. The calls to them are in the function bodies, which
+  // are loaded only then. The module is lowered to count the IDs and is then
+  // discarded.
+  if (!checkModuleContainsSpecConsts(*M))
+    return Error::success();
+  if (Error Err = M->materializeAll())
+    return Err;
+  SpecConstantsPass::collectNativeSpecConstantIDCounts(*M, Counts);
   return Error::success();
 }
 
@@ -3344,7 +3338,7 @@ Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
     ArrayRef<std::string> AOTDeviceArgs,
     function_ref<void(StringRef)> WrappedOutputCallback,
     StringRef IGCASlicesFile = "",
-    const SpecConstantIDRangeMapTy *IGCASpecConstantIDs = nullptr) {
+    const NativeSpecConstantIDMapTy *IGCASpecConstantIDs = nullptr) {
   const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
 
   SYCLBackendOptions BackendOpts = getSYCLBackendOptions(
@@ -4242,15 +4236,14 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                 .EmitOnlyKernelsAsEntryPoints;
         Target.LinkedModules = std::move(*LinkedModulesOrErr);
         for (StringRef File : Target.LinkedModules) {
-          Expected<sycl::IGCAEntryPoints> EntryPointsOrErr =
+          Expected<std::vector<std::string>> EntryPointsOrErr =
               sycl::collectEntryPoints(File,
                                        Target.EmitOnlyKernelsAsEntryPoints);
           if (!EntryPointsOrErr)
             return EntryPointsOrErr.takeError();
-          Target.EntryPoints.push_back(std::move(EntryPointsOrErr->Names));
-          if (Error Err = sycl::mergeSpecConstantIDCounts(
-                  Target.SpecConstantIDCounts,
-                  EntryPointsOrErr->SpecConstantIDCounts))
+          Target.EntryPoints.push_back(std::move(*EntryPointsOrErr));
+          if (Error Err = sycl::collectSpecConstantIDCounts(
+                  File, Target.SpecConstantIDCounts))
             return Err;
         }
 
@@ -4413,10 +4406,9 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     // every uber-module agree on them. The IDs are only read from here on.
     StringMap<unsigned> SpecConstantIDCounts;
     for (const sycl::IGCATarget &Target : IGCATargets)
-      if (Error Err = sycl::mergeSpecConstantIDCounts(
-              SpecConstantIDCounts, Target.SpecConstantIDCounts))
-        return std::move(Err);
-    const SpecConstantIDRangeMapTy SpecConstantIDs =
+      for (const auto &[SymID, Count] : Target.SpecConstantIDCounts)
+        SpecConstantIDCounts.try_emplace(SymID, Count);
+    const NativeSpecConstantIDMapTy SpecConstantIDs =
         SpecConstantsPass::assignNativeSpecConstantIDs(SpecConstantIDCounts);
 
     // sycl-post-link puts the entry points of different slices into different

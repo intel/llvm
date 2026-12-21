@@ -45,7 +45,7 @@ bool handleSpecializationConstants(
 ///
 /// \returns Boolean value indicating whether the lowering has changed \p M.
 bool lowerNativeSpecConstantsWithIDs(Module &M,
-                                     const SpecConstantIDRangeMapTy &IDs,
+                                     const NativeSpecConstantIDMapTy &IDs,
                                      util::PropertySetRegistry &Props);
 
 } // namespace sycl_post_link
