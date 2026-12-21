@@ -18,18 +18,20 @@
 // RUN: llvm-offload-binary -o %t/x.pack \
 // RUN:   --image=file=%t/a.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl \
 // RUN:   --image=file=%t/b.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
-// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
+// The linker wrapper passes the IDs to sycl-post-link in a file, which
+// --save-temps keeps.
+// RUN: mkdir -p %t/temps && cd %t/temps && \
+// RUN:   clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/x.pack -o %t/x.syclfb
+// RUN:   --save-temps %t/x.pack -o %t/x.syclfb
+// RUN: FileCheck %s --check-prefix=IDS --match-full-lines \
+// RUN:   < %t/temps/x.syclfb.igca.spec-const-ids.txt
+// IDS:      A 0
+// IDS-NEXT: B 2
+// IDS-NEXT: C 3
+// IDS-EMPTY:
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host \
 // RUN:   -foffload-include-binary %t/x.syclfb -emit-llvm %t/host.cpp -o - \
-// RUN:   | FileCheck %s
-// RUN: clang-linker-wrapper --no-sycl-rdc --emit-fatbin-only --ocloc-path=%t \
-// RUN:   --no-use-sycl-post-link-tool \
-// RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/x.pack -o %t/x-lib.syclfb
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host \
-// RUN:   -foffload-include-binary %t/x-lib.syclfb -emit-llvm %t/host.cpp -o - \
 // RUN:   | FileCheck %s
 
 // The properties of A and B: {ID, offset, size} per element.

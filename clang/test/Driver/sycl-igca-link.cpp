@@ -24,11 +24,11 @@
 /// names yet, so it is dropped.
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t-uh-a.o %t-uh-b.o -o a.out 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=SAME-DEVICES --implicit-check-not=-spec-const
+// RUN:   | FileCheck %s --check-prefix=SAME-DEVICES
 // SAME-DEVICES:      spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-a-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_A:[^ ]*\.bc]]
 // SAME-DEVICES-NEXT: spirv-to-ir-wrapper" {{[^ ]*}}.tmp-uh-b-spirv64-unknown-unknown-igca_30r.xe-mtl-h.xe-mtl-u-{{[^ ]*}}.bc -o [[UH_B:[^ ]*\.bc]]
 // SAME-DEVICES-NEXT: llvm-link" --suppress-warnings [[UH_A]] [[UH_B]] -o
-// SAME-DEVICES-NEXT: sycl-post-link"
+// SAME-DEVICES-NEXT: sycl-post-link"{{.*}} -spec-const=native
 // SAME-DEVICES-NEXT: llvm-spirv"
 // SAME-DEVICES-NEXT: ocloc" {{.*}}-device mtl-h,mtl-u {{.*}}
 // SAME-DEVICES-NEXT: offload-wrapper:

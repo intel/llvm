@@ -11,15 +11,13 @@
 // "xe-" prefix of the device names yet, so it is dropped. The compile-opts of
 // the image are given in the format of spir64_gen and are passed on as given.
 // Specialization constants are native, unlike for spir64_gen, because all
-// IGCA targets support them. The linker wrapper lowers them after
-// sycl-post-link to give them the same numeric IDs for all IGCA targets.
+// IGCA targets support them.
 // RUN: llvm-offload-binary -o %t/pvc.pack \
 // RUN:   "--image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_20ca,kind=sycl,code=xe-pvc,compile-opts=-device_options pvc -ze-intel-enable-auto-large-GRF-mode"
 // RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/pvc.pack -o %t/a.out 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=PVC --implicit-check-not=-spec-const
-// PVC: sycl-post-link"
+// RUN:   %t/pvc.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=PVC
+// PVC: sycl-post-link"{{.*}} -spec-const=native
 // PVC-NEXT: llvm-spirv"{{.*}} --spirv-igca-target=igca_20ca -o [[SPV:[^ ]*\.spv]]
 // PVC-NEXT: ocloc" -output_no_suffix -spirv_input -device pvc -device_options pvc -ze-intel-enable-auto-large-GRF-mode -output [[BIN:[^ ]*]] -file [[SPV]]{{$}}
 // PVC-NEXT: offload-wrapper: {{.*}} input: [[BIN]],
@@ -96,9 +94,8 @@
 // RUN:   --image=file=%t/kernel.bc,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
 // RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
-// RUN:   %t/spirv.pack -o %t/a.out 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=SPIRV --implicit-check-not=-spec-const
-// SPIRV: sycl-post-link"
+// RUN:   %t/spirv.pack -o %t/a.out 2>&1 | FileCheck %s --check-prefix=SPIRV
+// SPIRV: sycl-post-link"{{.*}} -spec-const=native
 // SPIRV-NOT: ocloc
 
 // The native binary of an IGCA target compiled ahead of time is concatenated
@@ -109,7 +106,7 @@
 // RUN: clang-linker-wrapper --dry-run --ocloc-path=%t \
 // RUN:   --host-triple=x86_64-unknown-linux-gnu --linker-path=/usr/bin/ld \
 // RUN:   %t/mixed.pack -o %t/a.out 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=MIXED --implicit-check-not=-spec-const
+// RUN:   | FileCheck %s --check-prefix=MIXED --implicit-check-not=-spec-const=emulation
 // MIXED-DAG: llvm-spirv"{{.*}} --spirv-igca-target=igca_20ca -o [[SPV0:[^ ]*\.spv]]
 // MIXED-DAG: ocloc" {{.*}}-device pvc -output [[BIN:[^ ]*]] -file [[SPV0]]{{$}}
 // MIXED-DAG: llvm-spirv"{{.*}} --spirv-igca-target=igca_30r -o [[SPV1:[^ ]*\.spv]]

@@ -42,11 +42,6 @@ computeModuleProperties(const Module &M, const EntryPointSet &EntryPoints,
                         bool AllowDeviceImageDependencies, int IdQueriesRange,
                         bool AllowSubGroupSizeDisagreement = false);
 
-/// Adds the properties of the specialization constants of \p M to \p PropSet:
-/// their numeric IDs and their default values, taken from the metadata which
-/// SpecConstantsPass emits.
-void addSpecConstantProperties(const Module &M, PropSetRegTy &PropSet);
-
 std::string computeModuleSymbolTable(const Module &M,
                                      const EntryPointSet &EntryPoints);
 

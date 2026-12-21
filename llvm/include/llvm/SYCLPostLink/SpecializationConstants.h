@@ -15,7 +15,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
-#include "llvm/Support/PropertySetIO.h"
+#include "llvm/Support/Error.h"
 
 #include <memory>
 #include <optional>
@@ -29,6 +29,8 @@ namespace sycl_post_link {
 /// If \p GenerateModuleDescWithDefaultSpecConsts is true, then a generation
 /// of new modules with specialization constants replaced by default values
 /// happens and the result is written in \p NewModuleDescs.
+/// In native mode, \p NativeIDs, if not null, gives the numeric IDs of the
+/// specialization constants, see SpecConstantsPass.
 ///
 /// \returns Boolean value indicating whether the lowering has changed the input
 /// modules.
@@ -37,16 +39,17 @@ bool handleSpecializationConstants(
     std::optional<SpecConstantsPass::HandlingMode> Mode,
     llvm::SmallVectorImpl<std::unique_ptr<module_split::ModuleDesc>>
         &NewModuleDescs,
-    bool GenerateModuleDescWithDefaultSpecConsts);
+    bool GenerateModuleDescWithDefaultSpecConsts,
+    const NativeSpecConstantIDMapTy *NativeIDs = nullptr);
 
-/// Lowers the specialization constants of \p M to native ones with the
-/// numeric IDs in \p IDs, which must hold every specialization constant of
-/// \p M, and adds their properties to \p Props.
-///
-/// \returns Boolean value indicating whether the lowering has changed \p M.
-bool lowerNativeSpecConstantsWithIDs(Module &M,
-                                     const NativeSpecConstantIDMapTy &IDs,
-                                     util::PropertySetRegistry &Props);
+/// Reads the numeric IDs of native specialization constants from \p File, which
+/// has a line '<symbolic ID> <first numeric ID>' for every specialization
+/// constant.
+Expected<NativeSpecConstantIDMapTy> readNativeSpecConstantIDs(StringRef File);
+
+/// Writes \p IDs to \p File in the format read by readNativeSpecConstantIDs.
+Error writeNativeSpecConstantIDs(StringRef File,
+                                 const NativeSpecConstantIDMapTy &IDs);
 
 } // namespace sycl_post_link
 } // namespace llvm

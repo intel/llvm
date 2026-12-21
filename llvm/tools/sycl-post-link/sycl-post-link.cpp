@@ -230,6 +230,14 @@ cl::opt<bool> DeviceGlobals{
     cl::desc("Lower and generate information about device global variables"),
     cl::cat(PostLinkCat)};
 
+cl::opt<std::string> SpecConstIDs{
+    "spec-const-ids",
+    cl::desc("File with the numeric IDs of native specialization constants, "
+             "one line '<symbolic ID> <first numeric ID>' for each of them. "
+             "Every specialization constant of the input must be in it. "
+             "Requires -spec-const=native."),
+    cl::value_desc("filename"), cl::cat(PostLinkCat)};
+
 cl::opt<bool> GenerateDeviceImageWithDefaultSpecConsts{
     "generate-device-image-default-spec-consts",
     cl::desc("Generate new device image(s) which is a copy of output images "
@@ -478,6 +486,10 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
     SCMode = SpecConstLower == SC_NATIVE_MODE
                  ? SpecConstantsPass::HandlingMode::native
                  : SpecConstantsPass::HandlingMode::emulation;
+  std::optional<NativeSpecConstantIDMapTy> NativeIDs;
+  if (!SpecConstIDs.empty())
+    NativeIDs = ExitOnErr(
+        llvm::sycl_post_link::readNativeSpecConstantIDs(SpecConstIDs));
 
   // It is important that we *DO NOT* preserve all the splits in memory at the
   // same time, because it leads to a huge RAM consumption by the tool on bigger
@@ -511,7 +523,8 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
         MMsWithDefaultSpecConsts;
     Modified |= llvm::sycl_post_link::handleSpecializationConstants(
         MMs, SCMode, MMsWithDefaultSpecConsts,
-        GenerateDeviceImageWithDefaultSpecConsts);
+        GenerateDeviceImageWithDefaultSpecConsts,
+        NativeIDs ? &*NativeIDs : nullptr);
 
     if (IROutputOnly) {
       if (SplitOccurred) {
@@ -701,6 +714,12 @@ int main(int argc, char **argv) {
   if (IROutputOnly && DoImportedSyms) {
     errs() << "error: -" << EmitImportedSymbols.ArgStr << " can't be used with"
            << " -" << IROutputOnly.ArgStr << "\n";
+    return 1;
+  }
+  if (SpecConstIDs.getNumOccurrences() > 0 &&
+      (!DoSpecConst || SpecConstLower != SC_NATIVE_MODE)) {
+    errs() << "error: -" << SpecConstIDs.ArgStr << " requires -"
+           << SpecConstLower.ArgStr << "=native\n";
     return 1;
   }
   if (IROutputOnly && DoGenerateDeviceImageWithDefaulValues) {
