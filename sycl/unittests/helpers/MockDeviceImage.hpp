@@ -526,16 +526,22 @@ inline MockProperty makeAspectsProp(const std::vector<sycl::aspect> &Aspects) {
   return {"aspects", ValData, SYCL_PROPERTY_TYPE_BYTE_ARRAY};
 }
 
+// Matches what the compiler emits: 64-bit values under the
+// reqd_work_group_size_uint64_t name. The legacy 32-bit reqd_work_group_size
+// property is ignored when __INTEL_PREVIEW_BREAKING_CHANGES is defined.
 inline MockProperty makeReqdWGSizeProp(const std::vector<int> &ReqdWGSize) {
   const size_t BYTES_FOR_SIZE = 8;
-  std::vector<char> ValData(BYTES_FOR_SIZE + ReqdWGSize.size() * sizeof(int));
+  std::vector<char> ValData(BYTES_FOR_SIZE +
+                            ReqdWGSize.size() * sizeof(uint64_t));
   uint64_t ValDataSize = ValData.size();
   std::memcpy(ValData.data(), &ValDataSize, sizeof(ValDataSize));
-  auto *ReqdWGSizePtr = reinterpret_cast<const unsigned char *>(&ReqdWGSize[0]);
-  std::uninitialized_copy(ReqdWGSizePtr,
-                          ReqdWGSizePtr + ReqdWGSize.size() * sizeof(int),
-                          ValData.data() + BYTES_FOR_SIZE);
-  return {"reqd_work_group_size", ValData, SYCL_PROPERTY_TYPE_BYTE_ARRAY};
+  for (size_t I = 0; I < ReqdWGSize.size(); ++I) {
+    uint64_t DimSize = static_cast<uint64_t>(ReqdWGSize[I]);
+    std::memcpy(ValData.data() + BYTES_FOR_SIZE + I * sizeof(uint64_t),
+                &DimSize, sizeof(DimSize));
+  }
+  return {"reqd_work_group_size_uint64_t", ValData,
+          SYCL_PROPERTY_TYPE_BYTE_ARRAY};
 }
 
 inline void
