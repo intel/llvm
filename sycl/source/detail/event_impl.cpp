@@ -203,9 +203,9 @@ event_impl::event_impl(HostEventState State, private_tag) : MState(State) {
 
 void event_impl::setQueue(queue_impl &Queue) {
   MQueue = Queue.weak_from_this();
-  // Inherit profiling from the queue only if not already enabled per-event,
-  // per-event profiling takes precedence over queue-level profiling.
-  MIsProfilingEnabled = MIsProfilingEnabled || Queue.MIsProfilingEnabled;
+  // Profiling availability belongs to each signal: it is not carried over from
+  // earlier signals.
+  MIsProfilingEnabled = MCreatedWithProfiling || Queue.MIsProfilingEnabled;
   // A signal with profiling reports its completion time for all timestamps.
   MProfilingTagEvent = MIsProfilingEnabled;
 }
