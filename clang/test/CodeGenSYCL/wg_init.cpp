@@ -3,8 +3,8 @@
 // This test checks that a local variable initialized within a
 // parallel_for_work_group scope is initialized as an UndefValue in addrspace(3)
 // in LLVM IR. It also checks that a private_memory variable stays a work-item
-// scope alloca, and that a variable of a type with the wg_scope attribute is
-// treated as a hierarchical work group local (no initializer).
+// scope alloca, and that a variable of a type with the wg_scope attribute has
+// work_group_static semantics: it is zero-initialized like a static object.
 
 #include "Inputs/sycl.hpp"
 

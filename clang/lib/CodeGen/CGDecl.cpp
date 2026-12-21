@@ -425,8 +425,8 @@ CodeGenFunction::AddInitializerToStaticVarDecl(const VarDecl &D,
   return GV;
 }
 
-void CodeGenFunction::EmitStaticVarDecl(
-    const VarDecl &D, llvm::GlobalValue::LinkageTypes Linkage) {
+void CodeGenFunction::EmitStaticVarDecl(const VarDecl &D,
+                                      llvm::GlobalValue::LinkageTypes Linkage) {
   // Check to see if we already have a global variable for this
   // declaration.  This can happen when double-emitting function
   // bodies, e.g. with complete and base constructors.

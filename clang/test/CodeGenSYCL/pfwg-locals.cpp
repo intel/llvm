@@ -75,6 +75,11 @@ NonTrivial makeNonTrivial() { return NonTrivial{}; }
 // CHECK: wg_leader:
 // CHECK: store i32 1, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E6Scalar to ptr addrspace(4)), align 4
 // CHECK: store i32 2, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E1P to ptr addrspace(4)), align 4
+// An array is initialized element by element in local memory.
+// CHECK: store i32 5, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E3Arr to ptr addrspace(4)), align 4
+// CHECK-NEXT: store i32 6, ptr addrspace(4) getelementptr inbounds nuw (i8, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E3Arr to ptr addrspace(4)), i64 4), align 4
+// CHECK-NEXT: store i32 7, ptr addrspace(4) getelementptr inbounds nuw (i8, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E3Arr to ptr addrspace(4)), i64 8), align 4
+// CHECK-NEXT: store i32 8, ptr addrspace(4) getelementptr inbounds nuw (i8, ptr addrspace(4) addrspacecast (ptr addrspace(3) @{{.*}}E3Arr to ptr addrspace(4)), i64 12), align 4
 // CHECK: call spir_func void @_ZN4sycl14private_memoryI10NonTrivialLi1EEC1ERKNS_3_V15groupILi1EEE(ptr addrspace(4) {{.*}}%PM.ascast,
 // The lifetime extended temporary is an alloca of the leader. Only the
 // reference bound to it is in local memory.
@@ -102,15 +107,18 @@ int main() {
           int Scalar = 1;
           // GLOBAL-DAG: @{{.*}}E1P = internal addrspace(3) global %struct.Pod undef, align 4
           Pod P{2};
+          // GLOBAL-DAG: @{{.*}}E3Arr = internal addrspace(3) global [4 x i32] undef, align 4
+          int Arr[4] = {5, 6, 7, 8};
           sycl::private_memory<NonTrivial> PM(G);
           // GLOBAL-DAG: @{{.*}}E3Ext = internal addrspace(3) global ptr addrspace(4) undef, align 8
           const NonTrivial &Ext = makeNonTrivial();
           makeNonTrivial();
           (void)Captured;
           // A work_group_static object declared without the static keyword at
-          // work group scope is initialized with undef. Outside of
-          // parallel_for_work_group it is zero-initialized like a static object
-          // (see work_group_static.cpp).
+          // work group scope is not treated as a hoisted automatic variable:
+          // like outside of parallel_for_work_group (see
+          // work_group_static.cpp), it is zero-initialized like a static object
+          // and is not initialized or destroyed when the scope is entered.
           // GLOBAL-DAG: @{{.*}}E3WGS = internal addrspace(3) global %class.work_group_static zeroinitializer, align 4
           work_group_static<int> WGS;
           // GLOBAL-DAG: @{{.*}}E9StaticWGS = internal addrspace(3) global %class.work_group_static zeroinitializer, align 4

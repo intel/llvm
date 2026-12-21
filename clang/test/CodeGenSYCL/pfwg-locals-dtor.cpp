@@ -24,6 +24,11 @@
 
 #include "sycl.hpp"
 
+// NonTrivial is captured by the KernelCapture kernel below. A type with a
+// non-trivial destructor is only a legal kernel parameter if it is declared
+// device copyable, so real code would need a specialization of
+// sycl::is_device_copyable for it. It is omitted because the compiler does not
+// check it and the mock sycl.hpp does not provide is_device_copyable.
 struct NonTrivial {
   int I;
   ~NonTrivial() {}
@@ -87,6 +92,13 @@ int main() {
           G.parallel_for_work_item();
         });
   });
+  Q.submit([&](sycl::handler &CGH) {
+    CGH.parallel_for_work_group<class KernelArray>(
+        sycl::range<1>{1}, sycl::range<1>{1}, [=](sycl::group<1> G) {
+          // GLOBAL-DAG: @{{.*}}E5NTArr = internal addrspace(3) global [2 x %struct.NonTrivial] undef, align 4
+          NonTrivial NTArr[2];
+        });
+  });
   return 0;
 }
 
@@ -123,3 +135,26 @@ int main() {
 // CHECK-NOT: call spir_func void @_Z22__spirv_ControlBarrieriii(
 // CHECK: call spir_func void @_ZZZ4mainENKUlRN4sycl3_V17handlerEE1_clES2_ENUlNS0_5groupILi1EEEE_D1Ev(ptr addrspace(4) {{.*}}@[[KOBJ]]
 // CHECK-NEXT: ret void
+
+// The elements of an array are destroyed in reverse order by a loop. Every
+// iteration destroys one element on the work group leader, between barriers,
+// and the loop state is shared with the other work items through local memory.
+// CHECK-LABEL: define internal spir_func void @_ZZZ4mainENKUlRN4sycl3_V17handlerEE2_clES2_ENKUlNS0_5groupILi1EEEE_clES5_(
+// CHECK-SAME: !work_group_scope
+// CHECK: arraydestroy.body:
+// CHECK-NEXT: %arraydestroy.elementPast = phi ptr addrspace(4) [ getelementptr inbounds nuw (i8, ptr addrspace(4) addrspacecast (ptr addrspace(3) @[[NTARR:_ZZZZ4mainENKUlRN4sycl3_V17handlerEE2_clES2_ENKUlNS0_5groupILi1EEEE_clES5_E5NTArr]] to ptr addrspace(4)), i64 8), %wg_cf ], [ %wg_val_arraydestroy.element, %[[CF:wg_cf[0-9]+]] ]
+// CHECK: call spir_func void @_Z22__spirv_ControlBarrieriii(
+// CHECK-NEXT: %[[CMP:cmpz[0-9]+]] = icmp eq i64
+// CHECK-NEXT: br i1 %[[CMP]], label %[[LEADER:wg_leader[0-9]+]], label %[[CF]]
+// CHECK: [[LEADER]]:
+// CHECK-NEXT: %arraydestroy.element = getelementptr inbounds %struct.NonTrivial, ptr addrspace(4) %arraydestroy.elementPast, i64 -1
+// CHECK-NEXT: store ptr addrspace(4) %arraydestroy.element, ptr addrspace(3) @[[ELEM:.*WG_arraydestroy.element]], align 8
+// CHECK-NEXT: call spir_func void @_ZN10NonTrivialD1Ev(ptr addrspace(4) {{.*}}%arraydestroy.element)
+// CHECK-NEXT: %arraydestroy.done = icmp eq ptr addrspace(4) %arraydestroy.element, addrspacecast (ptr addrspace(3) @[[NTARR]] to ptr addrspace(4))
+// CHECK-NEXT: store i1 %arraydestroy.done, ptr addrspace(3) @[[DONE:.*WG_arraydestroy.done]], align 1
+// CHECK-NEXT: br label %[[CF]]
+// CHECK: [[CF]]:
+// CHECK-NEXT: call spir_func void @_Z22__spirv_ControlBarrieriii(
+// CHECK-NEXT: %wg_val_arraydestroy.done = load i1, ptr addrspace(3) @[[DONE]], align 1
+// CHECK-NEXT: %wg_val_arraydestroy.element = load ptr addrspace(4), ptr addrspace(3) @[[ELEM]], align 8
+// CHECK-NEXT: br i1 %wg_val_arraydestroy.done, label %{{arraydestroy.done[0-9]*}}, label %arraydestroy.body
