@@ -1862,11 +1862,12 @@ getDefaultSYCLDeviceLibNames(const llvm::Triple &Triple, const ArgList &Args,
       Libs.push_back(SanitizerLib);
   }
 
-  // As in the driver, the compiler-rt builtins are for spirv64 only.
+  // As in the driver (SYCLToolChain::getDeviceLibs), libc, libm and the
+  // compiler-rt builtins are linked into 64-bit SPIR/SPIR-V device code, i.e.
+  // spir64* and spirv64. They are built for spirv64-unknown-unknown only.
   if (LibOpts.OffloadLib && Triple.isArch64Bit())
-    Libs.push_back("libc.bc");
-  if (LibOpts.OffloadLib && Triple.getArch() == llvm::Triple::spirv64)
-    Libs.push_back("libclang_rt.builtins.bc");
+    llvm::append_range(Libs, ArrayRef<StringRef>{"libc.bc", "libm.bc",
+                                                 "libclang_rt.builtins.bc"});
 
   return Libs;
 }
