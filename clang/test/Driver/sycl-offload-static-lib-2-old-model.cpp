@@ -168,6 +168,20 @@
 
 /// ###########################################################################
 
+/// The host dependencies link must ignore unresolved symbols even if the user
+/// asks for them to be reported, e.g. the __sycl_registerlib_<unique_identifier>
+/// functions are only defined later by clang-offload-wrapper. The final link
+/// still reports them.
+// RUN: touch %t_lib.a
+// RUN: %clangxx -target x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver %t_lib.a -shared -Wl,--no-undefined -Xlinker -z -Xlinker defs -o output_name -### %s 2>&1 \
+// RUN:   | FileCheck %s -check-prefix=STATIC_LIB_SRC_NO_UNDEF
+// STATIC_LIB_SRC_NO_UNDEF: ld{{(.exe)?}}" {{.*}} "-o" "[[HOSTEXE:.+\.out]]" {{.*}}"--no-undefined" "-z" "defs" {{.*}}"--unresolved-symbols=ignore-all"
+// STATIC_LIB_SRC_NO_UNDEF: clang-offload-deps{{.*}} "[[HOSTEXE]]"
+// STATIC_LIB_SRC_NO_UNDEF: ld{{(.exe)?}}" {{.*}} "-o" "output_name"
+// STATIC_LIB_SRC_NO_UNDEF-NOT: "--unresolved-symbols=ignore-all"
+
+/// ###########################################################################
+
 // RUN: touch %t_lib.a
 // RUN: %clangxx -target x86_64-unknown-linux-gnu -fsycl --no-offload-new-driver %t_lib.a -o output_name -lstdc++ -z relro -### %s 2>&1 \
 // RUN:   | FileCheck %s -check-prefix=STATIC_LIB_SRC3 -DBUNDLE_TRIPLE=sycl-spir64-unknown-unknown
