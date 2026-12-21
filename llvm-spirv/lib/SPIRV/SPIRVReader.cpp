@@ -1467,6 +1467,35 @@ void SPIRVToLLVM::transGeneratorMD() {
       .done();
 }
 
+// Exposes module-scope TargetArchitecture as named metadata; always all
+// four operands, with Specifiers 0 if the instruction omitted it.
+void SPIRVToLLVM::transIGCATargetArchitectureMD() {
+  SPIRVExtInst *BC = BM->getIGCATargetArchitecture();
+  if (!BC)
+    return;
+  std::vector<SPIRVWord> Args = BC->getArguments();
+  if (Args.size() != 3 && Args.size() != 4) {
+    LLVM_DEBUG(dbgs() << "TargetArchitecture has an unexpected operand "
+                         "count; ignoring.\n");
+    return;
+  }
+  SmallVector<Metadata *, 4> Ops;
+  for (SPIRVWord ArgId : Args) {
+    auto *CI = dyn_cast<ConstantInt>(
+        transValue(BC->getModule()->get<SPIRVValue>(ArgId), nullptr, nullptr));
+    if (!CI || CI->getBitWidth() != 32) {
+      LLVM_DEBUG(dbgs() << "TargetArchitecture has a non-i32 operand; "
+                           "ignoring.\n");
+      return;
+    }
+    Ops.push_back(ConstantAsMetadata::get(CI));
+  }
+  if (Ops.size() == 3)
+    Ops.push_back(ConstantAsMetadata::get(getUInt32(M, 0)));
+  M->getOrInsertNamedMetadata(kSPIRVMD::IGCATargetArchitecture)
+      ->addOperand(MDNode::get(*Context, Ops));
+}
+
 Value *SPIRVToLLVM::oclTransConstantSampler(SPIRV::SPIRVConstantSampler *BCS,
                                             BasicBlock *BB) {
   auto *SamplerT = getSPIRVType(OpTypeSampler, true);
@@ -2984,6 +3013,9 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
       // Non-semantic instruction sets unknown to the translator are
       // silently skipped.
       return mapValue(BV, nullptr);
+    case SPIRVEIS_NonSemantic_IGCA:
+      // The spec leaves one inside a function undefined; skip, don't abort.
+      return mapValue(BV, nullptr);
     default:
       llvm_unreachable("Unknown extended instruction set!");
     }
@@ -4384,6 +4416,7 @@ bool SPIRVToLLVM::translate() {
   if (!transSourceExtension())
     return false;
   transGeneratorMD();
+  transIGCATargetArchitectureMD();
   if (!lowerBuiltins(BM, M))
     return false;
   if (BM->getDesiredBIsRepresentation() == BIsRepresentation::SPIRVFriendlyIR) {

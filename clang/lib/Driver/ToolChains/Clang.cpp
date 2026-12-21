@@ -10694,6 +10694,24 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs, ArrayRef<InputInfo>(), Output));
 }
 
+/// Returns the triple that the SYCL device code for \p TC and \p Arch is
+/// unbundled with.
+static std::string getSYCLUnbundleTriple(Compilation &C, const ToolChain &TC,
+                                         BoundArch Arch,
+                                         const ArgList &TCArgs) {
+  // When -fsycl-force-target is used, this value overrides the expected
+  // output type we are unbundling.
+  if (const Arg *A = TCArgs.getLastArg(options::OPT_fsycl_force_target_EQ))
+    return C.getDriver().getSYCLDeviceTriple(A->getValue()).normalize();
+  return llvm::Triple(TC.ComputeEffectiveClangTriple(TCArgs, Arch)).normalize();
+}
+
+/// Returns the arch, if any, that device code for \p Arch is bundled with.
+static StringRef getBundleArch(BoundArch Arch, const ArgList &TCArgs) {
+  return TCArgs.hasArg(options::OPT_fno_bundle_offload_arch) ? ""
+                                                             : Arch.ArchName;
+}
+
 void OffloadBundler::ConstructJobMultipleOutputs(
     Compilation &C, const JobAction &JA, const InputInfoList &Outputs,
     const InputInfoList &Inputs, const llvm::opt::ArgList &TCArgs,
@@ -10757,14 +10775,9 @@ void OffloadBundler::ConstructJobMultipleOutputs(
       Triples += ',';
     Triples += Action::GetOffloadKindName(Dep.DependentOffloadKind);
     Triples += '-';
-    // When -fsycl-force-target is used, this value overrides the expected
-    // output type we are unbundling.
-    if (Dep.DependentOffloadKind == Action::OFK_SYCL &&
-        TCArgs.hasArg(options::OPT_fsycl_force_target_EQ)) {
-      StringRef Val(
-          TCArgs.getLastArg(options::OPT_fsycl_force_target_EQ)->getValue());
-      llvm::Triple TT(C.getDriver().getSYCLDeviceTriple(Val));
-      Triples += TT.normalize();
+    if (Dep.DependentOffloadKind == Action::OFK_SYCL) {
+      Triples += getSYCLUnbundleTriple(C, *Dep.DependentToolChain,
+                                       Dep.DependentBoundArch, TCArgs);
     } else {
       // Use of the 4-field triple will be done for HIP only, with other
       // offload targets not being modified.
@@ -10780,8 +10793,7 @@ void OffloadBundler::ConstructJobMultipleOutputs(
                        .normalize();
     }
     if (Dep.DependentOffloadKind != Action::OFK_Host &&
-        !Dep.DependentBoundArch.empty() &&
-        !TCArgs.hasArg(options::OPT_fno_bundle_offload_arch)) {
+        !getBundleArch(Dep.DependentBoundArch, TCArgs).empty()) {
       Triples += '-';
       Triples += Dep.DependentBoundArch.ArchName;
     }
@@ -10911,6 +10923,45 @@ static void addRunTimeWrapperOpts(Compilation &C,
   }
 }
 
+/// Pass the host objects and archives so the wrapper can define the
+/// __sycl_registerlib_<unique_identifier> functions they may reference. Each is
+/// passed with the triples and archs in \p Targets that the SYCL device code
+/// being wrapped was unbundled with, so the wrapper only defines the functions
+/// of objects with device code for them.
+static void
+addSYCLHostInputs(Compilation &C,
+                  ArrayRef<std::pair<std::string, StringRef>> Targets,
+                  ArgStringList &CmdArgs) {
+  // The wrapper also runs when compiling, e.g. with -c -fno-sycl-rdc. Host
+  // files are only passed when it is part of a link.
+  if (C.getDriver().getFinalPhase(C.getArgs()) != phases::Link)
+    return;
+  llvm::SmallSetVector<StringRef, 4> Files;
+  for (const Command &Cmd : C.getJobs()) {
+    const Action &A = Cmd.getSource();
+    if (isa<OffloadUnbundlingJobAction>(A)) {
+      // We can't check for SYCL, archive unbundling actions don't have it as a
+      // host offload kind. Passing other inputs is fine: the wrapper only
+      // defines functions that objects reference, and skips objects whose SYCL
+      // device code is only for other targets.
+      assert(A.getInputs().size() == 1 &&
+             "Unbundling action expected to have a single input");
+      if (const auto *IA = dyn_cast<InputAction>(A.getInputs().front()))
+        Files.insert(IA->getInputArg().getValue());
+    } else if (isa<AssembleJobAction>(A) &&
+               A.isHostOffloading(Action::OFK_SYCL)) {
+      Files.insert_range(Cmd.getOutputFilenames());
+    }
+  }
+  for (const auto &[Triple, Arch] : Targets) {
+    CmdArgs.push_back(C.getArgs().MakeArgString("-target=" + Triple));
+    if (!Arch.empty())
+      CmdArgs.push_back(C.getArgs().MakeArgString("-arch=" + Arch));
+    for (StringRef File : Files)
+      CmdArgs.append({"-kind=host", C.getArgs().MakeArgString(File)});
+  }
+}
+
 void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
                                   const InputInfo &Output,
                                   const InputInfoList &Inputs,
@@ -11015,9 +11066,14 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       // Input files are passed via the batch job file table.
       WrapperArgs.push_back(C.getArgs().MakeArgString("-batch"));
     WrapperArgs.push_back(C.getArgs().MakeArgString(I.getFilename()));
+    BoundArch Arch = JA.getOffloadingArch();
+    addSYCLHostInputs(C,
+                      {{getSYCLUnbundleTriple(C, getToolChain(), Arch, TCArgs),
+                        getBundleArch(Arch, TCArgs)}},
+                      WrapperArgs);
 
     auto Cmd = std::make_unique<Command>(
-        JA, *this, ResponseFileSupport::None(),
+        JA, *this, ResponseFileSupport::AtFileUTF8(),
         TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
         WrapperArgs, ArrayRef<InputInfo>{});
     C.addCommand(std::move(Cmd));
@@ -11071,6 +11127,7 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     addCLIOptions(CmdArgs);
 
   // Add offload targets and inputs.
+  SmallVector<std::pair<std::string, StringRef>, 2> SYCLTargets;
   for (unsigned I = 0; I < Inputs.size(); ++I) {
     // Get input's Offload Kind and ToolChain.
     const auto *OA = cast<OffloadAction>(JA.getInputs()[I]);
@@ -11078,9 +11135,12 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
            "Expected one device dependence!");
     Action::OffloadKind DeviceKind = Action::OFK_None;
     const ToolChain *DeviceTC = nullptr;
-    OA->doOnEachDependence([&](Action *A, const ToolChain *TC, BoundArch) {
+    OA->doOnEachDependence([&](Action *A, const ToolChain *TC, BoundArch Arch) {
       DeviceKind = A->getOffloadingDeviceKind();
       DeviceTC = TC;
+      if (DeviceKind == Action::OFK_SYCL)
+        SYCLTargets.push_back({getSYCLUnbundleTriple(C, *TC, Arch, TCArgs),
+                               getBundleArch(Arch, TCArgs)});
     });
 
     // And add it to the offload targets.
@@ -11103,9 +11163,10 @@ void OffloadWrapper::ConstructJob(Compilation &C, const JobAction &JA,
     assert(Inputs[I].isFilename() && "Invalid input.");
     CmdArgs.push_back(TCArgs.MakeArgString(Inputs[I].getFilename()));
   }
+  addSYCLHostInputs(C, SYCLTargets, CmdArgs);
 
   C.addCommand(std::make_unique<Command>(
-      JA, *this, ResponseFileSupport::None(),
+      JA, *this, ResponseFileSupport::AtFileUTF8(),
       TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
       CmdArgs, Inputs));
 }
@@ -11593,6 +11654,12 @@ void SPIRVTranslator::ConstructJob(Compilation &C, const JobAction &JA,
     } else {
       getNonTripleBasedSPIRVTransOpts(C, TCArgs, TranslatorArgs);
       getTripleBasedSPIRVTransOpts(C, TCArgs, Triple, Arch, TranslatorArgs);
+      // Pass an IGCA target (e.g. "igca_60r") on so llvm-spirv can record the
+      // target architecture. Keep in sync with runLLVMToSPIRVTranslation in
+      // clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp.
+      if (Arch.starts_with("igca_"))
+        TranslatorArgs.push_back(
+            TCArgs.MakeArgString("--spirv-igca-target=" + Arch));
       // Handle -Xspirv-translator
       TC.TranslateTargetOpt(
           Triple, TCArgs, TranslatorArgs, options::OPT_Xspirv_translator,
@@ -12573,6 +12640,34 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       DeviceLibDir = llvm::sys::path::parent_path(*FullLibName);
     CmdArgs.push_back(Args.MakeArgString(
         Twine("-sycl-device-library-location=") + DeviceLibDir));
+
+    // SPIR/SPIR-V device code that was not linked with the default device
+    // libraries at compile time (old offloading model) is linked with them by
+    // clang-linker-wrapper. The options below select and locate them, whatever
+    // the SYCL targets of this link are.
+    if (!Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                      true))
+      CmdArgs.push_back("--sycl-no-offloadlib");
+    if (!Args.hasFlag(options::OPT_fsycl_instrument_device_code,
+                      options::OPT_fno_sycl_instrument_device_code, true))
+      CmdArgs.push_back("--sycl-no-instrument-device-code");
+    // The untranslated arguments still hold -Xarch_device, which is dropped
+    // from the host arguments of this job.
+    StringRef SanitizerKind = SYCL::getDeviceSanitizerKind(C.getInputArgs());
+    if (!SanitizerKind.empty())
+      CmdArgs.push_back(Args.MakeArgString(Twine("--sycl-device-sanitizer=") +
+                                           SanitizerKind));
+
+    // Both libraries are only built for spirv64-unknown-unknown.
+    SmallString<128> CompilerRTDir(D.ResourceDir);
+    llvm::sys::path::append(CompilerRTDir, "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(CompilerRTDir))
+      CmdArgs.push_back(
+          Args.MakeArgString(Twine("-sycl-compiler-rt-dir=") + CompilerRTDir));
+    SmallString<128> LibcDir(D.Dir);
+    llvm::sys::path::append(LibcDir, "..", "lib", "spirv64-unknown-unknown");
+    if (llvm::sys::fs::exists(LibcDir))
+      CmdArgs.push_back(Args.MakeArgString(Twine("-sycl-libc-dir=") + LibcDir));
 
     if (C.getDriver().isSaveOffloadCodeEnabled()) {
       SmallString<128> DumpDir;

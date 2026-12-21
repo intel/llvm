@@ -1275,11 +1275,33 @@ struct NDRangeReduction<
     size_t NWorkGroups = NDRange.get_group_range().size();
 
     auto Out = Redu.getUserRedVarAccess(CGH);
+    bool IsUpdateOfUserVar = !Redu.initializeToIdentity();
+
+    // A single work-group writes the final result itself, so it needs neither
+    // the partial sums nor the counter of finished work-groups.
+    if (NWorkGroups == 1) {
+      using Name = __sycl_reduction_kernel<
+          reduction::MainKrn, KernelName,
+          reduction::strategy::group_reduce_and_last_wg_detection,
+          KernelOneWGTag>;
+      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<1> NDId) {
+        typename Reduction::reducer_type Reducer;
+        KernelFunc(NDId, Reducer);
+
+        typename Reduction::binary_operation BOp;
+        for (size_t E = 0; E < NElements; ++E) {
+          auto &RedElem = *getReducerAccess(Reducer).getElement(E);
+          RedElem = reduce_over_group(NDId.get_group(), RedElem, BOp);
+          if (NDId.get_local_id(0) == 0)
+            Out[E] = IsUpdateOfUserVar ? BOp(RedElem, Out[E]) : RedElem;
+        }
+      });
+      return;
+    }
 
     auto &PartialSumsBuf = Redu.getTempBuffer(NWorkGroups * NElements, CGH);
     accessor PartialSums(PartialSumsBuf, CGH, sycl::read_write, sycl::no_init);
 
-    bool IsUpdateOfUserVar = !Redu.initializeToIdentity();
     auto Rest = [&](auto NWorkGroupsFinished) {
       local_accessor<int, 1> DoReducePartialSumsInLastWG{1, CGH};
 
@@ -1302,23 +1324,9 @@ struct NDRangeReduction<
         for (size_t E = 0; E < NElements; ++E) {
           auto &RedElem = *getReducerAccess(Reducer).getElement(E);
           RedElem = reduce_over_group(Group, RedElem, BOp);
-          if (LID == 0) {
-            if (NWorkGroups == 1) {
-              // Can avoid using partial sum and write the final result
-              // immediately.
-              if (IsUpdateOfUserVar)
-                RedElem = BOp(RedElem, Out[E]);
-              Out[E] = RedElem;
-            } else {
-              PartialSums[NDId.get_group_linear_id() * NElements + E] =
-                  *getReducerAccess(Reducer).getElement(E);
-            }
-          }
+          if (LID == 0)
+            PartialSums[NDId.get_group_linear_id() * NElements + E] = RedElem;
         }
-
-        if (NWorkGroups == 1)
-          // We're done.
-          return;
 
         // Signal this work-group has finished after all values are reduced. We
         // had an implicit work-group barrier in reduce_over_group and all the

@@ -90,7 +90,7 @@ even before the primary kernel completes.
 Work-items in the dependent kernel may do some work that does not require the
 results from the primary kernel.
 However, each work-item in the dependent kernel must eventually call
-`wait_for_primary_kernel`, which blocks execution until the primary kernel
+`group_wait_for_primary_kernel`, which blocks execution until the primary kernel
 completes.
 Once these calls unblock, each work-item in the dependent kernel can use
 data that was written to memory from the primary kernel.
@@ -108,7 +108,7 @@ syclex::launch_config cfg{
 
 syclex::nd_launch(q, cfg, [=](sycl::nd_item<1> it) {
   // prolog of dependent kernel, potentially overlapped with primary kernel
-  syclex::wait_for_primary_kernel();
+  syclex::group_wait_for_primary_kernel(it->get_group());
   // use results from primary kernel
 });
 ----
@@ -164,9 +164,9 @@ this extension.
 
 '''
 
-=== New functions for programmatic kernel dependencies
+=== New group function for programmatic kernel dependencies
 
-This extension adds a new function which can be called in device code to
+This extension adds a new group function which can be called in device code to
 implement programmatic dependencies between a primary kernel and its dependent
 kernel(s).
 
@@ -187,11 +187,11 @@ document.
 In all forms of programmatic dependency, the dependent kernels may be launched
 even before the primary kernel completes.
 Therefore, each work-item in the dependent kernels must call
-`wait_for_primary_kernel`, which causes the work-item to block until the primary
-kernel completes.
+`group_wait_for_primary_kernel`, which causes the work-item to block until the
+primary kernel completes.
 As a result, code in the primary kernel may overlap execution with the code in
-the dependent kernels that precede their calls to `wait_for_primary_kernel` (the
-dependent kernels' prolog).
+the dependent kernels that precede their calls to
+`group_wait_for_primary_kernel` (the dependent kernels' prolog).
 Although this overlap is possible, there is no guarantee that code overlaps in
 this manner.
 
@@ -201,24 +201,35 @@ this manner.
 ----
 namespace sycl::ext::oneapi::experimental {
 
-void wait_for_primary_kernel();
+template<typename Group>
+void group_wait_for_primary_kernel(Group g);
 
 }
 ----
 
 _Preconditions_: The function is called from device code.
 
+_Constraints:_ `Group` is either `group` or `khr::work_group` (if the
+implementation supports sycl_khr_group_interface from section F.3 of the core
+SYCL specification).
+
 _Effects:_ Blocks the calling work-item until the primary kernel completes.
 
 _Synchronization:_ The completion of the primary kernel strongly happens before
 the return from the call to this function.
 
-_Remarks:_ A kernel may call this function even if it is launched without any
-properties that enable programmatic dependencies.
-When this happens, calls to `wait_for_primary_kernel` have no effect.
+_Remarks:_ This is a group function as defined in section 4.17.2 of the core
+SYCL specification.
+Therefore, it has all the restrictions and guarantees of group functions,
+including the restriction that all work-items in the group must call this
+function in converged control flow.
+
+A kernel may call this function even if it is launched without any properties
+that enable programmatic dependencies.
+When this happens, calls to `group_wait_for_primary_kernel` have no effect.
 
 A kernel may call this function even when there is no primary kernel.
-When this happens, calls to `wait_for_primary_kernel` have no effect.
+When this happens, calls to `group_wait_for_primary_kernel` have no effect.
 
 This function is an optional kernel feature as defined by section 5.7 of the
 core SYCL specification.
@@ -238,7 +249,7 @@ consecutively to the same in-order queue.
 The first kernel is the primary kernel and the second is the dependent kernel.
 When programmatic serialization is used, the dependent kernel may launch even
 before the primary kernel completes, and the two kernels synchronize via
-`wait_for_primary_kernel`.
+`group_wait_for_primary_kernel`.
 
 In order to use this type of programmatic dependency, the primary kernel does
 not need to be launched with any special property.
@@ -286,7 +297,7 @@ A kernel can be launched with this property set to true on queue _Q_, even if
 the previous command on _Q_ is not a kernel, or if there is no previous command
 on _Q_.
 In this case, the property has no effect.
-There is no primary kernel, and calls to `wait_for_primary_kernel` in this
+There is no primary kernel, and calls to `group_wait_for_primary_kernel` in this
 kernel have no effect.
 
 '''
@@ -297,7 +308,7 @@ Kernels that use programmatic dependencies may also have regular event
 dependencies (e.g. specified via `handler::depends_on`).
 In such a case, the kernel is not launched until after its regular dependencies
 are satisfied.
-Once the kernel is launched, calls to `wait_for_primary_kernel` behave as
+Once the kernel is launched, calls to `group_wait_for_primary_kernel` behave as
 described above.
 
 
@@ -327,13 +338,13 @@ int main() {
   });
 
   // Launch the second kernel in the programmatic serialization pair.
-  // Each work-item calls "wait_for_primary_kernel" to wait for the first kernel to
-  // complete and for data it has written to be visible.
+  // Each work-item calls "group_wait_for_primary_kernel" to wait for the first
+  // kernel to complete and for data it has written to be visible.
   syclex::launch_config cfg{ndr,
                             syclex::properties{syclex::programmatic_serialization{}}};
   syclex::nd_launch(q, cfg, [=](sycl::nd_item<1> it) {
     // ... potentially overlapped with first kernel
-    syclex::wait_for_primary_kernel();
+    syclex::group_wait_for_primary_kernel(it->get_group());
     // use results from first kernel
   });
 }
@@ -359,7 +370,7 @@ void primary(/*args*/) {
 SYCL_EXT_ONEAPI_FUNCTION_PROPERTY((syclex::nd_range_kernel<1>))
 void dependent(/*args*/) {
   // ... potentially overlapped with first kernel
-  syclex::wait_for_primary_kernel();
+  syclex::group_wait_for_primary_kernel(sycl::khr::this_group());
   // use results from first kernel
 }
 

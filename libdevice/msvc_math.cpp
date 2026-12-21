@@ -6,9 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-#if defined(__SPIR__) || defined(__SPIRV__)
-
 #include "device.h"
+
+#ifdef __LIBDEVICE_TARGET_SUPPORT
+
 #include <math.h>
 union _Fval { // pun floating type as integer array
   unsigned short _Sh[8];
@@ -580,4 +581,4 @@ double _Sinh(double x, double y) { // compute y * sinh(x), |y| <= 1
     return neg ? -x : x;
   }
 }
-#endif // __SPIR__ || __SPIRV__
+#endif // __LIBDEVICE_TARGET_SUPPORT
