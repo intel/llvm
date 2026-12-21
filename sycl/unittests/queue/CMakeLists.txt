@@ -12,4 +12,5 @@ add_sycl_unittest(QueueTests OBJECT
   KhrUSMProperties.cpp
   Properties.cpp
   Barrier.cpp
+  NonUniformWorkGroups.cpp
 )

@@ -3,6 +3,9 @@
 // REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-nvidia-compute-only
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
+
 // DG2 accesses imported textures as if they were uncompressed.
 // XFAIL: windows && run-mode && gpu-intel-dg2
 // XFAIL-TRACKER: GSD-13691

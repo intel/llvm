@@ -1,6 +1,6 @@
 // REQUIRES: aspect-ext_oneapi_device_wait, aspect-ext_oneapi_limited_graph
 
-// RUN: %{build} -o %t.out
+// RUN: %{build} -o %t.out %threads_lib
 // The test needs a host task thread pool of exactly two threads: one for the
 // host task that stays blocked, and one for everything else, in order.
 // RUN: env SYCL_QUEUE_THREAD_POOL_SIZE=2 %{run} %t.out

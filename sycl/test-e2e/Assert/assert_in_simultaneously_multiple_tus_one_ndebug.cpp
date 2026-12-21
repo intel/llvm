@@ -17,6 +17,9 @@
 // XFAIL: (opencl && gpu)
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364
 
+// UNSUPPORTED: level_zero && gpu
+// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/24228
+
 // RUN: %{build} %cxx_std_optionc++20 -DDEFINE_NDEBUG_INFILE2 \
 // RUN: %S/assert_in_simultaneously_multiple_tus.cpp %S/Inputs/kernels_in_file2.cpp -o %t.out %threads_lib
 // RUN: %if cpu %{ %{run} %t.out &> %t.cpu.txt ; \

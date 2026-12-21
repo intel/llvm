@@ -187,6 +187,35 @@ TEST_F(CommandGraphTest, UpdateRangeErrors) {
       nd_range<3>{range<3>{8, 8, 8}, range<3>{8, 8, 8}}));
 }
 
+TEST_F(CommandGraphTest, UpdateNonUniformNDRangeError) {
+  // SYCL 2020 only supports uniform work-groups, so updating a kernel node
+  // with an nd_range whose global size is not evenly divisible by its local
+  // size must throw errc::nd_range and leave the node unchanged.
+  auto Node = Graph.add([&](sycl::handler &cgh) {
+    cgh.parallel_for<TestKernel>(nd_range<2>{{128, 128}, {32, 32}},
+                                 [](nd_item<2>) {});
+  });
+
+  auto ExecGraph = Graph.finalize(experimental::property::graph::updatable{});
+
+  try {
+    Node.update_nd_range(nd_range<2>{{128, 129}, {32, 32}});
+    FAIL() << "Expected errc::nd_range exception";
+  } catch (const sycl::exception &e) {
+    ASSERT_EQ(e.code(), make_error_code(sycl::errc::nd_range));
+  }
+
+  auto &NDRDesc = static_cast<sycl::detail::CGExecKernel *>(
+                      getSyclObjImpl(Node)->MCommandGroup.get())
+                      ->MNDRDesc;
+  EXPECT_EQ(NDRDesc.GlobalSize[1], 128u);
+  EXPECT_EQ(NDRDesc.LocalSize[1], 32u);
+
+  // The node still holds a valid range, so updating the executable graph with
+  // it is fine.
+  EXPECT_NO_THROW(ExecGraph.update(Node));
+}
+
 class WholeGraphUpdateTest : public CommandGraphTest {
 
 protected:
