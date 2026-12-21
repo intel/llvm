@@ -486,9 +486,12 @@ void compiler::utils::Barrier::Run(llvm::ModuleAnalysisManager &mam) {
   // work-item. Note that the builtins we rematerialize are ultimately up to
   // the BuiltinInfo to identify, so we can't assume anything here and would
   // have to defer back to the BuiltinInfo to do this correctly.
+  // The same applies to work-group reductions (incl. any/all): the wrapper
+  // reloads each work-item's operand in a loop that does not set the local ID.
   if (llvm::none_of(barriers_, [this](llvm::CallInst *const CI) {
         auto Info = getWorkGroupCollectiveCall(CI, *bi_);
-        return Info && Info->isBroadcast();
+        return Info &&
+               (Info->isBroadcast() || Info->isReduction() || Info->isAnyAll());
       })) {
     TidyLiveVariables();
   }
