@@ -6305,13 +6305,6 @@ class OffloadingActionBuilder final {
         ToolChain::BitCodeLibraryInfo DeviceLibmInfo("libm.bc");
         DeviceLibraries.emplace_back(DeviceLibmInfo);
       }
-      // There is some work in upstream to enable compiler-rt builtins for
-      // SYCL: https://github.com/llvm/llvm-project/pull/218528, we will
-      // cherry-pick it to intel/llvm once it is merged. Before it happens,
-      // we need to enable compiler-rt builtins for SYCL in intel/llvm in
-      // advance, so enable it in old model for now.
-      // TODO: when upstream PR lands into intel/llvm, remove the special
-      // handling for compiler-rt builtins here.
       if (LinkDeviceBuiltin) {
         ToolChain::BitCodeLibraryInfo RTBuiltinInfo("libclang_rt.builtins.bc");
         DeviceLibraries.emplace_back(RTBuiltinInfo);
@@ -8410,8 +8403,8 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
   Args.ClaimAllArgs(options::OPT_no_offload_arch_EQ);
 
   // For SYCL, compile once per IGCA target, e.g. once for igca_30r for both
-  // xe-mtl-u and xe-mtl-h, and record its Intel GPUs for ahead-of-time
-  // compilation.
+  // xe-mtl-u and xe-mtl-h. Record the Intel GPUs to compile for ahead of time,
+  // and the IGCA targets given directly in --offload-arch.
   // TODO: Do this for other offload kinds too. Their SPIR-V device link
   // (spirv-link or llvm-lto) doesn't run ocloc for the "code" list yet; only
   // the SYCL device link (clang-sycl-linker) does.
@@ -8430,6 +8423,8 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       Targets.insert(Target);
       if (IsIGCADevice)
         C.addIGCADevice(&TC, Target, Arch);
+      else if (ID.isIntelIGCA())
+        C.addRequestedIGCATarget(&TC, Arch);
     }
     Archs = std::move(Targets);
   }
