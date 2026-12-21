@@ -3428,6 +3428,14 @@ std::optional<sycl::exception>
 checkDevSupportDeviceRequirements(const device_impl &Dev,
                                   const RTDeviceBinaryImage &Img,
                                   const NDRDescT &NDRDesc) {
+  // The SYCL runtime does not know which sub-module of an IGCA image the
+  // backend selects for the device, so it cannot check whether the device
+  // supports the requirements of the image. Instead, this is guaranteed by the
+  // target compatibility check (see isIgcaImageCompatibleWithDevice), so report
+  // the image as supported.
+  if (Img.isIgcaImage())
+    return std::nullopt;
+
   auto getPropIt = [&Img](const std::string &PropName) {
     auto &PropRange = Img.getDeviceRequirements();
     RTDeviceBinaryImage::PropertyRange::ConstIterator PropIt = std::find_if(
