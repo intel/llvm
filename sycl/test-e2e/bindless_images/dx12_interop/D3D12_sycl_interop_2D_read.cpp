@@ -4,7 +4,7 @@
 // REQUIRES: windows
 
 // UNSUPPORTED: gpu-nvidia-compute-only
-// UNSUPPORTED-INTENDED: DX interop needs a DXGI adapter for the SYCL device.
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
 
 // DG2 accesses imported textures as if they were uncompressed.
 // XFAIL: windows && run-mode && gpu-intel-dg2

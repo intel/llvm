@@ -5,7 +5,7 @@
 // REQUIRES: windows
 
 // UNSUPPORTED: gpu-nvidia-compute-only
-// UNSUPPORTED-INTENDED: DX interop needs a DXGI adapter for the SYCL device.
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
 
 // RUN: %{build} %link-directx -o %t.out
 // RUN: %{run} %t.out
