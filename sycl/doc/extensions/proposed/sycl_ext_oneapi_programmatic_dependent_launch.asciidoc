@@ -184,7 +184,8 @@ the primary and dependent kernels.
 The property used for programmatic wait is described later in this document.
 
 In all forms of programmatic dependency, the dependent kernels may be launched
-even before the primary kernel completes.
+any time after the primary kernel starts execution (i.e. even before the primary
+kernel completes).
 Therefore, each work-item in the dependent kernels must call
 `group_wait_for_primary_kernel`, which causes the work-item to block until the
 primary kernel completes.
@@ -193,6 +194,9 @@ the dependent kernels that precede their calls to
 `group_wait_for_primary_kernel` (the dependent kernels' prolog).
 Although this overlap is possible, there is no guarantee that code overlaps in
 this manner.
+
+Code in the dependent kernels' prologs must not read or write any memory that
+is written by the primary kernel.
 
 '''
 
@@ -391,3 +395,17 @@ int main() {
 * We need document how this extension interacts with graphs.
   The team responsible for the graph extension plans a separate PR which will
   document this interaction in the graph extension specification.
+
+* Strictly speaking, the dependent kernels may not access any memory that
+  resides in the same 256 byte cache line as memory that is written by the
+  primary kernel.
+  It's not clear how we should express this cache line limitation in the spec
+  since the size of a cache line is not fixed.
+  In particular, other vendors may have different cache line sizes.
+  Even on Intel devices, is it possible that a future device might have a
+  different cache line size?
+  One option is to document the 256 byte cache line size in the spec, and make
+  this extension Intel specific.
+  (That only works if we are sure the cache line size won't be larger in a
+  future Intel device.)
+  Another option is to add some sort of query for the cache line size.
