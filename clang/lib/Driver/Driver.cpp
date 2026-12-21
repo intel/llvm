@@ -6466,7 +6466,7 @@ class OffloadingActionBuilder final {
                   << ArchStr;
               continue;
             }
-            ArchStr = OffloadArchToString(Arch);
+            ArchStr = Args.MakeArgString(OffloadArchToString(Arch));
           } else if (TargetBE->isAMDGCN()) {
             llvm::StringMap<bool> Features;
             auto Arch = parseTargetID(llvm::Triple("amdgcn-amd-amdhsa"),
@@ -6490,8 +6490,8 @@ class OffloadingActionBuilder final {
         if (Triple.isNVPTX() && llvm::none_of(GpuArchList, [&](auto &P) {
               return P.first.isNVPTX();
             })) {
-          const char *DefaultArch =
-              OffloadArchToString(StringToOffloadArch("sm_75"));
+          const char *DefaultArch = Args.MakeArgString(
+              OffloadArchToString(StringToOffloadArch("sm_75")));
           GpuArchList.emplace_back(Triple, DefaultArch);
         }
 
