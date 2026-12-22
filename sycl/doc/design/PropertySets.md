@@ -209,10 +209,10 @@ Set of device requirements for the entire module:
 | "reqd_sub_group_size"           | Byte array. ("2") | At most three 32 bit unsigned integers representing the required sub-group size. If this entry is missing, there is no sub-group size requirement.            |
 | "work_group_num_dim"            | Byte array. ("2") | At most three 32 bit unsigned integers representing the work-group dimensionality. If this entry is missing, there is no specified work-group dimensionality. |
 
-Binaries built before [intel/llvm#10620](https://github.com/intel/llvm/pull/10620)
-may instead contain a legacy "reqd_work_group_size" entry holding at most three
-32 bit unsigned integers. The runtime only reads it when
-"reqd_work_group_size_uint64_t" is missing, and ignores it when built with
+Binaries generated prior to [intel/llvm#10620](https://github.com/intel/llvm/pull/10620)
+will have an older "reqd_work_group_size" entry with up to three 32-bit unsigned
+integers. This is only used by the runtime in the absence of
+"reqd_work_group_size_uint64_t", and is ignored by a runtime built with
 `__INTEL_PREVIEW_BREAKING_CHANGES`.
 
 

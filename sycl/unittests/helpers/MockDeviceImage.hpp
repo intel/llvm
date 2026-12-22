@@ -526,8 +526,8 @@ inline MockProperty makeAspectsProp(const std::vector<sycl::aspect> &Aspects) {
   return {"aspects", ValData, SYCL_PROPERTY_TYPE_BYTE_ARRAY};
 }
 
-// Matches what the compiler emits: 64-bit values under the
-// reqd_work_group_size_uint64_t name. The legacy 32-bit reqd_work_group_size
+// The compiler emits 64-bit values under the name
+// reqd_work_group_size_uint64_t. The older 32-bit reqd_work_group_size
 // property is ignored when __INTEL_PREVIEW_BREAKING_CHANGES is defined.
 inline MockProperty makeReqdWGSizeProp(const std::vector<int> &ReqdWGSize) {
   const size_t BYTES_FOR_SIZE = 8;

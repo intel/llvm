@@ -3445,8 +3445,8 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
   auto JointMatrixPropIt = getPropIt("joint_matrix");
   auto JointMatrixMadPropIt = getPropIt("joint_matrix_mad");
 #ifndef __INTEL_PREVIEW_BREAKING_CHANGES
-  // TODO: Remove the lookup of the 32-bit reqd_work_group_size property once
-  // __INTEL_PREVIEW_BREAKING_CHANGES becomes the default.
+  // TODO: Eliminate the lookup of the 32-bit reqd_work_group_size property
+  // once __INTEL_PREVIEW_BREAKING_CHANGES becomes the default.
   auto ReqdWGSizeUint32TPropIt = getPropIt("reqd_work_group_size");
 #endif // __INTEL_PREVIEW_BREAKING_CHANGES
   auto ReqdWGSizeUint64TPropIt = getPropIt("reqd_work_group_size_uint64_t");
@@ -3518,12 +3518,12 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
 
   // Checking if device supports defined required work group size
 #ifndef __INTEL_PREVIEW_BREAKING_CHANGES
-  /// TODO: Before intel/llvm#10620, the reqd_work_group_size attribute
-  // stores its values as uint32_t, but this needed to be expanded to
-  // uint64_t.  However, this change did not happen in ABI-breaking
-  // window, so we attach the required work-group size as the
-  // reqd_work_group_size_uint64_t attribute. Remove the logic for the
-  // 32 bit property once __INTEL_PREVIEW_BREAKING_CHANGES becomes the default.
+  /// TODO: Until intel/llvm#10620 the reqd_work_group_size attribute stored
+  // its values as uint32_t, but it had to be expanded to uint64_t. The change,
+  // however, was not made in an ABI-breaking window, so we attach the required
+  // work-group size as the reqd_work_group_size_uint64_t attribute. Drop the
+  // handling of the 32 bit property when __INTEL_PREVIEW_BREAKING_CHANGES is
+  // the default.
   bool usingUint64_t = ReqdWGSizeUint64TPropIt.has_value();
   auto it = usingUint64_t ? ReqdWGSizeUint64TPropIt : ReqdWGSizeUint32TPropIt;
 #else
