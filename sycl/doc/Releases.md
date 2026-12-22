@@ -37,8 +37,9 @@ This release is made from the
 [`sycl-rel-7_2`](https://github.com/intel/llvm/tree/sycl-rel-7_2) branch and we
 have the following tags published:
 - [`v7.2.1`](https://github.com/intel/llvm/releases/tag/v7.2.1) -
-  7.1.1 bugfix release
-- [`v7.2.0`](https://github.com/intel/llvm/releases/tag/v7.2.0)
+  7.2.1 bugfix release
+- [`v7.2.0`](https://github.com/intel/llvm/releases/tag/v7.2.0)  -
+  7.2.0 release
 
 ### `7.1.X` releases
 
