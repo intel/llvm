@@ -90,25 +90,17 @@
 // RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
 // RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_12_60_7 --offload-new-driver %s -ccc-install-dir %{clang_install_dir} \
 // RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
+/// CRI shares the PVC library.
+// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_cri --offload-new-driver %s -ccc-install-dir %{clang_install_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
+// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_35_11_0 --offload-new-driver %s -ccc-install-dir %{clang_install_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
 // SYCL_DEVICE_LIB_ASAN_PVC: clang{{.*}} "-mlink-builtin-bitcode" "{{.*}}libsycl-crt.bc"
 // SYCL_DEVICE_LIB_ASAN_PVC-SAME: {{.*}}libsycl-cmath.bc
 // SYCL_DEVICE_LIB_ASAN_PVC-SAME: {{.*}}libsycl-imf.bc
 // SYCL_DEVICE_LIB_ASAN_PVC-SAME: "-mlink-bitcode-file" "{{.*}}libsycl-asan-pvc.bc"
 // SYCL_DEVICE_LIB_ASAN_PVC-SAME: "-mlink-builtin-bitcode" "{{.*}}/lib/spirv64-unknown-unknown/libc.bc"
 // SYCL_DEVICE_LIB_ASAN_PVC-SAME: "-mlink-builtin-bitcode" "{{.*}}/lib/spirv64-unknown-unknown/libm.bc"
-
-/// ###########################################################################
-/// test behavior of linking libsycl-asan-cri for CRI target AOT compilation when asan flag is applied.
-// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_cri --offload-new-driver %s -ccc-install-dir %{clang_install_dir} \
-// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_CRI
-// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_35_11_0 --offload-new-driver %s -ccc-install-dir %{clang_install_dir} \
-// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_CRI
-// SYCL_DEVICE_LIB_ASAN_CRI: clang{{.*}} "-mlink-builtin-bitcode" "{{.*}}libsycl-crt.bc"
-// SYCL_DEVICE_LIB_ASAN_CRI-SAME: {{.*}}libsycl-cmath.bc
-// SYCL_DEVICE_LIB_ASAN_CRI-SAME: {{.*}}libsycl-imf.bc
-// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "-mlink-bitcode-file" "{{.*}}libsycl-asan-cri.bc"
-// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "-mlink-builtin-bitcode" "{{.*}}/lib/spirv64-unknown-unknown/libc.bc"
-// SYCL_DEVICE_LIB_ASAN_CRI-SAME: "-mlink-builtin-bitcode" "{{.*}}/lib/spirv64-unknown-unknown/libm.bc"
 
 /// ###########################################################################
 /// test behavior of linking libsycl-asan-cpu for CPU target AOT compilation when asan flag is applied.

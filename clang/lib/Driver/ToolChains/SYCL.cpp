@@ -735,7 +735,6 @@ static llvm::SmallVector<StringRef, 16> SYCLDeviceLibList{
     "asan-pvc",
     "asan-cpu",
     "asan-dg2",
-    "asan-cri",
     "msan",
     "msan-pvc",
     "msan-cpu",
