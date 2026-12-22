@@ -8,13 +8,13 @@
 
 #pragma once
 
+#include <sycl/__spirv/spirv_ops_intel_math.hpp>
 #include <sycl/aliases.hpp>
 #include <sycl/bit_cast.hpp>
 #include <sycl/detail/defines_elementary.hpp>
 #include <sycl/detail/export.hpp>
 #include <sycl/detail/fwd/bfloat16.hpp>
 #include <sycl/half_type.hpp>
-#include <sycl/__spirv/spirv_ops_intel_math.hpp>
 
 #include <cstdint>
 #include <iosfwd> // for ostream, istream
@@ -261,9 +261,9 @@ void BF16ToFINTELVec(const uint16_t *src, float *dst) noexcept {
   __ocl_vec_t<uint16_t, N> x;
   for (int i = 0; i < N; ++i)
     x[i] = src[i];
-    __ocl_vec_t<float, N> y = __spirv_ConvertBF16ToFINTEL(x);
-    for (int i = 0; i < N; ++i)
-      dst[i] = y[i];
+  __ocl_vec_t<float, N> y = __spirv_ConvertBF16ToFINTEL(x);
+  for (int i = 0; i < N; ++i)
+    dst[i] = y[i];
 }
 #endif
 
@@ -295,9 +295,9 @@ void FToBF16INTELVec(const float *src, uint16_t *dst) noexcept {
   __ocl_vec_t<float, N> x;
   for (int i = 0; i < N; ++i)
     x[i] = src[i];
-    __ocl_vec_t<uint16_t, N> y = __spirv_ConvertFToBF16INTEL(x);
-    for (int i = 0; i < N; ++i)
-      dst[i] = y[i];
+  __ocl_vec_t<uint16_t, N> y = __spirv_ConvertFToBF16INTEL(x);
+  for (int i = 0; i < N; ++i)
+    dst[i] = y[i];
 }
 #endif
 
