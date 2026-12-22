@@ -13,7 +13,7 @@
 #include <sycl/builtins.hpp>
 #include <sycl/detail/numbers.hpp>
 
-#include <math.h>
+#include <limits>
 
 namespace sycl {
 inline namespace _V1 {

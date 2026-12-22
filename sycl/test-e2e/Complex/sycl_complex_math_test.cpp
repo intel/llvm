@@ -265,6 +265,11 @@ int main() {
   }
 
   {
+    cplx_test_cases<test_exp> test;
+    test_passes &= test(Q);
+  }
+
+  {
     cplx_test_cases<test_log> test;
     test_passes &= test(Q);
   }
