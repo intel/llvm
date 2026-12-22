@@ -49,7 +49,7 @@ __SYCL_EXPORT sycl::event make_event(const sycl::context &ctxt,
   sycl::event RetEvent{};
   detail::event_impl &EventImpl = *sycl::detail::getSyclObjImpl(RetEvent);
   EventImpl.setContextImpl(ContextImpl);
-  EventImpl.setProfilingEnabled(EnableProfiling);
+  EventImpl.setCreatedWithProfiling(EnableProfiling);
   EventImpl.setIPCEnabled(EnableIPC);
   EventImpl.setLowPower(LowPower);
 

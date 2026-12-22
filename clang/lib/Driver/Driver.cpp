@@ -68,6 +68,7 @@
 #include "clang/Driver/Tool.h"
 #include "clang/Driver/ToolChain.h"
 #include "clang/Driver/Types.h"
+#include "clang/Frontend/CompilerInvocation.h"
 #include "clang/Options/OptionUtils.h"
 #include "clang/Options/Options.h"
 #include "clang/ScalableStaticAnalysis/Core/Serialization/SerializationFormatRegistry.h"
@@ -2154,6 +2155,13 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
   if (Arg *WD = Args.getLastArg(options::OPT_working_directory))
     if (VFS->setCurrentWorkingDirectory(WD->getValue()))
       Diag(diag::err_drv_unable_to_set_working_directory) << WD->getValue();
+
+  // Apply VFS overlays so the driver sees the same files as -cc1.
+  std::vector<std::string> VFSOverlayFiles;
+  for (const Arg *A :
+       Args.filtered(options::OPT_ivfsoverlay, options::OPT_vfsoverlay))
+    VFSOverlayFiles.push_back(A->getValue());
+  VFS = createVFSFromOverlayFiles(VFSOverlayFiles, Diags, std::move(VFS));
 
   // Check for missing include directories.
   if (!Diags.isIgnored(diag::warn_missing_include_dirs, SourceLocation())) {
@@ -6511,7 +6519,7 @@ class OffloadingActionBuilder final {
                   << ArchStr;
               continue;
             }
-            ArchStr = OffloadArchToString(Arch);
+            ArchStr = Args.MakeArgString(OffloadArchToString(Arch));
           } else if (TargetBE->isAMDGCN()) {
             llvm::StringMap<bool> Features;
             auto Arch = parseTargetID(llvm::Triple("amdgcn-amd-amdhsa"),
@@ -6535,8 +6543,8 @@ class OffloadingActionBuilder final {
         if (Triple.isNVPTX() && llvm::none_of(GpuArchList, [&](auto &P) {
               return P.first.isNVPTX();
             })) {
-          const char *DefaultArch =
-              OffloadArchToString(StringToOffloadArch("sm_75"));
+          const char *DefaultArch = Args.MakeArgString(
+              OffloadArchToString(StringToOffloadArch("sm_75")));
           GpuArchList.emplace_back(Triple, DefaultArch);
         }
 
@@ -8486,7 +8494,8 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
       // The device job for an Intel GPU is named after its IGCA target; other
       // values, e.g. pvc from -march=pvc, are kept as given.
       OffloadArch ID = StringToOffloadArch(Arch);
-      bool IsIGCADevice = ID.hasIGCATarget();
+      bool IsIGCADevice =
+          ID.isIntelGPUPhysicalDevice() && !ID.isIntelArchKind();
       StringRef Target =
           IsIGCADevice ? OffloadArchToVirtualArchString(ID) : Arch;
       Targets.insert(Target);
@@ -11312,7 +11321,6 @@ const ToolChain &Driver::getOffloadToolChain(
     // Detect the toolchain based off of the target architecture if that failed.
     switch (Target.getArch()) {
     case llvm::Triple::amdgpu:
-    case llvm::Triple::r600:
       TC = std::make_unique<toolchains::AMDGPUToolChain>(*this, Target, Args,
                                                          HostTC.get(), Kind);
       break;
@@ -11568,7 +11576,6 @@ const ToolChain &Driver::getToolChain(const ArgList &Args,
         TC = std::make_unique<toolchains::BareMetal>(*this, Target, Args);
         break;
       case llvm::Triple::amdgpu:
-      case llvm::Triple::r600:
         TC = std::make_unique<toolchains::AMDGPUToolChain>(*this, Target, Args);
         break;
       default:

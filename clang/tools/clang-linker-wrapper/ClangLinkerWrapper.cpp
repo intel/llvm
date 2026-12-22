@@ -24,6 +24,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/CodeGen/CommandFlags.h"
@@ -1106,6 +1107,19 @@ runLLVMToSPIRVTranslation(StringRef File, const ArgList &Args, bool IsIGCAAOT) {
           ? allIntelGPUsInCode(Args, offloading::supportsBFloat16)
           : offloading::supportsBFloat16(Args.getLastArgValue(OPT_arch_EQ));
   getTripleBasedSPIRVTransOpts(CmdArgs, Triple, BFloat16);
+  StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
+  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch);
+  // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
+  // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
+  // Keep in sync with SPIRVTranslator::ConstructJob in
+  // clang/lib/Driver/ToolChains/Clang.cpp.
+  constexpr StringLiteral SPIRVTranslatorIGCATargetOpt = "--spirv-igca-target=";
+  constexpr StringLiteral IGCATargetPrefix = "igca_";
+  std::string IGCATargetArg;
+  if (Arch.starts_with(IGCATargetPrefix)) {
+    IGCATargetArg = (SPIRVTranslatorIGCATargetOpt + Arch).str();
+    CmdArgs.push_back(IGCATargetArg);
+  }
   for (const Arg *A : Args.filtered(OPT_llvm_spirv_arg_EQ))
     CmdArgs.push_back(A->getValue());
   CmdArgs.push_back("-o");
@@ -3285,12 +3299,17 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
   // image's offload kind.
   size_t NumNonGenericImages = 0;
   size_t NumNonGenericAskingToDrop = 0;
+  // Warn only if an image was compiled with --no-offload-embed-virtual-arch.
+  // An OpenMP image drops the code by default and a SYCL image keeps it, so
+  // linking the two together is not a reason to warn.
+  bool AnyCompiledWithNoEmbed = false;
   for (const OffloadFile &File : Input) {
     const OffloadBinary &Image = *File.getBinary();
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
     StringRef Embed = Image.getString("embed-virtual-arch");
+    AnyCompiledWithNoEmbed |= Embed == "0";
     bool KeepsVirtualArch =
         Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
                       : Embed != "0";
@@ -3300,7 +3319,7 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
   if (NumNonGenericImages > 0 &&
       NumNonGenericAskingToDrop == NumNonGenericImages) {
     DAL.AddFlagArg(nullptr, Tbl.getOption(OPT_no_embed_virtual_arch));
-  } else if (NumNonGenericAskingToDrop > 0) {
+  } else if (AnyCompiledWithNoEmbed) {
     std::scoped_lock<std::mutex> Lock(WarningMutex);
     raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
     Warning << "not all device images for '" << Binary.getArch() << "'";

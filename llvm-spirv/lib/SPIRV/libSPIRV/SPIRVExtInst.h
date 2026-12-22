@@ -41,6 +41,7 @@
 #define SPIRV_LIBSPIRV_SPIRVEXTINST_H
 
 #include "NonSemantic.AuxData.h"
+#include "NonSemantic.IGCA.h"
 #include "OpenCL.std.h"
 #include "SPIRV.debug.h"
 #include "SPIRVEnum.h"
@@ -289,6 +290,12 @@ inline void SPIRVMap<NonSemanticAuxDataOpKind, std::string>::init() {
       "NonSemanticAuxDataInstructionMetadata");
 }
 SPIRV_DEF_NAMEMAP(NonSemanticAuxDataOpKind, NonSemanticAuxDataOpMap)
+
+typedef NonSemanticIGCA::Instruction NonSemanticIGCAOpKind;
+template <> inline void SPIRVMap<NonSemanticIGCAOpKind, std::string>::init() {
+  add(NonSemanticIGCA::TargetArchitecture, "NonSemanticIGCATargetArchitecture");
+}
+SPIRV_DEF_NAMEMAP(NonSemanticIGCAOpKind, NonSemanticIGCAOpMap)
 
 } // namespace SPIRV
 

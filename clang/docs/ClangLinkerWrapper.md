@@ -122,9 +122,8 @@ entry only when it differs from that default.
 Within a link group, generic images (`arch=generic`, e.g. from objects compiled
 without `--offload-arch`) are ignored. Currently only SYCL acts on this entry:
 if all other images ask to drop the virtual architecture code, the linker
-wrapper passes `-exclude_ir` to `ocloc` when `ocloc` compiles the device code
-ahead of time. If only some of them do, it warns and keeps the virtual
-architecture code.
+wrapper passes `--no-embed-virtual-arch` to `clang-sycl-linker`. If only some of
+them do, it warns and does not pass the flag.
 
 ## Debugging
 
