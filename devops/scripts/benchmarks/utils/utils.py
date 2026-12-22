@@ -42,6 +42,11 @@ def run(
 ):
     try:
         env_vars = dict(env_vars) if env_vars else {}
+        # A None value explicitly removes an inherited environment variable.
+        unset_env_vars = [key for key, value in env_vars.items() if value is None]
+        env_vars = {
+            key: value for key, value in env_vars.items() if value is not None
+        }
 
         if timeout is None:
             timeout = options.timeout
@@ -70,6 +75,9 @@ def run(
             log.info(f"Running in gdb mode")
 
         env = os.environ.copy()
+        for key in unset_env_vars:
+            env.pop(key, None)
+
         for ldlib in ld_library:
             if os.path.isdir(ldlib):
                 env_vars["LD_LIBRARY_PATH"] = os.pathsep.join(
