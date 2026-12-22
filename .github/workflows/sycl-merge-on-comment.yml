@@ -79,7 +79,7 @@ jobs:
       github.repository == 'intel/llvm' &&
       github.event.issue.pull_request &&
       startsWith(github.event.comment.body, '/merge')
-    runs-on: ubuntu-latest
+    runs-on: [Linux, aux-tasks]
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.cmd.outputs.mode }}
