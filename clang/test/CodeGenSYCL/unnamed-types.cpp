@@ -26,8 +26,8 @@ namespace QL {
   auto dg_template = [] { return N; };
 }
 
-template <typename KernelName, typename... Ts>
-void sycl_kernel_launch(const char *, Ts...) {}
+template <typename KernelInfo, typename... Ts>
+void sycl_kernel_launch(Ts...) {}
 
 using namespace QL;
 template<typename T>
