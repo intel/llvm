@@ -1606,7 +1606,7 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
   // Define IGCA macros when compiling device code for an Intel IGCA target.
   // Only SYCL is receiving IGCA target support so far.
   OffloadArch Arch = TI.getOffloadArch();
-  if (Arch.isIntelIGCA() && LangOpts.SYCLIsDevice) {
+  if (Arch.isIntelGPUVirtualArch() && LangOpts.SYCLIsDevice) {
     llvm::IntelGPU::IGCATarget IGCA = Arch.igcaTarget();
 
     const auto TT = Twine(IGCA.getTarget());

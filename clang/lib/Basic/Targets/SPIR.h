@@ -355,7 +355,7 @@ protected:
     if (!tripleAcceptsTargetCPU())
       return false;
     // Valid offload archs for SPIRV:
-    return Arch.isGeneric() || Arch.isIntelIGCA();
+    return Arch.isGeneric() || Arch.isIntelGPUVirtualArch();
   }
 
 private:
