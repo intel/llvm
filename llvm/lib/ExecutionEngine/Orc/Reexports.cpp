@@ -370,21 +370,38 @@ Error ReexportsGenerator::tryToGenerate(LookupState &LS, LookupKind K,
   // Use lookupFlags to find the subset of symbols that match our lookup.
   // Symbols are looked up weakly: we should only generate definitions for
   // symbols that SourceJD defines, and leave any others for the rest of the
-  // search order.
+  // search order. Symbols rejected by the Allow predicate are filtered out
+  // up-front so that they're never looked up in SourceJD (where they could
+  // trigger SourceJD's own generators).
   SymbolLookupSet SourceLookupSet;
   for (auto &[Name, SymLookupFlags] : LookupSet)
-    SourceLookupSet.add(Name, SymbolLookupFlags::WeaklyReferencedSymbol);
+    if (!Allow || Allow(Name))
+      SourceLookupSet.add(Name, SymbolLookupFlags::WeaklyReferencedSymbol);
+
+  if (SourceLookupSet.empty())
+    return Error::success();
+
+  // Probe SourceJD using the narrower of two scopes: the scope of the current
+  // lookup (JDLookupFlags), and the scope that the generated re-exports will
+  // use to look up their aliasees (SourceJDLookupFlags). A symbol outside the
+  // latter couldn't be materialized. A symbol outside the former couldn't be
+  // matched by this lookup, and we don't want to trigger materialization for
+  // them unnecessarily.
+  auto SourceProbeFlags =
+      (JDLookupFlags == JITDylibLookupFlags::MatchAllSymbols &&
+       SourceJDLookupFlags == JITDylibLookupFlags::MatchAllSymbols)
+          ? JITDylibLookupFlags::MatchAllSymbols
+          : JITDylibLookupFlags::MatchExportedSymbolsOnly;
 
   auto Flags = JD.getExecutionSession().lookupFlags(
-      K, {{&SourceJD, JDLookupFlags}}, std::move(SourceLookupSet));
+      K, {{&SourceJD, SourceProbeFlags}}, std::move(SourceLookupSet));
   if (!Flags)
     return Flags.takeError();
 
   // Create an alias map.
   orc::SymbolAliasMap AliasMap;
-  for (auto &KV : *Flags)
-    if (!Allow || Allow(KV.first))
-      AliasMap[KV.first] = SymbolAliasMapEntry(KV.first, KV.second);
+  for (auto &[Name, SymFlags] : *Flags)
+    AliasMap[Name] = SymbolAliasMapEntry(Name, SymFlags);
 
   if (AliasMap.empty())
     return Error::success();

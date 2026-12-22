@@ -52,21 +52,15 @@
 // #endif
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
 
-// TODO: Temporarily disabling the following two tests as a work around for the
-// SYCL codepath until the cl_khr_int64_base_atomics and
-// cl_khr_int64_extended_atomics are restricted to only SYCL mode.
-
-//#ifdef cl_khr_int64_base_atomics
-//#error "Incorrect cl_khr_int64_base_atomics define"
-//#endif
+#ifndef cl_khr_int64_base_atomics
+#error "Missing cl_khr_int64_base_atomics define"
+#endif
 #pragma OPENCL EXTENSION cl_khr_int64_base_atomics : enable
-// expectedwarning@-1{{unsupported OpenCL extension 'cl_khr_int64_base_atomics' - ignoring}}
 
-//#ifdef cl_khr_int64_extended_atomics
-//#error "Incorrect cl_khr_int64_extended_atomics define"
-//#endif
+#ifndef cl_khr_int64_extended_atomics
+#error "Missing cl_khr_int64_extended_atomics define"
+#endif
 #pragma OPENCL EXTENSION cl_khr_int64_extended_atomics : enable
-// expectedwarning@-1{{unsupported OpenCL extension 'cl_khr_int64_extended_atomics' - ignoring}}
 
 // Core features in CL 1.1
 
