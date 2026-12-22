@@ -4321,21 +4321,15 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     if (!UberModulesOrErr)
       return UberModulesOrErr.takeError();
 
-    // The uber-modules keep the triple and the runtime target of the IGCA
-    // targets: the SYCL runtime finds them by [SYCL/igca metadata], and Level
-    // Zero selects their sub-module for the device. The runtime target is
-    // taken from the linker arguments of an IGCA target.
+    // The uber-modules keep the triple of the IGCA targets, spir64, which
+    // gives their runtime target: the SYCL runtime finds them by
+    // [SYCL/igca metadata], and Level Zero selects their sub-module for the
+    // device. Wrapping them uses no option of a single IGCA target, so it
+    // reads the options of the linker wrapper, e.g. --compress.
     const llvm::Triple &Triple = IGCATargets.front().Triple;
-    BumpPtrAllocator Alloc;
-    StringSaver Saver(Alloc);
-    auto BaseArgs = getOptTable().parseArgs(
-        Argc, Argv, OPT_INVALID, Saver,
-        [](StringRef Err) { reportError(createStringError(Err)); });
-    auto LinkerArgs =
-        getLinkerArgs(IGCATargets.front().Input, BaseArgs, OFK_SYCL);
     if (EmitFatbinOnly) {
       Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
-          sycl::createSYCLImages(*UberModulesOrErr, LinkerArgs,
+          sycl::createSYCLImages(*UberModulesOrErr, Args,
                                  /*IsEmbeddedIR=*/false, Triple);
       if (!SYCLImagesOrErr)
         return SYCLImagesOrErr.takeError();
@@ -4364,7 +4358,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         for (const OffloadFile &File : Target.Input)
           RegisterLibTargets.emplace_back(File);
       Expected<StringRef> WrapperFileOrErr = sycl::wrapSYCLBinariesFromFile(
-          *UberModulesOrErr, LinkerArgs, /*IsEmbeddedIR=*/false, Triple,
+          *UberModulesOrErr, Args, /*IsEmbeddedIR=*/false, Triple,
           RegisterLibTargets);
       if (!WrapperFileOrErr)
         return WrapperFileOrErr.takeError();
