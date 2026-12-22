@@ -2489,10 +2489,11 @@ void Sema::CheckLookupAccess(const LookupResult &R) {
       AccessTarget Entity(Context, AccessedEntity::Member,
                           R.getNamingClass(), I.getPair(),
                           R.getBaseObjectType());
-      // This is to avoid leaking implementation details of lambda object.
-      // We do not want to generate 'private member access' diagnostic for
-      // lambda object.
-      if ((R.getNamingClass())->isLambda())
+      // For SYCL compilation, user specified names are saved for lambda
+      // captures. This diagnostic is therefore required in SYCL to avoid leaking
+      // implementation details of lambda object.
+      if (getLangOpts().isSYCL() && R.getNamingClass()->isLambda() &&
+          isa<FieldDecl>(I.getDecl()))
         Diag(R.getNameLoc(), diag::err_lambda_member_access);
       else
         Entity.setDiag(diag::err_access);
