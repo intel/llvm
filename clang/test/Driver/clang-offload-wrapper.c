@@ -136,6 +136,10 @@
 // RUN:                  -format native %t2.tgt                                       \
 // RUN:   -o %t.wrapper.bc 2>&1 | FileCheck %s --check-prefix ELF-WARNING
 // RUN: llvm-dis %t.wrapper.bc -o - | FileCheck %s --check-prefix CHECK-IR
+// The same options in a response file.
+// RUN: echo '-add-omp-offload-notes -host=x86_64-pc-linux-gnu -kind=openmp -target=tg2 -format=native %t3.tgt -kind=sycl -target=tg1 -compile-opts=-g -link-opts=-cl-denorms-are-zero -format spirv %t1.tgt -target=tg2 -compile-opts= -link-opts= -format native %t2.tgt -o %t.rsp.bc' > %t.rsp
+// RUN: clang-offload-wrapper @%t.rsp 2>&1 | FileCheck %s --check-prefix ELF-WARNING
+// RUN: llvm-dis %t.rsp.bc -o - | FileCheck %s --check-prefix CHECK-IR
 
 // ELF-WARNING: is not an ELF image, so notes cannot be added to it.
 // CHECK-IR: target triple = "x86_64-pc-linux-gnu"

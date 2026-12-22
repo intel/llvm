@@ -22,6 +22,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
@@ -743,6 +744,10 @@ static Error runAOTCompileIntelGPU(StringRef InputFile, StringRef OutputFile,
   assert(!Devices.empty() && "a device must be specified for AOT compilation");
   CmdArgs.push_back("-device");
   CmdArgs.push_back(Devices);
+  // Pass -exclude_ir to ocloc to drop the SPIR-V if --no-embed-virtual-arch is
+  // given.
+  if (Args.hasArg(OPT_no_embed_virtual_arch))
+    CmdArgs.push_back("-exclude_ir");
 
   // getAllArgValues returns a temporary vector; retain it so the StringRefs
   // remain valid through the executeCommands call below.
@@ -769,7 +774,7 @@ static Error runAOTCompile(StringRef InputFile, StringRef OutputFile,
                            const ArgList &Args) {
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
   OffloadArch OA = StringToOffloadArch(Arch);
-  if (OA.isIntelGPU() || OA.isIntelIGCA())
+  if (OA.isIntelGPUPhysicalDevice() || OA.isIntelGPUVirtualArch())
     return runAOTCompileIntelGPU(InputFile, OutputFile, Args);
   if (OA.isIntelCPU())
     return runAOTCompileIntelCPU(InputFile, OutputFile, Args);
@@ -1027,7 +1032,7 @@ static Error runSYCLLink(ArrayRef<std::unique_ptr<MemoryBuffer>> Inputs,
   // An IGCA target is compiled ahead of time only for its --code list.
   OffloadArch OA = StringToOffloadArch(Args.getLastArgValue(OPT_arch_EQ));
   bool IsAOTCompileNeeded =
-      OA.isIntelIGCA() ? Args.hasArg(OPT_code_EQ) : OA.isIntel();
+      OA.isIntelGPUVirtualArch() ? Args.hasArg(OPT_code_EQ) : OA.isIntel();
 
   StringRef OutputFileNameExt = ".spv";
 

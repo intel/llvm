@@ -387,6 +387,11 @@ public:
 
   void setProfilingEnabled(bool Value) { MIsProfilingEnabled = Value; }
 
+  void setCreatedWithProfiling(bool Value) {
+    MCreatedWithProfiling = Value;
+    MIsProfilingEnabled = Value;
+  }
+
   void setLowPower(bool Value) { MLowPower = Value; }
 
   // Sets a command-buffer command when this event represents an enqueue to a
@@ -458,6 +463,8 @@ protected:
   Command *MCommand = nullptr;
   std::weak_ptr<queue_impl> MQueue;
   bool MIsProfilingEnabled = false;
+  // The event was created with the enable_profiling property; never changes.
+  bool MCreatedWithProfiling = false;
   bool MLowPower = false;
 
   std::weak_ptr<queue_impl> MWorkerQueue;

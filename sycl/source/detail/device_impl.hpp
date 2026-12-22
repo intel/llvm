@@ -1533,6 +1533,11 @@ public:
                  UR_DEVICE_INFO_BINDLESS_IMAGES_GATHER_SUPPORT_EXP>()
           .value_or(0);
     }
+    CASE(ext_oneapi_bindless_images_srgb) {
+      return get_info_impl_nocheck<
+                 UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP>()
+          .value_or(0);
+    }
     CASE(ext_oneapi_cubemap) {
       return get_info_impl_nocheck<UR_DEVICE_INFO_CUBEMAP_SUPPORT_EXP>()
           .value_or(0);
@@ -2301,9 +2306,6 @@ public:
                  matrix_type::fp8_e5m2, matrix_type::fp32, matrix_type::fp32},
                 {8, 0, 0, 0, 16, 32, matrix_type::fp8_e4m3,
                  matrix_type::fp8_e4m3, matrix_type::fp32, matrix_type::fp32},
-                // K is 64 for fp4: a DPAS channel is 32 bits wide and the
-                // systolic depth is 8, so a 4 bit type contributes 8 values
-                // per channel.
                 {0, 0, 0, 8, 16, 64, matrix_type::fp4_e2m1,
                  matrix_type::fp4_e2m1, matrix_type::fp32, matrix_type::fp32},
                 {0, 0, 0, 8, 16, 64, matrix_type::fp4_e2m1,

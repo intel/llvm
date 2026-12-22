@@ -3,6 +3,9 @@
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-nvidia-compute-only
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
+
 // DX12 semaphore signaling hangs on drivers before NEO build 38362; the Win
 // Gen12 runner is still on 34728. https://github.com/intel/llvm/issues/23404
 // REQUIRES-INTEL-DRIVER: lin: 38362
@@ -150,6 +153,7 @@ int main(int argc, char **argv) {
     std::cout << "[Test] Starting " << iterations
               << " iteration stress test...\n";
 
+    std::vector<sycl::event> deps; // of the next SYCL command
     for (int i = 1; i <= iterations; ++i) {
       uint64_t d3dSignalVal = (uint64_t)(2 * i - 1);
       uint64_t syclSignalVal = (uint64_t)(2 * i);
@@ -193,24 +197,34 @@ int main(int argc, char **argv) {
 
       std::cout << "  [" << i << "] D3D12 upload done" << std::flush;
 
-      // SYCL: Wait, execute, signal
+      // SYCL: Wait, execute, signal. In even iterations, each depends on a
+      // list of events.
+      const bool useDeps = i % 2 == 0;
       if (useSemaphores) {
         std::cout << ", SYCL sem-wait(" << d3dSignalVal << ")..." << std::flush;
-        q.ext_oneapi_wait_external_semaphore(syclSem, d3dSignalVal);
+        deps = {useDeps ? q.ext_oneapi_wait_external_semaphore(
+                              syclSem, d3dSignalVal, deps)
+                        : q.ext_oneapi_wait_external_semaphore(syclSem,
+                                                               d3dSignalVal)};
         std::cout << "ok" << std::flush;
       }
 
-      q.submit([&](sycl::handler &h) {
+      deps = {q.submit([&](sycl::handler &h) {
+        if (useDeps)
+          h.depends_on(deps);
         h.parallel_for(sycl::range<1>(numElements), [=](sycl::item<1> item) {
           size_t id = item.get_id(0);
           outPtr[id] = inPtr[id] * 2;
         });
-      });
+      })};
 
       if (useSemaphores) {
         std::cout << ", SYCL sem-signal(" << syclSignalVal << ")..."
                   << std::flush;
-        q.ext_oneapi_signal_external_semaphore(syclSem, syclSignalVal);
+        deps = {useDeps ? q.ext_oneapi_signal_external_semaphore(
+                              syclSem, syclSignalVal, deps)
+                        : q.ext_oneapi_signal_external_semaphore(
+                              syclSem, syclSignalVal)};
         std::cout << "ok" << std::flush;
       }
       q.wait();
