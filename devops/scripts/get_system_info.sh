@@ -40,7 +40,7 @@ function system_info {
 	for dir in $sycl_found_dirs; do
 		export LD_LIBRARY_PATH="$dir:$LD_LIBRARY_PATH"
 	done
-	timeout -k 30s find -name sycl-ls -executable -type f -print -exec sh -c '"$1"' _ {} \; 2>/dev/null || echo "sycl-ls not found"
+	timeout -s SIGKILL 30s find -name sycl-ls -executable -type f -print -exec sh -c '"$1"' _ {} \; 2>/dev/null || echo "sycl-ls not found"
 	echo "**********VGA**********"
 	lspci | grep -iE 'vga|display'
 	echo "**********CUDA Version**********"
