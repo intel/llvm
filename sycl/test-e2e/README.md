@@ -266,6 +266,8 @@ environment:
   architecture belongs to Gen11 family;
 * **gpu-intel-gen12**  - Intel GPU Gen12 availability; Automatically set if device
   architecture belongs to Gen12 family;
+* **gpu-nvidia-compute-only** - NVIDIA GPU uses TCC or MCDM mode on Windows, where it is available for
+  compute workloads but not graphics;
 
 #### Manually-set features
 

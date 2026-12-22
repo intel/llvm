@@ -3,6 +3,9 @@
 // REQUIRES: aspect-ext_oneapi_external_semaphore_import
 // REQUIRES: windows
 
+// UNSUPPORTED: gpu-nvidia-compute-only
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
+
 // DX12 semaphore signaling hangs on drivers before NEO build 38362; the Win
 // Gen12 runner is still on 34728. https://github.com/intel/llvm/issues/23404
 // REQUIRES-INTEL-DRIVER: lin: 38362
