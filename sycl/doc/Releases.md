@@ -31,7 +31,7 @@ Release branches are prefixed with `sycl-rel-`.
 This release will be made from the sycl-rel-7_3 branch approximately at the
 beginning of Q1 2027.
 
-### **[Latest]** `7.2.X` release
+### **[Latest]** `7.2.X` releases
 
 This release is made from the
 [`sycl-rel-7_2`](https://github.com/intel/llvm/tree/sycl-rel-7_2) branch and we
