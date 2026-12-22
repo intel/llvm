@@ -1,11 +1,14 @@
 // REQUIRES: aspect-ext_oneapi_bindless_images
 // REQUIRES: aspect-ext_oneapi_external_memory_import
+// REQUIRES: aspect-ext_intel_device_info_luid
 // REQUIRES: windows
-// XFAIL: windows && run-mode && cuda
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23547
+
+// UNSUPPORTED: gpu-nvidia-compute-only
+// UNSUPPORTED-INTENDED: Compute-only GPUs are not visible to DXGI.
 
 // RUN: %{build} %link-directx -o %t.out
-// RUN: %{run-unfiltered-devices} env NEOReadDebugKeys=1 UseBindlessMode=1 UseExternalAllocatorForSshAndDsh=1 %t.out
+// RUN: %{run} env NEOReadDebugKeys=1 UseBindlessMode=1 UseExternalAllocatorForSshAndDsh=1 %t.out
+
 #include <iostream>
 
 #include "dx11_interop.h"

@@ -10,6 +10,7 @@ Scripts for running benchmarks on SYCL and Unified Runtime.
 - [SYCL-Bench](https://github.com/unisa-hpc/sycl-bench)
 - [Gromacs](https://gitlab.com/gromacs/gromacs.git)/[Grappa](https://github.com/graeter-group/grappa)
 - [BenchDNN](https://github.com/uxlfoundation/oneDNN/tree/main/tests/benchdnn)
+- [SYCL Performance Tests](../../../sycl/test-e2e/PerformanceTests)
 
 ## Requirements
 
@@ -37,6 +38,25 @@ If any dependant projects binaries are already built, they will not be rebuilt
 again if their tags match tags specified by benchmarks source code.
 
 >NOTE: By default `level_zero` adapter is used.
+
+## SYCL Performance Tests
+
+The `SYCL Performance Tests` suite (`benches/sycl_perf.py`) runs the E2E tests
+in [`sycl/test-e2e/PerformanceTests`](../../../sycl/test-e2e/PerformanceTests)
+with lit, using the `clang++` from `--sycl`, and reports every `PERF_RESULT`
+line they print. It needs `sycl/test-e2e` and `llvm/utils/lit` from the
+checkout containing the scripts, and `cmake`.
+
+Each test file is one benchmark, `sycl_perf <test path>` (e.g.
+`sycl_perf RunTime/aspect_queries`), with one result per `PERF_RESULT` line,
+labeled `<benchmark name> <result name>`. Tests that lit skips on the current
+device (`REQUIRES`, `UNSUPPORTED`, `XFAIL`) report nothing. The tests repeat
+their measurements themselves, so each one is run once regardless of
+`--iterations`.
+
+```bash
+$ ./main.py ~/benchmarks_workdir/ --sycl ~/llvm/build/ --preset SYCLPerf
+```
 
 ## Testing
 
@@ -98,14 +118,15 @@ In addition to the above parameters, there are also additional options that help
 `--preset <option>` - limits the types of benchmarks that are run.
 
 The available benchmarks options are:
-* `Full` (BenchDNN, Compute, SYCL, Velocity and UMF benchmarks)
-* `SYCL` (Compute, SYCL, Velocity)
+* `Full` (BenchDNN, Compute, SYCL, SYCL Performance Tests, Velocity and UMF benchmarks)
+* `SYCL` (Compute, SYCL, SYCL Performance Tests, Velocity)
 * `Minimal` (Compute)
 * `Core` (Compute: SubmitKernel)
 * `Normal` (BenchDNN, Compute, Velocity)
 * `OneDNN` (BenchDNN)
 * `Gromacs` (Gromacs)
 * `LLama` (llama)
+* `SYCLPerf` (SYCL Performance Tests)
 
 `--filter <regex>` - allows to set the regex pattern to filter benchmarks by name.
 

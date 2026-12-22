@@ -1275,11 +1275,33 @@ struct NDRangeReduction<
     size_t NWorkGroups = NDRange.get_group_range().size();
 
     auto Out = Redu.getUserRedVarAccess(CGH);
+    bool IsUpdateOfUserVar = !Redu.initializeToIdentity();
+
+    // A single work-group writes the final result itself, so it needs neither
+    // the partial sums nor the counter of finished work-groups.
+    if (NWorkGroups == 1) {
+      using Name = __sycl_reduction_kernel<
+          reduction::MainKrn, KernelName,
+          reduction::strategy::group_reduce_and_last_wg_detection,
+          KernelOneWGTag>;
+      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<1> NDId) {
+        typename Reduction::reducer_type Reducer;
+        KernelFunc(NDId, Reducer);
+
+        typename Reduction::binary_operation BOp;
+        for (size_t E = 0; E < NElements; ++E) {
+          auto &RedElem = *getReducerAccess(Reducer).getElement(E);
+          RedElem = reduce_over_group(NDId.get_group(), RedElem, BOp);
+          if (NDId.get_local_id(0) == 0)
+            Out[E] = IsUpdateOfUserVar ? BOp(RedElem, Out[E]) : RedElem;
+        }
+      });
+      return;
+    }
 
     auto &PartialSumsBuf = Redu.getTempBuffer(NWorkGroups * NElements, CGH);
     accessor PartialSums(PartialSumsBuf, CGH, sycl::read_write, sycl::no_init);
 
-    bool IsUpdateOfUserVar = !Redu.initializeToIdentity();
     auto Rest = [&](auto NWorkGroupsFinished) {
       local_accessor<int, 1> DoReducePartialSumsInLastWG{1, CGH};
 
@@ -1302,23 +1324,9 @@ struct NDRangeReduction<
         for (size_t E = 0; E < NElements; ++E) {
           auto &RedElem = *getReducerAccess(Reducer).getElement(E);
           RedElem = reduce_over_group(Group, RedElem, BOp);
-          if (LID == 0) {
-            if (NWorkGroups == 1) {
-              // Can avoid using partial sum and write the final result
-              // immediately.
-              if (IsUpdateOfUserVar)
-                RedElem = BOp(RedElem, Out[E]);
-              Out[E] = RedElem;
-            } else {
-              PartialSums[NDId.get_group_linear_id() * NElements + E] =
-                  *getReducerAccess(Reducer).getElement(E);
-            }
-          }
+          if (LID == 0)
+            PartialSums[NDId.get_group_linear_id() * NElements + E] = RedElem;
         }
-
-        if (NWorkGroups == 1)
-          // We're done.
-          return;
 
         // Signal this work-group has finished after all values are reduced. We
         // had an implicit work-group barrier in reduce_over_group and all the
@@ -2739,21 +2747,15 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
   nd_range<1> NDRange{range<1>{NDRItems}, range<1>{WGSize}};
 
   size_t PerGroup = Range.size() / NWorkGroups;
-  // Interleave small contiguous blocks between Intel GPU work-groups instead
-  // of giving each group one large chunk. This can improve memory bandwidth
-  // without increasing the number of partial reductions. Keep small ranges
-  // contiguous so every work-group still has work to do.
-  constexpr size_t ItemsPerWorkItem = 8;
-  size_t BlockSize = WGSize * ItemsPerWorkItem;
-  auto Dev = getDeviceFromHandler(CGH);
-  bool Interleave = Dev.is_gpu() &&
-                    Dev.get_info<info::device::vendor_id>() == 0x8086 &&
-                    PerGroup >= BlockSize;
-  size_t FullBlocks = NWorkItems / BlockSize;
   auto UpdatedKernelFunc = [=](auto NDId, auto &...Reducers) {
     auto Group = NDId.get_group();
     size_t GroupId = Group.get_group_linear_id();
-    size_t NumGroups = NWorkGroups;
+    size_t NumGroups = Group.get_group_linear_range();
+    size_t GroupStart = GroupId * PerGroup;
+    // The last group also handles any elements left over from the division.
+    size_t GroupEnd =
+        GroupId == NumGroups - 1 ? Range.size() : GroupStart + PerGroup;
+    size_t Start = GroupStart + NDId.get_local_id(0);
     size_t Stride = NDId.get_local_range(0);
     auto GetDelinearized = [&](size_t I) {
       auto Id = getDelinearizedId(Range, I);
@@ -2765,37 +2767,8 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
         // reductions, so use with_offset==false.
         return reduction::getDelinearizedItem(Range, Id);
     };
-    // Keep one call site for diagnostics on invalid kernel functors.
-    auto RunKernel = [&](size_t I) {
+    for (size_t I = Start; I < GroupEnd; I += Stride)
       KernelFunc(GetDelinearized(I), Reducers...);
-    };
-    if (Interleave) {
-      for (size_t Block = GroupId; Block < FullBlocks; Block += NumGroups) {
-        size_t Base = Block * BlockSize + NDId.get_local_id(0);
-        for (size_t J = 0; J < ItemsPerWorkItem; ++J)
-          RunKernel(Base + J * Stride);
-      }
-      if (FullBlocks % NumGroups == GroupId) {
-        size_t Base = FullBlocks * BlockSize;
-        size_t Count = NWorkItems - Base;
-        for (size_t Offset = NDId.get_local_id(0); Offset < Count;
-             Offset += Stride)
-          RunKernel(Base + Offset);
-      }
-    } else {
-      // Divide into contiguous chunks and assign each chunk to a Group
-      // Rely on precomputed division to avoid repeating expensive operations
-      // TODO: Some devices may prefer alternative remainder handling
-      bool LastGroup = (GroupId == NumGroups - 1);
-      size_t GroupStart = GroupId * PerGroup;
-      size_t GroupEnd = LastGroup ? Range.size() : (GroupStart + PerGroup);
-
-      // Loop over the contiguous chunk
-      size_t Start = GroupStart + NDId.get_local_id(0);
-      size_t End = GroupEnd;
-      for (size_t I = Start; I < End; I += Stride)
-        RunKernel(I);
-    }
   };
   if constexpr (NumArgs == 2) {
     using Reduction = std::tuple_element_t<0, decltype(ReduTuple)>;

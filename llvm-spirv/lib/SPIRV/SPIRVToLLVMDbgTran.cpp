@@ -122,12 +122,47 @@ SPIRVToLLVMDbgTran::getConstantValueOrLiteral(const std::vector<SPIRVWord> &Ops,
   if (!isNonSemanticDebugInfo(Kind))
     return Ops[Idx];
 
+  // For compatibility, accept a Literal operand even for NonSemantic
+  // instruction sets.
+  if (!isIntegerConstant(Ops[Idx]))
+    return Ops[Idx];
+
   SPIRVValue *SPVConst = BM->get<SPIRVValue>(Ops[Idx]);
-  assert(isConstantOpCode(SPVConst->getOpCode()) &&
-         "NonSemantic Debug instruction's parameters must be OpConstant");
   ConstantInt *Const =
       cast<ConstantInt>(SPIRVReader->transValue(SPVConst, nullptr, nullptr));
   return Const->getZExtValue();
+}
+
+bool SPIRVToLLVMDbgTran::isIntegerConstant(const SPIRVId Id) {
+  SPIRVEntry *Entry = nullptr;
+  return BM->exist(Id, &Entry) && Entry &&
+         isConstantOpCode(Entry->getOpCode()) &&
+         static_cast<SPIRVValue *>(Entry)->getType()->isTypeInt();
+}
+
+// Older versions of the translator emitted the DebugLocalVariable ArgNumber
+// operand as a Literal even for NonSemantic instruction sets. Such a Literal
+// may coincide with the <id> of an unrelated integer OpConstant, so the
+// per-operand fallback in getConstantValueOrLiteral is not sufficient. Detect
+// the encoding once for the whole module instead: if any ArgNumber operand is
+// not the <id> of an integer OpConstant, all of them are Literals.
+bool SPIRVToLLVMDbgTran::isArgNumberLiteral() {
+  if (ArgNumberIsLiteral)
+    return *ArgNumberIsLiteral;
+
+  using namespace SPIRVDebug::Operand::LocalVariable;
+  ArgNumberIsLiteral = false;
+  for (const SPIRVExtInst *EI : BM->getDebugInstVec()) {
+    if (EI->getExtOp() != SPIRVDebug::LocalVariable ||
+        !isNonSemanticDebugInfo(EI->getExtSetKind()))
+      continue;
+    const SPIRVWordVec &Ops = EI->getArguments();
+    if (Ops.size() > ArgNumberIdx && !isIntegerConstant(Ops[ArgNumberIdx])) {
+      ArgNumberIsLiteral = true;
+      break;
+    }
+  }
+  return *ArgNumberIsLiteral;
 }
 
 const std::string &SPIRVToLLVMDbgTran::getString(const SPIRVId Id) {
@@ -258,8 +293,7 @@ SPIRVToLLVMDbgTran::transCompilationUnit(const SPIRVExtInst *DebugInst,
         DebugInst->getExtSetKind() == SPIRVEIS_NonSemantic_Shader_DebugInfo_100
             ? CompilerVersion
             : getString(Ops[ProducerIdx]),
-        false, Flags, 0, StoragePath,
-        DICompileUnit::DebugEmissionKind::FullDebug, BuildIdentifier);
+        false, Flags, 0, StoragePath, getEmissionKind(), BuildIdentifier);
     if (InvalidSourceLang) {
       appendToSourceLangLiteral(CompileUnit, OriginalSourceLang);
     }
@@ -270,7 +304,8 @@ SPIRVToLLVMDbgTran::transCompilationUnit(const SPIRVExtInst *DebugInst,
   // info by default
   auto Producer = findModuleProducer();
   auto *CompileUnit = BuilderMap[DebugInst->getId()]->createCompileUnit(
-      SourceLang, getFile(Ops[SourceIdx]), Producer, false, Flags, 0);
+      SourceLang, getFile(Ops[SourceIdx]), Producer, false, Flags, 0, "",
+      getEmissionKind());
   if (InvalidSourceLang) {
     appendToSourceLangLiteral(CompileUnit, OriginalSourceLang);
   }
@@ -891,7 +926,8 @@ DINode *SPIRVToLLVMDbgTran::transLexicalBlock(const SPIRVExtInst *DebugInst) {
     return getDIBuilder(DebugInst).createNameSpace(ParentScope, Name,
                                                    InlinedNamespace);
   }
-  unsigned Column = Ops[ColumnIdx];
+  SPIRVWord Column =
+      getConstantValueOrLiteral(Ops, ColumnIdx, DebugInst->getExtSetKind());
   return getDIBuilder(DebugInst).createLexicalBlock(ParentScope, File, LineNo,
                                                     Column);
 }
@@ -1203,9 +1239,14 @@ DINode *SPIRVToLLVMDbgTran::transLocalVariable(const SPIRVExtInst *DebugInst) {
   if (SPIRVFlags & SPIRVDebug::FlagIsObjectPointer)
     Flags |= DINode::FlagObjectPointer;
 
-  if (Ops.size() > ArgNumberIdx)
+  if (Ops.size() > ArgNumberIdx) {
+    SPIRVWord ArgNo = isArgNumberLiteral()
+                          ? Ops[ArgNumberIdx]
+                          : getConstantValueOrLiteral(
+                                Ops, ArgNumberIdx, DebugInst->getExtSetKind());
     return getDIBuilder(DebugInst).createParameterVariable(
-        Scope, Name, Ops[ArgNumberIdx], File, LineNo, Ty, true, Flags);
+        Scope, Name, ArgNo, File, LineNo, Ty, true, Flags);
+  }
   return getDIBuilder(DebugInst).createAutoVariable(Scope, Name, File, LineNo,
                                                     Ty, true, Flags);
 }
@@ -1682,8 +1723,7 @@ SPIRVToLLVMDbgTran::transDebugIntrinsic(const SPIRVExtInst *DebugInst,
       return DbgDeclare;
     }
     return DIB.insertDeclare(GetValue(Ops[VariableIdx]), LocalVar.first,
-                             GetExpression(Ops[ExpressionIdx]), Loc,
-                             BB);
+                             GetExpression(Ops[ExpressionIdx]), Loc, BB);
   }
   case SPIRVDebug::Value: {
     using namespace SPIRVDebug::Operand::DebugValue;
@@ -1906,6 +1946,78 @@ SPIRVToLLVMDbgTran::SplitFileName::SplitFileName(const std::string &FileName) {
     BaseName = FileName;
     Path = ".";
   }
+}
+
+DICompileUnit::DebugEmissionKind SPIRVToLLVMDbgTran::getEmissionKind() {
+  if (EmissionKind)
+    return *EmissionKind;
+
+  // No spec has an emission kind operand; it is carried in OpModuleProcessed,
+  // which cannot reference a compilation unit, so one kind covers the module.
+  // Disagreeing units fall back to FullDebug, which never drops debug info.
+  std::optional<DICompileUnit::DebugEmissionKind> Recorded;
+  for (const auto &I : BM->getModuleProcessedVec()) {
+    const std::string Processed = I->getProcessStr();
+    StringRef Str(Processed);
+    if (!Str.consume_front(SPIRVDebug::EmissionKindPrefix))
+      continue;
+    std::optional<DICompileUnit::DebugEmissionKind> Kind =
+        DICompileUnit::getEmissionKind(Str);
+    if (!Kind || (Recorded && *Recorded != *Kind)) {
+      Recorded = DICompileUnit::DebugEmissionKind::FullDebug;
+      break;
+    }
+    Recorded = Kind;
+  }
+
+  // Linking modules after translation can leave a kind recorded by one of them
+  // covering debug information from another that records none, so a kind that
+  // the content contradicts must not hide what is present.
+  if (Recorded && *Recorded != DICompileUnit::DebugEmissionKind::FullDebug &&
+      deriveEmissionKind() == DICompileUnit::DebugEmissionKind::FullDebug)
+    Recorded = DICompileUnit::DebugEmissionKind::FullDebug;
+
+  EmissionKind = Recorded ? *Recorded : deriveEmissionKind();
+  return *EmissionKind;
+}
+
+DICompileUnit::DebugEmissionKind SPIRVToLLVMDbgTran::deriveEmissionKind() {
+  // For producers that do not record the kind, e.g. the LLVM SPIR-V backend.
+  // Line tables describe only functions, scopes and lines, so any variable,
+  // data type, namespace, linkage name or unknown instruction means FullDebug.
+  // Code without any of these is ambiguous and derives as LineTablesOnly.
+  for (const SPIRVExtInst *EI : BM->getDebugInstVec()) {
+    switch (EI->getExtOp()) {
+    case SPIRVDebug::DebugInfoNone:
+    case SPIRVDebug::CompilationUnit:
+    case SPIRVDebug::Source:
+    case SPIRVDebug::SourceContinued:
+    case SPIRVDebug::BuildIdentifier:
+    case SPIRVDebug::StoragePath:
+    case SPIRVDebug::EntryPoint:
+    case SPIRVDebug::TypeFunction:
+    case SPIRVDebug::FunctionDefinition:
+    case SPIRVDebug::LexicalBlockDiscriminator:
+    case SPIRVDebug::InlinedAt:
+      break;
+    case SPIRVDebug::Function:
+    case SPIRVDebug::FunctionDeclaration: // Same LinkageNameIdx as Function.
+      if (!getString(EI->getArguments()
+                         [SPIRVDebug::Operand::Function::LinkageNameIdx])
+               .empty())
+        return DICompileUnit::DebugEmissionKind::FullDebug;
+      break;
+    case SPIRVDebug::LexicalBlock:
+      // A named lexical block is a namespace.
+      if (EI->getArguments().size() >
+          SPIRVDebug::Operand::LexicalBlock::MinOperandCount)
+        return DICompileUnit::DebugEmissionKind::FullDebug;
+      break;
+    default:
+      return DICompileUnit::DebugEmissionKind::FullDebug;
+    }
+  }
+  return DICompileUnit::DebugEmissionKind::LineTablesOnly;
 }
 
 std::string SPIRVToLLVMDbgTran::findModuleProducer() {

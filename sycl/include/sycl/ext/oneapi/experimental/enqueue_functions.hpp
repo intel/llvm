@@ -194,7 +194,7 @@ template <typename LCRangeT, typename LCPropertiesT> struct LaunchConfigAccess {
 template <typename T>
 using unqualified_arg_t = std::remove_cv_t<std::remove_reference_t<T>>;
 
-// An argument that is bound as its own bytes with no further interpretation or
+// An argument that is processed trivially with no further interpretation or
 // special captures. Excludes arguments of types Accessors, Stream, etc.
 template <typename T>
 inline constexpr bool is_scalar_kernel_arg_v =
@@ -209,6 +209,25 @@ inline constexpr bool is_direct_kernel_arg_v =
     (std::is_array_v<ArgT> &&
      is_scalar_kernel_arg_v<std::remove_all_extents_t<ArgT>>) ||
     std::is_same_v<ArgT, raw_kernel_arg>;
+
+// A free function kernel parameter whose bytes can be copied verbatim to the
+// device, so that it can be bound without a handler. Most special types, such
+// as accessors and streams, are not device copyable on the host; the ones that
+// are have to be excluded explicitly.
+// TODO: A special type added in the future that happens to be device copyable
+// on the host would be bound as its own bytes unless it is excluded here. Make
+// this robust, e.g. by having the integration header expose the kind of each
+// free function kernel parameter at compile time.
+template <typename T, typename ParamT = unqualified_arg_t<T>>
+inline constexpr bool is_direct_free_function_param_v =
+    sycl::is_device_copyable_v<ParamT> &&
+    !std::is_base_of_v<sycl::detail::work_group_memory_impl, ParamT> &&
+    !is_struct_with_special_type<ParamT>::value;
+
+template <typename ParamsT> struct are_direct_free_function_params;
+template <typename... ParamsT>
+struct are_direct_free_function_params<std::tuple<ParamsT...>>
+    : std::bool_constant<(is_direct_free_function_param_v<ParamsT> && ...)> {};
 
 // The kind such an argument is bound with. A pointer keeps its kind, since a
 // backend may bind a pointer through a different entry point than bytes.
@@ -383,23 +402,63 @@ namespace detail {
 // every host symbol reached from it, which is the dominant host object size
 // cost of free function kernels under MSVC. `Func` is spelled exactly once, in
 // getDeviceKernelInfo<Func>() at the call site. See CMPLRLLVM-77222.
+//
+// When every kernel parameter can be processed trivially, the kernel is
+// launched without a handler, which is considerably cheaper per submission.
+// The arguments are converted to the parameter types first, as setKernelArgs
+// does for the handler path.
+template <typename ParamsT, size_t... Is, typename... ArgsT>
+void submitFreeFunctionDirect(
+    const queue &Q, const sycl::detail::nd_range_view &RangeView,
+    sycl::detail::DeviceKernelInfo *KI,
+    const sycl::detail::KernelPropertyHolderStructTy &Props,
+    std::index_sequence<Is...>, ArgsT &&...Args) {
+  const std::tuple<unqualified_arg_t<std::tuple_element_t<Is, ParamsT>>...>
+      Params{convertKernelArg<std::tuple_element_t<Is, ParamsT>>(
+          std::forward<ArgsT>(Args))...};
+  // The array is one element longer than the pack so that a zero-argument
+  // kernel stays well formed.
+  const sycl::detail::KernelArgView ArgViews[sizeof...(Is) + 1] = {
+      makeKernelArgView(std::get<Is>(Params))...};
+  sycl::detail::tls_code_loc_t TlsCodeLocCapture{
+      sycl::detail::code_location::current()};
+  sycl::submit_free_function_direct_without_event_impl(
+      Q, RangeView, KI, ArgViews, sizeof...(Is), Props,
+      TlsCodeLocCapture.query(), TlsCodeLocCapture.isToplevel());
+}
+
 template <typename ParamsT, typename... ArgsT>
 void single_task_free_submit(const queue &Q, sycl::detail::DeviceKernelInfo *KI,
                              ArgsT &&...Args) {
-  submit(Q, [&](handler &CGH) {
-    setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
-    CGH.single_task_free_function(KI);
-  });
+  if constexpr (are_direct_free_function_params<ParamsT>::value) {
+    range<1> Range{1};
+    submitFreeFunctionDirect<ParamsT>(
+        Q, sycl::detail::nd_range_view(Range), KI,
+        sycl::detail::extractKernelProperties(empty_properties_t{}),
+        std::index_sequence_for<ArgsT...>{}, std::forward<ArgsT>(Args)...);
+  } else {
+    submit(Q, [&](handler &CGH) {
+      setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
+      CGH.single_task_free_function(KI);
+    });
+  }
 }
 
 template <int Dimensions, typename ParamsT, typename... ArgsT>
 void nd_launch_free_submit(const queue &Q, nd_range<Dimensions> Range,
                            sycl::detail::DeviceKernelInfo *KI,
                            ArgsT &&...Args) {
-  submit(Q, [&](handler &CGH) {
-    setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
-    CGH.nd_launch_free_function(KI, Range, empty_properties_t{});
-  });
+  if constexpr (are_direct_free_function_params<ParamsT>::value) {
+    submitFreeFunctionDirect<ParamsT>(
+        Q, sycl::detail::nd_range_view(Range), KI,
+        sycl::detail::extractKernelProperties(empty_properties_t{}),
+        std::index_sequence_for<ArgsT...>{}, std::forward<ArgsT>(Args)...);
+  } else {
+    submit(Q, [&](handler &CGH) {
+      setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
+      CGH.nd_launch_free_function(KI, Range, empty_properties_t{});
+    });
+  }
 }
 
 template <int Dimensions, typename Properties, typename ParamsT,
@@ -407,12 +466,21 @@ template <int Dimensions, typename Properties, typename ParamsT,
 void nd_launch_free_config_submit(
     const queue &Q, launch_config<nd_range<Dimensions>, Properties> Config,
     sycl::detail::DeviceKernelInfo *KI, ArgsT &&...Args) {
-  submit(Q, [&](handler &CGH) {
+  if constexpr (are_direct_free_function_params<ParamsT>::value) {
     LaunchConfigAccess<nd_range<Dimensions>, Properties> ConfigAccess(Config);
-    setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
-    CGH.nd_launch_free_function(KI, ConfigAccess.getRange(),
-                                ConfigAccess.getProperties());
-  });
+    nd_range<Dimensions> Range = ConfigAccess.getRange();
+    submitFreeFunctionDirect<ParamsT>(
+        Q, sycl::detail::nd_range_view(Range), KI,
+        sycl::detail::extractKernelProperties(ConfigAccess.getProperties()),
+        std::index_sequence_for<ArgsT...>{}, std::forward<ArgsT>(Args)...);
+  } else {
+    submit(Q, [&](handler &CGH) {
+      LaunchConfigAccess<nd_range<Dimensions>, Properties> ConfigAccess(Config);
+      setKernelArgs<ParamsT>(CGH, std::forward<ArgsT>(Args)...);
+      CGH.nd_launch_free_function(KI, ConfigAccess.getRange(),
+                                  ConfigAccess.getProperties());
+    });
+  }
 }
 } // namespace detail
 

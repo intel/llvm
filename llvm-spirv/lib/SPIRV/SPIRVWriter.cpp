@@ -610,6 +610,8 @@ SPIRVType *LLVMToSPIRVBase::transType(Type *T) {
         return mapType(T, BM->addQueueType());
       case OpTypeDeviceEvent:
         return mapType(T, BM->addDeviceEventType());
+      case OpTypePipeStorage:
+        return mapType(T, BM->addPipeStorageType());
       case OpTypeBufferSurfaceINTEL: {
         ArrayRef<unsigned> Ops = TargetTy->int_params();
         return mapType(T, BM->addBufferSurfaceINTELType(CastAccess(Ops[0])));
@@ -643,8 +645,26 @@ SPIRVType *LLVMToSPIRVBase::transType(Type *T) {
     return nullptr;
   }
 
+  if (isa<ScalableVectorType>(T)) {
+    BM->getErrorLog().checkError(
+        false, SPIRVEC_InvalidLlvmModule,
+        "LLVM module contains scalable vector type, which doesn't have a "
+        "counterpart in SPIR-V");
+    return nullptr;
+  }
+
   llvm_unreachable("Not implemented!");
   return 0;
+}
+
+// Lower global_device and global_host address spaces that were added in
+// SYCL as part of SYCL_INTEL_usm_address_spaces extension to just global
+// address space if device doesn't support SPV_INTEL_usm_storage_classes
+// extension
+bool LLVMToSPIRVBase::shouldLowerUSMAddrSpace(unsigned AddrSpc) const {
+  return !BM->isAllowedToUseExtension(
+             ExtensionID::SPV_INTEL_usm_storage_classes) &&
+         (AddrSpc == SPIRAS_GlobalDevice || AddrSpc == SPIRAS_GlobalHost);
 }
 
 SPIRVType *LLVMToSPIRVBase::transPointerType(Type *ET, unsigned AddrSpc) {
@@ -662,15 +682,8 @@ SPIRVType *LLVMToSPIRVBase::transPointerType(Type *ET, unsigned AddrSpc) {
   // A pointer to image or pipe type in LLVM is translated to a SPIRV
   // (non-pointer) image or pipe type.
   auto *ST = dyn_cast<StructType>(ET);
-  // Lower global_device and global_host address spaces that were added in
-  // SYCL as part of SYCL_INTEL_usm_address_spaces extension to just global
-  // address space if device doesn't support SPV_INTEL_usm_storage_classes
-  // extension
-  if (!BM->isAllowedToUseExtension(
-          ExtensionID::SPV_INTEL_usm_storage_classes) &&
-      ((AddrSpc == SPIRAS_GlobalDevice) || (AddrSpc == SPIRAS_GlobalHost))) {
+  if (shouldLowerUSMAddrSpace(AddrSpc))
     return transPointerType(ET, SPIRAS_Global);
-  }
   // Lower function pointer address space to private if
   // spirv-emit-function-ptr-addr-space is not passed
   if (AddrSpc == SPIRAS_CodeSectionINTEL &&
@@ -772,9 +785,18 @@ SPIRVType *LLVMToSPIRVBase::transPointerType(SPIRVType *ET, unsigned AddrSpc) {
     return Loc->second;
 
   SPIRVType *TranslatedTy = nullptr;
+  if (shouldLowerUSMAddrSpace(AddrSpc))
+    return transPointerType(ET, SPIRAS_Global);
   if (AddrSpc == SPIRAS_CodeSectionINTEL &&
       !BM->shouldEmitFunctionPtrAddrSpace())
     return transPointerType(ET, SPIRAS_Private);
+  // With -spirv-emit-function-ptr-addr-space, typed function pointers get
+  // CodeSectionINTEL regardless of the function's address space in the module.
+  // TODO: untyped pointers, once the spec ambiguity is resolved.
+  if (AddrSpc != SPIRAS_CodeSectionINTEL && ET->getOpCode() == OpTypeFunction &&
+      BM->shouldEmitFunctionPtrAddrSpace() &&
+      !BM->isAllowedToUseExtension(ExtensionID::SPV_KHR_untyped_pointers))
+    return transPointerType(ET, SPIRAS_CodeSectionINTEL);
   if (BM->isAllowedToUseExtension(ExtensionID::SPV_KHR_untyped_pointers) &&
       !(ET->isTypeArray() || ET->isTypeVector() || ET->isSPIRVOpaqueType())) {
     TranslatedTy = BM->addPointerType(
@@ -2459,32 +2481,8 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
     return mapValue(V, BM->addUnreachableInst(BB));
 
   if (auto *RI = dyn_cast<ReturnInst>(V)) {
-    if (auto *RV = RI->getReturnValue()) {
-      if (auto *II = dyn_cast<IntrinsicInst>(RV)) {
-        if (II->getIntrinsicID() == Intrinsic::frexp) {
-          // create composite type from the return value and second operand
-          auto *FrexpResult = transValue(RV, BB);
-          SPIRVValue *IntFromFrexpResult =
-              static_cast<SPIRVExtInst *>(FrexpResult)->getArgValues()[1];
-          SPIRVType *LoadTy = nullptr;
-
-          if (IntFromFrexpResult->isUntypedVariable())
-            LoadTy = static_cast<SPIRVUntypedVariableKHR *>(IntFromFrexpResult)
-                         ->getDataType();
-
-          IntFromFrexpResult =
-              BM->addLoadInst(IntFromFrexpResult, {}, BB, LoadTy);
-
-          std::vector<SPIRVId> Operands = {FrexpResult->getId(),
-                                           IntFromFrexpResult->getId()};
-          auto *Compos = BM->addCompositeConstructInst(transType(RV->getType()),
-                                                       Operands, BB);
-
-          return mapValue(V, BM->addReturnValueInst(Compos, BB));
-        }
-      }
+    if (auto *RV = RI->getReturnValue())
       return mapValue(V, BM->addReturnValueInst(transValue(RV, BB), BB));
-    }
     return mapValue(V, BM->addReturnInst(BB));
   }
 
@@ -2733,26 +2731,6 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
   }
 
   if (auto *Ext = dyn_cast<ExtractValueInst>(V)) {
-    if (auto *II = dyn_cast<IntrinsicInst>(Ext->getAggregateOperand())) {
-      if (II->getIntrinsicID() == Intrinsic::frexp) {
-        unsigned Idx = Ext->getIndices()[0];
-        auto *Val = transValue(II, BB);
-        if (Idx == 0)
-          return mapValue(V, Val);
-
-        // Idx = 1
-        SPIRVValue *IntFromFrexpResult =
-            static_cast<SPIRVExtInst *>(Val)->getArgValues()[1];
-        SPIRVType *LoadTy = nullptr;
-        if (IntFromFrexpResult->isUntypedVariable())
-          LoadTy = static_cast<SPIRVUntypedVariableKHR *>(IntFromFrexpResult)
-                       ->getDataType();
-
-        IntFromFrexpResult =
-            BM->addLoadInst(IntFromFrexpResult, {}, BB, LoadTy);
-        return mapValue(V, IntFromFrexpResult);
-      }
-    }
     return mapValue(V, BM->addCompositeExtractInst(
                            transScavengedType(Ext),
                            transValue(Ext->getAggregateOperand(), BB),
@@ -3091,6 +3069,10 @@ static void transMetadataDecorations(Metadata *MD, SPIRVValue *Target) {
                            "First operand of decoration must be the kind"))
       return;
     auto DecoKind = static_cast<Decoration>(DecoKindConst->getZExtValue());
+    // May already be set from an SPV-IR builtin name postfix.
+    if (DecoKind == DecorationSaturatedConversion &&
+        Target->hasDecorate(DecoKind))
+      continue;
 
     const size_t NumOperands = DecoMD->getNumOperands();
     switch (static_cast<size_t>(DecoKind)) {
@@ -3130,19 +3112,22 @@ static void transMetadataDecorations(Metadata *MD, SPIRVValue *Target) {
       Target->addDecorate(new SPIRVDecorate(DecoKind, Target));
       break;
     }
-    case DecorationUniformId: {
+    case DecorationUniformId:
+    case DecorationAlignmentId:
+    case DecorationMaxByteOffsetId: {
       ErrLog.checkError(NumOperands == 2, SPIRVEC_InvalidLlvmModule,
-                        "UniformId requires exactly 1 extra operand");
-      auto *ScopeEO = mdconst::dyn_extract<ConstantInt>(DecoMD->getOperand(1));
+                        "Id decoration requires exactly 1 extra operand");
+      auto *ValEO = mdconst::dyn_extract<ConstantInt>(DecoMD->getOperand(1));
       if (!ErrLog.checkError(
-              ScopeEO, SPIRVEC_InvalidLlvmModule,
-              "UniformId requires extra operand to be an integer"))
+              ValEO, SPIRVEC_InvalidLlvmModule,
+              "Id decoration requires extra operand to be an integer"))
         return;
       SPIRVModule *BM = Target->getModule();
-      SPIRVValue *ScopeConst = BM->addIntegerConstant(BM->addIntegerType(32),
-                                                      ScopeEO->getZExtValue());
+      unsigned Width = ValEO->getBitWidth() > 32 ? 64 : 32;
+      SPIRVValue *ValConst = BM->addIntegerConstant(BM->addIntegerType(Width),
+                                                    ValEO->getZExtValue());
       Target->addDecorate(
-          new SPIRVDecorateId(DecoKind, Target, ScopeConst->getId()));
+          new SPIRVDecorateId(DecoKind, Target, ValConst->getId()));
       break;
     }
     case DecorationBufferLocationINTEL:
@@ -3604,6 +3589,82 @@ bool LLVMToSPIRVBase::transBuiltinSet() {
             SPIRVBuiltinSetNameMap::map(SPIRVEIS_NonSemantic_AuxData), &EISId))
       return false;
   }
+  return true;
+}
+
+// Decodes an IGCA target like "igca_20ca" into the (Architecture,
+// Specifiers) operands of a NonSemantic.IGCA TargetArchitecture
+// instruction. Returns false if Value is not an IGCA target.
+//
+// The spelling is a superset of upstream's device table
+// (IntelGPUTargetParser.def), which only ever has one of "c"/"r" and
+// doesn't check the number or specifier combination against real
+// devices. The NonSemantic.IGCA spec doesn't define this spelling either;
+// it defines only the resulting operands.
+static bool parseIGCATarget(StringRef Value, uint32_t &Architecture,
+                            uint32_t &Specifiers) {
+  if (!Value.consume_front("igca_"))
+    return false;
+  StringRef Digits =
+      Value.take_while([](char C) { return C >= '0' && C <= '9'; });
+  // No real device uses Architecture 0 (see IntelGPUTargetParser.def), and
+  // some consumers already use 0 to mean "no IGCA target", so it can never
+  // be a legitimate value here.
+  if (Digits.getAsInteger(10, Architecture) || Architecture == 0)
+    return false;
+  Value = Value.drop_front(Digits.size());
+
+  // "c"/"r" may appear in either order but not repeated; "a" only
+  // follows them. Bare "a" is undefined by the spec and not a real
+  // spelling either way.
+  Specifiers = 0;
+  auto ConsumeSpecifier = [&](StringRef Char, NonSemanticIGCA::Specifiers Bit) {
+    if ((Specifiers & Bit) || !Value.consume_front(Char))
+      return false;
+    Specifiers |= Bit;
+    return true;
+  };
+  // At most one "c" and one "r", so two passes suffice regardless of order.
+  for (int I = 0; I != 2; ++I)
+    if (!ConsumeSpecifier("c", NonSemanticIGCA::Compute) &&
+        !ConsumeSpecifier("r", NonSemanticIGCA::Render))
+      break;
+  if (Specifiers != 0 && Value.consume_front("a"))
+    Specifiers |= NonSemanticIGCA::Exact;
+  return Value.empty();
+}
+
+bool LLVMToSPIRVBase::transIGCATargetArchitecture() {
+  StringRef Target = BM->getIGCATarget();
+  if (Target.empty())
+    return true;
+  uint32_t Architecture = 0, Specifiers = 0;
+  if (!BM->getErrorLog().checkError(
+          parseIGCATarget(Target, Architecture, Specifiers),
+          SPIRVEC_InvalidIGCATarget, Target.str()))
+    return false;
+
+  SPIRVId EISId;
+  if (!BM->importBuiltinSet(
+          SPIRVBuiltinSetNameMap::map(SPIRVEIS_NonSemantic_IGCA), &EISId))
+    return false;
+  if (!BM->isAllowedToUseVersion(VersionNumber::SPIRV_1_6))
+    BM->addExtension(SPIRV::ExtensionID::SPV_KHR_non_semantic_info);
+  else
+    BM->setMinSPIRVVersion(VersionNumber::SPIRV_1_6);
+
+  auto *I32Ty = BM->addIntegerType(32);
+  std::vector<SPIRVWord> Ops;
+  constexpr uint32_t IGCAMajorVersion = 1;
+  constexpr uint32_t IGCAMinorVersion = 0;
+  Ops.push_back(BM->addConstant(I32Ty, IGCAMajorVersion)->getId());
+  Ops.push_back(BM->addConstant(I32Ty, IGCAMinorVersion)->getId());
+  Ops.push_back(BM->addConstant(I32Ty, Architecture)->getId());
+  if (Specifiers != 0)
+    Ops.push_back(BM->addConstant(I32Ty, Specifiers)->getId());
+
+  BM->addIGCATargetArchitecture(transType(Type::getVoidTy(M->getContext())),
+                                Ops);
   return true;
 }
 
@@ -4261,9 +4322,13 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::floor:
   case Intrinsic::fma:
   case Intrinsic::frexp:
+  case Intrinsic::llrint:
+  case Intrinsic::llround:
   case Intrinsic::log:
   case Intrinsic::log10:
   case Intrinsic::log2:
+  case Intrinsic::lrint:
+  case Intrinsic::lround:
   case Intrinsic::maximumnum:
   case Intrinsic::maximum:
   case Intrinsic::maxnum:
@@ -4279,6 +4344,7 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::nearbyint:
   case Intrinsic::pow:
   case Intrinsic::powi:
+  case Intrinsic::ptrmask:
   case Intrinsic::rint:
   case Intrinsic::round:
   case Intrinsic::roundeven:
@@ -4311,6 +4377,7 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::fmuladd:
   case Intrinsic::memset:
   case Intrinsic::memcpy:
+  case Intrinsic::memcpy_inline:
   case Intrinsic::lifetime_start:
   case Intrinsic::lifetime_end:
   case Intrinsic::dbg_declare:
@@ -4326,6 +4393,13 @@ bool LLVMToSPIRVBase::isKnownIntrinsic(Intrinsic::ID Id) {
   case Intrinsic::debugtrap:
   case Intrinsic::uadd_with_overflow:
   case Intrinsic::usub_with_overflow:
+  case Intrinsic::smulh:
+  case Intrinsic::umulh:
+  case Intrinsic::smul_fix:
+  case Intrinsic::umul_fix:
+  case Intrinsic::sadd_with_overflow:
+  case Intrinsic::ssub_with_overflow:
+  case Intrinsic::smul_with_overflow:
   case Intrinsic::arithmetic_fence:
   case Intrinsic::masked_gather:
   case Intrinsic::masked_scatter:
@@ -4417,11 +4491,9 @@ static SPIRVWord getBuiltinIdForIntrinsic(Intrinsic::ID IID) {
   case Intrinsic::log2:
     return OpenCLLIB::Log2;
   case Intrinsic::maximumnum:
-  case Intrinsic::maximum:
   case Intrinsic::maxnum:
     return OpenCLLIB::Fmax;
   case Intrinsic::minimumnum:
-  case Intrinsic::minimum:
   case Intrinsic::minnum:
     return OpenCLLIB::Fmin;
   case Intrinsic::nearbyint:
@@ -4494,13 +4566,7 @@ static bool allowsApproxFunction(IntrinsicInst *II) {
 
 namespace {
 bool checkMemUser(User *User) {
-  if (isa<LoadInst>(User) || isa<StoreInst>(User))
-    return true;
-  if (auto *III = dyn_cast<IntrinsicInst>(User)) {
-    if (III->getIntrinsicID() == Intrinsic::memcpy)
-      return true;
-  }
-  return false;
+  return isa<LoadInst>(User) || isa<StoreInst>(User) || isa<MemCpyInst>(User);
 }
 } // namespace
 
@@ -4530,8 +4596,7 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
       Align AlignVal = *DestAlignVal;
       MemoryAccess[0] |= MemoryAccessAlignedMask;
       if (auto *MTI = dyn_cast<MemCpyInst>(MI)) {
-        MaybeAlign SourceAlignVal = MTI->getSourceAlign();
-        assert(SourceAlignVal && "Missed Source alignment!");
+        MaybeAlign SourceAlignVal = MTI->getSourceAlign().valueOrOne();
 
         // In a case when alignment of source differs from dest one
         // we either preserve both (allowed since SPIR-V 1.4), or the least
@@ -4565,7 +4630,7 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
   case Intrinsic::fmuladd: {
     Type *Ty = II->getType();
     if (Ty->isBFloatTy())
-      BM->addCapability(internal::CapabilityBFloat16ArithmeticINTEL);
+      BM->addCapability(CapabilityBFloat16ArithmeticEXT);
     break;
   }
   default:
@@ -4630,12 +4695,24 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
     return BM->addExtInst(STy, BM->getExtInstSetId(SPIRVEIS_OpenCL), ExtOp, Ops,
                           BB);
   }
-  case Intrinsic::lround: {
+  case Intrinsic::lround:
+  case Intrinsic::llround:
+  case Intrinsic::lrint:
+  case Intrinsic::llrint: {
+    Type *FTy = II->getArgOperand(0)->getType()->getScalarType();
+    if (!BM->SPIRVCK(
+            (FTy->isHalfTy() || FTy->isFloatTy() || FTy->isDoubleTy()) &&
+                !II->getType()->isIntOrIntVectorTy(1),
+            InvalidFunctionCall, II->getCalledOperand()->getName().str()))
+      return nullptr;
+    // Round in the source type, then convert to the signed integer result.
+    bool IsRint = IID == Intrinsic::lrint || IID == Intrinsic::llrint;
     SPIRVType *SourceTy = transType(II->getArgOperand(0)->getType());
     SPIRVType *DestTy = transType(II->getType());
-    SPIRVValue *Rounded = BM->addExtInst(
-        SourceTy, BM->getExtInstSetId(SPIRVEIS_OpenCL), OpenCLLIB::Round,
-        {transValue(II->getArgOperand(0), BB)}, BB);
+    SPIRVValue *Rounded =
+        BM->addExtInst(SourceTy, BM->getExtInstSetId(SPIRVEIS_OpenCL),
+                       IsRint ? OpenCLLIB::Rint : OpenCLLIB::Round,
+                       {transValue(II->getArgOperand(0), BB)}, BB);
     return BM->addUnaryInst(OpConvertFToS, DestTy, Rounded, BB);
   }
   case Intrinsic::frexp: {
@@ -4643,27 +4720,32 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
       break;
     SPIRVWord ExtOp = getBuiltinIdForIntrinsic(IID);
 
+    // OpenCLLIB::frexp returns the mantissa and stores the exponent through a
+    // pointer, so rebuild the { mantissa, exponent } struct llvm.frexp returns.
     SPIRVType *FTy = transType(II->getType()->getStructElementType(0));
-    SPIRVTypePointer *ITy = static_cast<SPIRVTypePointer *>(transPointerType(
-        II->getType()->getStructElementType(1), SPIRAS_Private));
-    if (!ITy->isTypeUntypedPointerKHR()) {
-      unsigned BitWidth = ITy->getElementType()->getBitWidth();
-      BM->getErrorLog().checkError(BitWidth == 32, SPIRVEC_InvalidBitWidth,
-                                   std::to_string(BitWidth));
-    }
+    SPIRVType *ExpTy = transType(II->getType()->getStructElementType(1));
+    SPIRVType *ITy = transPointerType(II->getType()->getStructElementType(1),
+                                      SPIRAS_Private);
+    // OpenCLLIB::frexp only accepts a pointer to a 32-bit integer or a vector
+    // of them.
+    unsigned BitWidth = ExpTy->getBitWidth();
+    BM->getErrorLog().checkError(BitWidth == 32, SPIRVEC_InvalidBitWidth,
+                                 std::to_string(BitWidth));
+    // Function scope variables must come first in the entry block, not in BB.
     SPIRVBasicBlock *EntryBB = BB->getParent()->getBasicBlock(0);
     SPIRVValue *IntVal =
-        BM->addVariable(ITy,
-                        ITy->isTypeUntypedPointerKHR()
-                            ? transType(II->getType()->getStructElementType(1))
-                            : nullptr,
-                        false, spv::internal::LinkageTypeInternal, nullptr, "",
-                        ITy->getStorageClass(), EntryBB);
+        BM->addVariable(ITy, ExpTy, false, spv::internal::LinkageTypeInternal,
+                        nullptr, "", ITy->getPointerStorageClass(), EntryBB);
 
     std::vector<SPIRVValue *> Ops{transValue(II->getArgOperand(0), BB), IntVal};
+    SPIRVValue *Frexp = BM->addExtInst(
+        FTy, BM->getExtInstSetId(SPIRVEIS_OpenCL), ExtOp, Ops, BB);
 
-    return BM->addExtInst(FTy, BM->getExtInstSetId(SPIRVEIS_OpenCL), ExtOp, Ops,
-                          BB);
+    SPIRVValue *ExpVal = BM->addLoadInst(IntVal, {}, BB, ExpTy);
+
+    SPIRVType *STy = transType(II->getType());
+    std::vector<SPIRVId> StructVals{Frexp->getId(), ExpVal->getId()};
+    return BM->addCompositeConstructInst(STy, StructVals, BB);
   }
   case Intrinsic::modf: {
     // llvm.modf has a single arg --the number to be decomposed-- and returns a
@@ -4743,10 +4825,8 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
   case Intrinsic::pow:
   case Intrinsic::powi:
   case Intrinsic::maximumnum:
-  case Intrinsic::maximum:
   case Intrinsic::maxnum:
   case Intrinsic::minimumnum:
-  case Intrinsic::minimum:
   case Intrinsic::minnum: {
     if (!checkTypeForSPIRVExtendedInstLowering(II, BM))
       break;
@@ -5113,6 +5193,43 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
     }
     return BM->addSelectInst(Overflow, SatVal, Shifted, BB);
   }
+  case Intrinsic::smulh:
+  case Intrinsic::umulh:
+  case Intrinsic::smul_fix:
+  case Intrinsic::umul_fix: {
+    Type *ValTy = II->getType();
+    SPIRVType *Ty = transType(ValTy);
+    SPIRVValue *A = transValue(II->getArgOperand(0), BB);
+    SPIRVValue *B = transValue(II->getArgOperand(1), BB);
+    unsigned BitWidth = ValTy->getScalarSizeInBits();
+    bool IsMulH = IID == Intrinsic::smulh || IID == Intrinsic::umulh;
+    unsigned Scale =
+        IsMulH ? BitWidth
+               : cast<ConstantInt>(II->getArgOperand(2))->getZExtValue();
+    assert(Scale <= BitWidth && "Scale must not exceed the bit width");
+    if (BitWidth == 1)
+      return Scale == 0 ? BM->addBinaryInst(OpLogicalAnd, Ty, A, B, BB)
+                        : transValue(Constant::getNullValue(ValTy), BB);
+    if (Scale == 0)
+      return BM->addBinaryInst(OpIMul, Ty, A, B, BB);
+
+    // The result is bits [Scale, Scale + BitWidth) of the full product.
+    bool IsSigned = IID == Intrinsic::smulh || IID == Intrinsic::smul_fix;
+    Op MulOp = IsSigned ? OpSMulExtended : OpUMulExtended;
+    SPIRVValue *Mul = BM->addBinaryInst(
+        MulOp, transType(StructType::get(ValTy, ValTy)), A, B, BB);
+    SPIRVValue *Hi = BM->addCompositeExtractInst(Ty, Mul, {1}, BB);
+    if (Scale == BitWidth)
+      return Hi;
+    SPIRVValue *Lo = BM->addCompositeExtractInst(Ty, Mul, {0}, BB);
+    SPIRVValue *LoBits =
+        BM->addBinaryInst(OpShiftRightLogical, Ty, Lo,
+                          transValue(ConstantInt::get(ValTy, Scale), BB), BB);
+    SPIRVValue *HiBits = BM->addBinaryInst(
+        OpShiftLeftLogical, Ty, Hi,
+        transValue(ConstantInt::get(ValTy, BitWidth - Scale), BB), BB);
+    return BM->addBinaryInst(OpBitwiseOr, Ty, HiBits, LoBits, BB);
+  }
   case Intrinsic::uadd_with_overflow: {
     return BM->addBinaryInst(OpIAddCarry, transType(II->getType()),
                              transValue(II->getArgOperand(0), BB),
@@ -5122,6 +5239,52 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
     return BM->addBinaryInst(OpISubBorrow, transType(II->getType()),
                              transValue(II->getArgOperand(0), BB),
                              transValue(II->getArgOperand(1), BB), BB);
+  }
+  case Intrinsic::sadd_with_overflow:
+  case Intrinsic::ssub_with_overflow:
+  case Intrinsic::smul_with_overflow: {
+    Type *OpLLVMTy = II->getArgOperand(0)->getType();
+    if (!BM->getErrorLog().checkError(!OpLLVMTy->isIntOrIntVectorTy(1),
+                                      SPIRVEC_InvalidFunctionCall, II,
+                                      "i1 operands are not supported."))
+      return nullptr;
+    SPIRVType *OpTy = transType(OpLLVMTy);
+    SPIRVType *FlagTy =
+        transType(cast<StructType>(II->getType())->getElementType(1));
+    SPIRVValue *A = transValue(II->getArgOperand(0), BB);
+    SPIRVValue *B = transValue(II->getArgOperand(1), BB);
+    SPIRVValue *Res = nullptr;
+    SPIRVValue *Overflow = nullptr;
+    if (IID == Intrinsic::smul_with_overflow) {
+      // Overflow iff the high half is not the sign extension of the low half.
+      SPIRVValue *Ext = BM->addBinaryInst(
+          OpSMulExtended, transType(StructType::get(OpLLVMTy, OpLLVMTy)), A, B,
+          BB);
+      Res = BM->addCompositeExtractInst(OpTy, Ext, {0}, BB);
+      SPIRVValue *High = BM->addCompositeExtractInst(OpTy, Ext, {1}, BB);
+      SPIRVValue *Sign = BM->addBinaryInst(
+          OpShiftRightArithmetic, OpTy, Res,
+          transValue(
+              ConstantInt::get(OpLLVMTy, OpLLVMTy->getScalarSizeInBits() - 1),
+              BB),
+          BB);
+      Overflow = BM->addCmpInst(OpINotEqual, FlagTy, High, Sign, BB);
+    } else {
+      // Overflow iff sign of (A^Res)&(B^Res) (add), (A^B)&(A^Res) (sub) is set.
+      bool IsAdd = IID == Intrinsic::sadd_with_overflow;
+      Res = BM->addBinaryInst(IsAdd ? OpIAdd : OpISub, OpTy, A, B, BB);
+      SPIRVValue *X1 =
+          BM->addBinaryInst(OpBitwiseXor, OpTy, A, IsAdd ? Res : B, BB);
+      SPIRVValue *X2 =
+          BM->addBinaryInst(OpBitwiseXor, OpTy, IsAdd ? B : A, Res, BB);
+      SPIRVValue *And = BM->addBinaryInst(OpBitwiseAnd, OpTy, X1, X2, BB);
+      Overflow =
+          BM->addCmpInst(OpSLessThan, FlagTy, And,
+                         transValue(Constant::getNullValue(OpLLVMTy), BB), BB);
+    }
+    SPIRVValue *Struct = BM->addCompositeInsertInst(
+        Res, BM->addUndef(transType(II->getType())), {0}, BB);
+    return BM->addCompositeInsertInst(Overflow, Struct, {1}, BB);
   }
   case Intrinsic::vector_reduce_add:
   case Intrinsic::vector_reduce_mul:
@@ -5142,8 +5305,8 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
     }
     VectorType *VecTy = cast<VectorType>(II->getArgOperand(0)->getType());
     SPIRVValue *VecSVal = transValue(II->getArgOperand(0), BB);
-    SPIRVTypeInt *ResultSType =
-        BM->addIntegerType(VecTy->getElementType()->getIntegerBitWidth());
+    SPIRVType *ResultSType = transType(VecTy->getElementType());
+    Op = transBoolOpCode(VecSVal, Op);
     SPIRVTypeInt *I32STy = BM->addIntegerType(32);
     unsigned VecSize = VecTy->getElementCount().getFixedValue();
     if (VecSize > 0) {
@@ -5271,8 +5434,8 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
       return nullptr;
     }
     uint64_t NumElements = static_cast<ConstantInt *>(Len)->getZExtValue();
-    // A zero-sized memset is a no-op. Emitting OpCopyMemorySized with a Size
-    // operand of 0 is invalid SPIR-V, so drop the intrinsic entirely.
+    // A zero-sized memset is a no-op. Emitting OpTypeArray with zero length
+    // is invalid SPIR-V, so drop the intrinsic entirely.
     if (NumElements == 0)
       return nullptr;
     auto *AT = ArrayType::get(Val->getType(), NumElements);
@@ -5290,22 +5453,16 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
       std::vector<SPIRVValue *> Elts(TNumElts, transValue(Val, BB));
       Init = BM->addCompositeConstant(CompositeTy, Elts);
     }
-    SPIRVType *VarTy = transPointerType(AT, SPIRAS_Private);
-    SPIRVBasicBlock *EntryBB = BB->getParent()->getBasicBlock(0);
-    SPIRVValue *Var = BM->addVariable(VarTy, nullptr, /*isConstant*/ false,
-                                      spv::internal::LinkageTypeInternal, Init,
-                                      "", StorageClassFunction, EntryBB);
     std::vector<SPIRVWord> MemAccess = GetMemoryAccess(
         MSI, BM->isAllowedToUseVersion(VersionNumber::SPIRV_1_4));
-    if (!MemAccess.empty() && MemAccess[0] == MemoryAccessAlignedMask)
-      Var->setAlignment(MemAccess[1]);
-    SPIRVType *SourceTy = transPointerType(Val->getType(), SPIRAS_Private);
-    SPIRVValue *Source = BM->addUnaryInst(OpBitcast, SourceTy, Var, BB);
     SPIRVValue *Target = transValue(MSI->getRawDest(), BB);
-    return BM->addCopyMemorySizedInst(Target, Source, CompositeTy->getLength(),
-                                      MemAccess, BB);
+    SPIRVType *StorePtrTy = transPointerType(
+        CompositeTy, MSI->getRawDest()->getType()->getPointerAddressSpace());
+    SPIRVValue *StorePtr = BM->addUnaryInst(OpBitcast, StorePtrTy, Target, BB);
+    return BM->addStoreInst(StorePtr, Init, MemAccess, BB);
   } break;
   case Intrinsic::memcpy:
+  case Intrinsic::memcpy_inline:
     // A zero-sized memcpy is a no-op. Emitting OpCopyMemorySized with a Size
     // operand of 0 is invalid SPIR-V, so drop the intrinsic entirely.
     if (auto *CI = dyn_cast<ConstantInt>(II->getOperand(2)))
@@ -5923,11 +6080,11 @@ SPIRVValue *LLVMToSPIRVBase::transFenceInst(FenceInst *FI,
   }
 
   // A fence is not associated with a particular memory object, so make its
-  // memory semantics cover every storage class reachable in the OpenCL
-  // environment.
+  // memory semantics cover every pointer-addressable storage class in the
+  // OpenCL environment. Image ordering is requested explicitly via
+  // CLK_IMAGE_MEM_FENCE.
   MemorySemantics |= MemorySemanticsWorkgroupMemoryMask |
-                     MemorySemanticsCrossWorkgroupMemoryMask |
-                     MemorySemanticsImageMemoryMask;
+                     MemorySemanticsCrossWorkgroupMemoryMask;
 
   Module *M = FI->getParent()->getModule();
   spv::Scope S = toSPIRVScope(FI->getContext(), FI->getSyncScopeID());
@@ -6144,7 +6301,7 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
     if (const auto *FirstArg = F->getArg(0)) {
       const auto *Type = FirstArg->getType();
       if (Type->isBFloatTy())
-        BM->addCapability(internal::CapabilityBFloat16ArithmeticINTEL);
+        BM->addCapability(CapabilityBFloat16ArithmeticEXT);
     }
     if (DemangledName.find("__spirv_ocl_printf") != StringRef::npos) {
       auto *FormatStrPtr = cast<PointerType>(CI->getArgOperand(0)->getType());
@@ -6213,9 +6370,22 @@ SPIRVValue *LLVMToSPIRVBase::transDirectCallInst(CallInst *CI,
 
   Function *Callee = CI->getCalledFunction();
   if (Callee->isDeclaration()) {
-    SPIRVDBG(dbgs() << "[fp-contract] disabled for " << F->getName().str()
-                    << ": call to an undefined function " << *CI << '\n');
-    joinFPContract(CI->getFunction(), FPContract::DISABLED);
+    // These device-library functions, whose bodies are supplied by the
+    // backend/driver, contain no FP code. Calling them must not disable
+    // contraction for the whole kernel.
+    bool IsFPFreeDecl =
+        StringSwitch<bool>(Callee->getName())
+            .Cases({"__devicelib_assert_fail", "__devicelib_exit"}, true)
+            .Default(false);
+    if (IsFPFreeDecl) {
+      SPIRVDBG(dbgs() << "[fp-contract] unchanged for " << F->getName().str()
+                      << ": call to an FP-free device-library function " << *CI
+                      << '\n');
+    } else {
+      SPIRVDBG(dbgs() << "[fp-contract] disabled for " << F->getName().str()
+                      << ": call to an undefined function " << *CI << '\n');
+      joinFPContract(CI->getFunction(), FPContract::DISABLED);
+    }
   } else {
     FPContract CalleeFPC = getFPContract(Callee);
     joinFPContract(CI->getFunction(), CalleeFPC);
@@ -6774,6 +6944,8 @@ bool LLVMToSPIRVBase::translate() {
     return false;
   if (!transBuiltinSet())
     return false;
+  if (!transIGCATargetArchitecture())
+    return false;
   if (!transAddressingMode())
     return false;
   if (!transGlobalVariables())
@@ -6913,9 +7085,9 @@ void LLVMToSPIRVBase::setExecutionModeFPFastMathDefault(
 
   SPIRVConstant *Flags = BM->getLiteralAsConstant(FlagsLiteral);
   for (SPIRVTypeFloat *FloatSPIRVType : FloatSPIRVTypes) {
-    BF->addExecutionMode(
+    BF->addExecutionMode(BM->add(
         new SPIRVExecutionModeId(BF, spv::ExecutionModeFPFastMathDefault,
-                                 FloatSPIRVType->getId(), Flags->getId()));
+                                 FloatSPIRVType->getId(), Flags->getId())));
   }
 
   BM->addCapability(CapabilityFloatControls2);
@@ -7792,6 +7964,13 @@ LLVMToSPIRVBase::transBuiltinToInstWithoutDecoration(Op OC, CallInst *CI,
       SPIRVType *SPRetTy = nullptr;
       Type *RetTy = CI->getType();
       auto *F = CI->getCalledFunction();
+      if (OC == OpSelect)
+        BM->getErrorLog().checkError(
+            RetTy->isVectorTy() ||
+                !CI->getArgOperand(0)->getType()->isVectorTy(),
+            SPIRVEC_InvalidInstruction, CI,
+            "OpSelect with a vector condition requires a vector "
+            "result\n");
       if (!RetTy->isVoidTy()) {
         SPRetTy = transScavengedType(CI);
       } else if (Args.size() > 0 && F->arg_begin()->hasStructRetAttr()) {
@@ -8137,7 +8316,7 @@ bool runSpirvWriterPasses(Module *M, std::ostream *OS, std::string &ErrMsg,
   FunctionAnalysisManager FAM;
   ModuleAnalysisManager MAM;
 
-  PassBuilder PB;
+  PassBuilder PB(M->getContext());
   PB.registerModuleAnalyses(MAM);
   PB.registerCGSCCAnalyses(CGAM);
   PB.registerFunctionAnalyses(FAM);

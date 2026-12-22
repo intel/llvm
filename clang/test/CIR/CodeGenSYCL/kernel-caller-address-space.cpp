@@ -13,8 +13,8 @@
 // SPIR-V target), matching classic CodeGen.
 
 // Required by sycl_kernel_entry_point semantics.
-template <typename KernelName, typename... Ts>
-void sycl_kernel_launch(const char *, Ts...) {}
+template <typename KernelInfo, typename... Ts>
+void sycl_kernel_launch(Ts...) {}
 
 template <typename KernelName, typename KernelType>
 [[clang::sycl_kernel_entry_point(KernelName)]]
@@ -48,7 +48,7 @@ void test(int *p) {
 // LLVM:         store i32 42, ptr addrspace(4)
 
 struct FPKN;
-void callee();
+[[clang::sycl_external]] void callee();
 
 void test_fp() {
   kernel_single_task<FPKN>([]() { void (*fp)() = callee; fp(); });

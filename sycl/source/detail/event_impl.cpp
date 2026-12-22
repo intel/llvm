@@ -94,7 +94,12 @@ void event_impl::waitInternal(bool *Success) {
     cv.wait(lock, [this] { return MState == HES_Complete; });
   }
 
-  // Wait for connected events(e.g. streams prints)
+  waitForPostCompleteEvents();
+}
+
+void event_impl::waitForPostCompleteEvents() {
+  // Wait for connected events (e.g. stream prints, or the other final
+  // partitions of an executable graph).
   for (const EventImplPtr &Event : MPostCompleteEvents)
     Event->wait();
   for (const std::weak_ptr<event_impl> &WeakEventPtr :
@@ -198,9 +203,11 @@ event_impl::event_impl(HostEventState State, private_tag) : MState(State) {
 
 void event_impl::setQueue(queue_impl &Queue) {
   MQueue = Queue.weak_from_this();
-  // Inherit profiling from the queue only if not already enabled per-event,
-  // per-event profiling takes precedence over queue-level profiling.
-  MIsProfilingEnabled = MIsProfilingEnabled || Queue.MIsProfilingEnabled;
+  // Profiling availability belongs to each signal: it is not carried over from
+  // earlier signals.
+  MIsProfilingEnabled = MCreatedWithProfiling || Queue.MIsProfilingEnabled;
+  // A signal with profiling reports its completion time for all timestamps.
+  MProfilingTagEvent = MIsProfilingEnabled;
 }
 
 ur_event_handle_t event_impl::createDeviceUrEvent(device_impl &Device) {
@@ -237,11 +244,14 @@ void event_impl::toDeviceEvent(queue_impl &Queue) {
 
   initContextIfNeeded();
 
+  // The backend event is created with profiling only if the queue's setting
+  // has already been inherited.
+  setQueue(Queue);
+
   // get() may have already materialized the handle for an IPC event; reuse it.
   if (getHandle() == nullptr)
     setHandle(createDeviceUrEvent(Queue.getDeviceImpl()));
 
-  setQueue(Queue);
   MIsDefaultConstructed = false;
 }
 
@@ -412,8 +422,16 @@ void event_impl::wait(bool *Success) {
     // need to go via the slow path event waiting in the scheduler
     waitInternal(Success);
   else if (MCommand)
+    // Waits for the attached events as well, also when the command turns out
+    // to be cleaned up by the time the scheduler looks at it.
     ScanAuxiliaryResources =
         detail::Scheduler::getInstance().waitForEvent(*this, Success);
+  else
+    // A host event whose command has finished and has been cleaned up. The
+    // events attached to it can still be running (the event of an executable
+    // graph execution can be the event of a host task that is done, with a
+    // running one attached).
+    waitForPostCompleteEvents();
 
   // Deferred resources are otherwise only released by later scheduler
   // activity, i.e. possibly not before runtime shutdown. The check is
@@ -655,7 +673,12 @@ void event_impl::cleanupDependencyEvents() {
 bool event_impl::isHeldInRuntime() {
   if (isHost())
     return !isCompleted();
-  return getCommand() != nullptr && !isEnqueued();
+  if (getCommand() == nullptr || isEnqueued())
+    return false;
+  // Command::enqueue sets the native handle before it marks the event as
+  // enqueued, so the event can already be waited on while its enqueue is still
+  // in progress on another thread.
+  return Scheduler::getInstance().isEventHeldInRuntime(*this);
 }
 
 void event_impl::cleanDepEventsThroughOneLevelUnlocked() {

@@ -529,14 +529,14 @@ static void emitBuiltProgramInfo(const ur_program_handle_t &Prog,
 static const char *getUrDeviceTarget(const char *URDeviceTarget) {
   if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_UNKNOWN) == 0)
     return UR_DEVICE_BINARY_TARGET_UNKNOWN;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV32) == 0)
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR32) == 0)
     return UR_DEVICE_BINARY_TARGET_SPIRV32;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0)
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0)
     return UR_DEVICE_BINARY_TARGET_SPIRV64;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64) ==
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64) ==
            0)
     return UR_DEVICE_BINARY_TARGET_SPIRV64_X86_64;
-  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0)
+  else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0)
     return UR_DEVICE_BINARY_TARGET_SPIRV64_GEN;
   else if (strcmp(URDeviceTarget, __SYCL_DEVICE_BINARY_TARGET_NVPTX64) == 0)
     return UR_DEVICE_BINARY_TARGET_NVPTX64;
@@ -548,23 +548,42 @@ static const char *getUrDeviceTarget(const char *URDeviceTarget) {
   return UR_DEVICE_BINARY_TARGET_UNKNOWN;
 }
 
+// Returns the compile_target of an AOT image, or an empty view if it has none.
+static std::string_view getCompileTarget(const RTDeviceBinaryImage &Img) {
+  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
+  auto PropIt = std::find_if(Range.begin(), Range.end(), [](const auto &Prop) {
+    return Prop->Name == std::string_view("compile_target");
+  });
+  return PropIt == Range.end() ? std::string_view{}
+                               : DeviceBinaryProperty(*PropIt).asStringView();
+}
+
 // An image with a compile_target was built for that device architecture only,
 // so it only matches a device of that architecture. Images without a
 // compile_target are not filtered here.
 static bool doesCompileTargetMatchDevice(const RTDeviceBinaryImage &Img,
                                          const device_impl &Dev) {
-  const RTDeviceBinaryImage::PropertyRange &Range = Img.getDeviceRequirements();
-  const bool HasCompileTarget =
-      std::any_of(Range.begin(), Range.end(), [](const auto &Prop) {
-        return Prop->Name == std::string_view("compile_target");
-      });
-  return !HasCompileTarget || doesImageTargetMatchDevice(Img, Dev);
+  return getCompileTarget(Img).empty() || doesImageTargetMatchDevice(Img, Dev);
+}
+
+// A device may accept images built for several architectures (e.g. an
+// intel_gpu_mtl_u device accepts intel_gpu_mtl images too), but images linked
+// together must all be built for the same one.
+static bool doesCompileTargetMatchImage(const RTDeviceBinaryImage &DepImg,
+                                        const RTDeviceBinaryImage &MainImg) {
+  std::string_view DepTarget = getCompileTarget(DepImg);
+  std::string_view MainTarget = getCompileTarget(MainImg);
+  return DepTarget.empty() || MainTarget.empty() || DepTarget == MainTarget;
 }
 
 static bool compatibleWithDevice(const RTDeviceBinaryImage *BinImage,
                                  const device_impl &DeviceImpl) {
   if (!doesCompileTargetMatchDevice(*BinImage, DeviceImpl))
     return false;
+
+  // urDeviceSelectBinary does not know the target of IGCA images.
+  if (BinImage->isIgcaImage())
+    return doesImageTargetMatchDevice(*BinImage, DeviceImpl);
 
   adapter_impl &Adapter = DeviceImpl.getAdapter();
 
@@ -644,10 +663,10 @@ static bool checkLinkingSupport(const device_impl &DeviceImpl,
                                 const RTDeviceBinaryImage &Img) {
   const char *Target = Img.getRawData().DeviceTargetSpec;
   // TODO replace with extension checks once implemented in UR.
-  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0) {
+  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0) {
     return true;
   }
-  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0) {
+  if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0) {
     return DeviceImpl.is_gpu();
   }
   return false;
@@ -709,7 +728,8 @@ ProgramManager::collectDeviceImageDepsForImportedSymbols(
     for (auto It = Range.first; It != Range.second; ++It) {
       const RTDeviceBinaryImage *Img = It->second;
 
-      if (!doesDevSupportDeviceRequirements(Dev, *Img) ||
+      if (!doesCompileTargetMatchImage(*Img, MainImg) ||
+          !doesDevSupportDeviceRequirements(Dev, *Img) ||
           !compatibleWithDevice(Img, Dev))
         continue;
 
@@ -809,7 +829,8 @@ ProgramManager::collectDependentDeviceImagesForVirtualFunctions(
         // "dummy" version to avoid link errors about unresolved external
         // symbols.
         if (doesDevSupportDeviceRequirements(Dev, *BinImage) &&
-            doesCompileTargetMatchDevice(*BinImage, Dev))
+            doesCompileTargetMatchDevice(*BinImage, Dev) &&
+            doesCompileTargetMatchImage(*BinImage, Img))
           DeviceImagesToLink.insert(BinImage);
       }
     }
@@ -1348,6 +1369,23 @@ const RTDeviceBinaryImage *getBinImageFromMultiMap(
   if (DeviceFilteredImgs.empty())
     return nullptr;
 
+  // Level Zero picks the sub-module of an IGCA image that fits the device, and
+  // urDeviceSelectBinary does not know the target of IGCA images.
+  // An IGCA image is preferred over all other images here, even over a legacy
+  // image with native code for the device. This is only safe because
+  // doesImageTargetMatchDevice has already dropped the IGCA images that are
+  // not compatible with the device.
+  // TODO: Until doesImageTargetMatchDevice checks compatibility with
+  // zeModuleCheckCompatibility, an IGCA image may be selected even if Level
+  // Zero cannot load it on the device. Also, an IGCA image that Level Zero has
+  // to recompile from IL is still preferred over a legacy image with native
+  // code.
+  auto IgcaImgIt = std::find_if(
+      DeviceFilteredImgs.begin(), DeviceFilteredImgs.end(),
+      [](const RTDeviceBinaryImage *Img) { return Img->isIgcaImage(); });
+  if (IgcaImgIt != DeviceFilteredImgs.end())
+    return *IgcaImgIt;
+
   const size_t NumImgs = DeviceFilteredImgs.size();
   // Pass extra information to the HIP adapter to aid in binary selection. We
   // pass it the raw binary as a {ptr, length} pair.
@@ -1462,9 +1500,18 @@ const RTDeviceBinaryImage &ProgramManager::getDeviceImage(
   std::lock_guard<std::mutex> ImgMapsGuard(m_ImgMapsMutex);
   // Skip images built for another device architecture.
   std::vector<const RTDeviceBinaryImage *> Imgs;
-  for (const RTDeviceBinaryImage *Img : ImageSet)
-    if (doesCompileTargetMatchDevice(*Img, DeviceImpl))
-      Imgs.push_back(Img);
+  for (const RTDeviceBinaryImage *Img : ImageSet) {
+    if (!doesCompileTargetMatchDevice(*Img, DeviceImpl))
+      continue;
+    // urDeviceSelectBinary does not know the target of IGCA images. Prefer a
+    // matching IGCA image, as getBinImageFromMultiMap does.
+    if (Img->isIgcaImage()) {
+      if (doesImageTargetMatchDevice(*Img, DeviceImpl))
+        return *Img;
+      continue;
+    }
+    Imgs.push_back(Img);
+  }
   if (Imgs.empty())
     throw exception(make_error_code(errc::runtime),
                     "No device image is built for the selected device's "
@@ -1858,20 +1905,22 @@ void ProgramManager::addImage(sycl_device_binary RawImg,
        EntriesIt = EntriesIt->Increment()) {
 
     auto name = EntriesIt->GetName();
+    const std::string KernelName{name};
 
     // Skip creating device kernel information if it is an exported device
     // function. Exported device functions appear in the offload entries
     // among kernels, but are identifiable by being listed in properties.
-    if (m_ExportedSymbolImages.find(name) != m_ExportedSymbolImages.end())
+    if (m_ExportedSymbolImages.find(KernelName) != m_ExportedSymbolImages.end())
       continue;
 
-    auto It = m_DeviceKernelInfoMap.find(name);
+    auto It = m_DeviceKernelInfoMap.find(KernelName);
     if (It == m_DeviceKernelInfoMap.end()) {
       sycl::kernel_id KernelID = detail::createSyclObjFromImpl<sycl::kernel_id>(
-          std::make_shared<detail::kernel_id_impl>(name));
+          std::make_shared<detail::kernel_id_impl>(KernelName));
       CompileTimeKernelInfoTy DefaultCompileTimeInfo{std::string_view(name)};
       It = m_DeviceKernelInfoMap
-               .emplace(std::piecewise_construct, std::forward_as_tuple(name),
+               .emplace(std::piecewise_construct,
+                        std::forward_as_tuple(KernelName),
                         std::forward_as_tuple(DefaultCompileTimeInfo, KernelID))
                .first;
     }
@@ -2115,9 +2164,9 @@ ProgramManager::getEliminatedKernelArgMask(ur_program_handle_t NativePrg,
 bool ProgramManager::isAOTBinaryTarget(const char *DeviceTargetSpec) {
   if (!DeviceTargetSpec)
     return false;
-  return strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64) ==
+  return strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64) ==
              0 ||
-         strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0;
+         strcmp(DeviceTargetSpec, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0;
 }
 
 bundle_state
@@ -3590,6 +3639,17 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
 
 bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
                                 const device_impl &DevImpl) {
+  // TODO: Also check with zeModuleCheckCompatibility that the device supports
+  // the IGCA target and the native code of the image, once UR exposes it.
+  // Alternatively, the compiler could record properties of the image in
+  // [SYCL/igca metadata], e.g. the IGCA targets of its sub-modules and whether
+  // IL is embedded, for the runtime to compare with the device. That is
+  // worse than zeModuleCheckCompatibility, though: it duplicates the driver's
+  // own compatibility rules in the runtime, and they can get out of sync.
+  if (Img.isIgcaImage())
+    return DevImpl.is_gpu() &&
+           DevImpl.getBackend() == sycl::backend::ext_oneapi_level_zero;
+
   auto PropRange = Img.getDeviceRequirements();
   auto PropIt =
       std::find_if(PropRange.begin(), PropRange.end(), [&](const auto &Prop) {
@@ -3615,21 +3675,21 @@ bool doesImageTargetMatchDevice(const RTDeviceBinaryImage &Img,
                 strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_LLVM_AMDGCN) == 0);
       }
       if (PlatformName == "LEVEL_ZERO") {
-        return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0 ||
-                strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0);
+        return (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0 ||
+                strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0);
       }
 
       assert(false && "Unhandled liboffload platform");
       return false;
     }
-    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64) == 0) {
+    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64) == 0) {
       return (BE == sycl::backend::opencl ||
               BE == sycl::backend::ext_oneapi_level_zero);
     }
-    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64) == 0) {
+    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64) == 0) {
       return DevImpl.is_cpu();
     }
-    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN) == 0) {
+    if (strcmp(Target, __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN) == 0) {
       return DevImpl.is_gpu() && (BE == sycl::backend::opencl ||
                                   BE == sycl::backend::ext_oneapi_level_zero);
     }

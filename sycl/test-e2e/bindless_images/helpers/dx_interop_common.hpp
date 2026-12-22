@@ -26,6 +26,9 @@
 #include <dxgidebug.h>
 
 #include <sycl/detail/core.hpp>
+#include <sycl/ext/intel/info/device.hpp>
+
+#include <cstring>
 
 using Microsoft::WRL::ComPtr;
 
@@ -269,76 +272,45 @@ std::string getD3DDeviceName(const DXGI_ADAPTER_DESC1 &adapterDesc) {
   return name;
 }
 
-/// @brief  This is a helper function to find an appropriate hardware adapter.
+/// @brief  Find the hardware adapter matching the SYCL device's LUID.
 /// It does not create the final D3D device but rather tests creating it with
 /// the chosen hardware adapter, so it can be used safely for SYCL interop.
 /// This function has no thread-safety guarantees in its current state.
-/// Ideally we will not be searching for the highest performing adapter but for
-/// the one that specifically matches the SYCL device for interopability. For
-/// that reason we will need to introduce an LUID device query extension first.
 template <dx_version dxVer>
 ComPtr<IDXGIAdapter1> getDXGIHardwareAdapter(IDXGIFactory1 *pFactory,
-                                             std::string_view syclDeviceName) {
+                                             const sycl::device &syclDevice) {
   assert(pFactory);
+
+  auto syclLuid = syclDevice.get_info<sycl::ext::intel::info::device::luid>();
+  static_assert(sizeof(LUID) == sizeof(syclLuid));
+  LUID adapterLuid{};
+  std::memcpy(&adapterLuid, syclLuid.data(), sizeof(adapterLuid));
+
+  ComPtr<IDXGIFactory4> factory4;
   ComPtr<IDXGIAdapter1> adapter;
-
-  // It is not necessary to tie the DXGI debug layer with the Direct3D 11 or 12
-  // device debug layer, but for the purposes of our tests and this abstracted
-  // functionality, it makes things easier to maintain so you just need to flip
-  // one switch and get access to the full debugging utilities of DirectX.
-  const bool withDebugDevice = detail::isDXGIDebugLayerEnabled(pFactory);
-
-  bool foundAdapter = false;
-  std::string adapterName;
-  if (ComPtr<IDXGIFactory6> factory6;
-      SUCCEEDED(pFactory->QueryInterface(IID_PPV_ARGS(&factory6)))) {
-    for (UINT adapterIndex = 0; SUCCEEDED(factory6->EnumAdapterByGpuPreference(
-             adapterIndex, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
-             IID_PPV_ARGS(&adapter)));
-         ++adapterIndex) {
-      if (!adapter) {
-        continue;
-      }
-
-      DXGI_ADAPTER_DESC1 desc;
-      ZeroMemory(&desc, sizeof(desc));
-      if (FAILED(adapter->GetDesc1(&desc))) {
-        continue;
-      }
-
-      // We don't want the Microsoft Basic Render Driver (software) adapter.
-      if (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) {
-        continue;
-      }
-
-      adapterName = getD3DDeviceName(desc);
-#ifdef VERBOSE_PRINT
-      std::cout << "Considering D3D device: " << adapterName << std::endl;
-#endif
-      // Try matching SYCL device name with D3D device name
-      // TODO: This should be replaced by LUID matching
-      if ((adapterName.find(syclDeviceName) == std::string::npos) &&
-          (syclDeviceName.find(adapterName) == std::string::npos)) {
-        continue;
-      }
-
-      // Test if we can successfully create a device with this adapter.
-      if (!detail::canCreateDxDevice<dxVer>(adapter.Get(), withDebugDevice)) {
-        continue;
-      }
-
-      foundAdapter = true;
-      break;
-    }
+  if (FAILED(pFactory->QueryInterface(IID_PPV_ARGS(&factory4))) ||
+      FAILED(
+          factory4->EnumAdapterByLuid(adapterLuid, IID_PPV_ARGS(&adapter)))) {
+    std::cerr << "Could not find the DirectX hardware adapter matching SYCL "
+                 "device: "
+              << syclDevice.get_info<sycl::info::device::name>() << std::endl;
+    return {};
   }
 
-  if (!foundAdapter) {
-    std::cerr << "Could not find the requested DirectX hardware adapter for "
-                 "SYCL device: "
-              << syclDeviceName << std::endl;
-  } else {
-    std::cout << "Initialized D3D adapter: " << adapterName << std::endl;
+  DXGI_ADAPTER_DESC1 desc;
+  ZeroMemory(&desc, sizeof(desc));
+  if (FAILED(adapter->GetDesc1(&desc)) ||
+      (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ||
+      !detail::canCreateDxDevice<dxVer>(
+          adapter.Get(), detail::isDXGIDebugLayerEnabled(pFactory))) {
+    std::cerr << "DirectX hardware adapter matching SYCL device cannot create "
+                 "a D3D device."
+              << std::endl;
+    return {};
   }
+
+  std::string adapterName = getD3DDeviceName(desc);
+  std::cout << "Initialized D3D adapter: " << adapterName << std::endl;
   return adapter;
 }
 

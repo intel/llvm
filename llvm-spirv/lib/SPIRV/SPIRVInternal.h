@@ -161,6 +161,7 @@ template <> inline void SPIRVMap<Op, Op, IntBoolOpMapId>::init() {
   add(OpBitwiseOr, OpLogicalOr);
   add(OpBitwiseXor, OpLogicalNotEqual);
   add(OpIEqual, OpLogicalEqual);
+  add(OpIAdd, OpLogicalNotEqual);
   add(OpINotEqual, OpLogicalNotEqual);
 }
 typedef SPIRVMap<Op, Op, IntBoolOpMapId> IntBoolOpMap;
@@ -393,6 +394,8 @@ const static char Generator[] = "spirv.Generator";
 const static char Source[] = "spirv.Source";
 const static char SourceExtension[] = "spirv.SourceExtension";
 const static char MemoryModel[] = "spirv.MemoryModel";
+const static char IGCATargetArchitecture[] =
+    "spirv.NonSemantic.IGCA.TargetArchitecture";
 } // namespace kSPIRVMD
 
 namespace kSPIR2MD {

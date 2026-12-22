@@ -2,8 +2,8 @@
 // RUN: %{run} %t.out
 
 // Check that every range element is processed exactly once and that reductions
-// produce the expected count and sum. Include groups processing multiple blocks
-// and an incomplete final block.
+// produce the expected count and sum. Include ranges larger than the launch
+// and ranges with an uneven number of elements per work-group.
 #include <sycl/detail/core.hpp>
 #include <sycl/reduction.hpp>
 

@@ -19,13 +19,13 @@
 ///
 #define __SYCL_DEVICE_BINARY_TARGET_UNKNOWN "<unknown>"
 /// SPIR-V 32-bit image <-> "spir", 32-bit OpenCL device
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV32 "spir"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR32 "spir"
 /// SPIR-V 64-bit image <-> "spir64", 64-bit OpenCL device
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64 "spir64"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR64 "spir64"
 /// Device-specific binary images produced from SPIR-V 64-bit <->
 /// various "spir64_*" triples for specific 64-bit OpenCL devices
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64 "spir64_x86_64"
-#define __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN "spir64_gen"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64 "spir64_x86_64"
+#define __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN "spir64_gen"
 /// PTX 64-bit image <-> "nvptx64", 64-bit NVIDIA PTX device
 #define __SYCL_DEVICE_BINARY_TARGET_NVPTX64 "nvptx64"
 #define __SYCL_DEVICE_BINARY_TARGET_AMDGCN "amdgcn"
@@ -77,6 +77,8 @@
   "SYCL/work group dynamic local mem"
 /// PropertySetRegistry::SYCL_REGISTERED_KERNELS defined in PropertySetIO.h
 #define __SYCL_PROPERTY_SET_SYCL_REGISTERED_KERNELS "SYCL/registered kernels"
+/// PropertySetRegistry::SYCL_IGCA_METADATA defined in PropertySetIO.h
+#define __SYCL_PROPERTY_SET_SYCL_IGCA_METADATA "SYCL/igca metadata"
 
 /// Program metadata tags recognized by the PI backends. For kernels the tag
 /// must appear after the kernel name.
@@ -215,12 +217,12 @@ struct sycl_device_binary_struct {
   /// null-terminated string representation of the device's target architecture
   /// which holds one of:
   /// __SYCL_DEVICE_BINARY_TARGET_UNKNOWN - unknown
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV32 - general value for 32-bit OpenCL
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR32 - general value for 32-bit OpenCL
   /// devices
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV64 - general value for 64-bit OpenCL
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR64 - general value for 64-bit OpenCL
   /// devices
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64 - 64-bit OpenCL CPU device
-  /// __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN - GEN GPU device (64-bit
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64 - 64-bit OpenCL CPU device
+  /// __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN - GEN GPU device (64-bit
   /// OpenCL)
   const char *DeviceTargetSpec;
   /// a null-terminated string; target- and compiler-specific options

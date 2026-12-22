@@ -3,8 +3,7 @@
 // REQUIRES: aspect-ext_oneapi_external_memory_import || (windows && level_zero && aspect-ext_oneapi_bindless_images)
 // REQUIRES: vulkan
 
-// Sporadic Linux failures until NEO build 39809; close the issue once CI runs.
-// https://github.com/intel/llvm/issues/22858
+// Sporadic Linux failures until NEO build 39809;
 // REQUIRES-INTEL-DRIVER: lin: 39809
 
 // Independent of the driver gate above: on Windows the writes land at the
@@ -61,14 +60,15 @@
 // RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 2 32
 // RUN-IF: !cuda, %{run} %t.out --type unorm8 --channels 4 32
 
-// RUN: %{run} %t.out --type float --channels 1 32 --semaphores
-// RUN: %{run} %t.out --type half --channels 2 32 --semaphores
-// RUN: %{run} %t.out --type int32 --channels 4 32 --semaphores
-// RUN: %{run} %t.out --type uint32 --channels 1 32 --semaphores
-// RUN: %{run} %t.out --type int16 --channels 2 32 --semaphores
-// RUN: %{run} %t.out --type uint16 --channels 4 32 --semaphores
-// RUN: %{run} %t.out --type uint8 --channels 1 32 --semaphores
-// RUN: %{run} %t.out --type int8 --channels 4 32 --semaphores
+// Binary semaphores on Linux are expected to fail on Intel GPUs due to a KMD restriction: GSD-14483
+// RUN-IF: !linux || cuda, %{run} %t.out --type float --channels 1 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type half --channels 2 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type int32 --channels 4 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type uint32 --channels 1 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type int16 --channels 2 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type uint16 --channels 4 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type uint8 --channels 1 32 --semaphores
+// RUN-IF: !linux || cuda, %{run} %t.out --type int8 --channels 4 32 --semaphores
 
 
 /*

@@ -308,6 +308,19 @@ ur_result_t ContextReleaseHelper(ur_context_handle_t Context) {
   return Result;
 }
 
+namespace {
+// Keep cleaning up after a hard L0 destroy error. Returning early would drop
+// remaining host allocations when the context is deleted.
+void captureZeDestroyError(ze_result_t ZeResult, ur_result_t &Result) {
+  // Gracefully handle the case that L0 was already unloaded.
+  if (!ZeResult || ZeResult == ZE_RESULT_ERROR_UNINITIALIZED ||
+      ZeResult == ZE_RESULT_ERROR_UNKNOWN)
+    return;
+  if (Result == UR_RESULT_SUCCESS)
+    Result = ze2urResult(ZeResult);
+}
+} // namespace
+
 ur_result_t ur::level_zero::v1::ur_context_handle_t_::finalize() {
   // This function is called when ur_context_handle_t is deallocated,
   // urContextRelease. There could be some memory that may have not been
@@ -315,39 +328,32 @@ ur_result_t ur::level_zero::v1::ur_context_handle_t_::finalize() {
 
   AsyncPool.cleanupPools();
 
+  ur_result_t Result = UR_RESULT_SUCCESS;
+
   if (!DisableEventsCaching) {
     std::scoped_lock<ur_mutex> Lock(EventCacheMutex);
     for (auto &EventCache : EventCaches) {
       for (auto &Event : EventCache) {
         if (Event->ZeEvent && checkL0LoaderTeardown()) {
-          auto ZeResult = ZE_CALL_NOCHECK(zeEventDestroy, (Event->ZeEvent));
-          // Gracefully handle the case that L0 was already unloaded.
-          if (ZeResult && (ZeResult != ZE_RESULT_ERROR_UNINITIALIZED &&
-                           ZeResult != ZE_RESULT_ERROR_UNKNOWN))
-            return ze2urResult(ZeResult);
-          if (ZeResult == ZE_RESULT_ERROR_UNKNOWN) {
-            ZeResult = ZE_RESULT_ERROR_UNINITIALIZED;
-          }
+          captureZeDestroyError(
+              ZE_CALL_NOCHECK(zeEventDestroy, (Event->ZeEvent)), Result);
         }
+        // Always drop host ownership, even if zeEventDestroy failed. Otherwise
+        // delete Context frees EventCaches and leaks the remaining events.
         Event->ZeEvent = nullptr;
         delete Event;
       }
       EventCache.clear();
     }
+    EventCaches.clear();
   }
   {
     std::scoped_lock<ur_mutex> Lock(ZeEventPoolCacheMutex);
     for (auto &ZePoolCache : ZeEventPoolCache) {
       for (auto &ZePool : ZePoolCache) {
         if (checkL0LoaderTeardown()) {
-          auto ZeResult = ZE_CALL_NOCHECK(zeEventPoolDestroy, (ZePool));
-          // Gracefully handle the case that L0 was already unloaded.
-          if (ZeResult && (ZeResult != ZE_RESULT_ERROR_UNINITIALIZED &&
-                           ZeResult != ZE_RESULT_ERROR_UNKNOWN))
-            return ze2urResult(ZeResult);
-          if (ZeResult == ZE_RESULT_ERROR_UNKNOWN) {
-            ZeResult = ZE_RESULT_ERROR_UNINITIALIZED;
-          }
+          captureZeDestroyError(ZE_CALL_NOCHECK(zeEventPoolDestroy, (ZePool)),
+                                Result);
         }
       }
       ZePoolCache.clear();
@@ -356,14 +362,8 @@ ur_result_t ur::level_zero::v1::ur_context_handle_t_::finalize() {
 
   if (checkL0LoaderTeardown()) {
     // Destroy the command list used for initializations
-    auto ZeResult = ZE_CALL_NOCHECK(zeCommandListDestroy, (ZeCommandListInit));
-    // Gracefully handle the case that L0 was already unloaded.
-    if (ZeResult && (ZeResult != ZE_RESULT_ERROR_UNINITIALIZED &&
-                     ZeResult != ZE_RESULT_ERROR_UNKNOWN))
-      return ze2urResult(ZeResult);
-    if (ZeResult == ZE_RESULT_ERROR_UNKNOWN) {
-      ZeResult = ZE_RESULT_ERROR_UNINITIALIZED;
-    }
+    captureZeDestroyError(
+        ZE_CALL_NOCHECK(zeCommandListDestroy, (ZeCommandListInit)), Result);
   }
 
   std::scoped_lock<ur_mutex> Lock(ZeCommandListCacheMutex);
@@ -371,14 +371,8 @@ ur_result_t ur::level_zero::v1::ur_context_handle_t_::finalize() {
     for (auto &Item : List.second) {
       ze_command_list_handle_t ZeCommandList = Item.first;
       if (ZeCommandList && checkL0LoaderTeardown()) {
-        auto ZeResult = ZE_CALL_NOCHECK(zeCommandListDestroy, (ZeCommandList));
-        // Gracefully handle the case that L0 was already unloaded.
-        if (ZeResult && (ZeResult != ZE_RESULT_ERROR_UNINITIALIZED &&
-                         ZeResult != ZE_RESULT_ERROR_UNKNOWN))
-          return ze2urResult(ZeResult);
-        if (ZeResult == ZE_RESULT_ERROR_UNKNOWN) {
-          ZeResult = ZE_RESULT_ERROR_UNINITIALIZED;
-        }
+        captureZeDestroyError(
+            ZE_CALL_NOCHECK(zeCommandListDestroy, (ZeCommandList)), Result);
       }
     }
   }
@@ -386,18 +380,12 @@ ur_result_t ur::level_zero::v1::ur_context_handle_t_::finalize() {
     for (auto &Item : List.second) {
       ze_command_list_handle_t ZeCommandList = Item.first;
       if (ZeCommandList && checkL0LoaderTeardown()) {
-        auto ZeResult = ZE_CALL_NOCHECK(zeCommandListDestroy, (ZeCommandList));
-        // Gracefully handle the case that L0 was already unloaded.
-        if (ZeResult && (ZeResult != ZE_RESULT_ERROR_UNINITIALIZED &&
-                         ZeResult != ZE_RESULT_ERROR_UNKNOWN))
-          return ze2urResult(ZeResult);
-        if (ZeResult == ZE_RESULT_ERROR_UNKNOWN) {
-          ZeResult = ZE_RESULT_ERROR_UNINITIALIZED;
-        }
+        captureZeDestroyError(
+            ZE_CALL_NOCHECK(zeCommandListDestroy, (ZeCommandList)), Result);
       }
     }
   }
-  return UR_RESULT_SUCCESS;
+  return Result;
 }
 
 // Maximum number of events that can be present in an event ZePool is captured

@@ -21,12 +21,12 @@ inline namespace _V1 {
 namespace ext::oneapi::cuda {
 
 // Implementation of ext_oneapi_cuda::make<device>
-inline __SYCL_EXPORT device make_device(ur_native_handle_t NativeHandle) {
+inline device make_device(ur_native_handle_t NativeHandle) {
   return sycl::detail::make_device(NativeHandle, backend::ext_oneapi_cuda);
 }
 
 // Implementation of cuda::has_native_event
-inline __SYCL_EXPORT bool has_native_event(event sycl_event) {
+inline bool has_native_event(event sycl_event) {
   if (sycl_event.get_backend() == backend::ext_oneapi_cuda)
     return get_native<backend::ext_oneapi_cuda>(sycl_event) != nullptr;
 

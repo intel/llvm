@@ -483,6 +483,7 @@ public:
 private:
   friend struct MemorySanitizerVisitor;
   friend struct VarArgHelperBase;
+  friend class VarArgStackModelHelperBase;
   friend struct VarArgAMD64Helper;
   friend struct VarArgAArch64Helper;
   friend struct VarArgPowerPC64Helper;
@@ -623,7 +624,7 @@ void insertModuleCtor(const InstrumentationOptions &Opts, Module &M) {
       // This callback is invoked when the functions are created the first
       // time. Hook them into the global ctors list in that case:
       [&](Function *Ctor, FunctionCallee) {
-        if (!Opts.msan_with_comdat) {
+        if (!Opts.msan_with_comdat || !M.getTargetTriple().isOSBinFormatELF()) {
           appendToGlobalCtors(M, Ctor, 0);
           return;
         }
@@ -708,13 +709,17 @@ private:
 
 } // end anonymous namespace
 
-MemorySanitizerOptions::MemorySanitizerOptions(int TO, bool R, bool K,
-                                               bool EC) {
-  const InstrumentationOptions &Opts = InstrumentationOptions::Global;
-  Kernel = valueOr(Opts.msan_kernel, K);
-  TrackOrigins = Opts.msan_track_origins.value_or(Kernel ? 2 : TO);
-  Recover = valueOr(Opts.msan_keep_going, Kernel || R);
-  EagerChecks = valueOr(Opts.msan_eager_checks, EC);
+MemorySanitizerOptions::MemorySanitizerOptions(int TO, bool R, bool K, bool EC)
+    : Kernel(K), TrackOrigins(TO), Recover(R), EagerChecks(EC) {}
+
+static MemorySanitizerOptions resolveOptions(const InstrumentationOptions &Opts,
+                                             MemorySanitizerOptions O) {
+  O.Kernel = valueOr(Opts.msan_kernel, O.Kernel);
+  O.TrackOrigins =
+      Opts.msan_track_origins.value_or(O.Kernel ? 2 : O.TrackOrigins);
+  O.Recover = valueOr(Opts.msan_keep_going, O.Kernel || O.Recover);
+  O.EagerChecks = valueOr(Opts.msan_eager_checks, O.EagerChecks);
+  return O;
 }
 
 static bool isUnsupportedDeviceGlobal(const GlobalVariable *G) {
@@ -1204,17 +1209,18 @@ PreservedAnalyses MemorySanitizerPass::run(Module &M,
   // Return early if nosanitize_memory module flag is present for the module.
   if (checkIfAlreadyInstrumented(M, "nosanitize_memory"))
     return PreservedAnalyses::all();
-  const InstrumentationOptions &Opts = InstrumentationOptions::Global;
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
+  MemorySanitizerOptions MSanOpts = resolveOptions(Opts, Options);
   bool Modified = false;
   const auto &TargetTriple = Triple(M.getTargetTriple());
 
-  if (!Options.Kernel && !TargetTriple.isSPIROrSPIRV()) {
+  if (!MSanOpts.Kernel && !TargetTriple.isSPIROrSPIRV()) {
     insertModuleCtor(Opts, M);
     Modified = true;
   }
 
   MemorySanitizerOnSpirv MsanSpirv(M);
-  Modified |= MsanSpirv.instrumentModule(Options.TrackOrigins);
+  Modified |= MsanSpirv.instrumentModule(MSanOpts.TrackOrigins);
   // FIXME: W/A skip instrumentation if this module has ESIMD
   if (MsanSpirv.hasESIMD())
     return PreservedAnalyses::none();
@@ -1223,7 +1229,7 @@ PreservedAnalyses MemorySanitizerPass::run(Module &M,
   for (Function &F : M) {
     if (F.empty())
       continue;
-    MemorySanitizer Msan(Opts, *F.getParent(), MsanSpirv, Options);
+    MemorySanitizer Msan(Opts, *F.getParent(), MsanSpirv, MSanOpts);
     Modified |=
         Msan.sanitizeFunction(F, FAM.getResult<TargetLibraryAnalysis>(F));
   }
@@ -1896,7 +1902,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   const InstrumentationOptions &Opts;
   Function &F;
   MemorySanitizer &MS;
-  SmallVector<PHINode *, 16> ShadowPHINodes, OriginPHINodes;
+  SmallVector<PHINode *, 16> ShadowPHINodes;
   ValueMap<Value *, Value *> ShadowMap, OriginMap;
   std::unique_ptr<VarArgHelper> VAHelper;
   const TargetLibraryInfo *TLI;
@@ -2106,6 +2112,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       IRBuilder<> IRB(SI);
       Value *Val = SI->getValueOperand();
       Value *Addr = SI->getPointerOperand();
+      // No shadow for memory in untracked address spaces (see visitStoreInst).
+      if (isUntrackedAddrSpace(Addr))
+        continue;
       Value *Shadow = SI->isAtomic() ? getCleanShadow(Val) : getShadow(Val);
       Value *ShadowPtr, *OriginPtr;
       Type *ShadowTy = Shadow->getType();
@@ -2734,10 +2743,60 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     return {ShadowPtrs, OriginPtrs};
   }
 
+  /// Returns true if the memory pointed to by \p Addr has no associated shadow
+  /// memory. Pointers into such memory (e.g., x86 segment-relative pointers)
+  /// cannot be mapped to shadow, nor be passed to the runtime library. Values
+  /// loaded from such memory are treated as fully initialized, and values
+  /// stored to it are checked eagerly.
+  ///
+  /// Conservatively, any non-default address space is treated as untracked.
+  /// This includes address spaces that refer to ordinary memory (e.g., x86
+  /// __ptr32/__ptr64), matching what ASan and TSan do.
+  ///
+  /// SPIR/SPIR-V device code is an exception: the device runtime maps shadow
+  /// for every address space (see getShadowOriginPtrUserspace), so no address
+  /// space is untracked there.
+  bool isUntrackedAddrSpace(const Value *Addr) const {
+    if (SpirOrSpirv)
+      return false;
+    return Addr->getType()->getScalarType()->getPointerAddressSpace() != 0;
+  }
+
+  /// Mark the \p Size bytes of memory at \p Addr as initialized. In the
+  /// kernel, this is done by calling \p KmsanUnpoisonFn(Addr, Size). If \p Ty
+  /// is given, it is the type of the memory being unpoisoned.
+  void unpoisonMemoryRange(IRBuilder<> &IRB, Value *Addr, Value *Size,
+                           FunctionCallee KmsanUnpoisonFn, Type *Ty = nullptr) {
+    Size = IRB.CreateZExtOrTrunc(Size, MS.IntptrTy);
+    if (MS.CompileKernel) {
+      IRB.CreateCall(KmsanUnpoisonFn, {Addr, Size});
+      return;
+    }
+    // The alignment of Addr is not known, so conservatively assume that the
+    // shadow memory is unaligned.
+    auto [ShadowPtr, _] =
+        getShadowOriginPtrUserspace(Addr, IRB, IRB.getInt8Ty(), Align(1));
+    // When Size is large, avoid StoreInst as it would expand to many
+    // instructions.
+    if (auto *CSize = dyn_cast<ConstantInt>(Size)) {
+      uint64_t N = CSize->getZExtValue();
+      if (N == 0)
+        return;
+      if (N <= 32) {
+        Value *Clean = Ty ? getCleanShadow(Ty) : IRB.getIntN(N * 8, 0);
+        IRB.CreateAlignedStore(Clean, ShadowPtr, Align(1));
+        return;
+      }
+    }
+    IRB.CreateMemSet(ShadowPtr, IRB.getInt8(0), Size, Align(1));
+  }
+
   std::pair<Value *, Value *> getShadowOriginPtr(Value *Addr, IRBuilder<> &IRB,
                                                  Type *ShadowTy,
                                                  MaybeAlign Alignment,
                                                  bool isStore) {
+    assert(!isUntrackedAddrSpace(Addr) &&
+           "no shadow for memory in untracked address spaces");
     if (MS.CompileKernel)
       return getShadowOriginPtrKernel(Addr, IRB, ShadowTy, isStore);
     return getShadowOriginPtrUserspace(Addr, IRB, ShadowTy, Alignment);
@@ -2746,18 +2805,16 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   /// Compute the shadow address for a given function argument.
   ///
   /// Shadow = ParamTLS+ArgOffset.
-  Value *getShadowPtrForArgument(IRBuilder<> &IRB, int ArgOffset) {
-    return IRB.CreatePtrAdd(MS.ParamTLS,
-                            ConstantInt::get(MS.IntptrTy, ArgOffset), "_msarg");
+  Value *getShadowPtrForArgument(IRBuilder<> &IRB, unsigned ArgOffset) {
+    return IRB.CreatePtrAddWithUnsignedOffset(MS.ParamTLS, ArgOffset, "_msarg");
   }
 
   /// Compute the origin address for a given function argument.
-  Value *getOriginPtrForArgument(IRBuilder<> &IRB, int ArgOffset) {
+  Value *getOriginPtrForArgument(IRBuilder<> &IRB, unsigned ArgOffset) {
     if (!MS.TrackOrigins)
       return nullptr;
-    return IRB.CreatePtrAdd(MS.ParamOriginTLS,
-                            ConstantInt::get(MS.IntptrTy, ArgOffset),
-                            "_msarg_o");
+    return IRB.CreatePtrAddWithUnsignedOffset(MS.ParamOriginTLS, ArgOffset,
+                                              "_msarg_o");
   }
 
   /// Compute the shadow address for a retval.
@@ -2774,6 +2831,15 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   /// Set SV to be the shadow value for V.
   void setShadow(Value *V, Value *SV) {
     assert(!ShadowMap.count(V) && "Values may only have one shadow");
+
+    // getShadowTy(VoidType) == nullptr
+    if (SV && !V->getType()->isVoidTy() && getShadowTy(V) != SV->getType()) {
+      LLVM_DEBUG(dbgs() << "V:  " << *V << "\n");
+      LLVM_DEBUG(dbgs() << "SV: " << *SV << "\n");
+      assert(getShadowTy(V) == SV->getType() &&
+             "setShadow called with mismatching types");
+    }
+
     ShadowMap[V] = PropagateShadow ? SV : getCleanShadow(V);
   }
 
@@ -3168,7 +3234,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     Value *Addr = I.getPointerOperand();
     Value *ShadowPtr = nullptr, *OriginPtr = nullptr;
     const Align Alignment = I.getAlign();
-    if (PropagateShadow) {
+    const bool LoadShadow = PropagateShadow && !isUntrackedAddrSpace(Addr);
+    if (LoadShadow) {
       std::tie(ShadowPtr, OriginPtr) =
           getShadowOriginPtr(Addr, IRB, ShadowTy, Alignment, /*isStore*/ false);
       setShadow(&I,
@@ -3184,7 +3251,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       I.setOrdering(addAcquireOrdering(I.getOrdering()));
 
     if (MS.TrackOrigins) {
-      if (PropagateShadow) {
+      if (LoadShadow) {
         const Align OriginAlignment = std::max(kMinOriginAlignment, Alignment);
         setOrigin(
             &I, IRB.CreateAlignedLoad(MS.OriginTy, OriginPtr, OriginAlignment));
@@ -3202,6 +3269,11 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     StoreList.push_back(&I);
     if (Opts.msan_check_access_address)
       insertCheckShadowOf(I.getPointerOperand(), &I);
+    // There is no shadow to store for memory in untracked address spaces, so
+    // the value would come back as initialized when loaded again. Check the
+    // stored value eagerly instead, as is done for inline asm inputs.
+    if (isUntrackedAddrSpace(I.getPointerOperand()))
+      insertCheckShadowOf(I.getValueOperand(), &I);
   }
 
   void handleCASOrRMW(Instruction &I) {
@@ -3210,9 +3282,11 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     IRBuilder<> IRB(&I);
     Value *Addr = I.getOperand(0);
     Value *Val = I.getOperand(1);
-    Value *ShadowPtr = getShadowOriginPtr(Addr, IRB, getShadowTy(Val), Align(1),
-                                          /*isStore*/ true)
-                           .first;
+    Value *ShadowPtr = nullptr;
+    if (!isUntrackedAddrSpace(Addr))
+      ShadowPtr = getShadowOriginPtr(Addr, IRB, getShadowTy(Val), Align(1),
+                                     /*isStore*/ true)
+                      .first;
 
     if (Opts.msan_check_access_address)
       insertCheckShadowOf(Addr, &I);
@@ -3223,7 +3297,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     if (isa<AtomicCmpXchgInst>(I))
       insertCheckShadowOf(Val, &I);
 
-    IRB.CreateStore(getCleanShadow(Val), ShadowPtr);
+    if (ShadowPtr)
+      IRB.CreateStore(getCleanShadow(Val), ShadowPtr);
 
     setShadow(&I, getCleanShadow(&I));
     setOrigin(&I, getCleanOrigin());
@@ -3979,7 +4054,6 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   void visitXor(BinaryOperator &I) { handleShadowOr(I); }
 
   void handleIntegerDiv(Instruction &I) {
-    IRBuilder<> IRB(&I);
     // Strict on the second argument.
     insertCheckShadowOf(I.getOperand(1), &I);
     setShadow(&I, getShadow(&I, 0));
@@ -4216,6 +4290,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         return;
     }
 
+    if (handleUntrackedMemIntrinsic(I))
+      return;
     getShadow(I.getArgOperand(1)); // Ensure shadow initialized
     IRBuilder<> IRB(&I);
     IRB.CreateCall(SpirOrSpirv ? MS.MemmoveOffloadFn[I.getDestAddressSpace()]
@@ -4224,6 +4300,77 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
                    {I.getArgOperand(0), I.getArgOperand(1),
                     IRB.CreateIntCast(I.getArgOperand(2), MS.IntptrTy, false)});
     I.eraseFromParent();
+  }
+
+  /// Handle a memory intrinsic that accesses memory in an address space that
+  /// has no shadow (see isUntrackedAddrSpace). Such intrinsics cannot be
+  /// replaced with calls into the runtime library, so leave them alone, and
+  ///  - if data is copied from untracked memory into regular memory, mark the
+  ///    destination as initialized;
+  ///  - if data is copied from regular memory into untracked memory, check the
+  ///    source eagerly (like stores into untracked memory) if its size is a
+  ///    small constant.
+  /// Like for regular memset, the shadow of the memset value is ignored.
+  /// Returns true if \p I was handled.
+  bool handleUntrackedMemIntrinsic(MemIntrinsic &I) {
+    Value *Dst = I.getRawDest();
+    auto *MTI = dyn_cast<MemTransferInst>(&I);
+    const bool DstUntracked = isUntrackedAddrSpace(Dst);
+    const bool SrcUntracked = MTI && isUntrackedAddrSpace(MTI->getRawSource());
+    if (!DstUntracked && !SrcUntracked)
+      return false;
+
+    IRBuilder<> IRB(&I);
+    if (!DstUntracked) {
+      // __msan_unpoison_alloca() unpoisons arbitrary memory, not only allocas.
+      unpoisonMemoryRange(IRB, Dst, I.getLength(), MS.MsanUnpoisonAllocaFn);
+    } else if (MTI && !SrcUntracked) {
+      checkMemoryRangeIsInitialized(IRB, MTI->getRawSource(), MTI->getLength(),
+                                    &I);
+    }
+    return true;
+  }
+
+  /// Insert a check that the \p Size bytes of memory at \p Addr are
+  /// initialized, if \p Size is a small enough constant.
+  void checkMemoryRangeIsInitialized(IRBuilder<> &IRB, Value *Addr, Value *Size,
+                                     Instruction *OrigIns) {
+    // Larger sizes are not checked, and the check is lost. This is
+    // acceptable, as large copies into untracked memory are rare.
+    constexpr uint64_t kMaxCheckedSize = 64;
+    auto *CSize = dyn_cast<ConstantInt>(Size);
+    if (!CSize || CSize->isZero() || CSize->getZExtValue() > kMaxCheckedSize)
+      return;
+    Type *ShadowTy = IRB.getIntNTy(CSize->getZExtValue() * 8);
+    auto [ShadowPtr, OriginPtr] =
+        getShadowOriginPtr(Addr, IRB, ShadowTy, Align(1), /*isStore*/ false);
+    Value *Shadow = IRB.CreateAlignedLoad(ShadowTy, ShadowPtr, Align(1));
+    Value *Origin =
+        MS.TrackOrigins
+            ? IRB.CreateAlignedLoad(MS.OriginTy, OriginPtr, kMinOriginAlignment)
+            : nullptr;
+    insertCheckShadow(Shadow, Origin, OrigIns);
+  }
+
+  /// Handle an intrinsic that accesses memory through a pointer argument in an
+  /// untracked address space (see isUntrackedAddrSpace), for which there is no
+  /// shadow to propagate: check the arguments eagerly (only the pointers, if
+  /// the intrinsic only reads memory), and consider the result initialized.
+  /// Returns true if \p I was handled.
+  bool maybeHandleUntrackedMemoryIntrinsic(IntrinsicInst &I) {
+    if (!I.mayReadOrWriteMemory() || none_of(I.args(), [this](const Use &U) {
+          return U->getType()->isPtrOrPtrVectorTy() &&
+                 isUntrackedAddrSpace(U.get());
+        }))
+      return false;
+
+    for (const Use &U : I.args())
+      if (U->getType()->isSized() &&
+          (!I.onlyReadsMemory() || U->getType()->isPtrOrPtrVectorTy()))
+        insertCheckShadowOf(U.get(), &I);
+    setShadow(&I, getCleanShadow(&I));
+    setOrigin(&I, getCleanOrigin());
+    return true;
   }
 
   /// Instrument memcpy
@@ -4256,6 +4403,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         return;
     }
 
+    if (handleUntrackedMemIntrinsic(I))
+      return;
     getShadow(I.getArgOperand(1)); // Ensure shadow initialized
     IRBuilder<> IRB(&I);
     IRB.CreateCall(SpirOrSpirv ? MS.MemcpyOffloadFn[I.getDestAddressSpace()]
@@ -4283,6 +4432,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         return;
     }
 
+    if (handleUntrackedMemIntrinsic(I))
+      return;
     IRBuilder<> IRB(&I);
     IRB.CreateCall(
         SpirOrSpirv ? MS.MemsetOffloadFn[I.getDestAddressSpace()] : MS.MemsetFn,
@@ -5228,6 +5379,72 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     setOriginForNaryOp(I);
   }
 
+  // e.g., <4 x i32>  @llvm.vector.partial.reduce.add (<4 x i32>,  <8 x i32>)
+  //                                                   acc         addends
+  //       <4 x fp16> @llvm.vector.partial.reduce.fadd(<4 x fp16>, <8 x fp16>)
+  //                                                   acc         addends
+  //
+  // output[i] = acc[i] + addend[i] + addend[i+4]
+  //
+  // We approximate this as "all-or-nothing" for each element of the vector
+  // i.e., even a single uninitialized bit in acc[i], addend[i], or
+  // addend[i+4] will make output[i] fully uninitialized.
+  //
+  // By converting each vector element to a single value (0 or 1) representing
+  // whether it is uninitialized, we can apply vector.partial.reduce.add to
+  // compute the output shadow.
+  //
+  // N.B. this function is ready for scalable vectors, but its dependencies
+  // are not.
+  void handleVectorPartialReduceAddIntrinsic(IntrinsicInst &I) {
+    IRBuilder<> IRB(&I);
+
+    assert(I.arg_size() == 2);
+    [[maybe_unused]] Value *Accumulator = I.getArgOperand(0);
+    [[maybe_unused]] Value *Addends = I.getArgOperand(1);
+    assert(isa<VectorType>(Accumulator->getType()));
+    assert(isa<VectorType>(Addends->getType()));
+
+    assert(I.getType() == Accumulator->getType());
+
+    assert(cast<VectorType>(Addends->getType())->getElementType() ==
+           cast<VectorType>(I.getType())->getElementType());
+    assert(cast<VectorType>(Addends->getType())
+               ->getElementCount()
+               .isKnownMultipleOf(
+                   cast<VectorType>(I.getType())->getElementCount()));
+
+    // e.g., <4 x i32>, <8 x i32>
+    Value *SAcc = getShadow(&I, 0);
+    Value *SAdd = getShadow(&I, 1);
+
+    // All-or-nothing shadows
+    // e.g., <4 x i1>, <8 x i1>
+    SAcc = IRB.CreateICmpNE(SAcc, getCleanShadow(SAcc));
+    SAdd = IRB.CreateICmpNE(SAdd, getCleanShadow(SAdd));
+
+    // If we applied vector.partial.reduce.add to (<M x i1>, <N x i1>) shadows,
+    // the sums might wrap around. Zero-extend to avoid this.
+    // 16-bit for each sum (up to 65535) ought to be enough for anybody.
+    SAcc = IRB.CreateZExt(
+        SAcc,
+        VectorType::get(IRB.getInt16Ty(),
+                        cast<VectorType>(SAcc->getType())->getElementCount()));
+    SAdd = IRB.CreateZExt(
+        SAdd,
+        VectorType::get(IRB.getInt16Ty(),
+                        cast<VectorType>(SAdd->getType())->getElementCount()));
+
+    Value *SOutput = IRB.CreateIntrinsic(
+        SAcc->getType(), Intrinsic::vector_partial_reduce_add, {SAcc, SAdd});
+
+    SOutput = IRB.CreateSExt(IRB.CreateICmpNE(SOutput, getCleanShadow(SOutput)),
+                             getShadowTy(&I));
+
+    setShadow(&I, SOutput);
+    setOriginForNaryOp(I);
+  }
+
   // Instrument vector.reduce.or intrinsic.
   // Valid (non-poisoned) set bits in the operand pull low the
   // corresponding shadow bits.
@@ -5448,6 +5665,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     if (!MS.TrackOrigins)
       return;
 
+    // TODO: Only update origins for active lanes with non-zero shadow;
+    //       masked-off lanes may be unmapped/out-of-bounds or hold distinct
+    //       origins (including when the mask is all zero).
     auto &DL = F.getDataLayout();
     paintOrigin(IRB, getOrigin(V), OriginPtr,
                 DL.getTypeStoreSize(Shadow->getType()),
@@ -5527,6 +5747,48 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     setShadow(&I, IRB.CreateSelect(Mask, getShadow(Dividend),
                                    getPoisonedShadow(&I), "_msmaskeddiv"));
     setOrigin(&I, getOrigin(Dividend));
+  }
+
+  // e.g., i32 @llvm.experimental.vector.extract.last.active.v4i32(
+  //           <4 x i32> %data, <4 x i1> %mask, i32 %passthru)
+  void handleVectorExtractLastActive(IntrinsicInst &I) {
+    assert(I.arg_size() == 3);
+    IRBuilder<> IRB(&I);
+    Value *Data = I.getArgOperand(0);
+    Value *Mask = I.getArgOperand(1);
+    Value *PassThru = I.getArgOperand(2);
+
+    assert(isa<VectorType>(Data->getType()));
+    assert(isa<VectorType>(Mask->getType()));
+    assert(!isa<VectorType>(PassThru->getType()));
+    assert(!isa<VectorType>(I.getType()));
+    assert(I.getType() == PassThru->getType());
+    assert(cast<VectorType>(Data->getType())->getElementType() == I.getType());
+    assert(cast<VectorType>(Mask->getType())->getElementType() ==
+           IRB.getInt1Ty());
+    assert(cast<VectorType>(Data->getType())->getElementCount() ==
+           cast<VectorType>(Mask->getType())->getElementCount());
+
+    insertCheckShadowOf(Mask, &I);
+
+    if (!PropagateShadow) {
+      setShadow(&I, getCleanShadow(&I));
+      setOrigin(&I, getCleanOrigin());
+      return;
+    }
+
+    Value *DataShadow = getShadow(Data);
+    Value *Shadow = IRB.CreateIntrinsic(
+        Intrinsic::experimental_vector_extract_last_active,
+        {DataShadow->getType()}, {DataShadow, Mask, getShadow(PassThru)},
+        /*FMFSource=*/{}, "_msprop_vector_extract_last_active");
+    setShadow(&I, Shadow);
+
+    if (MS.TrackOrigins) {
+      Value *AnyActive = IRB.CreateOrReduce(Mask);
+      setOrigin(&I, IRB.CreateSelect(AnyActive, getOrigin(Data),
+                                     getOrigin(PassThru)));
+    }
   }
 
   // e.g., void @llvm.x86.avx.maskstore.ps.256(ptr, <8 x i32>, <8 x float>)
@@ -6690,9 +6952,11 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   /// I.getIntrinsicID(), but the caller can choose to replace it with another
   /// intrinsic of the same type.
   ///
-  /// The trailing arguments are passed verbatim to the intrinsic, though any
-  /// uninitialized trailing arguments can also taint the shadow e.g., for an
-  /// intrinsic with one trailing verbatim argument:
+  /// verbatimArgIndices specifies which arguments are passed unmodified to the
+  /// intrinsic, though such arguments will also taint the shadow. Non-negative
+  /// indices are zero-indexed, while negative indices count from the last
+  /// argument. For example, if an intrinsic has one trailing verbatim argument
+  /// (specified with verbatimArgIndices = {-1}):
   ///     out = intrinsic(var1, var2, opType)
   /// we compute:
   ///     shadow[out] =
@@ -6720,30 +6984,42 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   /// The origin is approximated using setOriginForNaryOp.
   void handleIntrinsicByApplyingToShadow(IntrinsicInst &I,
                                          Intrinsic::ID shadowIntrinsicID,
-                                         unsigned int trailingVerbatimArgs,
+                                         ArrayRef<int> verbatimArgIndices,
                                          bool forceIntegerIntrinsic) {
     IRBuilder<> IRB(&I);
 
-    assert(trailingVerbatimArgs < I.arg_size());
+    assert(verbatimArgIndices.size() <= I.arg_size());
+
+    // verbatimArgIndices may have negative indices, and the indices may be in
+    // any order (e.g., [5, -1, 2]). Convert it to a lookup table.
+    SmallVector<bool, 4> verbatimArgLookup(I.arg_size(), false);
+
+    for (int index : verbatimArgIndices) {
+      if (index < 0)
+        index += I.arg_size();
+      assert(index >= 0 && static_cast<unsigned int>(index) < I.arg_size());
+      verbatimArgLookup[index] = true;
+    }
 
     SmallVector<Value *, 8> ShadowArgs;
     // Don't use getNumOperands() because it includes the callee
-    for (unsigned int i = 0; i < I.arg_size() - trailingVerbatimArgs; i++) {
-      Value *Shadow = getShadow(&I, i);
+    for (unsigned int i = 0; i < I.arg_size(); i++) {
+      if (verbatimArgLookup[i]) {
+        Value *Arg = I.getArgOperand(i);
 
-      if (forceIntegerIntrinsic)
-        ShadowArgs.push_back(Shadow);
-      else
-        ShadowArgs.push_back(
-            IRB.CreateBitCast(Shadow, I.getArgOperand(i)->getType()));
-    }
+        if (forceIntegerIntrinsic)
+          assert(Arg->getType()->isIntOrIntVectorTy());
 
-    for (unsigned int i = I.arg_size() - trailingVerbatimArgs; i < I.arg_size();
-         i++) {
-      Value *Arg = I.getArgOperand(i);
-      if (forceIntegerIntrinsic)
-        assert(Arg->getType()->isIntOrIntVectorTy());
-      ShadowArgs.push_back(Arg);
+        ShadowArgs.push_back(Arg);
+      } else {
+        Value *Shadow = getShadow(&I, i);
+
+        if (forceIntegerIntrinsic)
+          ShadowArgs.push_back(Shadow);
+        else
+          ShadowArgs.push_back(
+              IRB.CreateBitCast(Shadow, I.getArgOperand(i)->getType()));
+      }
     }
 
     Value *CombinedShadow;
@@ -6756,9 +7032,14 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       CombinedShadow = IRB.CreateBitCast(CI, getShadowTy(&I));
     }
 
-    // Combine the computed shadow with the shadow of trailing args
-    for (unsigned int i = I.arg_size() - trailingVerbatimArgs; i < I.arg_size();
-         i++) {
+    // Combine the computed shadow with the shadow of verbatim args
+    //
+    // N.B. we could merge this with the earlier loop, but we keep it separate
+    // for the IR to be byte-identical with the existing tests.
+    for (unsigned int i = 0; i < I.arg_size(); i++) {
+      if (!verbatimArgLookup[i])
+        continue;
+
       Value *Shadow =
           CreateShadowCast(IRB, getShadow(&I, i), CombinedShadow->getType());
       CombinedShadow = IRB.CreateOr(Shadow, CombinedShadow, "_msprop");
@@ -6891,7 +7172,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       break;
     case Intrinsic::bitreverse:
       handleIntrinsicByApplyingToShadow(I, I.getIntrinsicID(),
-                                        /*trailingVerbatimArgs=*/0,
+                                        /*verbatimArgIndices=*/{},
                                         /*forceIntegerIntrinsic=*/false);
       break;
     case Intrinsic::is_fpclass:
@@ -6960,6 +7241,16 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::vector_reduce_fadd:
     case Intrinsic::vector_reduce_fmul:
       handleVectorReduceWithStarterIntrinsic(I);
+      break;
+
+    // e.g., <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32>, <8 x i32>)
+    case Intrinsic::vector_partial_reduce_add:
+    case Intrinsic::vector_partial_reduce_fadd:
+      handleVectorPartialReduceAddIntrinsic(I);
+      break;
+
+    case Intrinsic::experimental_vector_extract_last_active:
+      handleVectorExtractLastActive(I);
       break;
 
     case Intrinsic::scmp:
@@ -7821,7 +8112,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_ssse3_pshuf_b:
     case Intrinsic::x86_avx512_pshuf_b_512:
       handleIntrinsicByApplyingToShadow(I, I.getIntrinsicID(),
-                                        /*trailingVerbatimArgs=*/1,
+                                        /*verbatimArgsIndices=*/{-1},
                                         /*forceIntegerIntrinsic=*/false);
       break;
 
@@ -7844,7 +8135,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       // Intrinsic::x86_avx512_mask_pmov_{qd,wb}_{256,512} were removed in
       // f608dc1f5775ee880e8ea30e2d06ab5a4a935c22
       handleIntrinsicByApplyingToShadow(I, I.getIntrinsicID(),
-                                        /*trailingVerbatimArgs=*/1,
+                                        /*verbatimArgIndices=*/{-1},
                                         /*forceIntegerIntrinsic=*/false);
       break;
     }
@@ -7856,7 +8147,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_avx512_mask_pmovus_dw_512: {
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_dw_512,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
     }
 
@@ -7864,21 +8155,21 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_avx512_mask_pmovus_dw_256:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_dw_256,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_dw_128:
     case Intrinsic::x86_avx512_mask_pmovus_dw_128:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_dw_128,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_db_512:
     case Intrinsic::x86_avx512_mask_pmovus_db_512: {
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_db_512,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
     }
 
@@ -7886,21 +8177,21 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_avx512_mask_pmovus_db_256:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_db_256,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_db_128:
     case Intrinsic::x86_avx512_mask_pmovus_db_128:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_db_128,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_qb_512:
     case Intrinsic::x86_avx512_mask_pmovus_qb_512: {
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qb_512,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
     }
 
@@ -7908,21 +8199,21 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_avx512_mask_pmovus_qb_256:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qb_256,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_qb_128:
     case Intrinsic::x86_avx512_mask_pmovus_qb_128:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qb_128,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_qw_512:
     case Intrinsic::x86_avx512_mask_pmovus_qw_512: {
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qw_512,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
     }
 
@@ -7930,28 +8221,28 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_avx512_mask_pmovus_qw_256:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qw_256,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_qw_128:
     case Intrinsic::x86_avx512_mask_pmovus_qw_128:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qw_128,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_qd_128:
     case Intrinsic::x86_avx512_mask_pmovus_qd_128:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_qd_128,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_wb_128:
     case Intrinsic::x86_avx512_mask_pmovus_wb_128:
       handleIntrinsicByApplyingToShadow(
           I, Intrinsic::x86_avx512_mask_pmov_wb_128,
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
 
     case Intrinsic::x86_avx512_mask_pmovs_qd_256:
@@ -7978,7 +8269,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     //                   <16 x i1> %mask)
     case Intrinsic::x86_avx512_mask_compress:
       handleIntrinsicByApplyingToShadow(I, I.getIntrinsicID(),
-                                        /*trailingVerbatimArgs=*/1,
+                                        /*verbatimArgIndices=*/{-1},
                                         /*forceIntegerIntrinsic=*/true);
       break;
 
@@ -8277,7 +8568,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::aarch64_neon_vsli:
     case Intrinsic::aarch64_neon_vsri:
       handleIntrinsicByApplyingToShadow(I, I.getIntrinsicID(),
-                                        /*trailingVerbatimArgs=*/1,
+                                        /*verbatimArgIndices=*/{-1},
                                         /*forceIntegerIntrinsic=*/false);
       break;
 
@@ -8427,7 +8718,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       // The last trailing argument (index register) should be handled verbatim
       handleIntrinsicByApplyingToShadow(
           I, /*shadowIntrinsicID=*/I.getIntrinsicID(),
-          /*trailingVerbatimArgs=*/1, /*forceIntegerIntrinsic=*/false);
+          /*verbatimArgIndices=*/{-1}, /*forceIntegerIntrinsic=*/false);
       break;
     }
 
@@ -8530,6 +8821,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   }
 
   void visitIntrinsicInst(IntrinsicInst &I) {
+    if (maybeHandleUntrackedMemoryIntrinsic(I))
+      return;
+
     if (maybeHandleCrossPlatformIntrinsic(I))
       return;
 
@@ -9209,23 +9503,15 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     }
     if (!ElemTy->isSized())
       return;
-    auto Size = DL.getTypeStoreSize(ElemTy);
-    Value *SizeVal = IRB.CreateTypeSize(MS.IntptrTy, Size);
-    if (MS.CompileKernel) {
-      IRB.CreateCall(MS.MsanInstrumentAsmStoreFn, {Operand, SizeVal});
-    } else {
-      // ElemTy, derived from elementtype(), does not encode the alignment of
-      // the pointer. Conservatively assume that the shadow memory is unaligned.
-      // When Size is large, avoid StoreInst as it would expand to many
-      // instructions.
-      auto [ShadowPtr, _] =
-          getShadowOriginPtrUserspace(Operand, IRB, IRB.getInt8Ty(), Align(1));
-      if (Size <= 32)
-        IRB.CreateAlignedStore(getCleanShadow(ElemTy), ShadowPtr, Align(1));
-      else
-        IRB.CreateMemSet(ShadowPtr, ConstantInt::getNullValue(IRB.getInt8Ty()),
-                         SizeVal, Align(1));
-    }
+    // There is no shadow to unpoison for memory in other address spaces.
+    if (isUntrackedAddrSpace(Operand))
+      return;
+    // ElemTy, derived from elementtype(), does not encode the alignment of
+    // the pointer.
+    Value *SizeVal =
+        IRB.CreateTypeSize(MS.IntptrTy, DL.getTypeStoreSize(ElemTy));
+    unpoisonMemoryRange(IRB, Operand, SizeVal, MS.MsanInstrumentAsmStoreFn,
+                        ElemTy);
   }
 
   /// Get the number of output arguments returned by pointers.
@@ -9337,8 +9623,8 @@ struct VarArgHelperBase : public VarArgHelper {
 
   /// Compute the shadow address for a given va_arg.
   Value *getShadowPtrForVAArgument(IRBuilder<> &IRB, unsigned ArgOffset) {
-    return IRB.CreatePtrAdd(
-        MS.VAArgTLS, ConstantInt::get(MS.IntptrTy, ArgOffset), "_msarg_va_s");
+    return IRB.CreatePtrAddWithUnsignedOffset(MS.VAArgTLS, ArgOffset,
+                                              "_msarg_va_s");
   }
 
   /// Compute the shadow address for a given va_arg.
@@ -9351,13 +9637,12 @@ struct VarArgHelperBase : public VarArgHelper {
   }
 
   /// Compute the origin address for a given va_arg.
-  Value *getOriginPtrForVAArgument(IRBuilder<> &IRB, int ArgOffset) {
+  Value *getOriginPtrForVAArgument(IRBuilder<> &IRB, unsigned ArgOffset) {
     // getOriginPtrForVAArgument() is always called after
     // getShadowPtrForVAArgument(), so __msan_va_arg_origin_tls can never
     // overflow.
-    return IRB.CreatePtrAdd(MS.VAArgOriginTLS,
-                            ConstantInt::get(MS.IntptrTy, ArgOffset),
-                            "_msarg_va_o");
+    return IRB.CreatePtrAddWithUnsignedOffset(MS.VAArgOriginTLS, ArgOffset,
+                                              "_msarg_va_o");
   }
 
   void CleanUnusedTLS(IRBuilder<> &IRB, Value *ShadowBase,
@@ -9396,6 +9681,60 @@ struct VarArgHelperBase : public VarArgHelper {
       return;
     unpoisonVAListTagForInst(I);
   }
+};
+
+class VarArgStackModelHelperBase : public VarArgHelperBase {
+public:
+  VarArgStackModelHelperBase(Function &F, MemorySanitizer &MS,
+                             MemorySanitizerVisitor &MSV,
+                             unsigned VAListTagSize)
+      : VarArgHelperBase(F, MS, MSV, VAListTagSize) {}
+
+  void finalizeInstrumentation() override {
+    assert(!VAArgSize && !VAArgTLSCopy &&
+           "finalizeInstrumentation called twice");
+    IRBuilder<> IRB(MSV.FnPrologueEnd);
+    VAArgSize = IRB.CreateLoad(MS.IntptrTy, MS.VAArgOverflowSizeTLS);
+    Value *CopySize = VAArgSize;
+
+    if (!VAStartInstrumentationList.empty()) {
+      // If there is a va_start in this function, make a backup copy of
+      // va_arg_tls somewhere in the function entry block.
+      VAArgTLSCopy = IRB.CreateAlloca(Type::getInt8Ty(*MS.C), CopySize);
+      VAArgTLSCopy->setAlignment(kShadowTLSAlignment);
+      IRB.CreateMemSet(VAArgTLSCopy, Constant::getNullValue(IRB.getInt8Ty()),
+                       CopySize, kShadowTLSAlignment, false);
+
+      Value *SrcSize = IRB.CreateBinaryIntrinsic(
+          Intrinsic::umin, CopySize,
+          ConstantInt::get(MS.IntptrTy, kParamTLSSize));
+      IRB.CreateMemCpy(VAArgTLSCopy, kShadowTLSAlignment, MS.VAArgTLS,
+                       kShadowTLSAlignment, SrcSize);
+    }
+
+    // Instrument va_start.
+    // Copy va_list shadow from the backup copy of the TLS contents.
+    for (CallInst *OrigInst : VAStartInstrumentationList) {
+      NextNodeIRBuilder IRB(OrigInst);
+      Value *VAListTag = OrigInst->getArgOperand(0);
+      Value *RegSaveAreaPtrPtr = IRB.CreateIntToPtr(
+          IRB.CreatePtrToInt(VAListTag, MS.IntptrTy), MS.PtrTy);
+      Value *RegSaveAreaPtr = IRB.CreateLoad(MS.PtrTy, RegSaveAreaPtrPtr);
+      Value *RegSaveAreaShadowPtr, *RegSaveAreaOriginPtr;
+      const DataLayout &DL = F.getDataLayout();
+      unsigned IntptrSize = DL.getTypeStoreSize(MS.IntptrTy);
+      const Align Alignment = Align(IntptrSize);
+      std::tie(RegSaveAreaShadowPtr, RegSaveAreaOriginPtr) =
+          MSV.getShadowOriginPtr(RegSaveAreaPtr, IRB, IRB.getInt8Ty(),
+                                 Alignment, /*isStore*/ true);
+      IRB.CreateMemCpy(RegSaveAreaShadowPtr, Alignment, VAArgTLSCopy, Alignment,
+                       CopySize);
+    }
+  }
+
+private:
+  AllocaInst *VAArgTLSCopy = nullptr;
+  Value *VAArgSize = nullptr;
 };
 
 /// AMD64-specific implementation of VarArgHelper.
@@ -9585,7 +9924,7 @@ struct VarArgAMD64Helper : public VarArgHelperBase {
       Value *VAListTag = OrigInst->getArgOperand(0);
 
       Value *RegSaveAreaPtrPtr =
-          IRB.CreatePtrAdd(VAListTag, ConstantInt::get(MS.IntptrTy, 16));
+          IRB.CreatePtrAddWithUnsignedOffset(VAListTag, 16);
       Value *RegSaveAreaPtr = IRB.CreateLoad(MS.PtrTy, RegSaveAreaPtrPtr);
       Value *RegSaveAreaShadowPtr, *RegSaveAreaOriginPtr;
       const Align Alignment = Align(16);
@@ -9598,7 +9937,7 @@ struct VarArgAMD64Helper : public VarArgHelperBase {
         IRB.CreateMemCpy(RegSaveAreaOriginPtr, Alignment, VAArgTLSOriginCopy,
                          Alignment, AMD64FpEndOffset);
       Value *OverflowArgAreaPtrPtr =
-          IRB.CreatePtrAdd(VAListTag, ConstantInt::get(MS.IntptrTy, 8));
+          IRB.CreatePtrAddWithUnsignedOffset(VAListTag, 8);
       Value *OverflowArgAreaPtr =
           IRB.CreateLoad(MS.PtrTy, OverflowArgAreaPtrPtr);
       Value *OverflowArgAreaShadowPtr, *OverflowArgAreaOriginPtr;
@@ -9727,16 +10066,15 @@ struct VarArgAArch64Helper : public VarArgHelperBase {
   }
 
   // Retrieve a va_list field of 'void*' size.
-  Value *getVAField64(IRBuilder<> &IRB, Value *VAListTag, int offset) {
+  Value *getVAField64(IRBuilder<> &IRB, Value *VAListTag, unsigned Offset) {
     Value *SaveAreaPtrPtr =
-        IRB.CreatePtrAdd(VAListTag, ConstantInt::get(MS.IntptrTy, offset));
+        IRB.CreatePtrAddWithUnsignedOffset(VAListTag, Offset);
     return IRB.CreateLoad(Type::getInt64Ty(*MS.C), SaveAreaPtrPtr);
   }
 
   // Retrieve a va_list field of 'int' size.
-  Value *getVAField32(IRBuilder<> &IRB, Value *VAListTag, int offset) {
-    Value *SaveAreaPtr =
-        IRB.CreatePtrAdd(VAListTag, ConstantInt::get(MS.IntptrTy, offset));
+  Value *getVAField32(IRBuilder<> &IRB, Value *VAListTag, unsigned Offset) {
+    Value *SaveAreaPtr = IRB.CreatePtrAddWithUnsignedOffset(VAListTag, Offset);
     Value *SaveArea32 = IRB.CreateLoad(IRB.getInt32Ty(), SaveAreaPtr);
     return IRB.CreateSExt(SaveArea32, MS.IntptrTy);
   }
@@ -9835,8 +10173,8 @@ struct VarArgAArch64Helper : public VarArgHelperBase {
               .first;
 
       Value *VrSrcPtr = IRB.CreateInBoundsPtrAdd(
-          IRB.CreateInBoundsPtrAdd(VAArgTLSCopy,
-                                   IRB.getInt32(AArch64VrBegOffset)),
+          IRB.CreatePtrAddWithUnsignedOffset(VAArgTLSCopy, AArch64VrBegOffset,
+                                             "", GEPNoWrapFlags::inBounds()),
           VrRegSaveAreaShadowPtrOff);
       Value *VrCopySize = IRB.CreateSub(VrArgSize, VrRegSaveAreaShadowPtrOff);
 
@@ -9849,8 +10187,8 @@ struct VarArgAArch64Helper : public VarArgHelperBase {
                                  Align(16), /*isStore*/ true)
               .first;
 
-      Value *StackSrcPtr = IRB.CreateInBoundsPtrAdd(
-          VAArgTLSCopy, IRB.getInt32(AArch64VAEndOffset));
+      Value *StackSrcPtr = IRB.CreatePtrAddWithUnsignedOffset(
+          VAArgTLSCopy, AArch64VAEndOffset, "", GEPNoWrapFlags::inBounds());
 
       IRB.CreateMemCpy(StackSaveAreaShadowPtr, Align(16), StackSrcPtr,
                        Align(16), VAArgOverflowSize);
@@ -9859,13 +10197,10 @@ struct VarArgAArch64Helper : public VarArgHelperBase {
 };
 
 /// PowerPC64-specific implementation of VarArgHelper.
-struct VarArgPowerPC64Helper : public VarArgHelperBase {
-  AllocaInst *VAArgTLSCopy = nullptr;
-  Value *VAArgSize = nullptr;
-
+struct VarArgPowerPC64Helper : public VarArgStackModelHelperBase {
   VarArgPowerPC64Helper(Function &F, MemorySanitizer &MS,
                         MemorySanitizerVisitor &MSV)
-      : VarArgHelperBase(F, MS, MSV, /*VAListTagSize=*/8) {}
+      : VarArgStackModelHelperBase(F, MS, MSV, /*VAListTagSize=*/8) {}
 
   void visitCallBase(CallBase &CB, IRBuilder<> &IRB) override {
     // For PowerPC, we need to deal with alignment of stack arguments -
@@ -9951,51 +10286,6 @@ struct VarArgPowerPC64Helper : public VarArgHelperBase {
     // Here using VAArgOverflowSizeTLS as VAArgSizeTLS to avoid creation of
     // a new class member i.e. it is the total size of all VarArgs.
     IRB.CreateStore(TotalVAArgSize, MS.VAArgOverflowSizeTLS);
-  }
-
-  void finalizeInstrumentation() override {
-    assert(!VAArgSize && !VAArgTLSCopy &&
-           "finalizeInstrumentation called twice");
-    IRBuilder<> IRB(MSV.FnPrologueEnd);
-    VAArgSize = IRB.CreateLoad(IRB.getInt64Ty(), MS.VAArgOverflowSizeTLS);
-    Value *CopySize = VAArgSize;
-
-    if (!VAStartInstrumentationList.empty()) {
-      // If there is a va_start in this function, make a backup copy of
-      // va_arg_tls somewhere in the function entry block.
-
-      VAArgTLSCopy = IRB.CreateAlloca(Type::getInt8Ty(*MS.C), CopySize);
-      VAArgTLSCopy->setAlignment(kShadowTLSAlignment);
-      IRB.CreateMemSet(VAArgTLSCopy, Constant::getNullValue(IRB.getInt8Ty()),
-                       CopySize, kShadowTLSAlignment, false);
-
-      Value *SrcSize = IRB.CreateBinaryIntrinsic(
-          Intrinsic::umin, CopySize,
-          ConstantInt::get(IRB.getInt64Ty(), kParamTLSSize));
-      IRB.CreateMemCpy(VAArgTLSCopy, kShadowTLSAlignment, MS.VAArgTLS,
-                       kShadowTLSAlignment, SrcSize);
-    }
-
-    // Instrument va_start.
-    // Copy va_list shadow from the backup copy of the TLS contents.
-    for (CallInst *OrigInst : VAStartInstrumentationList) {
-      NextNodeIRBuilder IRB(OrigInst);
-      Value *VAListTag = OrigInst->getArgOperand(0);
-      Value *RegSaveAreaPtrPtr = IRB.CreatePtrToInt(VAListTag, MS.IntptrTy);
-
-      RegSaveAreaPtrPtr = IRB.CreateIntToPtr(RegSaveAreaPtrPtr, MS.PtrTy);
-
-      Value *RegSaveAreaPtr = IRB.CreateLoad(MS.PtrTy, RegSaveAreaPtrPtr);
-      Value *RegSaveAreaShadowPtr, *RegSaveAreaOriginPtr;
-      const DataLayout &DL = F.getDataLayout();
-      unsigned IntptrSize = DL.getTypeStoreSize(MS.IntptrTy);
-      const Align Alignment = Align(IntptrSize);
-      std::tie(RegSaveAreaShadowPtr, RegSaveAreaOriginPtr) =
-          MSV.getShadowOriginPtr(RegSaveAreaPtr, IRB, IRB.getInt8Ty(),
-                                 Alignment, /*isStore*/ true);
-      IRB.CreateMemCpy(RegSaveAreaShadowPtr, Alignment, VAArgTLSCopy, Alignment,
-                       CopySize);
-    }
   }
 };
 
@@ -10466,13 +10756,10 @@ struct VarArgSystemZHelper : public VarArgHelperBase {
 };
 
 /// i386-specific implementation of VarArgHelper.
-struct VarArgI386Helper : public VarArgHelperBase {
-  AllocaInst *VAArgTLSCopy = nullptr;
-  Value *VAArgSize = nullptr;
-
+struct VarArgI386Helper : public VarArgStackModelHelperBase {
   VarArgI386Helper(Function &F, MemorySanitizer &MS,
                    MemorySanitizerVisitor &MSV)
-      : VarArgHelperBase(F, MS, MSV, /*VAListTagSize=*/4) {}
+      : VarArgStackModelHelperBase(F, MS, MSV, /*VAListTagSize=*/4) {}
 
   void visitCallBase(CallBase &CB, IRBuilder<> &IRB) override {
     const DataLayout &DL = F.getDataLayout();
@@ -10528,62 +10815,14 @@ struct VarArgI386Helper : public VarArgHelperBase {
     // a new class member i.e. it is the total size of all VarArgs.
     IRB.CreateStore(TotalVAArgSize, MS.VAArgOverflowSizeTLS);
   }
-
-  void finalizeInstrumentation() override {
-    assert(!VAArgSize && !VAArgTLSCopy &&
-           "finalizeInstrumentation called twice");
-    IRBuilder<> IRB(MSV.FnPrologueEnd);
-    VAArgSize = IRB.CreateLoad(MS.IntptrTy, MS.VAArgOverflowSizeTLS);
-    Value *CopySize = VAArgSize;
-
-    if (!VAStartInstrumentationList.empty()) {
-      // If there is a va_start in this function, make a backup copy of
-      // va_arg_tls somewhere in the function entry block.
-      VAArgTLSCopy = IRB.CreateAlloca(Type::getInt8Ty(*MS.C), CopySize);
-      VAArgTLSCopy->setAlignment(kShadowTLSAlignment);
-      IRB.CreateMemSet(VAArgTLSCopy, Constant::getNullValue(IRB.getInt8Ty()),
-                       CopySize, kShadowTLSAlignment, false);
-
-      Value *SrcSize = IRB.CreateBinaryIntrinsic(
-          Intrinsic::umin, CopySize,
-          ConstantInt::get(MS.IntptrTy, kParamTLSSize));
-      IRB.CreateMemCpy(VAArgTLSCopy, kShadowTLSAlignment, MS.VAArgTLS,
-                       kShadowTLSAlignment, SrcSize);
-    }
-
-    // Instrument va_start.
-    // Copy va_list shadow from the backup copy of the TLS contents.
-    for (CallInst *OrigInst : VAStartInstrumentationList) {
-      NextNodeIRBuilder IRB(OrigInst);
-      Value *VAListTag = OrigInst->getArgOperand(0);
-      Type *RegSaveAreaPtrTy = PointerType::getUnqual(*MS.C);
-      Value *RegSaveAreaPtrPtr =
-          IRB.CreateIntToPtr(IRB.CreatePtrToInt(VAListTag, MS.IntptrTy),
-                             PointerType::get(*MS.C, 0));
-      Value *RegSaveAreaPtr =
-          IRB.CreateLoad(RegSaveAreaPtrTy, RegSaveAreaPtrPtr);
-      Value *RegSaveAreaShadowPtr, *RegSaveAreaOriginPtr;
-      const DataLayout &DL = F.getDataLayout();
-      unsigned IntptrSize = DL.getTypeStoreSize(MS.IntptrTy);
-      const Align Alignment = Align(IntptrSize);
-      std::tie(RegSaveAreaShadowPtr, RegSaveAreaOriginPtr) =
-          MSV.getShadowOriginPtr(RegSaveAreaPtr, IRB, IRB.getInt8Ty(),
-                                 Alignment, /*isStore*/ true);
-      IRB.CreateMemCpy(RegSaveAreaShadowPtr, Alignment, VAArgTLSCopy, Alignment,
-                       CopySize);
-    }
-  }
 };
 
 /// Implementation of VarArgHelper that is used for ARM32, MIPS, RISCV,
 /// LoongArch64.
-struct VarArgGenericHelper : public VarArgHelperBase {
-  AllocaInst *VAArgTLSCopy = nullptr;
-  Value *VAArgSize = nullptr;
-
+struct VarArgGenericHelper : public VarArgStackModelHelperBase {
   VarArgGenericHelper(Function &F, MemorySanitizer &MS,
                       MemorySanitizerVisitor &MSV, const unsigned VAListTagSize)
-      : VarArgHelperBase(F, MS, MSV, VAListTagSize) {}
+      : VarArgStackModelHelperBase(F, MS, MSV, VAListTagSize) {}
 
   void visitCallBase(CallBase &CB, IRBuilder<> &IRB) override {
     unsigned VAArgOffset = 0;
@@ -10612,51 +10851,6 @@ struct VarArgGenericHelper : public VarArgHelperBase {
     // Here using VAArgOverflowSizeTLS as VAArgSizeTLS to avoid creation of
     // a new class member i.e. it is the total size of all VarArgs.
     IRB.CreateStore(TotalVAArgSize, MS.VAArgOverflowSizeTLS);
-  }
-
-  void finalizeInstrumentation() override {
-    assert(!VAArgSize && !VAArgTLSCopy &&
-           "finalizeInstrumentation called twice");
-    IRBuilder<> IRB(MSV.FnPrologueEnd);
-    VAArgSize = IRB.CreateLoad(MS.IntptrTy, MS.VAArgOverflowSizeTLS);
-    Value *CopySize = VAArgSize;
-
-    if (!VAStartInstrumentationList.empty()) {
-      // If there is a va_start in this function, make a backup copy of
-      // va_arg_tls somewhere in the function entry block.
-      VAArgTLSCopy = IRB.CreateAlloca(Type::getInt8Ty(*MS.C), CopySize);
-      VAArgTLSCopy->setAlignment(kShadowTLSAlignment);
-      IRB.CreateMemSet(VAArgTLSCopy, Constant::getNullValue(IRB.getInt8Ty()),
-                       CopySize, kShadowTLSAlignment, false);
-
-      Value *SrcSize = IRB.CreateBinaryIntrinsic(
-          Intrinsic::umin, CopySize,
-          ConstantInt::get(MS.IntptrTy, kParamTLSSize));
-      IRB.CreateMemCpy(VAArgTLSCopy, kShadowTLSAlignment, MS.VAArgTLS,
-                       kShadowTLSAlignment, SrcSize);
-    }
-
-    // Instrument va_start.
-    // Copy va_list shadow from the backup copy of the TLS contents.
-    for (CallInst *OrigInst : VAStartInstrumentationList) {
-      NextNodeIRBuilder IRB(OrigInst);
-      Value *VAListTag = OrigInst->getArgOperand(0);
-      Type *RegSaveAreaPtrTy = PointerType::getUnqual(*MS.C);
-      Value *RegSaveAreaPtrPtr =
-          IRB.CreateIntToPtr(IRB.CreatePtrToInt(VAListTag, MS.IntptrTy),
-                             PointerType::get(*MS.C, 0));
-      Value *RegSaveAreaPtr =
-          IRB.CreateLoad(RegSaveAreaPtrTy, RegSaveAreaPtrPtr);
-      Value *RegSaveAreaShadowPtr, *RegSaveAreaOriginPtr;
-      const DataLayout &DL = F.getDataLayout();
-      unsigned IntptrSize = DL.getTypeStoreSize(MS.IntptrTy);
-      const Align Alignment = Align(IntptrSize);
-      std::tie(RegSaveAreaShadowPtr, RegSaveAreaOriginPtr) =
-          MSV.getShadowOriginPtr(RegSaveAreaPtr, IRB, IRB.getInt8Ty(),
-                                 Alignment, /*isStore*/ true);
-      IRB.CreateMemCpy(RegSaveAreaShadowPtr, Alignment, VAArgTLSCopy, Alignment,
-                       CopySize);
-    }
   }
 };
 

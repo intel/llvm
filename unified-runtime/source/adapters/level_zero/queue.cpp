@@ -415,6 +415,35 @@ ur_result_t urQueueGetInfo(
         Queue->hasOpenCommandList(IsCopy{false}))
       return ReturnValue(false);
 
+    // Returns true if all events of the command lists in flight on the given
+    // Level Zero queue are signaled. Returns false conservatively if there are
+    // none, or if the status of some event can't be checked.
+    auto allSubmittedEventsCompleted = [&Queue](
+                                           ze_command_queue_handle_t ZeQueue) {
+      bool FoundInFlight = false;
+      for (const auto &Entry : Queue->CommandListMap) {
+        const ur_command_list_info_t &CommandList = Entry.second;
+        if (CommandList.ZeQueue != ZeQueue || !CommandList.ZeFenceInUse)
+          continue;
+        if (CommandList.EventList.empty())
+          return false;
+        FoundInFlight = true;
+        for (const auto &Event : CommandList.EventList) {
+          std::shared_lock<ur_shared_mutex> EventLock(Event->Mutex);
+          if (Event->Completed)
+            continue;
+          // Discarded events may be reset and reused, and events that are not
+          // host-visible can't be queried from the host.
+          auto HostVisibleEvent = Event->HostVisibleEvent;
+          if (Event->IsDiscarded || !HostVisibleEvent ||
+              ZE_CALL_NOCHECK(zeEventQueryStatus,
+                              (HostVisibleEvent->ZeEvent)) != ZE_RESULT_SUCCESS)
+            return false;
+        }
+      }
+      return FoundInFlight;
+    };
+
     for (const auto &QueueMap :
          {Queue->ComputeQueueGroupsByTID, Queue->CopyQueueGroupsByTID}) {
       for (const auto &QueueGroup : QueueMap) {
@@ -447,7 +476,16 @@ ur_result_t urQueueGetInfo(
             ze_result_t ZeResult = ZE_CALL_NOCHECK(zeCommandQueueSynchronize,
                                                    (ZeQueue, /* timeout */ 0));
             if (ZeResult == ZE_RESULT_NOT_READY) {
-              return ReturnValue(false);
+              // Due to a delay in HW, the Level Zero queue may still be
+              // reported as busy for a while after all events of the commands
+              // submitted to it were signaled. This is the same delay that
+              // keeps the fences of completed command lists in use (see
+              // ZeFenceInUse). As in the rest of the adapter (the in-order and
+              // immediate command list cases above, urEventGetInfo), consider
+              // the commands completed once their events are signaled instead
+              // of waiting for the queue or the fences.
+              if (!allSubmittedEventsCompleted(ZeQueue))
+                return ReturnValue(false);
             } else if (ZeResult != ZE_RESULT_SUCCESS) {
               return ze2urResult(ZeResult);
             }
@@ -595,9 +633,9 @@ ur_result_t urQueueCreate(
     UR_CALL(warmupQueueGroup(false, QueueGroup.UpperIndex -
                                         QueueGroup.LowerIndex + 1));
     if (Q->useCopyEngine()) {
-      const auto &QueueGroup = Q->CopyQueueGroupsByTID.get();
-      UR_CALL(warmupQueueGroup(true, QueueGroup.UpperIndex -
-                                         QueueGroup.LowerIndex + 1));
+      const auto &CopyQueueGroup = Q->CopyQueueGroupsByTID.get();
+      UR_CALL(warmupQueueGroup(true, CopyQueueGroup.UpperIndex -
+                                         CopyQueueGroup.LowerIndex + 1));
     }
     // TODO: warmup event pools. Both host-visible and device-only.
   }
@@ -692,7 +730,7 @@ ur_result_t urQueueRelease(
         }
       }
       if (Queue->UsingImmCmdLists && Queue->OwnZeCommandQueue) {
-        std::scoped_lock<ur_mutex> Lock(Context->ZeCommandListCacheMutex);
+        std::scoped_lock<ur_mutex> CacheLock(Context->ZeCommandListCacheMutex);
         const ur_command_list_info_t &MapEntry = it->second;
         if (MapEntry.CanReuse) {
           // Add commandlist to the cache for future use.
@@ -760,7 +798,6 @@ ur_result_t urQueueGetNativeHandle(
     auto ZeQueue = ur_cast<ze_command_queue_handle_t *>(NativeQueue);
 
     // Extract a Level Zero compute queue handle from the given PI queue
-    auto &QueueGroup = Queue->getQueueGroup(false /*compute*/);
     uint32_t QueueGroupOrdinalUnused;
     *ZeQueue = QueueGroup.getZeQueue(&QueueGroupOrdinalUnused);
     // TODO: How to pass this up in the urQueueGetNativeHandle interface?
@@ -927,7 +964,7 @@ ur_result_t urQueueFinish(
     // We can only do so if nothing else was submitted to the queue
     // while we were synchronizing it.
     if (!HoldLock) {
-      std::scoped_lock<ur_shared_mutex> Lock(Queue->Mutex);
+      std::scoped_lock<ur_shared_mutex> ReacquiredLock(Queue->Mutex);
       if (LastCommandEvent == Queue->LastCommandEvent) {
         Queue->LastCommandEvent = nullptr;
       }
@@ -1893,7 +1930,6 @@ ur::level_zero::v1::ur_queue_handle_t_::getEventFromQueueCache(
   std::list<ur_event_handle_t> *Cache;
 
   if (!IsMultiDevice) {
-    auto Device = this->Device;
     Cache = HostVisible ? &EventCaches[EventCachesDeviceMap[0][Device]]
                         : &EventCaches[EventCachesDeviceMap[1][Device]];
     if (!Cache) {

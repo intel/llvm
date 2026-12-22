@@ -10,6 +10,8 @@
 #include "adapter.hpp"
 #include "logger/ur_logger.hpp"
 #include "platform.hpp"
+#include "sysman_memory.hpp"
+#include "ur_pool_manager.hpp"
 #include "ur_util.hpp"
 #include <algorithm>
 #include <climits>
@@ -219,29 +221,71 @@ uint64_t calculateGlobalMemSize(ur_device_handle_t Device) {
   return Device->ZeGlobalMemSize.get().value;
 }
 
-static bool
-supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
-#ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
-  constexpr const char *ExtensionName =
-      ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME;
+static bool supportsDriverExtension(ur_platform_handle_t Platform,
+                                    const char *ExtensionName) {
   constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
-
   auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
   return Extension != Platform->zeDriverExtensionMap.end() &&
          Extension->second >= MinVersion;
+}
+
+// Checks whether the driver accepts ze_srgb_ext_desc_t on bindless images.
+// NEO accepts it since 26.18 but does not advertise ZE_extension_srgb; older
+// drivers reject it at zeImageCreate with
+// ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION. So a 1x1 bindless sRGB image is
+// created in a temporary context.
+static bool probeBindlessSrgb(ur_platform_handle_t Platform,
+                              ze_device_handle_t ZeDevice) {
+  if (!Platform->ZeBindlessImagesExtensionSupported)
+    return false;
+  if (supportsDriverExtension(Platform, ZE_SRGB_EXT_NAME))
+    return true;
+
+  ZeStruct<ze_srgb_ext_desc_t> SrgbDesc;
+  SrgbDesc.sRGB = true;
+  ZeStruct<ze_image_bindless_exp_desc_t> BindlessDesc;
+  BindlessDesc.flags = ZE_IMAGE_BINDLESS_EXP_FLAG_BINDLESS;
+  BindlessDesc.pNext = &SrgbDesc;
+  ZeStruct<ze_image_desc_t> ImageDesc;
+  ImageDesc.pNext = &BindlessDesc;
+  ImageDesc.type = ZE_IMAGE_TYPE_2D;
+  ImageDesc.format = {
+      ZE_IMAGE_FORMAT_LAYOUT_8_8_8_8, ZE_IMAGE_FORMAT_TYPE_UNORM,
+      ZE_IMAGE_FORMAT_SWIZZLE_R,      ZE_IMAGE_FORMAT_SWIZZLE_G,
+      ZE_IMAGE_FORMAT_SWIZZLE_B,      ZE_IMAGE_FORMAT_SWIZZLE_A};
+  ImageDesc.width = 1;
+  ImageDesc.height = 1;
+  ImageDesc.depth = 1;
+
+  ZeStruct<ze_context_desc_t> ContextDesc;
+  ze_context_handle_t ZeContext = nullptr;
+  ze_image_handle_t ZeImage = nullptr;
+  ze_result_t ZeResult = ZE_CALL_NOCHECK(
+      zeContextCreate, (Platform->ZeDriver, &ContextDesc, &ZeContext));
+  if (ZeResult == ZE_RESULT_SUCCESS)
+    ZeResult = ZE_CALL_NOCHECK(zeImageCreate,
+                               (ZeContext, ZeDevice, &ImageDesc, &ZeImage));
+  if (ZeImage)
+    ZE_CALL_NOCHECK(zeImageDestroy, (ZeImage));
+  if (ZeContext)
+    ZE_CALL_NOCHECK(zeContextDestroy, (ZeContext));
+
+  UR_LOG(INFO,
+         "bindless sRGB image probe returned 0x{}, sRGB bindless images are "
+         "{}supported",
+         logger::toHex(ZeResult), ZeResult == ZE_RESULT_SUCCESS ? "" : "not ");
+  return ZeResult == ZE_RESULT_SUCCESS;
+}
+
+static bool
+supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
+#ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
+  return supportsDriverExtension(Platform,
+                                 ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME);
 #else
   std::ignore = Platform;
   return false;
 #endif
-}
-
-static bool supportsDeviceIgcaTargetExtension(ur_platform_handle_t Platform) {
-  constexpr const char *ExtensionName = UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME;
-  constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
-
-  auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
-  return Extension != Platform->zeDriverExtensionMap.end() &&
-         Extension->second >= MinVersion;
 }
 
 static std::optional<uint64_t>
@@ -299,6 +343,146 @@ getZesDeviceData(ur_device_handle_t Device) {
   }
 
   return {ZesDevice, ZesDeviceData, UR_RESULT_SUCCESS};
+}
+
+static ur_result_t getMemoryPciProperties(ze_device_handle_t Device,
+                                          ze_pci_ext_properties_t &Properties) {
+  Properties.stype = ZE_STRUCTURE_TYPE_PCI_EXT_PROPERTIES;
+  Properties.pNext = nullptr;
+  const auto Result =
+      ZE_CALL_NOCHECK(zeDevicePciGetPropertiesExt, (Device, &Properties));
+  if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+      Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  return ze2urResult(Result);
+}
+
+// A disengaged SubdeviceId denotes a whole card, including a single-tile GPU.
+static ur_result_t
+getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
+                     const ur_zes_device_handle_data_t &ZesDeviceData,
+                     bool LegacySysman, bool MayHaveHiddenPeers,
+                     std::optional<uint32_t> &SubdeviceId) {
+  SubdeviceId.reset();
+  if (ZesDeviceData.SubDevice) {
+    SubdeviceId = ZesDeviceData.SubDeviceId;
+    return UR_RESULT_SUCCESS;
+  }
+  if (Device->isSubDevice() ||
+      (Device->ZeDeviceProperties->flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)) {
+    SubdeviceId = Device->ZeDeviceProperties->subdeviceId;
+    return UR_RESULT_SUCCESS;
+  }
+
+  // Query native topology: a COMBINED-mode card created from a native handle
+  // does not necessarily have its UR SubDevices vector populated.
+  uint32_t SubdeviceCount = 0;
+  ZE2UR_CALL(zeDeviceGetSubDevices,
+             (Device->ZeDevice, &SubdeviceCount, nullptr));
+  if (SubdeviceCount != 0)
+    return UR_RESULT_SUCCESS;
+
+  std::vector<ze_device_handle_t> Peers;
+  if (!LegacySysman) {
+    for (const auto &[ZeDevice, Data] :
+         Device->Platform->ZedeviceToZesDeviceMap) {
+      if (ZeDevice != Device->ZeDevice && Data.ZesDevice == ZesDevice)
+        Peers.push_back(ZeDevice);
+    }
+  }
+  if (Peers.empty()) {
+    // Legacy Sysman has no UUID map, and a modern map can be incomplete.
+    // FLAT tiles share a PCI function, unlike independent single-tile GPUs.
+    ZeStruct<ze_pci_ext_properties_t> PciProperties;
+    UR_CALL(getMemoryPciProperties(Device->ZeDevice, PciProperties));
+    uint32_t DeviceCount = 0;
+    ZE2UR_CALL(zeDeviceGet,
+               (Device->Platform->ZeDriver, &DeviceCount, nullptr));
+    std::vector<ze_device_handle_t> Devices(DeviceCount);
+    ZE2UR_CALL(zeDeviceGet,
+               (Device->Platform->ZeDriver, &DeviceCount, Devices.data()));
+    Devices.resize(DeviceCount);
+    for (auto ZeDevice : Devices) {
+      if (ZeDevice == Device->ZeDevice)
+        continue;
+      ZeStruct<ze_pci_ext_properties_t> OtherPciProperties;
+      UR_CALL(getMemoryPciProperties(ZeDevice, OtherPciProperties));
+      const auto &Address = PciProperties.address;
+      const auto &OtherAddress = OtherPciProperties.address;
+      if (Address.domain == OtherAddress.domain &&
+          Address.bus == OtherAddress.bus &&
+          Address.device == OtherAddress.device &&
+          Address.function == OtherAddress.function)
+        Peers.push_back(ZeDevice);
+    }
+  }
+
+  // Some FLAT drivers clear the subdevice flag but retain distinct core IDs.
+  // Do not use the Sysman ID when its onSubdevice flag is false, or accept
+  // both IDs: either could select another tile's memory.
+  std::vector<uint32_t> PeerIds;
+  for (auto Peer : Peers) {
+    ZeStruct<ze_device_properties_t> Properties;
+    ZE2UR_CALL(zeDeviceGetProperties, (Peer, &Properties));
+    PeerIds.push_back(Properties.subdeviceId);
+  }
+  // A mask can hide the other tile, so absence of a peer no longer proves
+  // that an unscoped module belongs to a single-tile GPU.
+  return getSysmanRootMemoryScope(Device->ZeDeviceProperties->subdeviceId,
+                                  PeerIds, MayHaveHiddenPeers, SubdeviceId);
+}
+
+// Sum the free memory of the Sysman memory modules belonging to the device.
+static ur_result_t getFreeMemoryFromSysman(ur_device_handle_t Device,
+                                           uint64_t &FreeMemory) {
+  auto [ZesDevice, ZesDeviceData, Result] = getZesDeviceData(Device);
+  if (Result != UR_RESULT_SUCCESS)
+    return Result;
+
+  std::optional<uint32_t> SubdeviceId;
+  const bool LegacySysman = getenv_tobool("ZES_ENABLE_SYSMAN", false);
+  const char *AffinityMask = std::getenv("ZE_AFFINITY_MASK");
+  const bool MayHaveHiddenPeers = AffinityMask && *AffinityMask;
+  UR_CALL(Device->SysmanMemoryScope.get(
+      {ZesDevice, LegacySysman, MayHaveHiddenPeers},
+      [&](std::optional<uint32_t> &Id) {
+        return getSysmanMemoryScope(Device, ZesDevice, ZesDeviceData,
+                                    LegacySysman, MayHaveHiddenPeers, Id);
+      },
+      SubdeviceId));
+
+  uint32_t MemCount = 0;
+  const auto ZeResult = ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,
+                                        (ZesDevice, &MemCount, nullptr));
+  if (ZeResult == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+      ZeResult == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  if (ZeResult != ZE_RESULT_SUCCESS)
+    return ze2urResult(ZeResult);
+  if (MemCount == 0)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  std::vector<zes_mem_handle_t> ZesMemHandles(MemCount);
+  ZE2UR_CALL(zesDeviceEnumMemoryModules,
+             (ZesDevice, &MemCount, ZesMemHandles.data()));
+  ZesMemHandles.resize(MemCount);
+  return readSysmanFreeMemory(
+      ZesMemHandles, SubdeviceId,
+      [](zes_mem_handle_t Module, zes_mem_properties_t *Properties) {
+        const auto Result =
+            ZE_CALL_NOCHECK(zesMemoryGetProperties, (Module, Properties));
+        if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+            Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+          return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+        return ze2urResult(Result);
+      },
+      [](zes_mem_handle_t Module, zes_mem_state_t *State) {
+        const auto Result = ZE_CALL_NOCHECK(zesMemoryGetState, (Module, State));
+        if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
+            Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
+          return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+        return ze2urResult(Result);
+      },
+      FreeMemory);
 }
 
 ur_result_t urDeviceGetInfo(
@@ -934,65 +1118,24 @@ ur_result_t urDeviceGetInfo(
         return ReturnValue(uint64_t{0});
       }
 
-      auto [ZesDevice, ZesDeviceData, Result] = getZesDeviceData(Device);
-      (void)ZesDeviceData;
-      if (Result != UR_RESULT_SUCCESS) {
-        return Result;
-      }
-
       // Verify the query actually works so the enumeration isn't falsely
       // advertised as supported.
-      uint32_t MemCount = 0;
-      if (ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,
-                          (ZesDevice, &MemCount, nullptr)) !=
-              ZE_RESULT_SUCCESS ||
-          MemCount == 0) {
-        return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-      }
-
+      uint64_t FreeMemory = 0;
+      UR_CALL(getFreeMemoryFromSysman(Device, FreeMemory));
       return ReturnValue(uint64_t{0});
     }
 
     // Calculate the global memory size as the max limit that can be reported as
     // "free" memory for the user to allocate.
     uint64_t GlobalMemSize = calculateGlobalMemSize(Device);
-    // Only report device memory which zeMemAllocDevice can allocate from.
-    // Currently this is only the one enumerated with ordinal 0.
-    uint64_t FreeMemory = 0;
-    uint32_t MemCount = 0;
 
     if (auto CoreUsableMemSize = getDeviceUsableMemSizeFromCore(Device)) {
       return ReturnValue(std::min(GlobalMemSize, *CoreUsableMemSize));
     }
 
-    auto [ZesDevice, ZesDeviceData, Result] = getZesDeviceData(Device);
-    if (Result != UR_RESULT_SUCCESS)
-      return Result;
-
-    ZE2UR_CALL(zesDeviceEnumMemoryModules, (ZesDevice, &MemCount, nullptr));
-    if (MemCount != 0) {
-      std::vector<zes_mem_handle_t> ZesMemHandles(MemCount);
-      ZE2UR_CALL(zesDeviceEnumMemoryModules,
-                 (ZesDevice, &MemCount, ZesMemHandles.data()));
-      for (auto &ZesMemHandle : ZesMemHandles) {
-        ZesStruct<zes_mem_properties_t> ZesMemProperties;
-        ZE2UR_CALL(zesMemoryGetProperties, (ZesMemHandle, &ZesMemProperties));
-        // For root-device report memory from all memory modules since that
-        // is what totally available in the default implicit scaling mode.
-        // For sub-devices only report memory local to them.
-        if (ZesDeviceData.SubDeviceId == ZesMemProperties.subdeviceId ||
-            !ZesDeviceData.SubDevice) {
-          ZesStruct<zes_mem_state_t> ZesMemState;
-          ZE2UR_CALL(zesMemoryGetState, (ZesMemHandle, &ZesMemState));
-          FreeMemory += ZesMemState.free;
-        }
-      }
-    }
-    if (MemCount > 0) {
-      return ReturnValue(std::min(GlobalMemSize, FreeMemory));
-    } else {
-      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-    }
+    uint64_t FreeMemory = 0;
+    UR_CALL(getFreeMemoryFromSysman(Device, FreeMemory));
+    return ReturnValue(std::min(GlobalMemSize, FreeMemory));
   }
   case UR_DEVICE_INFO_MEMORY_CLOCK_RATE: {
     // If there are not any memory modules then return 0.
@@ -1271,7 +1414,8 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_COMMAND_BUFFER_SUBGRAPH_SUPPORT_EXP:
     return ReturnValue(false);
   case UR_DEVICE_INFO_BINDLESS_IMAGES_SUPPORT_EXP: {
-    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims1D > 0);
   }
   case UR_DEVICE_INFO_BINDLESS_IMAGES_SHARED_USM_SUPPORT_EXP: {
     // On L0 bindless images can not be backed by shared (managed) USM.
@@ -1332,29 +1476,24 @@ ur_result_t urDeviceGetInfo(
     // L0 does not support cubemap seamless filtering.
     return ReturnValue(false);
   }
-  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP: {
-    // L0 does support fetching 1D USM sampled image data.
-    return ReturnValue(true);
-  }
+  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP:
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_SUPPORT_EXP: {
-    // L0 does support fetching 1D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims1D > 0);
   }
-  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_USM_SUPPORT_EXP: {
-    // L0 does support fetching 2D USM sampled image data.
-    return ReturnValue(true);
-  }
+  case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_USM_SUPPORT_EXP:
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_2D_SUPPORT_EXP: {
-    // L0 does support fetching 2D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims2D > 0);
   }
   case UR_DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_3D_SUPPORT_EXP: {
-    // L0 does support fetching 3D non-USM sampled image data.
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageDims3D > 0);
   }
   case UR_DEVICE_INFO_IMAGE_ARRAY_SUPPORT_EXP: {
-    // L0 does support image arrays
-    return ReturnValue(true);
+    return ReturnValue(Device->Platform->ZeBindlessImagesExtensionSupported &&
+                       Device->ZeDeviceImageProperties->maxImageArraySlices >
+                           0);
   }
   case UR_DEVICE_INFO_BINDLESS_UNIQUE_ADDRESSING_PER_DIM_SUPPORT_EXP: {
     // L0 does not support unique addressing per dimension
@@ -1372,6 +1511,9 @@ ur_result_t urDeviceGetInfo(
     // L0 doesn't support sampled image gather.
     return ReturnValue(static_cast<ur_bool_t>(false));
   }
+  case UR_DEVICE_INFO_BINDLESS_IMAGES_SRGB_SUPPORT_EXP:
+    return ReturnValue(static_cast<ur_bool_t>(
+        Device->ZeDeviceSrgbProperties->BindlessSupported));
   case UR_DEVICE_INFO_PROGRAM_SET_SPECIALIZATION_CONSTANTS:
     return ReturnValue(true);
   case UR_DEVICE_INFO_KERNEL_SET_SPECIALIZATION_CONSTANTS:
@@ -1557,6 +1699,13 @@ ur_result_t urDeviceGetInfo(
         Device->ZeDeviceExternalMemoryProperties->memoryAllocationExportTypes !=
         0);
   }
+  case UR_DEVICE_INFO_ADDRESS_RANGE_EXPORT_TYPES_EXP: {
+    ur_exp_address_range_export_type_flags_t Types = 0;
+    if (Device->ZeDeviceMemRangeHandleProperties->rangeExportTypes &
+        ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF)
+      Types |= UR_EXP_ADDRESS_RANGE_EXPORT_TYPE_FLAG_DMA_BUF_FD;
+    return ReturnValue(Types);
+  }
   case UR_DEVICE_INFO_LUID:
   case UR_DEVICE_INFO_NODE_MASK: {
     // LUID and Device node mask are only available on Windows.
@@ -1616,6 +1765,8 @@ ur_result_t urDeviceGetInfo(
     return ReturnValue(false);
   case UR_DEVICE_INFO_IS_INTEGRATED_GPU:
     return ReturnValue(static_cast<ur_bool_t>(Device->isIntegrated() != 0));
+  case UR_DEVICE_INFO_USM_POOLING_DISABLED_EXP:
+    return ReturnValue(static_cast<ur_bool_t>(Device->isUsmPoolingDisabled()));
   case UR_DEVICE_INFO_XE_STACK_COUNT:
     return ReturnValue(uint32_t{Device->ZeXEDeviceProperties->numXeStacks});
   case UR_DEVICE_INFO_XE_REGIONS_PER_STACK:
@@ -1635,7 +1786,8 @@ ur_result_t urDeviceGetInfo(
         uint32_t{Device->ZeXEDeviceProperties->maxNumLanesPerHwThread});
   case UR_DEVICE_INFO_IGCA_TARGET:
   case UR_DEVICE_INFO_IGCA_FEATURE_SET: {
-    if (supportsDeviceIgcaTargetExtension(Device->Platform)) {
+    if (supportsDriverExtension(Device->Platform,
+                                UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME)) {
       const auto &IgcaProperties = Device->ZeDeviceIgcaTargetProperties.get();
       // A device implementing no IGCA feature set has no IGCA target.
       if (IgcaProperties.featureSets != 0) {
@@ -2043,6 +2195,50 @@ ur_device_handle_t_::useImmediateCommandLists() {
   }
 }
 
+// Intel drivers report driverVersion = 0x01030000 + the build number.
+static uint32_t intel_driver_build(ze_driver_handle_t driver) {
+  constexpr uint32_t IntelDriverVersionBase = 0x01030000u;
+  ZeStruct<ze_driver_properties_t> props;
+  if (zeDriverGetProperties(driver, &props) != ZE_RESULT_SUCCESS ||
+      props.driverVersion < IntelDriverVersionBase) {
+    return 0;
+  }
+  return props.driverVersion - IntelDriverVersionBase;
+}
+
+bool ur_device_handle_t_::isUsmPoolingDisabled() {
+  return isBMGOrNewer() && intel_driver_build(Platform->ZeDriver) >=
+                               UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD;
+}
+
+bool isUsmPoolingDisabled(const ur_context_common_t *Context,
+                          ur_device_handle_t Device) {
+  if (Device)
+    return Device->isUsmPoolingDisabled();
+
+  const auto &Devices = Context->getDevices();
+  return !Devices.empty() &&
+         std::all_of(Devices.begin(), Devices.end(),
+                     [](ur_device_handle_t Device) {
+                       return Device->isUsmPoolingDisabled();
+                     });
+}
+
+bool isUsmPoolingDisabled(const usm::pool_descriptor &Desc) {
+  bool Disabled =
+      isUsmPoolingDisabled(common_cast(Desc.hContext),
+                           Desc.hDevice ? common_cast(Desc.hDevice) : nullptr);
+
+  if (Disabled) {
+    UR_LOG(DEBUG,
+           "USM pooling is disabled on Xe2 or newer devices with Intel L0 "
+           "driver build {} or newer, desc:{}",
+           UR_L0_USM_POOLING_DISABLED_MIN_DRIVER_BUILD,
+           logger::makeStringFromStreamable(Desc));
+  }
+  return Disabled;
+}
+
 bool ur_device_handle_t_::useRelaxedAllocationLimits() {
   static const bool EnableRelaxedAllocationLimits = [] {
     auto UrRet = ur_getenv("UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS");
@@ -2073,43 +2269,43 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   // Note that we just describe here how to compute the data.
   // The real initialization is upon first access.
   //
-  auto ZeDevice = this->ZeDevice;
-  ZeDeviceProperties.Compute = [ZeDevice](ze_device_properties_t &Properties) {
-    ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &Properties));
+  auto ZeDev = this->ZeDevice;
+  ZeDeviceProperties.Compute = [ZeDev](ze_device_properties_t &Properties) {
+    ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &Properties));
   };
 
   ZeDeviceComputeProperties.Compute =
-      [ZeDevice](ze_device_compute_properties_t &Properties) {
-        ZE_CALL_NOCHECK(zeDeviceGetComputeProperties, (ZeDevice, &Properties));
+      [ZeDev](ze_device_compute_properties_t &Properties) {
+        ZE_CALL_NOCHECK(zeDeviceGetComputeProperties, (ZeDev, &Properties));
       };
 
   ZeDeviceIpVersionExt.Compute =
-      [ZeDevice](ze_device_ip_version_ext_t &Properties) {
+      [ZeDev](ze_device_ip_version_ext_t &Properties) {
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = (void *)&Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
   ZeDeviceImageProperties.Compute =
-      [ZeDevice](ze_device_image_properties_t &Properties) {
-        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDevice, &Properties));
+      [ZeDev](ze_device_image_properties_t &Properties) {
+        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDev, &Properties));
       };
 
   ZeDeviceModuleProperties.Compute =
-      [ZeDevice](ze_device_module_properties_t &Properties) {
-        ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDevice, &Properties));
+      [ZeDev](ze_device_module_properties_t &Properties) {
+        ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDev, &Properties));
       };
 
   ZeDeviceFloatAtomicExtProperties.Compute =
-      [ZeDevice,
+      [ZeDev,
        Platform = Platform](ze_float_atomic_ext_properties_t &Properties) {
         if (!Platform->zeDriverExtensionMap.count(ZE_FLOAT_ATOMICS_EXT_NAME))
           return; // leave zero-initialized flags
         ZeStruct<ze_device_module_properties_t> P;
         P.pNext = &Properties;
         ze_result_t ZeResult =
-            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDevice, &P));
+            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDev, &P));
         if (ZeResult != ZE_RESULT_SUCCESS)
           UR_LOG(DEBUG,
                  "zeDeviceGetModuleProperties failed to query float atomic "
@@ -2118,14 +2314,15 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
       };
 
   ZeDeviceIgcaTargetProperties.Compute =
-      [ZeDevice, Platform = Platform](
+      [ZeDev, Platform = Platform](
           ZexStruct<ur_ze_device_igca_target_ext_properties_t> &Properties) {
-        if (!supportsDeviceIgcaTargetExtension(Platform))
+        if (!supportsDriverExtension(Platform,
+                                     UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME))
           return; // leave the target and the feature sets zero-initialized
         ZeStruct<ze_device_module_properties_t> P;
         P.pNext = &Properties;
         ze_result_t ZeResult =
-            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDevice, &P));
+            ZE_CALL_NOCHECK(zeDeviceGetModuleProperties, (ZeDev, &P));
         if (ZeResult != ZE_RESULT_SUCCESS)
           UR_LOG(DEBUG,
                  "zeDeviceGetModuleProperties failed to query the IGCA target "
@@ -2134,13 +2331,12 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
       };
 
   ZeDeviceMemoryProperties.Compute =
-      [ZeDevice](
+      [ZeDev](
           std::pair<std::vector<ZeStruct<ze_device_memory_properties_t>>,
                     std::vector<ZeStruct<ze_device_memory_ext_properties_t>>>
               &Properties) {
         uint32_t Count = 0;
-        ZE_CALL_NOCHECK(zeDeviceGetMemoryProperties,
-                        (ZeDevice, &Count, nullptr));
+        ZE_CALL_NOCHECK(zeDeviceGetMemoryProperties, (ZeDev, &Count, nullptr));
 
         auto &PropertiesVector = Properties.first;
         auto &PropertiesExtVector = Properties.second;
@@ -2152,50 +2348,71 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
           PropertiesVector[I].pNext = (void *)&PropertiesExtVector[I];
 
         ZE_CALL_NOCHECK(zeDeviceGetMemoryProperties,
-                        (ZeDevice, &Count, PropertiesVector.data()));
+                        (ZeDev, &Count, PropertiesVector.data()));
       };
 
   ZeDeviceMemoryAccessProperties.Compute =
-      [ZeDevice](ze_device_memory_access_properties_t &Properties) {
+      [ZeDev](ze_device_memory_access_properties_t &Properties) {
         ZE_CALL_NOCHECK(zeDeviceGetMemoryAccessProperties,
-                        (ZeDevice, &Properties));
+                        (ZeDev, &Properties));
       };
 
   ZeDeviceExternalMemoryProperties.Compute =
-      [ZeDevice](ze_device_external_memory_properties_t &Properties) {
+      [ZeDev](ze_device_external_memory_properties_t &Properties) {
         // If the query fails, the export types remain zero-initialized and
         // no export support is reported.
         ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties,
-                        (ZeDevice, &Properties));
+                        (ZeDev, &Properties));
+      };
+
+  ZeDeviceMemRangeHandleProperties.Compute =
+      [ZeDev, Platform = Platform](
+          ZexStruct<ur_ze_intel_device_mem_range_handle_exp_properties_t>
+              &Properties) {
+        // Report support only when the driver also provides the function, so
+        // the query and the API always agree, and drivers that don't know
+        // the extension never see its structure. Otherwise the export types
+        // remain zero.
+        if (!Platform->ZeMemGetHandleForAddressRangeExt.Supported)
+          return;
+        ZeStruct<ze_device_external_memory_properties_t> P;
+        P.pNext = &Properties;
+        ze_result_t ZeResult =
+            ZE_CALL_NOCHECK(zeDeviceGetExternalMemoryProperties, (ZeDev, &P));
+        if (ZeResult != ZE_RESULT_SUCCESS) {
+          UR_LOG(DEBUG,
+                 "zeDeviceGetExternalMemoryProperties failed to query the "
+                 "address range handle properties, error code: {}",
+                 ZeResult);
+          Properties.rangeExportTypes = 0;
+        }
       };
 
   ZeDeviceCacheProperties.Compute =
-      [ZeDevice](ze_device_cache_properties_t &Properties) {
+      [ZeDev](ze_device_cache_properties_t &Properties) {
         // TODO: Since v1.0 there can be multiple cache properties.
         // For now remember the first one, if any.
         uint32_t Count = 0;
-        ZE_CALL_NOCHECK(zeDeviceGetCacheProperties,
-                        (ZeDevice, &Count, nullptr));
+        ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDev, &Count, nullptr));
         if (Count > 0)
           Count = 1;
         ZE_CALL_NOCHECK(zeDeviceGetCacheProperties,
-                        (ZeDevice, &Count, &Properties));
+                        (ZeDev, &Count, &Properties));
       };
 
   if (this->Platform->zeDriverExtensionMap.count(ZE_CACHELINE_SIZE_EXT_NAME)) {
     ZeDeviceCacheLinePropertiesExt.Compute =
-        [ZeDevice](ze_device_cache_line_size_ext_t &Properties) {
+        [ZeDev](ze_device_cache_line_size_ext_t &Properties) {
           // TODO: Since v1.0 there can be multiple cache properties.
           // For now remember the first one, if any.
           uint32_t Count = 0;
-          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties,
-                          (ZeDevice, &Count, nullptr));
+          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDev, &Count, nullptr));
           if (Count > 0)
             Count = 1;
           ze_device_cache_properties_t P;
           P.stype = ZE_STRUCTURE_TYPE_DEVICE_CACHE_PROPERTIES;
           P.pNext = &Properties;
-          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDevice, &Count, &P));
+          ZE_CALL_NOCHECK(zeDeviceGetCacheProperties, (ZeDev, &Count, &P));
           if (Properties.cacheLineSize == 0) {
             // If cache line size is not set, use the default value.
             Properties.cacheLineSize =
@@ -2205,16 +2422,14 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   }
 
   ZeDeviceMutableCmdListsProperties.Compute =
-      [ZeDevice](
-          ZeStruct<ze_mutable_command_list_exp_properties_t> &Properties) {
+      [ZeDev](ZeStruct<ze_mutable_command_list_exp_properties_t> &Properties) {
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = &Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
-  ZeQueuePriorityRange.Compute = [this,
-                                  ZeDevice](ze_queue_priority_range &Range) {
+  ZeQueuePriorityRange.Compute = [this, ZeDev](ze_queue_priority_range &Range) {
     std::optional<std::pair<int32_t, int32_t>> DriverLevels;
     int32_t Lowest = 0, Highest = 0;
     auto GetPriorityLevels =
@@ -2224,7 +2439,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
     ze_device_handle_t DriverDevice = nullptr;
     if (GetPriorityLevels &&
         ZE_CALL_NOCHECK(zelLoaderTranslateHandle,
-                        (ZEL_HANDLE_DEVICE, ZeDevice,
+                        (ZEL_HANDLE_DEVICE, ZeDev,
                          reinterpret_cast<void **>(&DriverDevice))) ==
             ZE_RESULT_SUCCESS &&
         ZE_CALL_NOCHECK(GetPriorityLevels, (DriverDevice, &Lowest, &Highest)) ==
@@ -2238,17 +2453,17 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   };
 
   ZeDeviceBlockArrayProperties.Compute =
-      [ZeDevice](ZexStruct<ur_ze_intel_device_block_array_exp_properties_t>
-                     &Properties) {
+      [ZeDev](ZexStruct<ur_ze_intel_device_block_array_exp_properties_t>
+                  &Properties) {
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = &Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
       };
 
   auto UrPlatform = this->Platform;
   ZeDeviceVectorWidthPropertiesExt.Compute =
-      [ZeDevice, UrPlatform](
+      [ZeDev, UrPlatform](
           ZeStruct<ze_device_vector_width_properties_ext_t> &Properties) {
         // Set default vector width properties
         Properties.preferred_vector_width_char = 16u;
@@ -2268,7 +2483,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
           uint32_t Count = 0;
           ZE_CALL_NOCHECK(UrPlatform->ZeDeviceVectorWidthExt
                               .zeDeviceGetVectorWidthPropertiesExt,
-                          (ZeDevice, &Count, nullptr));
+                          (ZeDev, &Count, nullptr));
 
           std::vector<ZeStruct<ze_device_vector_width_properties_ext_t>>
               PropertiesVector;
@@ -2279,7 +2494,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
 
           ZE_CALL_NOCHECK(UrPlatform->ZeDeviceVectorWidthExt
                               .zeDeviceGetVectorWidthPropertiesExt,
-                          (ZeDevice, &Count, PropertiesVector.data()));
+                          (ZeDev, &Count, PropertiesVector.data()));
           if (!PropertiesVector.empty()) {
             // Find the largest vector_width_size property
             uint32_t max_vector_width_size = 0;
@@ -2309,7 +2524,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
       };
 
   ZeXEDeviceProperties.Compute =
-      [ZeDevice](ur_ze_intel_xe_device_exp_properties_t &Properties) {
+      [ZeDev](ur_ze_intel_xe_device_exp_properties_t &Properties) {
         // Set up default values of 0
         Properties.numXeStacks = 0;
         Properties.numXeRegionsPerStack = 0;
@@ -2322,23 +2537,28 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
         ze_device_properties_t P;
         P.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
         P.pNext = (void *)&Properties;
-        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDevice, &P));
+        ZE_CALL_NOCHECK(zeDeviceGetProperties, (ZeDev, &P));
+      };
+
+  ZeDeviceSrgbProperties.Compute =
+      [ZeDev, Platform = Platform](ZeDeviceSrgbInfo &Info) {
+        Info.BindlessSupported = probeBindlessSrgb(Platform, ZeDev);
       };
 
   ZeDevicePitchedAllocProperties.Compute =
-      [ZeDevice](ZeDevicePitchedAllocInfo &Properties) {
+      [ZeDev](ZeDevicePitchedAllocInfo &Properties) {
         ze_device_image_properties_t ImageProps = {};
         ImageProps.stype = ZE_STRUCTURE_TYPE_DEVICE_IMAGE_PROPERTIES;
         ImageProps.pNext = &Properties.AllocProps;
         Properties.AllocProps.pNext = &Properties.PitchInfo;
-        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDevice, &ImageProps));
+        ZE_CALL_NOCHECK(zeDeviceGetImageProperties, (ZeDev, &ImageProps));
       };
 
   ImmCommandListUsed = this->useImmediateCommandLists();
 
   uint32_t numQueueGroups = 0;
   ZE2UR_CALL(zeDeviceGetCommandQueueGroupProperties,
-             (ZeDevice, &numQueueGroups, nullptr));
+             (ZeDev, &numQueueGroups, nullptr));
   if (numQueueGroups == 0) {
     return UR_RESULT_ERROR_UNKNOWN;
   }
@@ -2349,7 +2569,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   std::vector<ZeStruct<ze_command_queue_group_properties_t>>
       QueueGroupProperties(numQueueGroups);
   ZE2UR_CALL(zeDeviceGetCommandQueueGroupProperties,
-             (ZeDevice, &numQueueGroups, QueueGroupProperties.data()));
+             (ZeDev, &numQueueGroups, QueueGroupProperties.data()));
 
   // Initialize ordinal and compute queue group properties
   for (uint32_t i = 0; i < numQueueGroups; i++) {

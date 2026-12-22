@@ -2,9 +2,6 @@
 // RUN: %{build} %{mathflags} -o %t.out
 // RUN: %{run} %t.out
 
-// XFAIL: linux && level_zero && arch-intel_gpu_mtl_u
-// XFAIL-TRACKER: https://github.com/intel/llvm/issues/23094
-
 #include <sycl/detail/core.hpp>
 #include <sycl/ext/oneapi/experimental/bfloat16_math.hpp>
 

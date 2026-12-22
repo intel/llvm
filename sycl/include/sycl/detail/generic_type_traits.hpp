@@ -11,6 +11,7 @@
 #include <sycl/access/access.hpp>
 #include <sycl/aliases.hpp>
 #include <sycl/bit_cast.hpp>
+#include <sycl/detail/fwd/bfloat16.hpp>
 #include <sycl/detail/fwd/half.hpp>
 #include <sycl/detail/type_traits.hpp>
 #include <sycl/detail/type_traits/integer_traits.hpp> // for fixed_width_signed/unsigned
@@ -22,9 +23,6 @@
 
 namespace sycl {
 inline namespace _V1 {
-namespace ext::oneapi {
-class bfloat16;
-}
 namespace detail {
 template <typename T>
 using is_byte = typename

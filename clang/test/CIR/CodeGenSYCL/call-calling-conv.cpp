@@ -11,8 +11,8 @@
 template <typename KN, typename F>
 [[clang::sycl_kernel_entry_point(KN)]] void kernel(F f) { f(); }
 
-template <typename KN, typename... Ts>
-void sycl_kernel_launch(const char *, Ts...) {}
+template <typename KI, typename... Ts>
+void sycl_kernel_launch(Ts...) {}
 
 int run2() { return 1; }
 void run() { (void)run2(); }
@@ -33,6 +33,6 @@ void use() { kernel<KN>([] { run(); }); }
 // LLVM:       call spir_func void @_ZZ3usevENKUlvE_clEv(ptr addrspace(4) noundef align 1 dereferenceable_or_null(1) %{{.*}})
 // LLVM:     define internal spir_func void @_ZZ3usevENKUlvE_clEv(
 // LLVM:       call spir_func void @_Z3runv()
-// LLVM:     define dso_local spir_func void @_Z3runv()
+// LLVM:     define linkonce_odr spir_func void @_Z3runv()
 // LLVM:       call spir_func noundef i32 @_Z4run2v()
-// LLVM:     define dso_local spir_func noundef i32 @_Z4run2v()
+// LLVM:     define linkonce_odr spir_func noundef i32 @_Z4run2v()

@@ -1,0 +1,18 @@
+// Several IGCA targets in one binary share the specialization constant IDs:
+// the values set by the host must reach whichever target Level Zero picks.
+// The list includes igca_10, so the kernel runs on every IGCA device; which
+// target is picked is checked in MultiTarget/selection.cpp.
+
+// REQUIRES: level_zero, ocloc, aspect-ext_intel_igca
+// UNSUPPORTED: true
+// UNSUPPORTED-INTENDED: IGCA is not supported yet.
+
+// RUN: %{igca} --offload-arch=igca_10,igca_20ca,igca_40r %s -o %t.out
+// RUN: %{run} %t.out
+
+#include "../Inputs/spec_constants.hpp"
+
+int main() {
+  sycl::queue Q;
+  return igca_test::check_spec_constants(Q);
+}

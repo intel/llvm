@@ -110,6 +110,7 @@ public:
   bool transSourceLanguage();
   bool transExtension();
   bool transBuiltinSet();
+  bool transIGCATargetArchitecture();
   bool isKnownIntrinsic(Intrinsic::ID Id);
   SPIRVValue *transIntrinsicInst(IntrinsicInst *Intrinsic, SPIRVBasicBlock *BB);
   enum class FPBuiltinType {
@@ -166,6 +167,7 @@ public:
                               bool CreateForward = true,
                               FuncTransMode FuncTrans = FuncTransMode::Decl);
   void transGlobalIOPipeStorage(GlobalVariable *V, MDNode *IO);
+  bool shouldLowerUSMAddrSpace(unsigned AddrSpace) const;
 
   static SPIRVInstruction *applyRoundingModeConstraint(Value *V,
                                                        SPIRVInstruction *I);
