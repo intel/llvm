@@ -1624,7 +1624,7 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
   }
   // DPC++ specific: Define a "generic" macro during device compilation (only
   // SYCL supported so far) if no IGCA target was given.
-  // Checks for spirv-*-unknown to exclude e.g. AMDHSA SPIRV targets, which
+  // Checks for spir(v)-*-unknown to exclude e.g. AMDHSA SPIRV targets, which
   // shouldn't get this macro.
   const llvm::Triple &T = TI.getTriple();
   if (Arch.isUnused() && LangOpts.SYCLIsDevice && T.isSPIROrSPIRV() &&

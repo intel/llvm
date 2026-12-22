@@ -12,6 +12,8 @@
 // RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
 // RUN: %clang_cc1 %s -fsycl-is-device -triple spirv64-unknown-unknown -E -dM \
 // RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
+// RUN: %clang_cc1 %s -fsycl-is-device -triple spirv64-intel -E -dM \
+// RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
 // RUN: %clang_cc1 %s -fsycl-is-device -triple spir64_gen-unknown-unknown -E -dM \
 // RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
 // GENERIC: #define __OFFLOAD_ARCH_INTEL_GENERIC__ 1
