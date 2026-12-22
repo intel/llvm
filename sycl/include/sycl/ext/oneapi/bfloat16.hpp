@@ -14,6 +14,7 @@
 #include <sycl/detail/export.hpp>
 #include <sycl/detail/fwd/bfloat16.hpp>
 #include <sycl/half_type.hpp>
+#include <sycl/__spirv/spirv_ops_intel_math.hpp>
 
 #include <cstdint>
 #include <iosfwd> // for ostream, istream
@@ -202,14 +203,10 @@ private:
 // Conversion functions for bfloat16
 
 // Helper functions for conversions between bfloat16 and float scalar types.
-#if defined(__SYCL_DEVICE_ONLY__) && (defined(__SPIR__) || defined(__SPIRV__))
-extern "C" __DPCPP_SYCL_EXTERNAL float
-__devicelib_ConvertBF16ToFINTEL(const uint16_t &) noexcept;
-#endif
 __SYCL_CONSTEXPR_BFLOAT16 inline float bfloat16::to_float(const uint16_t &a) {
 #if defined(__SYCL_DEVICE_ONLY__) && (defined(__SPIR__) || defined(__SPIRV__))
   if (!__builtin_is_constant_evaluated())
-    return __devicelib_ConvertBF16ToFINTEL(a);
+    return __spirv_ConvertBF16ToFINTEL(a);
 #endif
   return bit_cast<float>(static_cast<uint32_t>(a) << 16u);
 }
@@ -237,10 +234,6 @@ inline uint16_t from_float_nvptx(const float &a) {
 #endif
 } // namespace detail
 
-#if defined(__SYCL_DEVICE_ONLY__)
-extern "C" __DPCPP_SYCL_EXTERNAL uint16_t
-__devicelib_ConvertFToBF16INTEL(const float &) noexcept;
-#endif
 __SYCL_CONSTEXPR_BFLOAT16 inline uint16_t bfloat16::from_float(const float &a) {
 #if defined(__SYCL_DEVICE_ONLY__)
   if (__builtin_is_constant_evaluated())
@@ -254,7 +247,7 @@ __SYCL_CONSTEXPR_BFLOAT16 inline uint16_t bfloat16::from_float(const float &a) {
 #elif defined(__AMDGCN__)
   return detail::from_float_to_uint16_t(a);
 #else
-  return __devicelib_ConvertFToBF16INTEL(a);
+  return __spirv_ConvertFToBF16INTEL(a);
 #endif
 #endif
   return detail::from_float_to_uint16_t(a);
@@ -263,18 +256,15 @@ __SYCL_CONSTEXPR_BFLOAT16 inline uint16_t bfloat16::from_float(const float &a) {
 namespace detail {
 // Helper functions for vector conversions from bfloat16 to float
 #if defined(__SYCL_DEVICE_ONLY__) && (defined(__SPIR__) || defined(__SPIRV__))
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertBF16ToFINTELVec1(const uint16_t *, float *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertBF16ToFINTELVec2(const uint16_t *, float *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertBF16ToFINTELVec3(const uint16_t *, float *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertBF16ToFINTELVec4(const uint16_t *, float *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertBF16ToFINTELVec8(const uint16_t *, float *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertBF16ToFINTELVec16(const uint16_t *, float *) noexcept;
+template <size_t N>
+void BF16ToFINTELVec(const uint16_t *src, float *dst) noexcept {
+  __ocl_vec_t<uint16_t, N> x;
+  for (int i = 0; i < N; ++i)
+    x[i] = src[i];
+    __ocl_vec_t<float, N> y = __spirv_ConvertBF16ToFINTEL(x);
+    for (int i = 0; i < N; ++i)
+      dst[i] = y[i];
+}
 #endif
 
 /// \brief Converts a vector of bfloat16 to a vector of floats.
@@ -288,17 +278,9 @@ inline void BF16VecToFloatVec(const bfloat16 src[N], float dst[N]) {
 #if defined(__SYCL_DEVICE_ONLY__) && (defined(__SPIR__) || defined(__SPIRV__))
   const uint16_t *src_i16 = sycl::bit_cast<const uint16_t *>(src);
   if constexpr (N == 1)
-    __devicelib_ConvertBF16ToFINTELVec1(src_i16, dst);
-  else if constexpr (N == 2)
-    __devicelib_ConvertBF16ToFINTELVec2(src_i16, dst);
-  else if constexpr (N == 3)
-    __devicelib_ConvertBF16ToFINTELVec3(src_i16, dst);
-  else if constexpr (N == 4)
-    __devicelib_ConvertBF16ToFINTELVec4(src_i16, dst);
-  else if constexpr (N == 8)
-    __devicelib_ConvertBF16ToFINTELVec8(src_i16, dst);
-  else if constexpr (N == 16)
-    __devicelib_ConvertBF16ToFINTELVec16(src_i16, dst);
+    dst[0] = __spirv_ConvertBF16ToFINTEL(src_i16[0]);
+  else
+    BF16ToFINTELVec<N>(src_i16, dst);
 #else
   for (int i = 0; i < N; ++i) {
     dst[i] = (float)src[i];
@@ -308,18 +290,15 @@ inline void BF16VecToFloatVec(const bfloat16 src[N], float dst[N]) {
 
 // Helper functions for vector conversions from float to bfloat16
 #if defined(__SYCL_DEVICE_ONLY__) && (defined(__SPIR__) || defined(__SPIRV__))
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertFToBF16INTELVec1(const float *, uint16_t *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertFToBF16INTELVec2(const float *, uint16_t *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertFToBF16INTELVec3(const float *, uint16_t *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertFToBF16INTELVec4(const float *, uint16_t *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertFToBF16INTELVec8(const float *, uint16_t *) noexcept;
-extern "C" __DPCPP_SYCL_EXTERNAL void
-__devicelib_ConvertFToBF16INTELVec16(const float *, uint16_t *) noexcept;
+template <size_t N>
+void FToBF16INTELVec(const float *src, uint16_t *dst) noexcept {
+  __ocl_vec_t<float, N> x;
+  for (int i = 0; i < N; ++i)
+    x[i] = src[i];
+    __ocl_vec_t<uint16_t, N> y = __spirv_ConvertFToBF16INTEL(x);
+    for (int i = 0; i < N; ++i)
+      dst[i] = y[i];
+}
 #endif
 
 /// \brief Converts a vector of floats to a vector of bfloat16.
@@ -332,17 +311,9 @@ template <int N> inline void FloatVecToBF16Vec(float src[N], bfloat16 dst[N]) {
 #if defined(__SYCL_DEVICE_ONLY__) && (defined(__SPIR__) || defined(__SPIRV__))
   uint16_t *dst_i16 = sycl::bit_cast<uint16_t *>(dst);
   if constexpr (N == 1)
-    __devicelib_ConvertFToBF16INTELVec1(src, dst_i16);
-  else if constexpr (N == 2)
-    __devicelib_ConvertFToBF16INTELVec2(src, dst_i16);
-  else if constexpr (N == 3)
-    __devicelib_ConvertFToBF16INTELVec3(src, dst_i16);
-  else if constexpr (N == 4)
-    __devicelib_ConvertFToBF16INTELVec4(src, dst_i16);
-  else if constexpr (N == 8)
-    __devicelib_ConvertFToBF16INTELVec8(src, dst_i16);
-  else if constexpr (N == 16)
-    __devicelib_ConvertFToBF16INTELVec16(src, dst_i16);
+    dst[0] = __spirv_ConvertFToBF16INTEL(src[0]);
+  else
+    FToBF16INTELVec<N>(src, dst_i16);
 #else
   for (int i = 0; i < N; ++i) {
     // No need to cast as bfloat16 has an assignment operator overload that
