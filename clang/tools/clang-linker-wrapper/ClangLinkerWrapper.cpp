@@ -1108,7 +1108,6 @@ runLLVMToSPIRVTranslation(StringRef File, const ArgList &Args, bool IsIGCAAOT) {
           : offloading::supportsBFloat16(Args.getLastArgValue(OPT_arch_EQ));
   getTripleBasedSPIRVTransOpts(CmdArgs, Triple, BFloat16);
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
-  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch);
   // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
   // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
   // Keep in sync with SPIRVTranslator::ConstructJob in
