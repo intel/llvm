@@ -13,6 +13,7 @@
 #ifndef LLVM_CLANG_LIB_BASIC_TARGETS_SPIR_H
 #define LLVM_CLANG_LIB_BASIC_TARGETS_SPIR_H
 
+#include "OSTargets.h"
 #include "OffloadTarget.h"
 #include "Targets.h"
 #include "clang/Basic/AddressSpaces.h"
@@ -21,8 +22,6 @@
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/TargetOptions.h"
 #include "llvm/IR/DataLayout.h"
-#include "llvm/Support/Compiler.h"
-#include "OSTargets.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/VersionTuple.h"
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
