@@ -2493,7 +2493,7 @@ void Sema::CheckLookupAccess(const LookupResult &R) {
       // captures. This diagnostic is therefore required in SYCL to avoid leaking
       // implementation details of lambda object.
       if (getLangOpts().isSYCL() && R.getNamingClass()->isLambda() &&
-          isa<FieldDecl>(*I))
+          isa<FieldDecl>(I.getDecl()))
         Diag(R.getNameLoc(), diag::err_lambda_member_access);
       else
         Entity.setDiag(diag::err_access);
