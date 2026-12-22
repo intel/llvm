@@ -40,8 +40,10 @@ thread_local std::vector<ze_event_handle_t> waitList;
 // the event would never be signalled. The enqueueing is performed in
 // onWaitListUse().
 //
-// In the case of batched queues, the function onWaitListUse() is not called if
-// the current queue created the given event. The operation associated with the
+// Wait lists of non-batched queues (immediate queues, command buffers) always
+// call onWaitListUse(). In the case of batched queues, the function
+// onWaitListUse() is not called if the current queue created the given event.
+// The operation associated with the
 // given wait_list_view is added to the current batch of the queue. The entire
 // batch is then enqueued for execution, i.e., as part of queueFinish or
 // queueFlush. For the same queue, events from the given eventsWaitList are
@@ -52,12 +54,14 @@ void getZeHandlesBuffer(const ur_event_handle_t *phWaitEvents,
                         uint32_t numWaitEvents,
                         ur_queue_t_ *currentBatchedQueue) {
   for (uint32_t i = 0; i < numWaitEvents; i++) {
-    // checking if the current queue has created the given event applies only
-    // to batched queues
+    // A batched queue must not flush its own batch for its own events; any
+    // other queue (e.g. immediate) has to flush the batch an event belongs to.
     if constexpr (HasBatchedQueue) {
       if (currentBatchedQueue != phWaitEvents[i]->getQueue()) {
         phWaitEvents[i]->onWaitListUse();
       }
+    } else {
+      phWaitEvents[i]->onWaitListUse();
     }
     waitList[i] = phWaitEvents[i]->getZeEvent();
   }
