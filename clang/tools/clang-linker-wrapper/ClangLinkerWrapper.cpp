@@ -663,10 +663,11 @@ static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
 
 /// Returns true if the bfloat16 device library of the IGCA target described by
 /// \p LinkerArgs, kept as SPIR-V, is linked into its device code instead of
-/// being selected at runtime. That is the case if its device images are
-/// concatenated with those of other IGCA targets, because Level Zero cannot
-/// link an uber-module against the device library images. The library of an
-/// IGCA target compiled ahead of time is always linked in, see linkDevice.
+/// being kept as separate device images that the SYCL runtime selects from.
+/// That is the case if its device images are concatenated with those of other
+/// IGCA targets, because Level Zero cannot link an uber-module against the
+/// device library images. The library of an IGCA target compiled ahead of time
+/// is always linked in. See getIGCABfloat16LibToLink.
 static bool isIGCABfloat16LibLinked(const ArgList &LinkerArgs) {
   return isIGCATarget(LinkerArgs) && !isIGCATargetAOT(LinkerArgs) &&
          NumIGCATargets > 1;
@@ -725,6 +726,42 @@ static bool allIntelGPUsInCode(const ArgList &Args,
   return llvm::all_of(Args.filtered(OPT_code_EQ), [&](const Arg *A) {
     return IsSupported(getIntelGPUName(A->getValue()));
   });
+}
+
+/// Returns the bfloat16 device library that is linked into the device code of
+/// an IGCA target, if any. ocloc compiles an IGCA target with Intel GPUs
+/// (\p IsIGCAAOT), so it gets the native library if every GPU supports it and
+/// the fallback library otherwise. An IGCA target kept as SPIR-V gets the
+/// fallback library if isIGCABfloat16LibLinked, because its Intel GPUs are not
+/// known. No library is linked with --sycl-no-offloadlib, or if
+/// \p DefaultDeviceLibs already holds one, as for device code compiled with
+/// the old offloading model.
+/// TODO: Use the native library for an IGCA target kept as SPIR-V if all the
+/// Intel GPUs which support the IGCA target support it.
+static std::optional<std::string>
+getIGCABfloat16LibToLink(const ArgList &Args,
+                         ArrayRef<std::string> DefaultDeviceLibs,
+                         bool IsIGCAAOT) {
+  constexpr StringLiteral NativeBF16Lib = "libsycl-native-bfloat16.bc";
+  constexpr StringLiteral FallbackBF16Lib = "libsycl-fallback-bfloat16.bc";
+  StringRef DeviceLibDir =
+      Args.getLastArgValue(OPT_sycl_device_library_location_EQ);
+  if ((!IsIGCAAOT && !isIGCABfloat16LibLinked(Args)) || DeviceLibDir.empty() ||
+      Args.hasArg(OPT_sycl_no_offloadlib) ||
+      llvm::any_of(DefaultDeviceLibs, [&](StringRef Lib) {
+        StringRef Name = sys::path::filename(Lib);
+        return Name == NativeBF16Lib || Name == FallbackBF16Lib;
+      }))
+    return std::nullopt;
+
+  bool NativeBF16 =
+      IsIGCAAOT &&
+      allIntelGPUsInCode(Args, offloading::isSYCLOclocDeviceWithNativeBF16);
+  SmallString<128> BF16Lib(DeviceLibDir);
+  sys::path::append(BF16Lib, NativeBF16 ? NativeBF16Lib : FallbackBF16Lib);
+  if (!sys::fs::exists(BF16Lib))
+    return std::nullopt;
+  return std::string(BF16Lib);
 }
 
 /// This routine is used to convert SPIR-V input files into LLVM IR files.
@@ -2120,40 +2157,9 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
 
   llvm::append_range(DeviceLibFiles, DefaultDeviceLibs);
 
-  // ocloc compiles an IGCA target with Intel GPUs, so link the bfloat16
-  // library now, native only if every GPU supports it. For SPIR-V images the
-  // SYCL runtime picks one instead. Device code compiled with the old
-  // offloading model already gets one from DefaultDeviceLibs.
-  StringRef DeviceLibDir =
-      Args.getLastArgValue(OPT_sycl_device_library_location_EQ);
-  constexpr StringLiteral NativeBF16Lib = "libsycl-native-bfloat16.bc";
-  constexpr StringLiteral FallbackBF16Lib = "libsycl-fallback-bfloat16.bc";
-  if (!DeviceLibDir.empty() && IsIGCAAOT &&
-      !Args.hasArg(OPT_sycl_no_offloadlib) &&
-      llvm::none_of(DefaultDeviceLibs, [&](StringRef Lib) {
-        StringRef Name = sys::path::filename(Lib);
-        return Name == NativeBF16Lib || Name == FallbackBF16Lib;
-      })) {
-    bool NativeBF16 =
-        allIntelGPUsInCode(Args, offloading::isSYCLOclocDeviceWithNativeBF16);
-    SmallString<128> BF16Lib(DeviceLibDir);
-    sys::path::append(BF16Lib, NativeBF16 ? NativeBF16Lib : FallbackBF16Lib);
-    if (sys::fs::exists(BF16Lib))
-      DeviceLibFiles.emplace_back(BF16Lib.str());
-  }
-
-  // The bfloat16 device library of some IGCA targets kept as SPIR-V is linked
-  // in here too, see isIGCABfloat16LibLinked. The fallback library is used
-  // because the Intel GPUs are not known.
-  // TODO: Use the native library if all the Intel GPUs which support the IGCA
-  // target support it.
-  if (isIGCABfloat16LibLinked(Args)) {
-    SmallString<128> BF16Lib(
-        Args.getLastArgValue(OPT_sycl_device_library_location_EQ));
-    sys::path::append(BF16Lib, "libsycl-fallback-bfloat16.bc");
-    if (sys::fs::exists(BF16Lib))
-      DeviceLibFiles.emplace_back(BF16Lib.str());
-  }
+  if (std::optional<std::string> BF16Lib =
+          getIGCABfloat16LibToLink(Args, DefaultDeviceLibs, IsIGCAAOT))
+    DeviceLibFiles.push_back(std::move(*BF16Lib));
 
   // No device library files provided, second device linking step not required.
   if (DeviceLibFiles.empty())

@@ -303,6 +303,19 @@
 // BF16-SPIRV-CONTAINER-COUNT-1: producer sycl
 // BF16-SPIRV-CONTAINER-NOT: OFFLOADING IMAGE
 
+// With --sycl-no-offloadlib, no bfloat16 device library is linked into the
+// device code of any target, neither for the target compiled ahead of time nor
+// for the target kept as SPIR-V, and none is passed to sycl-post-link.
+// RUN: clang-linker-wrapper --dry-run --no-sycl-rdc --emit-fatbin-only \
+// RUN:   --ocloc-path=%t --sycl-device-library-location=%t/lib \
+// RUN:   --sycl-no-offloadlib --linker-path=/usr/bin/ld %t/bf16-mixed.pack \
+// RUN:   -o %t/bf16-no-offloadlib.fatbin 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=BF16-NO-OFFLOADLIB \
+// RUN:       --implicit-check-not=bfloat16.bc \
+// RUN:       --implicit-check-not=--device-lib-dir
+// BF16-NO-OFFLOADLIB-DAG: sycl-post-link{{.*}}igca_20ca{{.*}}.bc
+// BF16-NO-OFFLOADLIB-DAG: sycl-post-link{{.*}}igca_30r{{.*}}.bc
+
 //--- resolved.ll
 target triple = "spir64-unknown-unknown"
 
