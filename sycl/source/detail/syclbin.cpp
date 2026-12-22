@@ -1009,7 +1009,8 @@ removeRedundantImages(std::vector<const RTDeviceBinaryImage *> &Images,
       return Seen.count(Prop->Name) != 0;
     });
   };
-  for (const auto &[Rank, I] : Order) {
+  for (const auto &RankAndIdx : Order) {
+    const size_t I = RankAndIdx.second;
     const RTDeviceBinaryImage::PropertyRange &Kernels =
         Images[I]->getKernelNames();
     const RTDeviceBinaryImage::PropertyRange &Exports =

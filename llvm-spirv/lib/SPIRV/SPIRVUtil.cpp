@@ -2504,6 +2504,13 @@ bool postProcessBuiltinWithArrayArguments(Function *F,
   return true;
 }
 
+// SPIR-V friendly IR declares __spirv_* outside cl:: even if IsCpp is set.
+static bool isSPIRVBuiltinFunction(StringRef Name) {
+  StringRef DemangledName;
+  return oclIsBuiltin(Name, DemangledName) &&
+         DemangledName.starts_with(kSPIRVName::Prefix);
+}
+
 bool postProcessBuiltinsReturningStruct(Module *M, bool IsCpp) {
   StringRef DemangledName;
   // postProcessBuiltinReturningStruct may remove some functions from the
@@ -2512,7 +2519,8 @@ bool postProcessBuiltinsReturningStruct(Module *M, bool IsCpp) {
     if (F.hasName() && F.isDeclaration()) {
       LLVM_DEBUG(dbgs() << "[postProcess sret] " << F << '\n');
       if (F.getReturnType()->isStructTy() &&
-          oclIsBuiltin(F.getName(), DemangledName, IsCpp)) {
+          (oclIsBuiltin(F.getName(), DemangledName, IsCpp) ||
+           isSPIRVBuiltinFunction(F.getName()))) {
         if (!postProcessBuiltinReturningStruct(&F))
           return false;
       }
