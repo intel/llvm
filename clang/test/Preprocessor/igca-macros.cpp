@@ -30,7 +30,7 @@
 // RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER__ 15
 // RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER_EXACT__ 15
 
-// Check Intel triples:
+/// Check Intel triples:
 // RUN: %clang_cc1 %s -triple spirv64-intel -fsycl-is-device -target-cpu igca_20ca -E -dM \
 // RUN:   | FileCheck %s --check-prefix=COMPUTE-EXACT --implicit-check-not=__OFFLOAD_ARCH_IGCA
 
@@ -46,3 +46,10 @@
 // RUN: not %clang_cc1 %s -fsycl-is-device -target-cpu igca_42 -E -dM 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=INVALID
 // INVALID: error: unknown target CPU 'igca_42'
+
+/// IGCA does not account for CPU offload:
+// RUN: not %clang_cc1 %s -fsycl-is-device -triple spir64_x86_64-unknown-unknown \
+// RUN:   -target-cpu igca_20 -E -dM 2>&1 | FileCheck %s --check-prefix=REJECT-CPU
+// RUN: not %clang_cc1 %s -fsycl-is-device -triple native_cpu \
+// RUN:   -target-cpu igca_20 -E -dM 2>&1 | FileCheck %s --check-prefix=REJECT-CPU
+// REJECT-CPU: error: unknown target CPU 'igca_20'

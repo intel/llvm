@@ -1627,8 +1627,9 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
   // Checks for spirv-*-unknown to exclude e.g. AMDHSA SPIRV targets, which
   // shouldn't get this macro.
   const llvm::Triple &T = TI.getTriple();
-  if (Arch.isUnused() && LangOpts.SYCLIsDevice &&
-      T.isSPIROrSPIRV() && T.getOS() == llvm::Triple::UnknownOS)
+  if (Arch.isUnused() && LangOpts.SYCLIsDevice && T.isSPIROrSPIRV() &&
+      T.getOS() == llvm::Triple::UnknownOS &&
+      T.getSubArch() != llvm::Triple::SPIRSubArch_x86_64)
     Builder.defineMacro("__OFFLOAD_ARCH_INTEL_GENERIC__", "1");
 
   if (TI.hasInt128Type() && LangOpts.CPlusPlus && LangOpts.GNUMode) {

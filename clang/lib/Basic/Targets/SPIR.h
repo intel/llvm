@@ -363,6 +363,8 @@ private:
   /// Chipstar, Vulkan, and AMDHSA SPIRV triples shouldn't accept a -target-cpu.
   /// Only a SPIRV triple with "unknown"/OpenCL OS should be able to.
   bool tripleAcceptsTargetCPU() const {
+    if (getTriple().getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+      return false;
     llvm::Triple::OSType OS = getTriple().getOS();
     return (OS == llvm::Triple::UnknownOS) || (OS == llvm::Triple::OpenCL);
   }

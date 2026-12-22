@@ -12,9 +12,9 @@
 // RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
 // RUN: %clang_cc1 %s -fsycl-is-device -triple spirv64-unknown-unknown -E -dM \
 // RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
+// RUN: %clang_cc1 %s -fsycl-is-device -triple spir64_gen-unknown-unknown -E -dM \
+// RUN:   | FileCheck %s --check-prefix=GENERIC --implicit-check-not=__OFFLOAD_ARCH_
 // GENERIC: #define __OFFLOAD_ARCH_INTEL_GENERIC__ 1
-
-// TODO consider nativecpu, spirv64_gen, and spir64_x86_64
 
 /// If an IGCA target is selected, don't define generic macros:
 // RUN: %clang_cc1 %s -fsycl-is-device -triple spirv64-unknown-unknown \
@@ -50,6 +50,12 @@
 // RUN:   | FileCheck %s --check-prefix=NONE --implicit-check-not=__OFFLOAD_ARCH_
 // RUN: %clang_cc1 %s -x hip -fcuda-is-device -triple amdgcn-amd-amdhsa \
 // RUN:   -target-cpu gfx90a -E -dM \
+// RUN:   | FileCheck %s --check-prefix=NONE --implicit-check-not=__OFFLOAD_ARCH_
+
+/// IGCA does not account for CPU offload:
+// RUN: %clang_cc1 %s -fsycl-is-device -triple spir64_x86_64-unknown-unknown -E -dM \
+// RUN:   | FileCheck %s --check-prefix=NONE --implicit-check-not=__OFFLOAD_ARCH_
+// RUN: %clang_cc1 %s -fsycl-is-device -triple native_cpu -E -dM \
 // RUN:   | FileCheck %s --check-prefix=NONE --implicit-check-not=__OFFLOAD_ARCH_
 
 // NONE: #define __STDC__ 1
