@@ -844,7 +844,8 @@ reuseCachedCommandList(ur_queue_handle_t Queue,
                                  ? *ForcedCmdQueue
                                  : QGroup.getZeQueue(&QueueGroupOrdinal);
       if (ForcedCmdQueue)
-        QueueGroupOrdinal = QGroup.getCmdQueueOrdinal(ZeCommandQueue);
+        QueueGroupOrdinal =
+            Queue->getCmdQueueOrdinal(UseCopyEngine, ZeCommandQueue);
       UR_CALL(Queue->addCommandList(
           ZeCommandList, ZeCommandQueue, QueueGroupOrdinal,
           ZeCommandListIt->second.InOrderList, CommandList));

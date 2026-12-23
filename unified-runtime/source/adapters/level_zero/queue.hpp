@@ -263,9 +263,6 @@ struct ur_queue_handle_t_ : ur_object_t {
     uint32_t getQueueIndex(uint32_t *QueueGroupOrdinal, uint32_t *QueueIndex,
                            bool QueryOnly = false);
 
-    // Get the ordinal for a command queue handle.
-    int32_t getCmdQueueOrdinal(ze_command_queue_handle_t CmdQueue);
-
     // This function will return one of possibly multiple available native
     // queues and the value of the queue group ordinal.
     ze_command_queue_handle_t &getZeQueue(uint32_t *QueueGroupOrdinal);
@@ -656,6 +653,11 @@ struct ur_queue_handle_t_ : ur_object_t {
   // Return the queue group to use based on standard/immediate commandlist mode,
   // and if immediate mode, the thread-specific group.
   ur_queue_group_t &getQueueGroup(bool UseCopyEngine);
+
+  // Return the queue group ordinal of a native queue of this queue, which may
+  // have been created by any thread.
+  uint32_t getCmdQueueOrdinal(bool UseCopyEngine,
+                              ze_command_queue_handle_t CmdQueue) const;
 
   // Helper function to create a new command-list to this queue and associated
   // fence tracking its completion. This command list & fence are added to the

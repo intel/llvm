@@ -2400,17 +2400,21 @@ ur::level_zero::v1::ur_queue_handle_t_::ur_queue_group_t::getZeQueue(
   return ZeQueue;
 }
 
-int32_t
-ur::level_zero::v1::ur_queue_handle_t_::ur_queue_group_t::getCmdQueueOrdinal(
-    ze_command_queue_handle_t CmdQueue) {
-  // Find out the right queue group ordinal (first queue might be "main" or
-  // "link")
-  auto QueueType = Type;
-  if (QueueType != queue_type::Compute)
-    QueueType = (ZeQueues[0] == CmdQueue && Queue->Device->hasMainCopyEngine())
-                    ? queue_type::MainCopy
-                    : queue_type::LinkCopy;
-  return Queue->Device->QueueGroup[QueueType].ZeOrdinal;
+uint32_t ur::level_zero::v1::ur_queue_handle_t_::getCmdQueueOrdinal(
+    bool UseCopyEngine, ze_command_queue_handle_t CmdQueue) const {
+  auto QueueType = queue_type::Compute;
+  if (UseCopyEngine) {
+    // The first queue of each thread's copy group is "main" if the device has a
+    // main copy engine, all others are "link".
+    const bool IsMainCopy =
+        Device->hasMainCopyEngine() &&
+        std::any_of(CopyQueueGroupsByTID.begin(), CopyQueueGroupsByTID.end(),
+                    [CmdQueue](const auto &QueueGroup) {
+                      return QueueGroup.second.ZeQueues[0] == CmdQueue;
+                    });
+    QueueType = IsMainCopy ? queue_type::MainCopy : queue_type::LinkCopy;
+  }
+  return Device->QueueGroup[QueueType].ZeOrdinal;
 }
 
 bool ur::level_zero::v1::ur_queue_handle_t_::useCompletionBatching() {
@@ -2434,7 +2438,7 @@ ur_result_t ur::level_zero::v1::ur_queue_handle_t_::createCommandList(
   auto &ZeCommandQueue =
       ForcedCmdQueue ? *ForcedCmdQueue : QGroup.getZeQueue(&QueueGroupOrdinal);
   if (ForcedCmdQueue)
-    QueueGroupOrdinal = QGroup.getCmdQueueOrdinal(ZeCommandQueue);
+    QueueGroupOrdinal = getCmdQueueOrdinal(UseCopyEngine, ZeCommandQueue);
 
   ZeStruct<ze_command_list_desc_t> ZeCommandListDesc;
   ZeCommandListDesc.commandQueueGroupOrdinal = QueueGroupOrdinal;
