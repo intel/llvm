@@ -195,8 +195,11 @@ the dependent kernels that precede their calls to
 Although this overlap is possible, there is no guarantee that code overlaps in
 this manner.
 
-Code in the dependent kernels' prologs must not read or write any memory that
-is written by the primary kernel.
+Code in the dependent kernels' prologs must not read or write any memory that is
+written by the primary kernel.
+Code in the dependent kernels' prologs must not write any memory that is read by
+the primary kernel.
+
 
 '''
 
