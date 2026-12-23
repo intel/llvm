@@ -1887,6 +1887,9 @@ __SYCL_EXPORT void HandlerAccess::preProcess(handler &CGH,
   handler_impl HandlerImpl{Q, EventNeeded};
   handler AuxHandler{HandlerImpl};
   AuxHandler.copyCodeLoc(CGH);
+  // The auxiliary command may write memory that the commands CGH depends on
+  // still use, so it must wait for them too.
+  AuxHandler.depends_on(CGH.impl->CGData.MEvents);
   F(AuxHandler);
   auto E = AuxHandler.finalize();
   if (EventNeeded)

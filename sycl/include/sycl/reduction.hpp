@@ -969,75 +969,33 @@ public:
     return accessor{*MOutBufPtr, CGH};
   }
 
-  /// Provide \p Func with a properly initialized memory to write the reduction
-  /// result to. It can either be original user's reduction variable or a newly
-  /// allocated memory initialized with reduction's identity. In the later case,
-  /// after the \p Func finishes, update original user's variable accordingly
-  /// (i.e., honoring initialize_to_identity property).
-  //
-  // This currently optimizes for a number of kernel instantiations instead of
-  // runtime latency. That might change in future.
+  /// Provide \p Func with the memory that the atomic operations of the
+  /// reduction update: the user's variable itself, which is first set to the
+  /// identity if the initialize_to_identity property is present.
   template <typename KernelName, typename FuncTy,
             bool HasIdentity = has_identity>
   std::enable_if_t<HasIdentity> withInitializedMem(handler &CGH, FuncTy Func) {
-    // "Template" lambda to ensure that only one type of Func (USM/Buf) is
-    // instantiated for the code below.
-    auto DoIt = [&](auto &Out) {
-      auto RWReduVal = std::make_shared<std::array<T, num_elements>>();
-      for (size_t i = 0; i < num_elements; ++i) {
-        (*RWReduVal)[i] = decltype(MIdentityContainer)::getIdentity();
-      }
-      auto Buf = std::make_shared<buffer<T, 1>>(RWReduVal.get()->data(),
-                                                range<1>(num_elements));
-      Buf->set_final_data();
-      accessor Mem{*Buf, CGH};
-      Func(Mem);
-
-      HandlerAccess::postProcess(CGH, [&](handler &CopyHandler) {
-        // MSVC (19.32.31329) has problems compiling the line below when used
-        // as a host compiler in c++17 mode (but not in c++latest)
-        //   accessor Mem{*Buf, CopyHandler};
-        // so use the old-style API.
-        auto Mem =
-            Buf->template get_access<access::mode::read_write>(CopyHandler);
-        // Since this CG is dependent on the one associated with CGH,
-        // registering the auxiliary resources here is enough.
-        CopyHandler.addReduction(RWReduVal);
-        CopyHandler.addReduction(Buf);
+    if (initializeToIdentity()) {
+      T Identity = MIdentityContainer.getIdentity();
+      HandlerAccess::preProcess(CGH, [&](handler &InitHandler) {
         if constexpr (is_usm) {
-          // Can't capture whole reduction, copy into distinct variables.
-          bool IsUpdateOfUserVar = !initializeToIdentity();
-          auto BOp = getBinaryOperation();
-
-          // Don't use constexpr as non-default host compilers (unlike clang)
-          // might actually create a capture resulting in binary differences
-          // between host/device in lambda captures.
+          auto Out = MRedOut;
           size_t NElements = num_elements;
-
-          CopyHandler.single_task<__sycl_init_mem_for<KernelName>>([=] {
-            for (size_t i = 0; i < NElements; ++i) {
-              if (IsUpdateOfUserVar)
-                Out[i] = BOp(Out[i], Mem[i]);
-              else
-                Out[i] = Mem[i];
-            }
+          InitHandler.single_task<__sycl_init_mem_for<KernelName>>([=] {
+            for (size_t i = 0; i < NElements; ++i)
+              Out[i] = Identity;
           });
         } else {
-          accessor OutAcc{Out, CopyHandler};
-          CopyHandler.copy(Mem, OutAcc);
+          accessor Out{MRedOut, InitHandler, write_only, property::no_init{}};
+          InitHandler.single_task<__sycl_init_mem_for<KernelName>>(
+              [=] { Out[0] = Identity; });
         }
       });
-    };
-    if constexpr (is_usm) {
-      // Don't dispatch based on initializeToIdentity() as that would lead
-      // to two different instantiations of Func.
-      DoIt(MRedOut);
-    } else {
-      if (initializeToIdentity())
-        DoIt(MRedOut);
-      else
-        Func(accessor{MRedOut, CGH});
     }
+    if constexpr (is_usm)
+      Func(MRedOut);
+    else
+      Func(accessor{MRedOut, CGH});
   }
 
   // Overload of withInitializedMem for reducer without identity. Initializing
