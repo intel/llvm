@@ -38,6 +38,7 @@ namespace detail {
 
 using LockGuard = std::lock_guard<SpinLock>;
 SpinLock GlobalHandler::MSyclGlobalHandlerProtector{};
+std::atomic<bool> GlobalHandler::MShutdownStarted{false};
 std::atomic<Scheduler *> GlobalHandler::MSchedulerPtr{nullptr};
 std::atomic<uint64_t> GlobalHandler::MSchedulerAccessState{0};
 #ifdef _WIN32
@@ -320,6 +321,26 @@ void GlobalHandler::registerStaticVarShutdownHandler() {
   static StaticVarShutdownHandler handler{};
 }
 
+bool GlobalHandler::isShutdownStarted() noexcept {
+  return MShutdownStarted.load(std::memory_order_acquire);
+}
+
+// Once the runtime has started shutting down (the program is exiting or the
+// SYCL library is being unloaded) the backends may already be destroying their
+// own static state: the libraries are still loaded, but e.g. the device
+// compiler is no longer usable. Creating a context or a queue, or submitting a
+// command at that point would crash or hang inside the backend, so refuse it
+// with a diagnosable error instead.
+void GlobalHandler::throwIfShutdownStarted() {
+  if (isShutdownStarted())
+    throw sycl::exception(
+        sycl::make_error_code(sycl::errc::runtime),
+        "SYCL runtime is shutting down: contexts and queues cannot be created "
+        "and commands cannot be submitted during program exit. This typically "
+        "happens when SYCL is used from the destructor of an object with "
+        "static storage duration.");
+}
+
 bool GlobalHandler::isOkToDefer() const { return OkToDefer; }
 
 void GlobalHandler::endDeferredRelease() { OkToDefer = false; }
@@ -408,6 +429,11 @@ void shutdown_early(bool CanJoinThreads = true) {
   const LockGuard Lock{GlobalHandler::MSyclGlobalHandlerProtector};
   if (!GlobalHandler::RTGlobalObjHandler)
     return;
+
+  // From here on new contexts, queues and commands are refused, see
+  // GlobalHandler::throwIfShutdownStarted(). Commands that were submitted
+  // before this point are still allowed to finish.
+  GlobalHandler::MShutdownStarted.store(true, std::memory_order_release);
 
 #ifdef _WIN32
   // Threads are terminated without unwinding during process shutdown, so

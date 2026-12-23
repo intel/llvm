@@ -244,6 +244,8 @@ public:
   // `std::shared_ptr` allocations.
   template <typename... Ts>
   static std::shared_ptr<queue_impl> create(Ts &&...args) {
+    // A queue must not be created while the runtime is shutting down.
+    GlobalHandler::throwIfShutdownStarted();
     auto ImplPtr =
         std::make_shared<queue_impl>(std::forward<Ts>(args)..., private_tag{});
     ImplPtr->getDeviceImpl().registerQueue(ImplPtr.get());
