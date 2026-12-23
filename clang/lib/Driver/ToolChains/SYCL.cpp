@@ -1027,6 +1027,16 @@ StringRef SYCL::gen::getGenGRFFlag(StringRef GRFMode) {
   return GRFModeFlagMap[GRFMode];
 }
 
+/// Devices that accept the GRF mode options in GRFModeFlagMap, spelled as in
+/// -fsycl-targets=intel_gpu_<device>. The SYCL runtime matches the same names
+/// for JIT (see program_manager.cpp).
+static bool isGRFModeDevice(StringRef Device) {
+  // TODO: Support family names such as xe3p. ocloc rejects them in
+  // -device_options, so the driver would need to translate a family into its
+  // chips (e.g. cri).
+  return llvm::is_contained({"pvc", "bmg_g21", "bmg_g31", "cri"}, Device);
+}
+
 StringRef SYCL::gen::getEmbeddedDeviceArch(ArrayRef<const char *> Tokens) {
   for (int I = static_cast<int>(Tokens.size()) - 2; I >= 0; --I)
     if (StringRef(Tokens[I]) == "-device")
@@ -1688,16 +1698,47 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
       if (A->getOption().matches(options::OPT_O0))
         BeArgs.push_back("-cl-opt-disable");
   StringRef RegAllocModeOptName = "-ftarget-register-alloc-mode=";
+  ArgStringList TargArgs;
+  Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
+  Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
+  // For -Xsycl-target-backend=<triple> the triple value is used to push
+  // specific options to the matching device compilation using that triple.
+  // Scrutinize this to make sure we are only checking the values needed
+  // for the current device compilation.
+  for (auto *A : Args) {
+    if (!A->getOption().matches(options::OPT_Xsycl_backend_EQ))
+      continue;
+    if (getDriver().getSYCLDeviceTriple(A->getValue()) == Triple)
+      TargArgs.push_back(A->getValue(1));
+  }
   if (Arg *A = Args.getLastArg(options::OPT_ftarget_register_alloc_mode_EQ)) {
     StringRef RegAllocModeVal = A->getValue(0);
+    // Accept both ocloc (bmg-g21) and -fsycl-targets (bmg_g21) spellings.
+    auto GetGRFDevice = [](StringRef Name) {
+      std::string GRFDevice = Name.str();
+      llvm::replace(GRFDevice, '-', '_');
+      return GRFDevice;
+    };
+    // The -device values ocloc gets for this compile, target device first.
+    // The user's -device can be meant for another target with the same triple.
+    // E.g. with -fsycl-targets=spir64_gen,intel_gpu_bmg_g21 and
+    // -Xsycl-target-backend=spir64_gen "-device bmg-g21", the intel_gpu_bmg_g21
+    // compile also sees "-device bmg-g21", but its ocloc runs with bmg_g21.
+    SmallVector<StringRef, 4> OclocDevices;
+    if (!Device.empty())
+      OclocDevices.push_back(Device);
+    std::string UserDevices = getDeviceArg(TargArgs);
+    llvm::SplitString(UserDevices, OclocDevices, ",");
     auto ProcessElement = [&](StringRef Ele) {
       auto [DeviceName, RegAllocMode] = Ele.split(':');
+      std::string GRFDevice = GetGRFDevice(DeviceName);
       StringRef BackendOptName = SYCL::gen::getGenGRFFlag(RegAllocMode);
       bool IsDefault = RegAllocMode == "default";
-      if (RegAllocMode.empty() || DeviceName != "pvc" ||
+      if (RegAllocMode.empty() || !isGRFModeDevice(GRFDevice) ||
           (BackendOptName.empty() && !IsDefault)) {
         getDriver().Diag(diag::err_drv_unsupported_option_argument)
             << A->getSpelling() << Ele;
+        return;
       }
       // "default" means "provide no specification to the backend", so
       // we don't need to do anything here.
@@ -1705,13 +1746,21 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
         return;
       if (IsGen) {
         // For AOT, Use ocloc's per-device options flag with the correct ocloc
-        // option to honor the user's specification.
-        PerDeviceArgs.push_back(
-            {DeviceName, Args.MakeArgString(BackendOptName)});
+        // option to honor the user's specification. ocloc ignores
+        // -device_options unless its device is spelled exactly as in -device,
+        // so reuse the -device spelling when it names the same device.
+        StringRef OptDevice = DeviceName;
+        for (StringRef OclocDevice : OclocDevices)
+          if (GetGRFDevice(OclocDevice) == GRFDevice) {
+            OptDevice = OclocDevice;
+            break;
+          }
+        PerDeviceArgs.push_back({Args.MakeArgString(OptDevice),
+                                 Args.MakeArgString(BackendOptName)});
       } else if (IsJIT) {
         // For JIT, pass -ftarget-register-alloc-mode=Device:BackendOpt to
         // clang-offload-wrapper to be processed by the runtime.
-        BeArgs.push_back(Args.MakeArgString(RegAllocModeOptName + DeviceName +
+        BeArgs.push_back(Args.MakeArgString(RegAllocModeOptName + GRFDevice +
                                             ":" + BackendOptName));
       }
     };
@@ -1723,19 +1772,6 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // If -ftarget-register-alloc-mode is not specified, the default is
     // pvc:default on Windows and and pvc:auto otherwise when -device pvc is
     // provided by the user.
-    ArgStringList TargArgs;
-    Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
-    Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
-    // For -Xsycl-target-backend=<triple> the triple value is used to push
-    // specific options to the matching device compilation using that triple.
-    // Scrutinize this to make sure we are only checking the values needed
-    // for the current device compilation.
-    for (auto *A : Args) {
-      if (!A->getOption().matches(options::OPT_Xsycl_backend_EQ))
-        continue;
-      if (getDriver().getSYCLDeviceTriple(A->getValue()) == Triple)
-        TargArgs.push_back(A->getValue(1));
-    }
     // Check for any -device settings.
     std::string DevArg;
     if (IsJIT || Device == "pvc" || hasPVCDevice(TargArgs, DevArg)) {
