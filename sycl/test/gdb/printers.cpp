@@ -16,6 +16,8 @@
 #include <sycl/accessor.hpp>
 #include <sycl/buffer.hpp>
 #include <sycl/device.hpp>
+#include <sycl/ext/oneapi/bfloat16.hpp>
+#include <sycl/ext/oneapi/experimental/float_4bit/types.hpp>
 #include <sycl/id.hpp>
 #include <sycl/item.hpp>
 #include <sycl/queue.hpp>
@@ -31,6 +33,9 @@
 sycl::accessor<int> a;
 sycl::buffer<int> b(1);
 sycl::device d;
+sycl::ext::oneapi::bfloat16 bf;
+sycl::ext::oneapi::experimental::fp4_e2m1 fp4;
+sycl::ext::oneapi::experimental::fp4_e2m1_x2 fp4x2;
 sycl::local_accessor<int> l;
 sycl::queue q;
 sycl::range<1> r(3);
@@ -47,6 +52,10 @@ sycl::item<2, false> item_wo_offset =
 // CHECK:         0 |   detail::device_impl * impl
 // CHECK:           | [sizeof=8, dsize=8, align=8,
 // CHECK:           |  nvsize=8, nvalign=8]
+
+// CHECK:         0 | class sycl::ext::oneapi::bfloat16
+// CHECK-NEXT:    0 |   uint16_t value
+// CHECK-NEXT:      | [sizeof=2, dsize=2, align=2,
 
 // CHECK:         0 | class sycl::queue
 // CHECK:         0 |   class std::shared_ptr<class sycl::detail::queue_impl> impl
@@ -92,6 +101,14 @@ sycl::item<2, false> item_wo_offset =
 // CHECK:         0 |         element_type * _M_ptr
 // CHECK:        16 |   class sycl::range<> Range
 // CHECK:        16 |       size_t[1] common_array
+
+// CHECK:         0 | class sycl::ext::oneapi::experimental::fp4_e2m1_x<1>
+// CHECK-NEXT:    0 |   uint8_t[1] vals
+// CHECK-NEXT:      | [sizeof=1, dsize=1, align=1,
+
+// CHECK:         0 | class sycl::ext::oneapi::experimental::fp4_e2m1_x<2>
+// CHECK-NEXT:    0 |   uint8_t[1] vals
+// CHECK-NEXT:      | [sizeof=1, dsize=1, align=1,
 
 // CHECK:         0 | class sycl::local_accessor<int>
 // HOST-NOT:        |     ConcreteASPtrType MData
