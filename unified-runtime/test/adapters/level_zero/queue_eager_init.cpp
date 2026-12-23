@@ -5,7 +5,7 @@
 
 // RUN: %with-v1 ZE_ENABLE_TRACING_LAYER=1 UR_L0_EAGER_INIT=1 ./queue_eager_init-test
 // UNSUPPORTED: static-link
-// UNSUPPORTED: system-windows
+// UNSUPPORTED: windows
 // REQUIRES: v1
 
 // With eager initialization, queue creation warms up regular command-lists in
