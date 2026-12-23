@@ -1,6 +1,8 @@
 // FIXME flaky fail on CUDA
 // UNSUPPORTED: cuda
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/8832
+// UNSUPPORTED: level_zero && gpu
+// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/24228
 //
 // XFAIL: (opencl && gpu)
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364

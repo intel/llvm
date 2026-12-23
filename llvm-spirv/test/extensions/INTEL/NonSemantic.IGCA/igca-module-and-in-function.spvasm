@@ -1,0 +1,32 @@
+; REQUIRES: spirv-as
+; RUN: spirv-as --target-env spv1.0 -o %t.spv %s
+; RUN: spirv-val %t.spv
+; RUN: llvm-spirv -r -o - %t.spv | llvm-dis | FileCheck %s
+
+; A module-scope TargetArchitecture and an in-function one (spec-undefined
+; placement) can both be present. The reader must keep exposing the
+; module-scope instance's data and must not let the in-function one
+; overwrite it.
+
+               OpCapability Addresses
+               OpCapability Kernel
+               OpExtension "SPV_KHR_non_semantic_info"
+         %igca = OpExtInstImport "NonSemantic.IGCA"
+               OpMemoryModel Physical64 OpenCL
+               OpEntryPoint Kernel %foo "foo"
+       %void = OpTypeVoid
+          %fnty = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+       %major = OpConstant %uint 1
+       %minor = OpConstant %uint 0
+       %arch = OpConstant %uint 60
+       %bad_arch = OpConstant %uint 20
+       %module_inst = OpExtInst %void %igca 1 %major %minor %arch
+        %foo = OpFunction %void None %fnty
+          %entry = OpLabel
+          %unused = OpExtInst %void %igca 1 %major %minor %bad_arch
+               OpReturn
+               OpFunctionEnd
+
+; CHECK: !spirv.NonSemantic.IGCA.TargetArchitecture = !{![[#MD:]]}
+; CHECK: ![[#MD]] = !{i32 1, i32 0, i32 60, i32 0}

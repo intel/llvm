@@ -29,6 +29,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
+#include "llvm/Object/ObjectFile.h"
 #include "llvm/Object/OffloadBinary.h"
 #include "llvm/SYCLLowerIR/SYCLUtils.h"
 #include "llvm/SYCLLowerIR/UtilsSYCLNativeCPU.h"
@@ -880,4 +881,75 @@ llvm::offloading::readSYCLImages(MemoryBufferRef Buffer) {
     Images.emplace_back(std::move(Image));
   }
   return std::move(Images);
+}
+
+void llvm::offloading::defineSYCLRegisterLibFunc(Module &M, StringRef Name) {
+  if (M.getFunction(Name))
+    return;
+  LLVMContext &C = M.getContext();
+  Function *F = Function::Create(
+      FunctionType::get(Type::getVoidTy(C), /*isVarArg=*/false),
+      GlobalValue::WeakAnyLinkage, Name, &M);
+  BasicBlock *Entry = BasicBlock::Create(C, "entry", F);
+  IRBuilder<> Builder(Entry);
+  Builder.CreateRetVoid();
+  if (M.getTargetTriple().supportsCOMDAT())
+    F->setComdat(M.getOrInsertComdat(Name));
+}
+
+/// Calls \p Callback with each undefined __sycl_registerlib_<unique_identifier>
+/// reference in \p Obj, stopping early once it returns false.
+static Error
+forEachSYCLRegisterLibRef(const object::SymbolicFile &Obj,
+                          function_ref<bool(std::string)> Callback) {
+  for (const object::BasicSymbolRef &Sym : Obj.symbols()) {
+    Expected<uint32_t> Flags = Sym.getFlags();
+    if (!Flags)
+      return Flags.takeError();
+    if (!(*Flags & object::BasicSymbolRef::SF_Undefined))
+      continue;
+    std::string Name;
+    raw_string_ostream OS(Name);
+    if (Error Err = Sym.printName(OS))
+      return Err;
+    if (StringRef(Name).starts_with(SYCLRegisterLibPrefix) &&
+        !Callback(std::move(Name)))
+      break;
+  }
+  return Error::success();
+}
+
+Expected<SmallVector<std::string>>
+llvm::offloading::getSYCLRegisterLibRefs(const object::SymbolicFile &Obj) {
+  SmallVector<std::string> Names;
+  if (Error Err = forEachSYCLRegisterLibRef(Obj, [&](std::string Name) {
+        Names.push_back(std::move(Name));
+        return true;
+      }))
+    return std::move(Err);
+  return std::move(Names);
+}
+
+Expected<bool>
+llvm::offloading::hasSYCLRegisterLibRefs(const object::SymbolicFile &Obj) {
+  bool Found = false;
+  if (Error Err = forEachSYCLRegisterLibRef(Obj, [&](std::string) {
+        Found = true;
+        return false;
+      }))
+    return std::move(Err);
+  return Found;
+}
+
+Expected<SmallVector<std::string>>
+llvm::offloading::getSYCLBundleTargets(const object::ObjectFile &Obj) {
+  SmallVector<std::string> Targets;
+  for (const object::SectionRef &Sec : Obj.sections()) {
+    Expected<StringRef> Name = Sec.getName();
+    if (!Name)
+      return Name.takeError();
+    if (Name->consume_front("__CLANG_OFFLOAD_BUNDLE__sycl-"))
+      Targets.push_back(Name->str());
+  }
+  return std::move(Targets);
 }

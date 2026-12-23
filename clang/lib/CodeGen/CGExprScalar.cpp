@@ -3051,7 +3051,8 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     CGF.EmitIgnoredExpr(E);
     return nullptr;
   }
-  case CK_MatrixCast: {
+  case CK_MatrixCast:
+  case CK_CoopMatrixCast: {
     return EmitScalarConversion(Visit(E), E->getType(), DestTy,
                                 CE->getExprLoc());
   }
@@ -4152,8 +4153,8 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
           llvm::isPowerOf2_64(StoreBits);
     } else {
       CanEmitAtomicRMW =
-          !AtomicValueTy->isBooleanType() && AtomicValueTy->isIntegerType() &&
-          ResultTy->isIntegerType() &&
+          !hasBoolConversionSemantics(AtomicValueTy) &&
+          AtomicValueTy->isIntegerType() && ResultTy->isIntegerType() &&
           !(AtomicValueTy->isUnsignedIntegerType() &&
             CGF.SanOpts.has(SanitizerKind::UnsignedIntegerOverflow)) &&
           CGF.getLangOpts().getSignedOverflowBehavior() !=

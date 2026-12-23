@@ -374,11 +374,14 @@ MsanInterceptor::registerDeviceGlobals(ur_program_handle_t Program) {
       for (size_t i = 0; i < NumOfDeviceGlobal; i++) {
         const auto &GVInfo = GVInfos[i];
 
-        // Only device global USM is supported on PVC
+        // Only device globals in device USM are supported on GPUs. Others,
+        // e.g. the strings of assert, are in host memory, which may not be
+        // covered by the shadow memory, and aren't read by instrumented code
         if (DeviceInfo->Type == DeviceType::CPU ||
-            DeviceInfo->Type == DeviceType::GPU_DG2 ||
             (DeviceInfo->Type == DeviceType::GPU_PVC &&
-             MsanShadowMemoryPVC::IsDeviceUSM(GVInfo.Addr))) {
+             MsanShadowMemoryPVC::IsDeviceUSM(GVInfo.Addr)) ||
+            (DeviceInfo->Type == DeviceType::GPU_DG2 &&
+             MsanDG2IsDeviceUSM(GVInfo.Addr))) {
           UR_CALL(DeviceInfo->Shadow->EnqueuePoisonShadow(
               Queue, GVInfo.Addr, GVInfo.Size, &kMemInitializedMagic));
           ContextInfo->CleanShadowSize =

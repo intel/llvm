@@ -119,7 +119,7 @@ CallInst *isSlmFreeCall(const CallInst *CI) {
     assert(isSlmAllocCall(CI1));
     return CI1;
   }
-  auto *LI = cast<LoadInst>(sycl::utils::stripCastsAndZeroGEPs(Arg));
+  auto *LI = cast<LoadInst>(sycl::utils::stripCastsAndZeroOffsetAddress(Arg));
   SmallPtrSet<Value *, 1> Vals;
   sycl::utils::collectPossibleStoredVals(LI->getPointerOperand(), Vals);
   esimd::assert_and_diag(Vals.size() == 1,

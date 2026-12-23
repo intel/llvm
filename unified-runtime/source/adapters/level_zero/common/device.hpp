@@ -25,6 +25,7 @@
 #include "common/ur_ref_count.hpp"
 #include "helpers/shared_helpers.hpp"
 #include "interfaces.hpp"
+#include "sysman_memory.hpp"
 #include "ur_util.hpp"
 #include <unified-runtime/ur_ddi.h>
 #include <ur/ur.hpp>
@@ -229,6 +230,8 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
   // _ur_device_handle_t.
   const ze_device_handle_t ZeDevice;
 
+  SysmanMemoryScopeCache SysmanMemoryScope;
+
   // Keep the subdevices that are partitioned from this ur_device_handle_t for
   // reuse The order of sub-devices in this vector is repeated from the
   // ze_device_handle_t array that are returned from zeDeviceGetSubDevices()
@@ -355,11 +358,16 @@ struct ur_device_handle_t_ : ur::level_zero::ur_object_t {
     ZeStruct<ze_pitched_alloc_2dimage_linear_pitch_exp_info_t> PitchInfo;
   };
 
+  struct ZeDeviceSrgbInfo {
+    bool BindlessSupported = false;
+  };
+
   // Cache of the immutable device properties.
   ZeCache<ZeStruct<ze_device_properties_t>> ZeDeviceProperties;
   ZeCache<ZeStruct<ze_device_compute_properties_t>> ZeDeviceComputeProperties;
   ZeCache<ZeStruct<ze_device_image_properties_t>> ZeDeviceImageProperties;
   ZeCache<ZeDevicePitchedAllocInfo> ZeDevicePitchedAllocProperties;
+  ZeCache<ZeDeviceSrgbInfo> ZeDeviceSrgbProperties;
   ZeCache<ZeStruct<ze_device_module_properties_t>> ZeDeviceModuleProperties;
   ZeCache<ZeStruct<ze_float_atomic_ext_properties_t>>
       ZeDeviceFloatAtomicExtProperties;

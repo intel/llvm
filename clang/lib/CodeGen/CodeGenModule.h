@@ -1524,7 +1524,7 @@ public:
 
   /// Set the LLVM function attributes which only apply to a function
   /// definition.
-  void SetLLVMFunctionAttributesForDefinition(const Decl *D, llvm::Function *F);
+  void SetLLVMFunctionAttributesForDefinition(GlobalDecl GD, llvm::Function *F);
 
   /// Return true iff the given type uses 'sret' when used as a return type.
   bool ReturnTypeUsesSRet(const CGFunctionInfo &FI);
@@ -2096,6 +2096,10 @@ private:
                                    bool SetTargetFeatures = true);
   void setNonAliasAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
 
+  /// Set the section and the target attributes of \p GO: the part of
+  /// setNonAliasAttributes which describes the definition, not its symbol.
+  void setSectionAndTargetAttributes(GlobalDecl GD, llvm::GlobalObject *GO);
+
   /// Set function attributes for a function declaration.
   void SetFunctionAttributes(GlobalDecl GD, llvm::Function *F,
                              bool IsIncompleteFunction, bool IsThunk);
@@ -2248,9 +2252,11 @@ private:
   /// that references (calls) the symbol, creating an undefined reference that
   /// forces the corresponding device static library member (which defines the
   /// matching symbol) to be pulled in at link time. The device-side definition
-  /// is emitted by clang-linker-wrapper, so this is new offload model only. The
-  /// unique identifier is what ties the two sides together.
-  /// \return the global constructor that calls registerlib function.
+  /// is emitted by clang-linker-wrapper or clang-offload-wrapper during the
+  /// SYCL device link. The unique identifier is what ties the two sides
+  /// together.
+  /// \return the global constructor that calls registerlib function, or nullptr
+  /// if the reference is not needed.
   llvm::Function *createSYCLRegisterLibFunc();
 
   /// Determine whether the definition must be emitted; if this returns \c

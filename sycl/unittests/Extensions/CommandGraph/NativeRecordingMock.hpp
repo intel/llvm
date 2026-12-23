@@ -14,6 +14,7 @@
 #include "Common.hpp"
 
 #include <gmock/gmock.h>
+#include <sycl/ext/oneapi/experimental/reusable_events.hpp>
 
 #include <optional>
 #include <string>
@@ -29,6 +30,10 @@ struct TraceEntry {
   const void *Handle;
   // The call's UR event wait list (relevant for enqueue ops)
   std::optional<std::vector<ur_event_handle_t>> WaitList;
+  // The event handle supplied as the output of a barrier call, if any.
+  std::optional<ur_event_handle_t> OutputEvent;
+  // The enqueue flags of a barrier call.
+  ur_exp_enqueue_ext_flags_t Flags = 0;
 };
 
 // Unique per-graph state
@@ -41,13 +46,17 @@ struct GraphState {
 
 inline constexpr uint64_t FirstGraphId = 1;
 
+inline const experimental::properties External{experimental::graph_external{}};
+
 // Singleton state the mock callbacks share.
 struct MockState {
   bool SupportsNativeRecording = true;
+  bool SupportsGraphExternalEvents = true;
 
   std::vector<TraceEntry> Trace;
   std::unordered_map<ur_exp_graph_handle_t, GraphState> Graphs;
   std::unordered_map<ur_queue_handle_t, ur_exp_graph_handle_t> PrimaryCapturing;
+  std::unordered_map<ur_event_handle_t, ur_exp_event_flags_t> EventCreateFlags;
   uint64_t NextGraphId = FirstGraphId;
 
   GraphState &graph(ur_exp_graph_handle_t Handle);
@@ -58,7 +67,9 @@ MockState &state();
 // Records a call to EntryPoint, optionally against the object it was about.
 void trace(
     std::string EntryPoint, const void *Handle = nullptr,
-    std::optional<std::vector<ur_event_handle_t>> WaitList = std::nullopt);
+    std::optional<std::vector<ur_event_handle_t>> WaitList = std::nullopt,
+    std::optional<ur_event_handle_t> OutputEvent = std::nullopt,
+    ur_exp_enqueue_ext_flags_t Flags = 0);
 
 // Fails EntryPoint before its mock implementation runs while still tracing the
 // call
@@ -116,6 +127,19 @@ using UrWaitLists = std::vector<std::vector<ur_event_handle_t>>;
 
 // Event wait list seen by each call to EntryPoint, in call order.
 UrWaitLists getUrWaitLists(std::string_view EntryPoint);
+
+// Whether each call to urEnqueueEventsWaitWithBarrierExt, in call order, set
+// UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL.
+std::vector<bool> getUrBarrierGraphExternalFlags();
+
+using UrOutputEvents = std::vector<std::optional<ur_event_handle_t>>;
+
+// Output event of each call to urEnqueueEventsWaitWithBarrierExt, in call
+// order.
+UrOutputEvents getUrBarrierOutputEvents();
+
+// Flags urEventCreateExp was called with to create Event.
+ur_exp_event_flags_t getUrEventCreateFlags(ur_event_handle_t Event);
 
 // Resets the mock state and registers the callbacks. Must run after the UrMock
 // constructor. The default callbacks are meant to
