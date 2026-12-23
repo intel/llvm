@@ -19,7 +19,10 @@
 
 // RUN: %if arch-intel_gpu_pvc || arch-intel_gpu_pvc_vg %{ env SYCL_UR_TRACE=2 %{run} %t.out %t.export_bmg.syclbin %t.import_bmg.syclbin | FileCheck %s %} %else %{ env SYCL_UR_TRACE=2 %{run} %t.out %t.export_pvc.syclbin %t.import_pvc.syclbin | FileCheck %s %}
 
-// CHECK: <--- urProgramLink{{(Exp)?}}({{.*}}.count = 2, .phPrograms = {{0x[0-9a-f]+ [{]0x[0-9a-f]+, 0x[0-9a-f]+[}]}}, {{.*}}.phProgram = {{0x[0-9a-f]+}} ([[LINKED:0x[0-9a-f]+]])) -> UR_RESULT_SUCCESS;
+// UR handles are printed as 0x-prefixed lowercase hex on Linux and as
+// unprefixed uppercase hex on Windows; (0x)?[0-9a-fA-F]+ matches either.
+
+// CHECK: <--- urProgramLink{{(Exp)?}}({{.*}}.count = 2, .phPrograms = {{(0x)?[0-9a-fA-F]+ [{](0x)?[0-9a-fA-F]+, (0x)?[0-9a-fA-F]+[}]}}, {{.*}}.phProgram = {{(0x)?[0-9a-fA-F]+}} ([[LINKED:(0x)?[0-9a-fA-F]+]])) -> UR_RESULT_SUCCESS;
 // CHECK: <--- urKernelCreate(.hProgram = [[LINKED]], {{.*}}(__sycl_kernel_TestKernel1)
 
 #define SYCLBIN_OBJECT_STATE

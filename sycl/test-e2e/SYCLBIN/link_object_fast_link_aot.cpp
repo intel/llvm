@@ -26,11 +26,14 @@
 // RUN: %{run} %t.out %t.export_mixed.syclbin %t.import.syclbin
 // RUN: env SYCL_UR_TRACE=2 %{run} %t.out %t.export_mixed.syclbin %t.import_mixed.syclbin | FileCheck %s
 
-// CHECK: <--- urProgramCreateWithBinary({{.*}}.phProgram = {{0x[0-9a-f]+}} ([[EXPORT:0x[0-9a-f]+]])
+// UR handles are printed as 0x-prefixed lowercase hex on Linux and as
+// unprefixed uppercase hex on Windows; (0x)?[0-9a-fA-F]+ matches either.
+
+// CHECK: <--- urProgramCreateWithBinary({{.*}}.phProgram = {{(0x)?[0-9a-fA-F]+}} ([[EXPORT:(0x)?[0-9a-fA-F]+]])
 // CHECK: <--- urProgramBuildExp(.hProgram = [[EXPORT]], {{.*}}.flags = UR_EXP_PROGRAM_FLAG_ALLOW_UNRESOLVED_SYMBOLS,
-// CHECK: <--- urProgramCreateWithBinary({{.*}}.phProgram = {{0x[0-9a-f]+}} ([[IMPORT:0x[0-9a-f]+]])
+// CHECK: <--- urProgramCreateWithBinary({{.*}}.phProgram = {{(0x)?[0-9a-fA-F]+}} ([[IMPORT:(0x)?[0-9a-fA-F]+]])
 // CHECK: <--- urProgramBuildExp(.hProgram = [[IMPORT]], {{.*}}.flags = UR_EXP_PROGRAM_FLAG_ALLOW_UNRESOLVED_SYMBOLS,
-// CHECK: <--- urProgramDynamicLinkExp({{.*}}.count = 2, .phPrograms = {{0x[0-9a-f]+}} {[[EXPORT]], [[IMPORT]]})
+// CHECK: <--- urProgramDynamicLinkExp({{.*}}.count = 2, .phPrograms = {{(0x)?[0-9a-fA-F]+}} {[[EXPORT]], [[IMPORT]]})
 // CHECK: <--- urKernelCreate(.hProgram = [[IMPORT]], {{.*}}(__sycl_kernel_TestKernel1)
 
 #define SYCLBIN_OBJECT_STATE
