@@ -203,9 +203,9 @@ event_impl::event_impl(HostEventState State, private_tag) : MState(State) {
 
 void event_impl::setQueue(queue_impl &Queue) {
   MQueue = Queue.weak_from_this();
-  // Inherit profiling from the queue only if not already enabled per-event,
-  // per-event profiling takes precedence over queue-level profiling.
-  MIsProfilingEnabled = MIsProfilingEnabled || Queue.MIsProfilingEnabled;
+  // Profiling availability belongs to each signal: it is not carried over from
+  // earlier signals.
+  MIsProfilingEnabled = MCreatedWithProfiling || Queue.MIsProfilingEnabled;
   // A signal with profiling reports its completion time for all timestamps.
   MProfilingTagEvent = MIsProfilingEnabled;
 }
@@ -220,6 +220,8 @@ ur_event_handle_t event_impl::createDeviceUrEvent(device_impl &Device) {
     Desc.flags |= UR_EXP_EVENT_FLAG_ENABLE_PROFILING;
   if (MIPCEnabled)
     Desc.flags |= UR_EXP_EVENT_FLAG_IPC_EXP;
+  if (MGraphExternalMaterialized)
+    Desc.flags |= UR_EXP_EVENT_FLAG_UNPOOLED;
 
   ur_exp_event_sync_mode_desc_t SyncDesc = {};
   if (MLowPower) {
@@ -268,6 +270,21 @@ void event_impl::materializeIPCEvent() {
   setHandle(createDeviceUrEvent(Device));
   // Leaves MIsDefaultConstructed set so a later signal still runs through
   // getHandleReusable.
+}
+
+ur_event_handle_t event_impl::materializeGraphExternalEvent(queue_impl &Queue) {
+  initContextIfNeeded();
+
+  if (getHandle() == nullptr) {
+    // A newly created handle without a queue is otherwise indistinguishable
+    // from an interop event, which enqueue_signal_event rejects.
+    MGraphExternalMaterialized = true;
+    setHandle(createDeviceUrEvent(Queue.getDeviceImpl()));
+  }
+
+  // Leaves MIsDefaultConstructed set so a later signal still runs through
+  // getHandleReusable, which reuses this handle.
+  return getHandle();
 }
 
 std::pair<void *, size_t> event_impl::getOrCreateIPCHandle() {

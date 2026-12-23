@@ -13,6 +13,7 @@
 #include <detail/event_impl.hpp>    // for event_impl
 #include <sycl/detail/cg_types.hpp> // for CGType
 #include <sycl/detail/os_util.hpp>  // for OS utils
+#include <sycl/sycl_span.hpp>       // for span
 
 #include <fstream>      // for fstream
 #include <functional>   // for function
@@ -568,6 +569,11 @@ public:
   detail::EnqueueHostTaskData *
   addNativeHostTaskCallback(std::unique_ptr<detail::EnqueueHostTaskData> Data);
 
+  /// Add waits for events that originate from outside of this graph.
+  /// @param WaitEvents Events the graph will wait on.
+  void addGraphExternalWaitEvents(
+      sycl::span<const sycl::detail::EventImplPtr> WaitEvents);
+
 private:
   template <typename... Ts> node_impl &createNode(Ts &&...Args) {
     MNodeStorage.push_back(
@@ -642,6 +648,9 @@ private:
   /// Callback data for host tasks recorded in native recording mode.
   std::vector<std::unique_ptr<detail::EnqueueHostTaskData>>
       MNativeHostTaskCallbacks;
+
+  /// Events external to the graph which the native graph waits on.
+  std::set<sycl::detail::EventImplPtr> MGraphExternalWaitEvents;
 
   /// Mapping from queues to barrier nodes. For each queue the last barrier
   /// node recorded to the graph from the queue is stored.

@@ -27,6 +27,12 @@
   `-fsycl-targets=intel_gpu_<name>`. SYCLBIN does not support IGCA targets
   yet, so an Intel GPU or IGCA target in `--offload-arch` is an error with
   `-fsyclbin` or when `-fsycl-link` links SYCLBIN files. intel/llvm#24186
+- The SYCL link-time undefined symbol warning, controlled by
+  `-W[no-]sycl-undefined-func-in-image`, also reports undefined global
+  variables, and lists the kernels that use each undefined symbol:
+  "Undefined function <name> used by <kernels>". Applications that compile
+  without `-Wno-sycl-undefined-func-in-image` can get new warnings for
+  undefined global variables. intel/llvm#24137
 - Fixed linking SYCL device code from static libraries without
   `--whole-archive`. An object compiled for a specific target (e.g.
   `-fsycl-targets=intel_gpu_dg2`) now fails to link with an undefined reference

@@ -94,7 +94,7 @@ target triple = "spir64-unknown-unknown"
 ; CHECK-LLVM: icmp slt i32 %[[#AND]], 0
 
 ; CHECK-LLVM-LABEL: define spir_func {{.*}} @smul_i32(
-; CHECK-LLVM: call spir_func void @_Z20__spirv_SMulExtendedii(
+; CHECK-LLVM: call spir_func i32 @_Z6mul_hiii(
 ; CHECK-LLVM: ashr i32 %{{.*}}, 31
 ; CHECK-LLVM: icmp ne i32
 

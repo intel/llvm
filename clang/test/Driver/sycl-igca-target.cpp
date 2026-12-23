@@ -34,9 +34,17 @@
 // DEVICE-ONLY-DAG: llvm-spirv{{.*}} "--spirv-igca-target=igca_60r"
 // DEVICE-ONLY-DAG: llvm-spirv{{.*}} "--spirv-igca-target=igca_20c"
 
+/// Driver, device-only SPIR-V output: an Intel GPU is compiled for its IGCA
+/// target, so llvm-spirv gets that target.
+// RUN: %clangxx -### --offload-new-driver -ccc-install-dir %S/Inputs/SYCL/bin \
+// RUN:   -fsycl -fsycl-targets=spir64 --offload-arch=xe-pvc \
+// RUN:   -fsycl-device-only -fsycl-device-obj=spirv -c %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=DEVICE-ONLY-GPU
+// DEVICE-ONLY-GPU: llvm-spirv{{.*}} "--spirv-igca-target=igca_20ca"
+
 /// Driver, device-only SPIR-V output: a non-IGCA arch gets no IGCA target.
 // RUN: %clangxx -### --offload-new-driver -ccc-install-dir %S/Inputs/SYCL/bin \
-// RUN:   -fsycl -fsycl-targets=spir64 --offload-arch=pvc \
+// RUN:   -fsycl -fsycl-targets=spir64 --offload-arch=generic \
 // RUN:   -fsycl-device-only -fsycl-device-obj=spirv -c %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=DEVICE-ONLY-NO-IGCA \
 // RUN:     --implicit-check-not=--spirv-igca-target

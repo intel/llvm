@@ -28,7 +28,7 @@ set(UR_OFFLOAD_INCLUDE_DIR "" CACHE PATH "Path to the directory containing LLVM 
 if (UR_OFFLOAD_INSTALL_DIR STREQUAL "" OR UR_OFFLOAD_INCLUDE_DIR STREQUAL "")
     include(ExternalProject)
     set(LLVM_PROJECT_SOURCE_DIR  ${CMAKE_BINARY_DIR}/llvm-src-offload)
-    set(LLVM_PROJECT_TAG  bc4c516f6e324d147eaeea1bd7d58eb57d03a671)  # main 2026-09-28
+    set(LLVM_PROJECT_TAG  0b2ed8da1362f07aa5a381b35c3164c4b1e0df89)  # main 2026-11-13
     set(UR_OFFLOAD_INSTALL_DIR ${CMAKE_BINARY_DIR}/offload-install)
     set(UR_OFFLOAD_INCLUDE_DIR ${UR_OFFLOAD_INSTALL_DIR}/include)
     set(UR_OFFLOAD_LIBRARY ${UR_OFFLOAD_INSTALL_DIR}/lib/libLLVMOffload.so)

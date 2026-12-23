@@ -121,6 +121,10 @@ class SyclPerfBench(Benchmark):
             "-a",
             "--param",
             "enable-perf-tests=True",
+            # lit truncates the output of a test to 10 KB by default, which
+            # drops the PERF_RESULT lines after the limit.
+            "--param",
+            "output_limit=10000000",
             "--param",
             f"sycl_devices={options.ur_adapter}:gpu",
             # lit only passes the variables named here on to the tests.
