@@ -76,7 +76,7 @@ public:
     MPropList = Other.MPropList;
     return *this;
   }
-  usm_allocator &operator=(usm_allocator &&Other) {
+  usm_allocator &operator=(usm_allocator &&Other) noexcept {
     MContext = std::move(Other.MContext);
     MDevice = std::move(Other.MDevice);
     MPropList = std::move(Other.MPropList);
