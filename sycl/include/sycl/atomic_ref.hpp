@@ -762,8 +762,8 @@ class atomic_ref_impl<T *, SizeOfT, DefaultOrder, DefaultScope, AddressSpace>
   using base_type =
       atomic_ref_base<T *, DefaultOrder, DefaultScope, AddressSpace>;
 #else
-class [[__sycl_detail__::__uses_aspects__(aspect::atomic64)]] atomic_ref_impl<
-    T *, SizeOfT, DefaultOrder, DefaultScope, AddressSpace>
+class [[__sycl_detail__::__uses_aspects__(aspect::atomic64)]]
+atomic_ref_impl<T *, SizeOfT, DefaultOrder, DefaultScope, AddressSpace>
     : public atomic_ref_base<uintptr_t, DefaultOrder, DefaultScope,
                              AddressSpace> {
   using base_type =
