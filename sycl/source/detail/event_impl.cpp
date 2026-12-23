@@ -298,18 +298,31 @@ ur_event_handle_t event_impl::getHandleReusable(queue_impl &Queue) {
           "An imported IPC event created without profiling cannot be signaled "
           "on a queue that has profiling enabled.");
 
+    const std::weak_ptr<queue_impl> PrevQueue = MQueue;
+    const bool PrevIsProfilingEnabled = MIsProfilingEnabled;
+    const bool PrevProfilingTagEvent = MProfilingTagEvent;
+
     setQueue(Queue);
-    if (MIsDefaultConstructed) {
-      // If the event was constructed (through make_event or a default
-      // constructor), but not enqueued for signaling yet, change the event
-      // state from default constructed to device event.
-      toDeviceEvent(Queue);
-    } else if (MIsProfilingEnabled && !HandleHasProfiling && getHandle()) {
-      // A backend event created without profiling cannot record this signal's
-      // timestamps.
-      ur_event_handle_t NewHandle = createDeviceUrEvent(Queue.getDeviceImpl());
-      getAdapter().call<UrApiKind::urEventRelease>(getHandle());
-      setHandle(NewHandle);
+    try {
+      if (MIsDefaultConstructed) {
+        // If the event was constructed (through make_event or a default
+        // constructor), but not enqueued for signaling yet, change the event
+        // state from default constructed to device event.
+        toDeviceEvent(Queue);
+      } else if (MIsProfilingEnabled && !HandleHasProfiling && getHandle()) {
+        // A backend event created without profiling cannot record this
+        // signal's timestamps.
+        ur_event_handle_t NewHandle =
+            createDeviceUrEvent(Queue.getDeviceImpl());
+        getAdapter().call<UrApiKind::urEventRelease>(getHandle());
+        setHandle(NewHandle);
+      }
+    } catch (...) {
+      // Keep the flags consistent with the handle that is still installed.
+      MQueue = PrevQueue;
+      MIsProfilingEnabled = PrevIsProfilingEnabled;
+      MProfilingTagEvent = PrevProfilingTagEvent;
+      throw;
     }
     MHandleHasProfiling = HandleHasProfiling || MIsProfilingEnabled;
   } else {
