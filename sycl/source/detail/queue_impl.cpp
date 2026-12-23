@@ -1782,6 +1782,8 @@ void queue_impl::doUnenqueuedCommandCleanup(
   auto tryToCleanup = [](DependencyTrackingItems &Deps) {
     if (Deps.LastBarrier && Deps.LastBarrier->isEnqueued()) {
       try {
+        // isCompleted() calls the backend and can throw an exception.
+        // Treat it as a not completed barrier event.
         if (Deps.LastBarrier->isCompleted())
           Deps.LastBarrier = nullptr;
       } catch (const sycl::exception &) {
