@@ -1,7 +1,8 @@
 // Checks that kernels in IGCA images, which have the "spir64" target like other
 // SPIR-V images, are launched on Level Zero GPUs only: an IL image is created
 // from IL, a native image from binary. Also checks that a device_image_scope
-// device_global in an IGCA image can be copied to before its program is built.
+// device_global in an IGCA image can be copied to before its program is built,
+// and that the device requirements of IGCA images are not checked.
 
 #include <sycl/sycl.hpp>
 
@@ -17,9 +18,11 @@
 class IgcaJITKernel;
 class IgcaAOTKernel;
 class IgcaDeviceGlobalKernel;
+class IgcaDeviceRequirementsKernel;
 MOCK_INTEGRATION_HEADER(IgcaJITKernel)
 MOCK_INTEGRATION_HEADER(IgcaAOTKernel)
 MOCK_INTEGRATION_HEADER(IgcaDeviceGlobalKernel)
+MOCK_INTEGRATION_HEADER(IgcaDeviceRequirementsKernel)
 
 sycl::ext::oneapi::experimental::device_global<
     int, decltype(sycl::ext::oneapi::experimental::properties(
@@ -31,6 +34,7 @@ namespace {
 constexpr unsigned char JITImageId = 0xA1;
 constexpr unsigned char AOTImageId = 0xA2;
 constexpr unsigned char DeviceGlobalImageId = 0xA3;
+constexpr unsigned char DeviceRequirementsImageId = 0xA4;
 constexpr const char *DeviceGlobalName = "IgcaDeviceGlobal";
 
 sycl::unittest::MockPropertySet makeIgcaMetadata() {
@@ -70,10 +74,24 @@ sycl::unittest::MockDeviceImage makeDeviceGlobalImage() {
                    DeviceGlobalImageId, std::move(PropSet));
 }
 
+sycl::unittest::MockDeviceImage makeDeviceRequirementsImage() {
+  // A real IGCA image never requires aspect::cpu, as IGCA images only run on
+  // GPUs. This impossible requirement is only used to check that the device
+  // requirements of IGCA images are not checked: the mock Level Zero device is
+  // a GPU, so it does not have aspect::cpu.
+  sycl::unittest::MockPropertySet PropSet = makeIgcaMetadata();
+  PropSet.insert(__SYCL_PROPERTY_SET_SYCL_DEVICE_REQUIREMENTS,
+                 std::vector<sycl::unittest::MockProperty>{
+                     sycl::unittest::makeAspectsProp({sycl::aspect::cpu})});
+  return makeImage("IgcaDeviceRequirementsKernel",
+                   SYCL_DEVICE_BINARY_TYPE_NATIVE, DeviceRequirementsImageId,
+                   std::move(PropSet));
+}
+
 sycl::unittest::MockDeviceImage Imgs[] = {
     makeImage("IgcaJITKernel", SYCL_DEVICE_BINARY_TYPE_SPIRV, JITImageId),
     makeImage("IgcaAOTKernel", SYCL_DEVICE_BINARY_TYPE_NATIVE, AOTImageId),
-    makeDeviceGlobalImage()};
+    makeDeviceGlobalImage(), makeDeviceRequirementsImage()};
 sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};
 
 int ILImage = -1;
@@ -141,6 +159,19 @@ TEST_F(IgcaImagesTest, DeviceGlobalImgScopeCopyBeforeUse) {
 
   EXPECT_EQ(ILImage, DeviceGlobalImageId);
   EXPECT_EQ(BinaryImage, -1);
+}
+
+// The runtime does not know which sub-module of an IGCA image Level Zero
+// selects, so the device requirements of the image are not checked: the image
+// is reported as compatible and the launch does not throw, even though the
+// device does not have the (impossible) aspect::cpu requirement.
+TEST_F(IgcaImagesTest, DeviceRequirementsNotChecked) {
+  sycl::queue Q;
+  EXPECT_TRUE(
+      sycl::is_compatible<IgcaDeviceRequirementsKernel>(Q.get_device()));
+  Q.single_task<IgcaDeviceRequirementsKernel>([] {}).wait();
+
+  EXPECT_EQ(BinaryImage, DeviceRequirementsImageId);
 }
 
 TEST(IgcaImagesOpenCL, NotCompatible) {
