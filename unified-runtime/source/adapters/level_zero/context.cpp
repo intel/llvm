@@ -815,6 +815,19 @@ reuseCachedCommandList(ur_queue_handle_t Queue,
           ? Queue->Context->ZeCopyCommandListCache[Queue->Device->ZeDevice]
           : Queue->Context->ZeComputeCommandListCache[Queue->Device->ZeDevice];
 
+  // Main and link copy engines share this cache but belong to different queue
+  // groups. Get the ordinal of the native queue that a list new to this queue
+  // would be tied to, because a list can only be used in its own group.
+  auto &QGroup = Queue->getQueueGroup(UseCopyEngine);
+  uint32_t QueueGroupOrdinal;
+  if (ForcedCmdQueue) {
+    QueueGroupOrdinal =
+        Queue->getCmdQueueOrdinal(UseCopyEngine, *ForcedCmdQueue);
+  } else {
+    uint32_t QueueIndex;
+    QGroup.getQueueIndex(&QueueGroupOrdinal, &QueueIndex, true /*QueryOnly*/);
+  }
+
   for (auto ZeCommandListIt = ZeCommandListCache.begin();
        ZeCommandListIt != ZeCommandListCache.end(); ++ZeCommandListIt) {
     // If this is an InOrder Queue, then only allow lists which are in order.
@@ -834,18 +847,15 @@ reuseCachedCommandList(ur_queue_handle_t Queue,
         continue;
       CommandList = it;
     } else {
+      if (ZeCommandListIt->second.ZeQueueDesc.ordinal != QueueGroupOrdinal)
+        continue;
       // If there is a command list available on this context, but it
       // wasn't yet used in this queue then create a new entry in this
       // queue's map to hold the fence and other associated command
       // list information.
-      auto &QGroup = Queue->getQueueGroup(UseCopyEngine);
-      uint32_t QueueGroupOrdinal;
       auto &ZeCommandQueue = ForcedCmdQueue
                                  ? *ForcedCmdQueue
                                  : QGroup.getZeQueue(&QueueGroupOrdinal);
-      if (ForcedCmdQueue)
-        QueueGroupOrdinal =
-            Queue->getCmdQueueOrdinal(UseCopyEngine, ZeCommandQueue);
       UR_CALL(Queue->addCommandList(
           ZeCommandList, ZeCommandQueue, QueueGroupOrdinal,
           ZeCommandListIt->second.InOrderList, CommandList));
@@ -868,13 +878,16 @@ reuseCachedCommandList(ur_queue_handle_t Queue,
 // tracks if a command list has completed dispatch of its commands and is ready
 // for reuse. If a command list is found to have been signalled, then the
 // command list & fence are reset and we return.
-static ur_result_t reuseCompletedCommandList(ur_queue_handle_t Queue,
-                                             ur_command_list_ptr_t &CommandList,
-                                             bool UseCopyEngine) {
+static ur_result_t reuseCompletedCommandList(
+    ur_queue_handle_t Queue, ur_command_list_ptr_t &CommandList,
+    bool UseCopyEngine, ze_command_queue_handle_t *ForcedCmdQueue) {
   for (auto it = Queue->CommandListMap.begin();
        it != Queue->CommandListMap.end(); ++it) {
     // Make sure this is the command list type needed.
     if (UseCopyEngine != it->second.isCopy(Queue))
+      continue;
+
+    if (ForcedCmdQueue && *ForcedCmdQueue != it->second.ZeQueue)
       continue;
 
     // If this is an InOrder Queue, then only allow lists which are in order.
@@ -943,13 +956,14 @@ ur_result_t ur_context_handle_t_::getAvailableCommandList(
   if (CommandList != Queue->CommandListMap.end())
     return UR_RESULT_SUCCESS;
 
-  UR_CALL(reuseCompletedCommandList(Queue, CommandList, UseCopyEngine));
+  UR_CALL(reuseCompletedCommandList(Queue, CommandList, UseCopyEngine,
+                                    ForcedCmdQueue));
   if (CommandList != Queue->CommandListMap.end())
     return UR_RESULT_SUCCESS;
 
   // If there are no available command lists nor signalled command lists,
   // then we must create another command list.
-  UR_CALL(Queue->createCommandList(UseCopyEngine, CommandList));
+  UR_CALL(Queue->createCommandList(UseCopyEngine, CommandList, ForcedCmdQueue));
   CommandList->second.ZeFenceInUse = true;
   return UR_RESULT_SUCCESS;
 }
