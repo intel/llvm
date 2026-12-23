@@ -287,8 +287,7 @@ ur_event_handle_t event_impl::getHandleReusable(queue_impl &Queue) {
   initContextIfNeeded();
 
   if (MContext->supportsReusableEvents()) {
-    const bool HandleHasProfiling =
-        MHandleHasProfiling || MIsProfilingEnabled || MProfilingTagEvent;
+    const bool HandleHasProfiling = MHandleHasProfiling || MIsProfilingEnabled;
 
     // An imported IPC event created without profiling cannot be signaled on a
     // profiling-enabled queue, as that would require replacing the backend
