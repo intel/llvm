@@ -15,6 +15,7 @@
 #include <sycl/ext/oneapi/experimental/reusable_events.hpp>
 
 #include <condition_variable>
+#include <future>
 #include <mutex>
 #include <vector>
 
@@ -603,6 +604,35 @@ TEST_F(ReusableEventsTest, SignalEventReplacesWaitList) {
 
   Queue.wait();
   SignalQueue.wait();
+}
+
+// A signal acts as a barrier on an out-of-order queue. The backend does not
+// order host tasks, so a host task submitted later must depend on the signal.
+TEST_F(ReusableEventsTest, HostTaskAfterSignalOnOutOfOrderQueue) {
+  mock::getCallbacks().set_replace_callback(
+      "urEnqueueEventsWaitWithBarrierExt",
+      &redefinedUrEnqueueEventsWaitWithBarrierExt_signal);
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev};
+
+  sycl::event Event = syclex::make_event(Ctx);
+  syclex::enqueue_signal_event(Queue, Event);
+  EXPECT_EQ(RedefinedUrEnqueueEventsWaitWithBarrierExt_signal_counter, 1);
+
+  // Block the host task, so that it still has its dependencies when its wait
+  // list is read.
+  std::promise<void> Release;
+  sycl::event HostTask = Queue.submit([&](sycl::handler &cgh) {
+    cgh.host_task([&] { Release.get_future().wait(); });
+  });
+  std::vector<sycl::event> WaitList = HostTask.get_wait_list();
+  Release.set_value();
+  Queue.wait();
+
+  ASSERT_EQ(WaitList.size(), 1u);
+  EXPECT_EQ(WaitList[0], Event);
 }
 
 // enqueue_signal_event on the event of a kernel held by the runtime behind a
