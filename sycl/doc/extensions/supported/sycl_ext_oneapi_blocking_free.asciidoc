@@ -21,7 +21,7 @@
 == Notice
 
 [%hardbreaks]
-Copyright (C) 2025 Intel Corporation.  All rights reserved.
+Copyright (C) 2026 Intel Corporation.  All rights reserved.
 
 Khronos(R) is a registered trademark and SYCL(TM) and SPIR(TM) are trademarks
 of The Khronos Group Inc.  OpenCL(TM) is a trademark of Apple Inc. used by
@@ -37,31 +37,21 @@ https://github.com/intel/llvm/issues
 
 == Dependencies
 
-This extension is written against the SYCL 2020 revision 10 specification.
+This extension is written against the SYCL 2020 revision 13 specification.
 All references below to the "core SYCL specification" or to section numbers in
 the SYCL specification refer to that revision.
 
 
 == Status
 
-This is an experimental extension specification, intended to provide early
-access to features and gather community feedback.  Interfaces defined in this
-specification are implemented in {dpcpp}, but they are not finalized and may
-change incompatibly in future versions of {dpcpp} without prior notice.
-*Shipping software products should not rely on APIs defined in this
-specification.*
+This extension is implemented and fully supported by {dpcpp}.
 
 
 == Overview
 
-This extension allows to query whether the device's platform guarantees that
-calls to "sycl::free(ptr)" block until all pending kernels that may access the
-USM allocation containing "ptr" have completed. If so, it is therefore safe to call
-"sycl::free" even without waiting for these kernels to complete. Calls to
-"sycl::free" may also block for other kernels (those that cannot access this USM
-buffer), and applications must beware of the potential deadlocks due to such
-blocking behavior. Calls to "sycl::free" are not guaranteed to block for any
-kernel submitted after the call to "sycl::free".
+The core SYCL specification allows the implementation of `sycl::free` to either be
+blocking or non-blocking. This extension provides a query that allows an application
+to determine whether it is blocking.
 
 
 == Specification
@@ -81,8 +71,7 @@ supports.
 |Description
 
 |1
-|The APIs of this experimental extension are not versioned, so the feature-test
- macro always has this value.
+|Initial version of this extension.
 |===
 
 === New device aspect
@@ -105,9 +94,12 @@ enum class aspect : /*unspecified*/ {
 |Description
 
 |`ext_oneapi_blocking_free`
-|Indicates that the device's platform guarantees that calls to "sycl::free(ptr)" are blocking.
+|Indicates whether the device's platform guarantees that calls to `sycl::free(ptr)`
+block until all pending kernels that may access the USM buffer containing ptr have
+completed. It is therefore safe to call `sycl::free` even without waiting for these
+kernels to complete. Calls to `sycl::free` may also block for other kernels (those
+that cannot access this USM buffer), and applications must beware of the potential
+deadlocks due to such blocking behavior. Calls to `sycl::free` are not guaranteed to
+block for any kernel submitted after the call to `sycl::free`. All devices in the
+same platform return the same information for this query.
 |===
-
-== Issues
-
-None.
