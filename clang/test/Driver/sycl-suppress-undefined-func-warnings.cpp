@@ -7,21 +7,21 @@
 // RUN: %clang_cl -### -fsycl -fsycl-targets=spir64 %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=NO-FLAG %s
 // NO-FLAG: "{{.*}}sycl-post-link{{(\.exe)?}}"
-// NO-FLAG-NOT: "-suppress-undefined-func-warnings"
+// NO-FLAG-NOT: "-undefined-symbols=ignore"
 
 // RUN: %clangxx -### -fsycl -fsycl-targets=spir64 -Wno-sycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=WNO %s
 // RUN: %clang_cl -### -fsycl -fsycl-targets=spir64 -Wno-sycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=WNO %s
 // WNO: "{{.*}}sycl-post-link{{(\.exe)?}}"
-// WNO-SAME: "-suppress-undefined-func-warnings"
+// WNO-SAME: "-undefined-symbols=ignore"
 
 // RUN: %clangxx -### -fsycl -fsycl-targets=spir64 -Wsycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=W %s
 // RUN: %clang_cl -### -fsycl -fsycl-targets=spir64 -Wsycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=W %s
 // W: "{{.*}}sycl-post-link{{(\.exe)?}}"
-// W-NOT: "-suppress-undefined-func-warnings"
+// W-NOT: "-undefined-symbols=ignore"
 
 // -Wno- then -W ==> warning stays enabled (last -W wins).
 // RUN: %clangxx -### -fsycl -fsycl-targets=spir64 -Wno-sycl-undefined-func-in-image -Wsycl-undefined-func-in-image %s 2>&1 \
@@ -29,7 +29,7 @@
 // RUN: %clang_cl -### -fsycl -fsycl-targets=spir64 -Wno-sycl-undefined-func-in-image -Wsycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=LAST-W %s
 // LAST-W: "{{.*}}sycl-post-link{{(\.exe)?}}"
-// LAST-W-NOT: "-suppress-undefined-func-warnings"
+// LAST-W-NOT: "-undefined-symbols=ignore"
 
 // -W then -Wno- ==> warning suppressed (last -W wins).
 // RUN: %clangxx -### -fsycl -fsycl-targets=spir64 -Wsycl-undefined-func-in-image -Wno-sycl-undefined-func-in-image %s 2>&1 \
@@ -37,7 +37,7 @@
 // RUN: %clang_cl -### -fsycl -fsycl-targets=spir64 -Wsycl-undefined-func-in-image -Wno-sycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=LAST-WNO %s
 // LAST-WNO: "{{.*}}sycl-post-link{{(\.exe)?}}"
-// LAST-WNO-SAME: "-suppress-undefined-func-warnings"
+// LAST-WNO-SAME: "-undefined-symbols=ignore"
 
 // New offload path:
 
@@ -48,7 +48,7 @@
 // RUN:   -fno-sycl-instrument-device-code --no-offloadlib %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=NO-FLAG-NEW %s
 // NO-FLAG-NEW: clang-linker-wrapper
-// NO-FLAG-NEW-NOT: "--sycl-suppress-undefined-func-warnings"
+// NO-FLAG-NEW-NOT: "--sycl-undefined-symbols=ignore"
 
 // RUN: %clangxx -### -fsycl --offload-new-driver -fsycl-targets=spir64 \
 // RUN:   -fno-sycl-instrument-device-code --no-offloadlib \
@@ -59,7 +59,7 @@
 // RUN:   -Wno-sycl-undefined-func-in-image %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=WNO-NEW %s
 // WNO-NEW: clang-linker-wrapper
-// WNO-NEW-SAME: "--sycl-suppress-undefined-func-warnings"
+// WNO-NEW-SAME: "--sycl-undefined-symbols=ignore"
 
 // AOT target (spir64_gen): forwarding is target-independent.
 // RUN: %clangxx -### -fsycl -fsycl-targets=spir64_gen -Wno-sycl-undefined-func-in-image %s 2>&1 \
