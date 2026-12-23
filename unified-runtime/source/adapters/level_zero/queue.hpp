@@ -665,6 +665,15 @@ struct ur_queue_handle_t_ : ur_object_t {
   createCommandList(bool UseCopyEngine, ur_command_list_ptr_t &CommandList,
                     ze_command_queue_handle_t *ForcedCmdQueue = nullptr);
 
+  // Helper function to tie a regular command-list to a native queue of this
+  // queue. Creates the fence tracking its completion and adds both to the map
+  // of command lists in this queue with ZeFenceInUse = false. QueueGroupOrdinal
+  // must be the ordinal of ZeCommandQueue and of the command-list.
+  ur_result_t addCommandList(ze_command_list_handle_t ZeCommandList,
+                             ze_command_queue_handle_t ZeCommandQueue,
+                             uint32_t QueueGroupOrdinal, bool IsInOrderList,
+                             ur_command_list_ptr_t &CommandList);
+
   // Inserts a barrier waiting for all unfinished events in ActiveBarriers into
   // CmdList. Any finished events will be removed from ActiveBarriers.
   ur_result_t insertActiveBarriers(ur_command_list_ptr_t &CmdList,

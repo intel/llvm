@@ -2427,8 +2427,6 @@ ur_result_t ur::level_zero::v1::ur_queue_handle_t_::createCommandList(
     bool UseCopyEngine, ur_command_list_ptr_t &CommandList,
     ze_command_queue_handle_t *ForcedCmdQueue) {
 
-  ze_fence_handle_t ZeFence;
-  ZeStruct<ze_fence_desc_t> ZeFenceDesc;
   ze_command_list_handle_t ZeCommandList;
 
   uint32_t QueueGroupOrdinal;
@@ -2457,6 +2455,20 @@ ur_result_t ur::level_zero::v1::ur_queue_handle_t_::createCommandList(
   ZE2UR_CALL(zeCommandListCreate, (Context->ZeContext, Device->ZeDevice,
                                    &ZeCommandListDesc, &ZeCommandList));
 
+  UR_CALL(addCommandList(ZeCommandList, ZeCommandQueue, QueueGroupOrdinal,
+                         IsInOrderList, CommandList));
+
+  UR_CALL(insertStartBarrierIfDiscardEventsMode(CommandList));
+  UR_CALL(insertActiveBarriers(CommandList, UseCopyEngine));
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t ur::level_zero::v1::ur_queue_handle_t_::addCommandList(
+    ze_command_list_handle_t ZeCommandList,
+    ze_command_queue_handle_t ZeCommandQueue, uint32_t QueueGroupOrdinal,
+    bool IsInOrderList, ur_command_list_ptr_t &CommandList) {
+  ze_fence_handle_t ZeFence;
+  ZeStruct<ze_fence_desc_t> ZeFenceDesc;
   ZE2UR_CALL(zeFenceCreate, (ZeCommandQueue, &ZeFenceDesc, &ZeFence));
   ZeStruct<ze_command_queue_desc_t> ZeQueueDesc;
   ZeQueueDesc.ordinal = QueueGroupOrdinal;
@@ -2468,9 +2480,6 @@ ur_result_t ur::level_zero::v1::ur_queue_handle_t_::createCommandList(
               ZeFence, false /*ZeFenceInUse*/, false /*IsClosed*/,
               ZeCommandQueue, ZeQueueDesc, useCompletionBatching(),
               true /*CanReuse*/, IsInOrderList, false /*IsImmediate*/)));
-
-  UR_CALL(insertStartBarrierIfDiscardEventsMode(CommandList));
-  UR_CALL(insertActiveBarriers(CommandList, UseCopyEngine));
   return UR_RESULT_SUCCESS;
 }
 
