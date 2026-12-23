@@ -53,7 +53,7 @@ Enums
 * ${x}_exp_enqueue_ext_flags_t
     * ${X}_EXP_ENQUEUE_EXT_FLAG_LOW_POWER_EVENTS_SUPPORT
 * ${x}_structure_type_t
-    * {X}_STRUCTURE_TYPE_EXP_ENQUEUE_EXT_PROPERTIES
+    * ${X}_STRUCTURE_TYPE_EXP_ENQUEUE_EXT_PROPERTIES
 
 Types
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

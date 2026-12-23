@@ -235,7 +235,7 @@ ${title} Macros
 ${th.make_type_name(n, tags, obj)}
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. doxygendefine:: ${th.make_type_name(n, tags, obj)}
+.. doxygendefine:: ${th.make_macro_name(n, tags, obj, params=False)}
     :project: UnifiedRuntime
 %endfor # obj in objects
 
