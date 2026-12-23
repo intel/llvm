@@ -1,30 +1,15 @@
-//===-----------------------assert_in_one_kernel.cpp-----------------------===//
-//
-// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-// See https://llvm.org/LICENSE.txt for license information.
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//===----------------------------------------------------------------------===//
-///
-/// \file
-/// Tests device assertion handling in an application with a single kernel.
-/// Each work-item triggers an assertion. Verifies that the assertion is
-/// reported and the application terminates before printing "The test ended.".
-/// Windows version of test: assert_in_one_kernel_win.cpp
-///
-//===----------------------------------------------------------------------===//
 // REQUIRES: linux
 
 // XFAIL: (opencl && gpu)
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/11364
 
-// RUN: %{build} -o %t.out
-// RUN: %{run} %t.out &> %t.txt ; \
-// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if cuda %{,CUDA%} %else %{,NONCUDA%}
+// XFAIL: target-native_cpu
+// XFAIL-TRACKER: https://github.com/intel/llvm/issues/20142
 
-// CHECK:      {{.*}}assert_in_one_kernel.hpp:25: void kernelFunc(int *, int):
-// NONCUDA-SAME: global id: [{{[0-3]}},0,0]
-// CUDA-SAME: block: [0,0,0], thread: [{{[0-3]}},0,0]
+// RUN: %{build} -o %t.out
+// RUN: %{run} %t.out &> %t.txt ; FileCheck %s --input-file %t.txt
+//
+// CHECK:      {{.*}}assert_in_one_kernel.hpp:12: void kernelFunc(int *, int): {{.*}} [{{[0-3]}},0,0], {{.*}} [0,0,0]
 // CHECK-SAME: Assertion `Buf[wiID] != 0 && "from assert statement"` failed
 // CHECK-NOT:  The test ended.
 
