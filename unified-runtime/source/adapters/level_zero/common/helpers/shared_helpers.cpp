@@ -246,6 +246,10 @@ template <> ze_structure_type_t getZeStructureType<ze_module_desc_t>() {
   return ZE_STRUCTURE_TYPE_MODULE_DESC;
 }
 template <>
+ze_structure_type_t getZeStructureType<ze_module_compatibility_properties_t>() {
+  return ZE_STRUCTURE_TYPE_MODULE_COMPATIBILITY_PROPERTIES;
+}
+template <>
 ze_structure_type_t getZeStructureType<ze_module_program_exp_desc_t>() {
   return ZE_STRUCTURE_TYPE_MODULE_PROGRAM_EXP_DESC;
 }

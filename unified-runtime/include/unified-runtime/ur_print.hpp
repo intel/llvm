@@ -640,6 +640,8 @@ inline std::ostream &
 operator<<(std::ostream &os,
            [[maybe_unused]] const struct ur_exp_image_user_pitch_desc_t params);
 inline std::ostream &operator<<(std::ostream &os,
+                                enum ur_exp_device_binary_format_t value);
+inline std::ostream &operator<<(std::ostream &os,
                                 enum ur_exp_program_flag_t value);
 inline std::ostream &operator<<(
     std::ostream &os,
@@ -1479,6 +1481,9 @@ inline std::ostream &operator<<(std::ostream &os, enum ur_function_t value) {
     break;
   case UR_FUNCTION_USM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP:
     os << "UR_FUNCTION_USM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP";
+    break;
+  case UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP:
+    os << "UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP";
     break;
   default:
     os << "unknown enumerator";
@@ -12897,6 +12902,25 @@ operator<<(std::ostream &os,
   return os;
 }
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Print operator for the ur_exp_device_binary_format_t type
+/// @returns
+///     std::ostream &
+inline std::ostream &operator<<(std::ostream &os,
+                                enum ur_exp_device_binary_format_t value) {
+  switch (value) {
+  case UR_EXP_DEVICE_BINARY_FORMAT_NATIVE:
+    os << "UR_EXP_DEVICE_BINARY_FORMAT_NATIVE";
+    break;
+  case UR_EXP_DEVICE_BINARY_FORMAT_IL:
+    os << "UR_EXP_DEVICE_BINARY_FORMAT_IL";
+    break;
+  default:
+    os << "unknown enumerator";
+    break;
+  }
+  return os;
+}
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Print operator for the ur_exp_program_flag_t type
 /// @returns
 ///     std::ostream &
@@ -23787,6 +23811,42 @@ inline std::ostream &operator<<(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Print operator for the
+/// ur_device_check_binary_compatibility_exp_params_t type
+/// @returns
+///     std::ostream &
+inline std::ostream &
+operator<<(std::ostream &os, [[maybe_unused]] const struct
+           ur_device_check_binary_compatibility_exp_params_t *params) {
+
+  os << ".hDevice = ";
+
+  ur::details::printPtr(os, *(params->phDevice));
+
+  os << ", ";
+  os << ".format = ";
+
+  os << *(params->pformat);
+
+  os << ", ";
+  os << ".pBinary = ";
+
+  ur::details::printPtr(os, *(params->ppBinary));
+
+  os << ", ";
+  os << ".size = ";
+
+  os << *(params->psize);
+
+  os << ", ";
+  os << ".pIsCompatible = ";
+
+  ur::details::printPtr(os, *(params->ppIsCompatible));
+
+  return os;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Print operator for the ur_device_wait_exp_params_t type
 /// @returns
 ///     std::ostream &
@@ -24682,6 +24742,10 @@ inline ur_result_t UR_APICALL printFunctionParams(std::ostream &os,
   } break;
   case UR_FUNCTION_DEVICE_GET_GLOBAL_TIMESTAMPS: {
     os << (const struct ur_device_get_global_timestamps_params_t *)params;
+  } break;
+  case UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP: {
+    os << (const struct ur_device_check_binary_compatibility_exp_params_t *)
+            params;
   } break;
   case UR_FUNCTION_DEVICE_WAIT_EXP: {
     os << (const struct ur_device_wait_exp_params_t *)params;

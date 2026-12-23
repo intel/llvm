@@ -7323,6 +7323,60 @@ ur_result_t UR_APICALL urBindlessImagesSignalExternalSemaphoreExp(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Checks whether a device binary is compatible with a device, without
+///        creating a program from it.
+///
+/// @details
+///     - The binary is compatible with the device if a program created from it
+///       for the device, with ::urProgramCreateWithBinary or
+///       ::urProgramCreateWithIL depending on `format`, does not fail to build
+///       because the binary is incompatible with the device. Building the
+///       program may still fail for other reasons.
+///     - The binary is neither compiled nor loaded.
+///     - Adapters that cannot perform the check, e.g. because the underlying
+///       driver does not support it, return
+///       ::UR_RESULT_ERROR_UNSUPPORTED_FEATURE.
+///     - The application may call this function from simultaneous threads.
+///
+/// @remarks
+///   _Analogues_
+///     - **zeModuleCheckCompatibility**
+///
+/// @returns
+///     - ::UR_RESULT_SUCCESS
+///     - ::UR_RESULT_ERROR_UNINITIALIZED
+///     - ::UR_RESULT_ERROR_DEVICE_LOST
+///     - ::UR_RESULT_ERROR_ADAPTER_SPECIFIC
+///     - ::UR_RESULT_ERROR_INVALID_NULL_HANDLE
+///         + `NULL == hDevice`
+///     - ::UR_RESULT_ERROR_INVALID_ENUMERATION
+///         + `::UR_EXP_DEVICE_BINARY_FORMAT_IL < format`
+///     - ::UR_RESULT_ERROR_INVALID_NULL_POINTER
+///         + `NULL == pBinary`
+///         + `NULL == pIsCompatible`
+///     - ::UR_RESULT_ERROR_INVALID_SIZE
+///         + `size == 0`
+///     - ::UR_RESULT_ERROR_INVALID_BINARY
+///         + If `pBinary` is malformed or of an unrecognized format.
+///     - ::UR_RESULT_ERROR_UNSUPPORTED_FEATURE
+///         + If the adapter cannot check the compatibility of the binary with
+///         the device.
+ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    /// [in] handle of the device to check the binary against.
+    ur_device_handle_t hDevice,
+    /// [in] format of the binary.
+    ur_exp_device_binary_format_t format,
+    /// [in] pointer to the binary.
+    const void *pBinary,
+    /// [in] size of `pBinary` in bytes.
+    size_t size,
+    /// [out] returns true if the binary is compatible with the device.
+    ur_bool_t *pIsCompatible) {
+  ur_result_t result = UR_RESULT_SUCCESS;
+  return result;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Synchronizes with all queues on the device.
 ///
 /// @returns

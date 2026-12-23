@@ -7868,6 +7868,53 @@ __urdlllocal ur_result_t UR_APICALL urBindlessImagesSignalExternalSemaphoreExp(
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+/// @brief Intercept function for urDeviceCheckBinaryCompatibilityExp
+__urdlllocal ur_result_t UR_APICALL urDeviceCheckBinaryCompatibilityExp(
+    /// [in] handle of the device to check the binary against.
+    ur_device_handle_t hDevice,
+    /// [in] format of the binary.
+    ur_exp_device_binary_format_t format,
+    /// [in] pointer to the binary.
+    const void *pBinary,
+    /// [in] size of `pBinary` in bytes.
+    size_t size,
+    /// [out] returns true if the binary is compatible with the device.
+    ur_bool_t *pIsCompatible) {
+  auto pfnCheckBinaryCompatibilityExp =
+      getContext()->urDdiTable.DeviceExp.pfnCheckBinaryCompatibilityExp;
+
+  if (nullptr == pfnCheckBinaryCompatibilityExp)
+    return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
+
+  ur_device_check_binary_compatibility_exp_params_t params = {
+      &hDevice, &format, &pBinary, &size, &pIsCompatible};
+  uint64_t instance = getContext()->notify_begin(
+      UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP,
+      "urDeviceCheckBinaryCompatibilityExp", &params);
+
+  auto &logger = getContext()->logger;
+  UR_LOG_L(logger, INFO, "   ---> urDeviceCheckBinaryCompatibilityExp\n");
+
+  ur_result_t result = pfnCheckBinaryCompatibilityExp(hDevice, format, pBinary,
+                                                      size, pIsCompatible);
+
+  getContext()->notify_end(UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP,
+                           "urDeviceCheckBinaryCompatibilityExp", &params,
+                           &result, instance);
+
+  if (logger.getLevel() <= UR_LOGGER_LEVEL_INFO) {
+    std::ostringstream args_str;
+    ur::extras::printFunctionParams(
+        args_str, UR_FUNCTION_DEVICE_CHECK_BINARY_COMPATIBILITY_EXP, &params);
+    UR_LOG_L(logger, INFO,
+             "   <--- urDeviceCheckBinaryCompatibilityExp({}) -> {};\n",
+             args_str.str(), result);
+  }
+
+  return result;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 /// @brief Intercept function for urDeviceWaitExp
 __urdlllocal ur_result_t UR_APICALL urDeviceWaitExp(
     /// [in] handle of the device instance.
@@ -13142,6 +13189,11 @@ __urdlllocal ur_result_t UR_APICALL urGetDeviceExpProcAddrTable(
     return UR_RESULT_ERROR_UNSUPPORTED_VERSION;
 
   ur_result_t result = UR_RESULT_SUCCESS;
+
+  dditable.pfnCheckBinaryCompatibilityExp =
+      pDdiTable->pfnCheckBinaryCompatibilityExp;
+  pDdiTable->pfnCheckBinaryCompatibilityExp =
+      ur_tracing_layer::urDeviceCheckBinaryCompatibilityExp;
 
   dditable.pfnWaitExp = pDdiTable->pfnWaitExp;
   pDdiTable->pfnWaitExp = ur_tracing_layer::urDeviceWaitExp;
