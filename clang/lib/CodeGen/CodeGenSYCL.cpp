@@ -158,12 +158,12 @@ static bool hasNoSYCLKernels(CodeGenModule &CGM) {
 }
 
 /// Return true if any of the offload objects may contain SYCL device code that
-/// needs to be registered.
+/// needs a __sycl_registerlib_<unique_identifier> reference.
 static bool mayHaveSYCLDeviceCode(CodeGenModule &CGM) {
-  // Device code without kernels doesn't need a
-  // __sycl_registerlib_<unique_identifier> reference, it is pulled in by the
-  // device link when kernels reference it.
-  // FIXME: There is an unhandled case with no-kernel fat objects inside static
+  // Currently we assume device code without kernels doesn't need a
+  // __sycl_registerlib_<unique_identifier> reference and the device code will
+  // be pulled in by the device link when kernels reference it.
+  // FIXME: This assumption fails with no-kernel fat objects inside static
   // archives and with -fsycl-link, see
   // https://github.com/intel/llvm/issues/24299.
   if (hasNoSYCLKernels(CGM))
