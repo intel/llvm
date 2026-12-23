@@ -647,11 +647,13 @@ public:
 
     auto commandListId =
         getNextCommandListId(phEventWaitList, numEventsInWaitList);
-    return commandListManagers.lock()[commandListId]
-        .appendKernelLaunchWithArgsExp(
-            hKernel, workDim, pGlobalWorkOffset, pGlobalWorkSize,
-            pLocalWorkSize, numArgs, pArgs, launchPropList, waitListView,
-            createEventIfRequested(eventPool.get(), phEvent, this));
+    auto commandListManagersLocked = commandListManagers.lock();
+    auto &commandListManager = commandListManagersLocked[commandListId];
+    UR_CALL(commandListManager.releaseSubmittedKernelsOnLimit());
+    return commandListManager.appendKernelLaunchWithArgsExp(
+        hKernel, workDim, pGlobalWorkOffset, pGlobalWorkSize, pLocalWorkSize,
+        numArgs, pArgs, launchPropList, waitListView,
+        createEventIfRequested(eventPool.get(), phEvent, this));
   }
 
   ur_result_t queueBeginGraphCapteExp() override {
