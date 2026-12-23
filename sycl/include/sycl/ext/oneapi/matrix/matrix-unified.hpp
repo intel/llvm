@@ -79,6 +79,10 @@ namespace matrix {
 template <typename Group, typename T, use Use, size_t Rows, size_t Cols,
           layout Layout = layout::dynamic>
 struct joint_matrix {
+  static_assert(
+      !std::is_same_v<T, sycl::ext::oneapi::experimental::fp4_e2m1_x<1>>,
+      "joint_matrix supports fp4_e2m1_x<2> only: a matrix element holds two "
+      "4-bit values.");
 
 #if defined(__SYCL_DEVICE_ONLY__)
 #if defined(__NVPTX__)
@@ -134,7 +138,9 @@ joint_matrix_apply(Group sg, joint_matrix<Group, T, Use, M, N, Layout> &jm,
       typename oneapi::detail::jm_type_interpretation_helper_trait<
           T>::storage_element_type;
   auto wi_data_c = sycl::ext::oneapi::detail::get_wi_data(sg, jm);
-  for (int i = 0; i < wi_data_c.length(); i++) {
+  // An fp4_e2m1_x<2> element holds two of the 4-bit components length counts.
+  constexpr int Step = sycl::detail::is_fp4_e2m1<T>::value ? 2 : 1;
+  for (int i = 0; i < wi_data_c.length(); i += Step) {
     storage_element_type element = wi_data_c[i];
     lambda(element);
     wi_data_c[i] = element;
@@ -169,9 +175,14 @@ joint_matrix_apply(Group sg, joint_matrix<Group, T0, Use, M, N, Layout> &jm0,
   using storage_element_type1 =
       typename oneapi::detail::jm_type_interpretation_helper_trait<
           T1>::storage_element_type;
+  static_assert(sycl::detail::is_fp4_e2m1<T0>::value ==
+                    sycl::detail::is_fp4_e2m1<T1>::value,
+                "joint_matrix_apply cannot pair fp4_e2m1_x elements with "
+                "elements of another type.");
   auto wi_data_0 = sycl::ext::oneapi::detail::get_wi_data(sg, jm0);
   auto wi_data_1 = sycl::ext::oneapi::detail::get_wi_data(sg, jm1);
-  for (int i = 0; i < wi_data_0.length(); i++) {
+  constexpr int Step = sycl::detail::is_fp4_e2m1<T0>::value ? 2 : 1;
+  for (int i = 0; i < wi_data_0.length(); i += Step) {
     storage_element_type0 element0 = wi_data_0[i];
     storage_element_type1 element1 = wi_data_1[i];
     lambda(element0, element1);
@@ -531,9 +542,14 @@ void joint_matrix_copy(
       typename oneapi::detail::jm_type_interpretation_helper_trait<
           T1>::storage_element_type;
 
+  static_assert(sycl::detail::is_fp4_e2m1<T1>::value ==
+                    sycl::detail::is_fp4_e2m1<T2>::value,
+                "joint_matrix_copy cannot copy between fp4_e2m1_x and another "
+                "type; use joint_matrix_convert.");
   auto wi_data_c = sycl::ext::oneapi::detail::get_wi_data(sg, src);
   auto wi_data_dst = sycl::ext::oneapi::detail::get_wi_data(sg, dst);
-  for (int i = 0; i < wi_data_c.length(); i++) {
+  constexpr int Step = sycl::detail::is_fp4_e2m1<T1>::value ? 2 : 1;
+  for (int i = 0; i < wi_data_c.length(); i += Step) {
     if constexpr (std::is_same_v<T1, sycl::half>) {
       // Special case for SRC type sycl:half since we can't
       // cast directly from wi_element(typed half) to other type.
@@ -622,21 +638,18 @@ joint_matrix_convert(Group,
                      const joint_matrix<Group, From, Use, M, N, Layout> &src,
                      joint_matrix<Group, To, Use, M, N, Layout> &dst) {
 #if defined(__SYCL_DEVICE_ONLY__)
-  // Element wise FP4E2M1 conversion. A work item slice is addressed - and its
-  // length reported - in whole storage units, so one access of a 4-bit matrix
-  // covers the two elements packed in a byte: element i in the low nibble and
-  // element i + 1 in the high one. An fp4 M x N slice therefore has half the
-  // length of a 16-bit M x N one, and each byte pairs with two 16-bit
-  // elements. That is exactly the shape of the packed pair converters, the only
-  // ones that agree with the IGC builtins (see the declarations above), so no
-  // splitting, masking or read-modify-write of a byte is needed here.
-  constexpr __spv::MatrixUse SpvUse = spv_matrix_use_traits<Use>::value;
-  constexpr __spv::Scope::Flag SpvScope = spv_scope_traits<Group>::value;
+  // Element wise FP4E2M1 conversion, one component pair at a time: the pair
+  // converters take two E2M1 values packed in a byte, the first in the low 4
+  // bits.
   // src is const to document that it is not written; building an access chain
   // needs a mutable handle to it.
   auto &src_mut =
       const_cast<joint_matrix<Group, From, Use, M, N, Layout> &>(src);
   const size_t Length = __spirv_CooperativeMatrixLengthKHR(src_mut.spvm);
+  using fp4_component =
+      typename sycl::ext::oneapi::detail::jm_type_interpretation_helper_trait<
+          std::conditional_t<sycl::detail::is_fp4_e2m1<From>::value, From,
+                             To>>::component_type;
 
   if constexpr (sycl::detail::is_fp4_e2m1<From>::value) {
     // FP4E2M1 up conversion.
@@ -644,26 +657,29 @@ joint_matrix_convert(Group,
                       std::is_same_v<To, sycl::ext::oneapi::bfloat16>,
                   "joint_matrix_convert from fp4_e2m1_x supports only half and "
                   "bfloat16 destinations.");
-    // Length counts the packed bytes of the fp4 source; the 16-bit destination
-    // takes two elements per byte.
-    for (size_t i = 0; i < Length; i++) {
+    for (size_t i = 0; i < Length; i += 2) {
+      const fp4_component Lo =
+          sycl::ext::oneapi::detail::jm_get_component<fp4_component>(src_mut,
+                                                                     i);
+      const fp4_component Hi =
+          sycl::ext::oneapi::detail::jm_get_component<fp4_component>(src_mut,
+                                                                     i + 1);
       const sycl::detail::fp4_uint8_vec1 Packed = {
-          *__spirv_AccessChain<uint8_t, From, M, N, SpvUse, SpvScope>(
-              &src_mut.spvm, i)};
-      To *InsertP0 =
-          __spirv_AccessChain<To, To, M, N, SpvUse, SpvScope>(&dst.spvm, 2 * i);
-      To *InsertP1 = __spirv_AccessChain<To, To, M, N, SpvUse, SpvScope>(
-          &dst.spvm, 2 * i + 1);
+          uint8_t(uint8_t(Lo) | uint8_t(Hi) << 4)};
       if constexpr (std::is_same_v<To, sycl::half>) {
         const sycl::detail::fp4_float16_vec2 Pair =
             __builtin_spirv_ConvertE2M1ToFP16INTEL(Packed);
-        *InsertP0 = sycl::bit_cast<sycl::half>(Pair[0]);
-        *InsertP1 = sycl::bit_cast<sycl::half>(Pair[1]);
+        sycl::ext::oneapi::detail::jm_set_component<To>(
+            dst, i, sycl::bit_cast<sycl::half>(Pair[0]));
+        sycl::ext::oneapi::detail::jm_set_component<To>(
+            dst, i + 1, sycl::bit_cast<sycl::half>(Pair[1]));
       } else {
         const sycl::detail::fp4_bfloat16_vec2 Pair =
             __builtin_spirv_ConvertE2M1ToBF16INTEL(Packed);
-        *InsertP0 = sycl::bit_cast<sycl::ext::oneapi::bfloat16>(Pair[0]);
-        *InsertP1 = sycl::bit_cast<sycl::ext::oneapi::bfloat16>(Pair[1]);
+        sycl::ext::oneapi::detail::jm_set_component<To>(
+            dst, i, sycl::bit_cast<sycl::ext::oneapi::bfloat16>(Pair[0]));
+        sycl::ext::oneapi::detail::jm_set_component<To>(
+            dst, i + 1, sycl::bit_cast<sycl::ext::oneapi::bfloat16>(Pair[1]));
       }
     }
   } else if constexpr (sycl::detail::is_fp4_e2m1<To>::value) {
@@ -672,15 +688,11 @@ joint_matrix_convert(Group,
                       std::is_same_v<From, sycl::ext::oneapi::bfloat16>,
                   "joint_matrix_convert to fp4_e2m1_x supports only half and "
                   "bfloat16 sources.");
-    // Length counts the elements of the 16-bit source; two of them make one
-    // byte of the fp4 destination.
     for (size_t i = 0; i < Length; i += 2) {
       const From Elem0 =
-          *__spirv_AccessChain<From, From, M, N, SpvUse, SpvScope>(
-              &src_mut.spvm, i);
+          sycl::ext::oneapi::detail::jm_get_component<From>(src_mut, i);
       const From Elem1 =
-          *__spirv_AccessChain<From, From, M, N, SpvUse, SpvScope>(
-              &src_mut.spvm, i + 1);
+          sycl::ext::oneapi::detail::jm_get_component<From>(src_mut, i + 1);
       uint8_t Packed;
       if constexpr (std::is_same_v<From, sycl::half>) {
         const sycl::detail::fp4_float16_vec2 Pair = {
@@ -691,8 +703,10 @@ joint_matrix_convert(Group,
             sycl::bit_cast<__bf16>(Elem0), sycl::bit_cast<__bf16>(Elem1)};
         Packed = __builtin_spirv_ConvertBF16ToE2M1INTEL(Pair);
       }
-      *__spirv_AccessChain<uint8_t, To, M, N, SpvUse, SpvScope>(&dst.spvm,
-                                                                i / 2) = Packed;
+      sycl::ext::oneapi::detail::jm_set_component<fp4_component>(
+          dst, i, fp4_component(Packed & 0xF));
+      sycl::ext::oneapi::detail::jm_set_component<fp4_component>(
+          dst, i + 1, fp4_component(Packed >> 4));
     }
   } else {
     static_assert(sycl::detail::is_fp4_e2m1<From>::value ||
