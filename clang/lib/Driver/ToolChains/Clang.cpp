@@ -59,6 +59,7 @@
 #include "llvm/TargetParser/AArch64TargetParser.h"
 #include "llvm/TargetParser/ARMTargetParserCommon.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/LoongArchTargetParser.h"
 #include "llvm/TargetParser/NVPTXTargetParser.h"
 #include "llvm/TargetParser/PPCTargetParser.h"
@@ -11478,10 +11479,64 @@ void OffloadDeps::ConstructJobMultipleOutputs(Compilation &C,
   constructJob(C, JA, Outputs, Inputs, TCArgs, LinkingOutput);
 }
 
+// The extensions of IGCASPIRVExtensions.def that the SPIR-V backend does not
+// implement. llc rejects the extensions it does not know, and the driver cannot
+// ask the backend which ones it knows.
+// clang/test/Driver/sycl-igca-spirv-ext.cpp checks this list against llc.
+static constexpr llvm::StringLiteral SPIRVBackendUnknownIGCAExtensions[] = {
+    "SPV_EXT_float8",
+    "SPV_EXT_ocp_microscaling_types",
+    "SPV_INTEL_fp_conversions",
+    "SPV_INTEL_fp_fast_math_mode",
+    "SPV_INTEL_maximum_registers",
+    "SPV_INTEL_pause",
+    "SPV_INTEL_subgroup_bitcast_shuffle",
+    "SPV_INTEL_subgroup_buffer_prefetch",
+};
+
+// Return the --spirv-ext option of the SPIR-V backend (UseSPIRVBackend) or of
+// llvm-spirv for the IGCA target Arch, e.g. "igca_20ca": the extensions that
+// the target allows and the SPIR-V producer implements. Both reject the
+// extensions they do not know, so the extensions of the IGCA grammar that they
+// do not implement yet are left out. Return an empty string after diagnosing an
+// IGCA target without extensions.
+// NOTE: Keep the llvm-spirv option in sync with the similarly named function in
+// clang/tools/clang-linker-wrapper/ClangLinkerWrapper.cpp.
+static std::string getIGCASPIRVExtArg(Compilation &C, StringRef Arch,
+                                      bool UseSPIRVBackend) {
+  llvm::Expected<SmallVector<StringRef>> Extensions =
+      llvm::IntelGPU::getIGCASPIRVExtensions(Arch);
+  if (!Extensions) {
+    llvm::consumeError(Extensions.takeError());
+    C.getDriver().Diag(diag::err_drv_offload_bad_gpu_arch) << "IGCA" << Arch;
+    return "";
+  }
+  static const llvm::StringSet<> KnownTranslatorExtensions = {
+#define EXT(X) #X,
+#include "LLVMSPIRVExtensions.inc"
+#undef EXT
+  };
+  auto IsKnown = [&](StringRef Ext) {
+    if (UseSPIRVBackend)
+      return !llvm::is_contained(SPIRVBackendUnknownIGCAExtensions, Ext);
+    return KnownTranslatorExtensions.contains(Ext);
+  };
+  // The SPIR-V backend cannot disable extensions, but it enables none by
+  // default.
+  SmallVector<std::string> ExtList;
+  if (!UseSPIRVBackend)
+    ExtList.push_back("-all");
+  for (StringRef Ext : *Extensions)
+    if (IsKnown(Ext))
+      ExtList.push_back(("+" + Ext).str());
+  return "-spirv-ext=" + llvm::join(ExtList, ",");
+}
+
 // Utility function to gather all arguments for SPIR-V generation using the
 // SPIR-V backend. This set of arguments is expected to get updated as we add
 // more features/extensions to the SPIR-V backend.
-static void getSPIRVBackendOpts(const llvm::opt::ArgList &TCArgs,
+static void getSPIRVBackendOpts(Compilation &C,
+                                const llvm::opt::ArgList &TCArgs,
                                 StringRef Arch, ArgStringList &BackendArgs) {
   BackendArgs.push_back(TCArgs.MakeArgString("-filetype=obj"));
   BackendArgs.push_back(
@@ -11490,6 +11545,17 @@ static void getSPIRVBackendOpts(const llvm::opt::ArgList &TCArgs,
       TCArgs.MakeArgString("--avoid-spirv-capabilities=Shader"));
   BackendArgs.push_back(
       TCArgs.MakeArgString("--translator-compatibility-mode"));
+
+  // For an IGCA target, enable exactly the extensions that the IGCA
+  // specification allows at that target, so that the module stays portable to
+  // every device at the target. Compilations without an IGCA target keep the
+  // default extensions below.
+  if (Arch.starts_with("igca_")) {
+    std::string ExtArg = getIGCASPIRVExtArg(C, Arch, /*UseSPIRVBackend=*/true);
+    if (!ExtArg.empty())
+      BackendArgs.push_back(TCArgs.MakeArgString(ExtArg));
+    return;
+  }
 
   // SPIR-V backend recently started to support extensions not supported by
   // drivers (e.g. SPV_KHR_float_controls2). At the same time, SPIR-V backend
@@ -11579,6 +11645,17 @@ static void getTripleBasedSPIRVTransOpts(Compilation &C,
     UnknownIntrinsics += ",llvm.fpbuiltin";
   TranslatorArgs.push_back(TCArgs.MakeArgString(UnknownIntrinsics));
 
+  // For an IGCA target, enable exactly the extensions that the IGCA
+  // specification allows at that target, so that the module stays portable to
+  // every device at the target. Compilations without an IGCA target keep the
+  // default extensions below.
+  if (Arch.starts_with("igca_")) {
+    std::string ExtArg = getIGCASPIRVExtArg(C, Arch, /*UseSPIRVBackend=*/false);
+    if (!ExtArg.empty())
+      TranslatorArgs.push_back(TCArgs.MakeArgString(ExtArg));
+    return;
+  }
+
   // Disable all the extensions by default
   std::string ExtArg("-spirv-ext=-all");
   ExtArg +=
@@ -11650,7 +11727,7 @@ void SPIRVTranslator::ConstructJob(Compilation &C, const JobAction &JA,
       Arch = tools::SYCL::gen::getEmbeddedDeviceArch(BackendArgs);
     }
     if (UseSPIRVBackend) {
-      getSPIRVBackendOpts(TCArgs, Arch, TranslatorArgs);
+      getSPIRVBackendOpts(C, TCArgs, Arch, TranslatorArgs);
     } else {
       getNonTripleBasedSPIRVTransOpts(C, TCArgs, TranslatorArgs);
       getTripleBasedSPIRVTransOpts(C, TCArgs, Triple, Arch, TranslatorArgs);

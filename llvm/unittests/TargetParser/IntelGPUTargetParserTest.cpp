@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 #include <cassert>
 
@@ -279,6 +281,37 @@ TEST(IntelGPUTargetParserTest, KindIGCATargets) {
   EXPECT_EQ(TargetName(IntelGPU::GK_XE_DG2), "igca_15ra");
   EXPECT_EQ(TargetName(IntelGPU::parseArch("xe-arl-u")), "igca_30r");
   EXPECT_FALSE(IntelGPU::getIGCATarget(IntelGPU::GK_NONE).isValid());
+}
+
+TEST(IntelGPUTargetParserTest, IGCASPIRVExtensions) {
+  auto Extensions = [](StringRef Target) {
+    Expected<SmallVector<StringRef>> Exts =
+        IntelGPU::getIGCASPIRVExtensions(Target);
+    EXPECT_THAT_EXPECTED(Exts, Succeeded());
+    return Exts ? *Exts : SmallVector<StringRef>();
+  };
+  // Every name of a target allows the extensions of every target name.
+  SmallVector<StringRef> Core20 = Extensions("igca_20");
+  EXPECT_TRUE(is_contained(Core20, "SPV_INTEL_subgroups"));
+  EXPECT_FALSE(is_contained(Core20, "SPV_INTEL_2d_block_io"));
+  // The compute names allow no more at igca_20, the target-specific name does.
+  EXPECT_EQ(Extensions("igca_20c"), Core20);
+  SmallVector<StringRef> Exact20 = Extensions("igca_20ca");
+  EXPECT_TRUE(is_contained(Exact20, "SPV_INTEL_2d_block_io"));
+  EXPECT_TRUE(is_contained(Exact20, "SPV_KHR_bfloat16"));
+  // An extension that starts at a target is allowed at newer targets only.
+  EXPECT_FALSE(
+      is_contained(Extensions("igca_10r"), "SPV_INTEL_rounded_divide_sqrt"));
+  EXPECT_TRUE(
+      is_contained(Extensions("igca_15r"), "SPV_INTEL_rounded_divide_sqrt"));
+  EXPECT_TRUE(is_contained(Extensions("igca_60"), "SPV_INTEL_16bit_atomics"));
+  EXPECT_FALSE(is_contained(Extensions("igca_50"), "SPV_INTEL_16bit_atomics"));
+
+  // Names that are not valid IGCA targets are errors.
+  for (StringRef Invalid :
+       {"igca_20r", "igca_25", "igca_020", "igca_30ra", "pvc", ""})
+    EXPECT_THAT_EXPECTED(IntelGPU::getIGCASPIRVExtensions(Invalid), Failed())
+        << Invalid;
 }
 
 } // namespace

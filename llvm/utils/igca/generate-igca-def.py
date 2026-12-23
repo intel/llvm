@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate llvm/utils/igca/IGCASPIRVExtensions.def.
+"""Generate llvm/include/llvm/TargetParser/IGCASPIRVExtensions.def.
 
 The input is the IGCA (Intel Graphics Compute Architecture) grammar, which
 describes the SPIR-V features that each IGCA target requires. Regenerate the
@@ -7,7 +7,7 @@ describes the SPIR-V features that each IGCA target requires. Regenerate the
 
   llvm/utils/igca/generate-igca-def.py \\
       llvm/utils/igca/igca.grammar.json \\
-      -o llvm/utils/igca/IGCASPIRVExtensions.def
+      -o llvm/include/llvm/TargetParser/IGCASPIRVExtensions.def
 
 igca.grammar.json, next to this script, is a copy of a grammar that has not
 been published yet, without the objects it skips and without its "todo" notes.
@@ -15,7 +15,7 @@ It is NOT the authority on which extensions an IGCA target supports. Once the au
 script should fetch it from its URL instead, which the input already accepts:
 
   llvm/utils/igca/generate-igca-def.py <url of igca.grammar.json> \\
-      -o llvm/utils/igca/IGCASPIRVExtensions.def
+      -o llvm/include/llvm/TargetParser/IGCASPIRVExtensions.def
 
 and the local copy should be removed.
 

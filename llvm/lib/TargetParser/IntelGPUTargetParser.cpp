@@ -18,6 +18,8 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <cassert>
+#include <initializer_list>
+#include <iterator>
 
 using namespace llvm;
 using namespace IntelGPU;
@@ -209,4 +211,61 @@ IGCATarget llvm::IntelGPU::getIGCATarget(GPUKind Kind) {
 #include "llvm/TargetParser/IntelGPUTargetParser.def"
   }
   llvm_unreachable("invalid Intel GPU kind");
+}
+
+Expected<SmallVector<StringRef>>
+llvm::IntelGPU::getIGCASPIRVExtensions(StringRef TargetName) {
+  const IGCATarget Target = parseIGCATarget(TargetName);
+  if (!Target)
+    return createStringError("unknown IGCA target '%s'",
+                             TargetName.str().c_str());
+
+  // The support values of IGCASPIRVExtensions.def.
+  enum Support { No, Yes, R, C, A };
+  static constexpr uint16_t Targets[] = {
+#define IGCA_TARGET(NUMBER) NUMBER,
+#include "llvm/TargetParser/IGCASPIRVExtensions.def"
+  };
+  struct Extension {
+    StringLiteral Name;
+    Support Columns[std::size(Targets)];
+  };
+  // A row with too few values would silently fill the rest with No.
+#define IGCA_SPIRV_EXT(NAME, ...)                                              \
+  static_assert(std::initializer_list<Support>{__VA_ARGS__}.size() ==          \
+                    std::size(Targets),                                        \
+                "wrong number of IGCA targets for " #NAME);
+#include "llvm/TargetParser/IGCASPIRVExtensions.def"
+  static constexpr Extension Extensions[] = {
+#define IGCA_SPIRV_EXT(NAME, ...) {#NAME, {__VA_ARGS__}},
+#include "llvm/TargetParser/IGCASPIRVExtensions.def"
+  };
+
+  const auto *Column = find(Targets, Target.getTarget());
+  if (Column == std::end(Targets))
+    return createStringError("no SPIR-V extensions are known for IGCA target "
+                             "'%s'",
+                             TargetName.str().c_str());
+  const size_t Index = Column - std::begin(Targets);
+
+  auto IsAllowed = [&](Support S) {
+    switch (S) {
+    case No:
+      return false;
+    case Yes:
+      return true;
+    case R:
+      return Target.isAnyRender();
+    case C:
+      return Target.isAnyCompute();
+    case A:
+      return Target.isExact();
+    }
+    llvm_unreachable("unknown IGCA support value");
+  };
+  SmallVector<StringRef> Result;
+  for (const Extension &Ext : Extensions)
+    if (IsAllowed(Ext.Columns[Index]))
+      Result.push_back(Ext.Name);
+  return Result;
 }
