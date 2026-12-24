@@ -25,6 +25,9 @@
 // RUN: %clang_cc1 %s -fsycl-is-device -triple spirv64-intel \
 // RUN:   -target-cpu igca_20ca -E -dM \
 // RUN:   | FileCheck %s --check-prefix=IGCA --implicit-check-not=__OFFLOAD_ARCH_INTEL_GENERIC__
+// RUN: %clang_cc1 %s -fsycl-is-device -triple spir64-unknown-unknown \
+// RUN:   -target-cpu igca_20ca -E -dM \
+// RUN:   | FileCheck %s --check-prefix=IGCA --implicit-check-not=__OFFLOAD_ARCH_INTEL_GENERIC__
 // IGCA: #define __OFFLOAD_ARCH_IGCA__ 20
 
 /// Not defined for SPIR-V triples that can't select an offload arch:
