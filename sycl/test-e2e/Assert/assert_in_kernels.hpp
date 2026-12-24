@@ -1,8 +1,21 @@
+//===------------------------assert_in_kernels.hpp-------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Tests device assertion handling in an application with multiple kernels,
+/// one kernel working at a time.
+///
+//===----------------------------------------------------------------------===//
+#include <array>
 #include <cassert>
 #include <iostream>
-#include <sycl/detail/core.hpp>
-
 #include <sycl/builtins.hpp>
+#include <sycl/detail/core.hpp>
 
 using namespace sycl;
 using namespace sycl::access;
