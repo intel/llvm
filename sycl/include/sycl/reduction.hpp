@@ -2723,6 +2723,28 @@ __SYCL_EXPORT size_t reduGetMaxNumWorkGroupsForRange(handler &cgh,
                                                      size_t WGSize,
                                                      size_t ElemSize);
 
+// The work-group size to launch a range reduction over NWorkItems with.
+template <typename PropertiesT>
+size_t reduGetRangeWGSize(handler &CGH, size_t NWorkItems, size_t OneElemSize) {
+  // The kernels are compiled with the required work-group size, so they must be
+  // launched with it; the work-items past NWorkItems do no work.
+  // shortcut: only a one-dimensional work_group_size is honored, since range
+  // reductions launch one-dimensional kernels; a 2D/3D one still fails at
+  // launch. Upgrade when range reductions launch nd_range<Dims>.
+  if constexpr (PropertiesT::template has_property<
+                    ext::oneapi::experimental::work_group_size_key>()) {
+    constexpr auto ReqdWGSize = PropertiesT::template get_property<
+        ext::oneapi::experimental::work_group_size_key>();
+    if constexpr (decltype(ReqdWGSize)::dimensions == 1)
+      return ReqdWGSize[0];
+  }
+  // TODO: currently the preferred work group size is determined for the given
+  // queue/device, while it is safer to use queries to the kernel pre-compiled
+  // for the device.
+  size_t PrefWGSize = reduGetPreferredWGSize(CGH, OneElemSize);
+  return NWorkItems < PrefWGSize ? NWorkItems : PrefWGSize;
+}
+
 template <typename KernelName, reduction::strategy Strategy, int Dims,
           typename PropertiesT, typename... RestT>
 void reduction_parallel_for(handler &CGH, range<Dims> Range,
@@ -2747,11 +2769,6 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
       return reduGetMemPerWorkItem(ReduTuple, ReduIndices);
     }
   }();
-
-  // TODO: currently the preferred work group size is determined for the given
-  // queue/device, while it is safer to use queries to the kernel pre-compiled
-  // for the device.
-  size_t PrefWGSize = reduGetPreferredWGSize(CGH, OneElemSize);
 
   constexpr auto StrategyToUse = [&]() {
     if constexpr (NumArgs != 2 ||
@@ -2784,12 +2801,12 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
   // is faster than several work-groups that combine their partial results.
   constexpr size_t MaxItemsPerWorkItemForOneWG = 8;
   size_t NWorkItems = Range.size();
-  size_t WGSize = NWorkItems < PrefWGSize ? NWorkItems : PrefWGSize;
+  size_t WGSize = reduGetRangeWGSize<PropertiesT>(CGH, NWorkItems, OneElemSize);
   size_t NWorkGroups = 1;
   // Tuned on GPUs only; CPUs run each work-group on a single thread.
   if (StrategyToUse !=
           reduction::strategy::group_reduce_and_last_wg_detection ||
-      NWorkItems > MaxItemsPerWorkItemForOneWG * PrefWGSize ||
+      NWorkItems > MaxItemsPerWorkItemForOneWG * WGSize ||
       !getDeviceFromHandler(CGH).is_gpu()) {
     NWorkGroups = NWorkItems / WGSize;
     if (NWorkItems % WGSize)
