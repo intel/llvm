@@ -136,10 +136,21 @@ JIT_EXPORT_SYMBOL RTCResult compileSYCL(InMemoryFile SourceFile,
   }
   auto [BundleInfo, Modules] = std::move(*PostLinkResultOrError);
 
+  // An IGCA target, e.g. --offload-arch=igca_20ca, restricts the SPIR-V
+  // extensions to the ones that the target allows.
+  llvm::StringRef IGCATarget;
+  if (Format == BinaryFormat::SPIRV)
+    for (const llvm::opt::Arg *A :
+         UserArgList.filtered(clang::options::OPT_offload_arch_EQ))
+      for (llvm::StringRef Arch : llvm::split(A->getValue(), ','))
+        if (Arch.starts_with("igca_"))
+          IGCATarget = Arch;
+
   for (auto [DevImgInfo, Module] :
        llvm::zip_equal(BundleInfo.DevImgInfos, Modules)) {
     if (auto Error =
-            Translator::translate(*Module, JITContext::getInstance(), Format)
+            Translator::translate(*Module, JITContext::getInstance(), Format,
+                                  /*KernelName=*/nullptr, IGCATarget)
                 .moveInto(DevImgInfo.BinaryInfo)) {
       return errorTo<RTCResult>(std::move(Error), "SPIR-V translation failed");
     }

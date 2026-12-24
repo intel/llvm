@@ -23,12 +23,14 @@ using namespace llvm;
 llvm::Expected<JITBinaryInfo> Translator::translate(llvm::Module &Mod,
                                                     JITContext &JITCtx,
                                                     BinaryFormat Format,
-                                                    const char *KernelName) {
+                                                    const char *KernelName,
+                                                    StringRef IGCATarget) {
   llvm::TimeTraceScope TTS{"translate"};
   JITBinary *JITBin = nullptr;
   switch (Format) {
   case BinaryFormat::SPIRV: {
-    if (auto Error = translateToSPIRV(Mod, JITCtx).moveInto(JITBin)) {
+    if (auto Error =
+            translateToSPIRV(Mod, JITCtx, IGCATarget).moveInto(JITBin)) {
       return Error;
     }
     break;
@@ -64,8 +66,9 @@ llvm::Expected<JITBinaryInfo> Translator::translate(llvm::Module &Mod,
 }
 
 llvm::Expected<JITBinary *> Translator::translateToSPIRV(llvm::Module &Mod,
-                                                         JITContext &JITCtx) {
-  return SPIRVLLVMTranslator::translateLLVMtoSPIRV(Mod, JITCtx);
+                                                         JITContext &JITCtx,
+                                                         StringRef IGCATarget) {
+  return SPIRVLLVMTranslator::translateLLVMtoSPIRV(Mod, JITCtx, IGCATarget);
 }
 
 llvm::Expected<JITBinary *> Translator::translateToPTX(llvm::Module &Mod,

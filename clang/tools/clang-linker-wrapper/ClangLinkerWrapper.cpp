@@ -71,6 +71,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include <optional>
 
 #define COMPILE_OPTS "compile-opts"
@@ -949,13 +950,39 @@ runSYCLPostLinkLibrary(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   return SplitModules;
 }
 
+/// \return the -spirv-ext option of llvm-spirv for the IGCA target \p Arch,
+/// e.g. "igca_20ca": the extensions that the target allows and llvm-spirv
+/// implements. llvm-spirv rejects the extensions it does not know, so the
+/// extensions of the IGCA grammar that it does not implement yet are left out.
+/// NOTE: Keep in sync with the similarly named function in
+/// clang/lib/Driver/ToolChains/Clang.cpp.
+static Expected<std::string> getIGCASPIRVExtArg(StringRef Arch) {
+  Expected<SmallVector<StringRef>> Extensions =
+      IntelGPU::getIGCASPIRVExtensions(Arch);
+  if (!Extensions)
+    return Extensions.takeError();
+  static const StringSet<> KnownExtensions = {
+#define EXT(X) #X,
+#include "LLVMSPIRVExtensions.inc"
+#undef EXT
+  };
+  std::string ExtArg = "-spirv-ext=-all";
+  for (StringRef Ext : *Extensions)
+    if (KnownExtensions.contains(Ext))
+      (ExtArg += ",+") += Ext;
+  return ExtArg;
+}
+
 /// Add any llvm-spirv option that relies on a specific Triple in addition
 /// to user supplied options.
 /// NOTE: Any changes made here should be reflected in the similarly named
 /// function in clang/lib/Driver/ToolChains/Clang.cpp.
-static void
+/// \p IGCAExtArg holds the -spirv-ext option of an IGCA target \p Arch, which
+/// \p TranslatorArgs refers to.
+static Error
 getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
-                             const llvm::Triple Triple, StringRef Arch) {
+                             const llvm::Triple Triple, StringRef Arch,
+                             std::string &IGCAExtArg) {
   bool IsCPU = Triple.isSPIR() &&
                Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64;
   TranslatorArgs.push_back("-spirv-debug-info-version=nonsemantic-shader-200");
@@ -964,6 +991,19 @@ getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
   TranslatorArgs.push_back(
       IsCPU ? "-spirv-allow-unknown-intrinsics=llvm.genx.,llvm.fpbuiltin"
             : "-spirv-allow-unknown-intrinsics=llvm.genx.");
+
+  // For an IGCA target, enable exactly the extensions that the IGCA
+  // specification allows at that target, so that the module stays portable to
+  // every device at the target. Compilations without an IGCA target, such as
+  // the legacy -fsycl-targets mode, keep the default extensions below.
+  if (Arch.starts_with("igca_")) {
+    Expected<std::string> ExtArg = getIGCASPIRVExtArg(Arch);
+    if (!ExtArg)
+      return ExtArg.takeError();
+    IGCAExtArg = std::move(*ExtArg);
+    TranslatorArgs.push_back(IGCAExtArg);
+    return Error::success();
+  }
 
   // Disable all the extensions by default
   static const std::string BaseExtArg =
@@ -1006,6 +1046,7 @@ getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
       BaseExtArg + ",+SPV_KHR_bfloat16,+SPV_INTEL_16bit_atomics";
   TranslatorArgs.push_back(
       llvm::offloading::supportsBFloat16(Arch) ? CRIExtArg : BaseExtArg);
+  return Error::success();
 }
 
 /// Run LLVM to SPIR-V translation.
@@ -1024,7 +1065,10 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
-  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch);
+  std::string IGCAExtArg;
+  if (Error Err =
+          getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch, IGCAExtArg))
+    return std::move(Err);
   // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
   // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
   // Keep in sync with SPIRVTranslator::ConstructJob in

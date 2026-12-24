@@ -15,8 +15,10 @@
 #define LLVM_TARGETPARSER_INTELGPUTARGETPARSER_H
 
 #include "llvm/ADT/STLForwardCompat.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Error.h"
 #include <cstdint>
 #include <string>
 
@@ -182,6 +184,14 @@ LLVM_ABI void fillValidIGCATargetList(SmallVectorImpl<StringRef> &Values);
 /// \return the IGCA target of \p Kind, e.g. igca_20ca for xe-pvc, or an
 /// invalid IGCATarget for GK_NONE.
 LLVM_ABI IGCATarget getIGCATarget(GPUKind Kind);
+
+/// \return the SPIR-V extensions that the IGCA target \p Target allows, e.g.
+/// "igca_20ca", in IGCASPIRVExtensions.def order. The list is generated from
+/// the IGCA grammar and is not limited to the extensions that a particular
+/// SPIR-V producer implements. Fails if \p Target is not a valid IGCA target
+/// or IGCASPIRVExtensions.def has no column for it.
+LLVM_ABI Expected<SmallVector<StringRef>>
+getIGCASPIRVExtensions(StringRef Target);
 
 } // namespace IntelGPU
 } // namespace llvm

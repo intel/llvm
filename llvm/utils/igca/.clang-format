@@ -1,0 +1,4 @@
+# igca.grammar.json is a copy of the IGCA grammar; keep its format.
+---
+Language: Json
+DisableFormat: true
