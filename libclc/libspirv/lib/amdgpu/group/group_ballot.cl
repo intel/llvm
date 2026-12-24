@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <clc/clc_as_type.h>
 #include <libspirv/spirv.h>
 #include <libspirv/spirv_types.h>
 
@@ -27,7 +28,7 @@ __spirv_GroupNonUniformBallot(int flag, bool predicate) {
   res[3] = 0;
 
   // run the ballot operation
-  res.xy = __builtin_amdgcn_uicmp((int)predicate, 0, ICMP_NE);
+  res.xy = __clc_as_uint2(__builtin_amdgcn_uicmp((int)predicate, 0, ICMP_NE));
 
   return res;
 }
