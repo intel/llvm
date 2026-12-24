@@ -83,7 +83,11 @@ class ComputeBenchmark(Benchmark):
                     value=median,
                     stddev=stddev,
                     command=command,
-                    env=env_vars,
+                    env={
+                        key: value
+                        for key, value in env_vars.items()
+                        if value is not None
+                    },
                     unit=self._unit(),
                     git_url=self._suite.git_url(),
                     git_hash=self._suite.git_hash(),

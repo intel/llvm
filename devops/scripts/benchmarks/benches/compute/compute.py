@@ -1703,7 +1703,11 @@ class UsmMemoryAllocation(ComputeBenchmark):
         return [runtime_to_tag_name(self._runtime), "micro", "latency", "memory"]
 
     def _extra_env_vars(self) -> dict:
-        return {"UR_L0_DISABLE_USM_ALLOCATOR": str(self._disable_usm_allocator)}
+        return {
+            "UR_L0_DISABLE_USM_ALLOCATOR": (
+                "1" if self._disable_usm_allocator else None
+            )
+        }
 
     def _bin_args(self, flamegraph_enabled: bool = False) -> list[str]:
         iters = self._get_iters(flamegraph_enabled)
