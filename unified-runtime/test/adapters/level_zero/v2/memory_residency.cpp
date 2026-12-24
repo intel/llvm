@@ -136,9 +136,10 @@ TEST_P(urMemoryMultiResidencyTest, allocationInitiallyAbsentOnPeer) {
   constexpr size_t allocSize = kAllocSize;
 
   uint64_t initialMemFreePeer = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreePeer,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreePeer, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreePeer < allocSize) {
     GTEST_SKIP()
         << "Not enough peer device memory available for reliable check";
@@ -170,9 +171,10 @@ TEST_P(urMemoryMultiResidencyTest, allocAfterEnablingPeerAccess) {
 
   constexpr size_t allocSize = kAllocSize;
   uint64_t initialMemFreeSource = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreeSource,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreeSource, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreeSource < allocSize) {
     GTEST_SKIP() << "Not enough source device memory available";
   }
@@ -189,9 +191,10 @@ TEST_P(urMemoryMultiResidencyTest, allocAfterEnablingPeerAccess) {
 TEST_P(urMemoryMultiResidencyTest, allocBeforeEnablingPeerAccess) {
   constexpr size_t allocSize = kAllocSize;
   uint64_t initialMemFreeSource = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreeSource,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreeSource, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreeSource < allocSize) {
     GTEST_SKIP() << "Not enough source device memory available";
   }
@@ -393,17 +396,19 @@ TEST_P(urMemoryMultiResidencyTest, p2pReadSucceedsAfterEnablingAccess) {
   static constexpr uint8_t fillPattern = 0xCD;
 
   uint64_t initialMemFreeSource = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreeSource,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreeSource, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreeSource < allocSize) {
     GTEST_SKIP() << "Not enough source device memory available";
   }
 
   uint64_t initialMemFreePeer = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreePeer,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreePeer, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreePeer < allocSize) {
     GTEST_SKIP() << "Not enough peer device memory available";
   }
@@ -463,17 +468,19 @@ TEST_P(urMemoryMultiResidencyTest, p2pCopySucceedsAfterRevokingAccess) {
   constexpr size_t allocSize = kAllocSize;
 
   uint64_t initialMemFreeSource = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreeSource,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[0], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreeSource, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreeSource < allocSize) {
     GTEST_SKIP() << "Not enough source device memory available";
   }
 
   uint64_t initialMemFreePeer = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreePeer,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreePeer, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreePeer < allocSize) {
     GTEST_SKIP() << "Not enough peer device memory available";
   }
@@ -542,9 +549,10 @@ TEST_P(urMemoryMultiResidencyTest, allocationNotResidentOnPeerWithoutP2P) {
   ASSERT_SUCCESS(urUSMFree(context, warmupPtr));
 
   uint64_t initialMemFreePeer = 0;
-  ASSERT_SUCCESS(urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
-                                 sizeof(uint64_t), &initialMemFreePeer,
-                                 nullptr));
+  ASSERT_SUCCESS_OR_OPTIONAL_QUERY(
+      urDeviceGetInfo(devices[1], UR_DEVICE_INFO_GLOBAL_MEM_FREE,
+                      sizeof(uint64_t), &initialMemFreePeer, nullptr),
+      UR_DEVICE_INFO_GLOBAL_MEM_FREE);
   if (initialMemFreePeer < allocSize) {
     GTEST_SKIP()
         << "Not enough peer device memory available for reliable check";

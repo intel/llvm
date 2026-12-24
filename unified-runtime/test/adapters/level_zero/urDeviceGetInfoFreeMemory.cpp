@@ -104,6 +104,13 @@ struct urLevelZeroFreeMemoryTest : uur::urDeviceTest {
     }
   }
 
+  uint32_t tileId(ze_device_handle_t Native) {
+    ze_device_properties_t Properties{};
+    Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+    EXPECT_EQ(zeDeviceGetProperties(Native, &Properties), ZE_RESULT_SUCCESS);
+    return Properties.subdeviceId;
+  }
+
   void checkLegacyModules(ur_device_handle_t Device, ze_device_handle_t Native,
                           std::optional<uint32_t> SubdeviceId) {
     checkSysmanModules(Device, reinterpret_cast<zes_device_handle_t>(Native),
@@ -224,8 +231,12 @@ TEST_P(urLevelZeroFreeMemoryTest, StandaloneNativeTile) {
         Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
       continue;
     ASSERT_EQ(Result, ZE_RESULT_SUCCESS);
-    if (!OnSubdevice)
-      GTEST_SKIP() << "The native UUID identifies a whole card, not a tile";
+    if (!OnSubdevice) {
+      if (!(Properties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE))
+        GTEST_SKIP() << "The native UUID identifies a whole card, not a tile";
+      // A card-level handle of a tile counts only the modules of the tile.
+      SubdeviceId = Properties.subdeviceId;
+    }
     ASSERT_NE(SysmanDevice, nullptr);
     ASSERT_NO_FATAL_FAILURE(
         checkSysmanModules(device, SysmanDevice, SubdeviceId));
@@ -234,45 +245,7 @@ TEST_P(urLevelZeroFreeMemoryTest, StandaloneNativeTile) {
   GTEST_SKIP() << "No Sysman driver can map the native UUID";
 }
 
-TEST_P(urLevelZeroFreeMemoryTest, MaskedLegacyNativeTile) {
-  if (!environmentIs("ZES_ENABLE_SYSMAN", "1") ||
-      !environmentIs("ZE_AFFINITY_MASK", "0"))
-    GTEST_SKIP() << "Requires masked legacy Sysman";
-  if (HasCoreMemory)
-    GTEST_SKIP() << "The core extension bypasses the Sysman fallback";
-
-  ze_device_properties_t Properties{};
-  Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
-  ASSERT_EQ(zeDeviceGetProperties(NativeDevice, &Properties),
-            ZE_RESULT_SUCCESS);
-  if (!(Properties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE))
-    GTEST_SKIP() << "The native device does not identify a tile";
-  ur_device_handle_t Parent = nullptr;
-  ASSERT_SUCCESS(urDeviceGetInfo(device, UR_DEVICE_INFO_PARENT_DEVICE,
-                                 sizeof(Parent), &Parent, nullptr));
-  ASSERT_EQ(Parent, nullptr) << "The native tile must be exposed as a UR root";
-  uint32_t Count = 0;
-  ASSERT_EQ(zeDeviceGet(NativeDriver, &Count, nullptr), ZE_RESULT_SUCCESS);
-  ASSERT_GT(Count, 0u);
-  std::vector<ze_device_handle_t> Devices(Count);
-  ASSERT_EQ(zeDeviceGet(NativeDriver, &Count, Devices.data()),
-            ZE_RESULT_SUCCESS);
-  Devices.resize(Count);
-  uint32_t TileCount = 0;
-  for (auto Native : Devices) {
-    ze_device_properties_t PeerProperties{};
-    PeerProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
-    ASSERT_EQ(zeDeviceGetProperties(Native, &PeerProperties),
-              ZE_RESULT_SUCCESS);
-    if (PeerProperties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)
-      ++TileCount;
-  }
-  ASSERT_EQ(TileCount, 1u) << "The mask must hide the peer tiles";
-  ASSERT_NO_FATAL_FAILURE(
-      checkLegacyModules(device, NativeDevice, Properties.subdeviceId));
-}
-
-TEST_P(urLevelZeroFreeMemoryTest, LegacyFlatTilesRejectUnscopedModules) {
+TEST_P(urLevelZeroFreeMemoryTest, LegacyFlatTilesUseOnlyTileModules) {
   if (!environmentIs("ZE_FLAT_DEVICE_HIERARCHY", "FLAT") ||
       !environmentIs("ZES_ENABLE_SYSMAN", "1"))
     GTEST_SKIP() << "Requires legacy FLAT Sysman";
@@ -307,24 +280,10 @@ TEST_P(urLevelZeroFreeMemoryTest, LegacyFlatTilesRejectUnscopedModules) {
   if (!SharedCard)
     GTEST_SKIP() << "No visible FLAT peer on the same physical card";
 
-  auto SysmanDevice = reinterpret_cast<zes_device_handle_t>(NativeDevice);
-  ASSERT_EQ(zesDeviceEnumMemoryModules(SysmanDevice, &Count, nullptr),
-            ZE_RESULT_SUCCESS);
-  if (!Count)
-    GTEST_SKIP() << "No Sysman modules";
-  std::vector<zes_mem_handle_t> Modules(Count);
-  ASSERT_EQ(zesDeviceEnumMemoryModules(SysmanDevice, &Count, Modules.data()),
-            ZE_RESULT_SUCCESS);
-  Modules.resize(Count);
-  for (auto Module : Modules) {
-    zes_mem_properties_t Properties{};
-    Properties.stype = ZES_STRUCTURE_TYPE_MEM_PROPERTIES;
-    ASSERT_EQ(zesMemoryGetProperties(Module, &Properties), ZE_RESULT_SUCCESS);
-    if (Properties.onSubdevice)
-      GTEST_SKIP() << "This driver supplies tile-scoped modules";
-  }
+  // An unscoped module does not track the allocations of the tile, so the
+  // query is unsupported unless the driver supplies tile-scoped modules.
   ASSERT_NO_FATAL_FAILURE(
-      checkQueries(device, UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION));
+      checkLegacyModules(device, NativeDevice, tileId(NativeDevice)));
 }
 
 TEST_P(urLevelZeroFreeMemoryTest, MaskedLegacyFlatRootIsUnsupported) {
@@ -334,13 +293,6 @@ TEST_P(urLevelZeroFreeMemoryTest, MaskedLegacyFlatRootIsUnsupported) {
     GTEST_SKIP() << "Requires the masked legacy FLAT invocation";
   if (HasCoreMemory)
     GTEST_SKIP() << "The core extension bypasses the Sysman fallback";
-
-  ze_device_properties_t Properties{};
-  Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
-  ASSERT_EQ(zeDeviceGetProperties(NativeDevice, &Properties),
-            ZE_RESULT_SUCCESS);
-  if (Properties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)
-    GTEST_SKIP() << "The native subdevice flag establishes tile ownership";
 
   uint32_t DeviceCount = 0;
   ASSERT_EQ(zeDeviceGet(NativeDriver, &DeviceCount, nullptr),
@@ -357,11 +309,32 @@ TEST_P(urLevelZeroFreeMemoryTest, MaskedLegacyFlatRootIsUnsupported) {
   if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
       Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION ||
       (Result == ZE_RESULT_SUCCESS && ModuleCount == 0))
-    GTEST_SKIP() << "No Sysman modules to exercise the ownership rejection";
+    GTEST_SKIP() << "No Sysman modules to exercise the rejection";
   ASSERT_EQ(Result, ZE_RESULT_SUCCESS);
 
+  // The mask can hide the peer tiles and renumbers the subdeviceId of a FLAT
+  // tile, so the modules of the tile cannot be identified.
   ASSERT_NO_FATAL_FAILURE(
       checkQueries(device, UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION));
+}
+
+TEST_P(urLevelZeroFreeMemoryTest, LegacyCombinedTileUsesOnlyTileModules) {
+  if (!environmentIs("ZE_FLAT_DEVICE_HIERARCHY", "COMBINED") ||
+      !environmentIs("ZES_ENABLE_SYSMAN", "1"))
+    GTEST_SKIP() << "Requires legacy COMBINED Sysman";
+  if (HasCoreMemory)
+    GTEST_SKIP() << "The core extension bypasses the Sysman fallback";
+
+  ze_device_properties_t Properties{};
+  Properties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+  ASSERT_EQ(zeDeviceGetProperties(NativeDevice, &Properties),
+            ZE_RESULT_SUCCESS);
+  if (!(Properties.flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE))
+    GTEST_SKIP() << "The device is not a tile of a card";
+  // A COMBINED tile is a UR root device, but its legacy Sysman handle exposes
+  // the modules of the whole card.
+  ASSERT_NO_FATAL_FAILURE(
+      checkLegacyModules(device, NativeDevice, Properties.subdeviceId));
 }
 
 TEST_P(urLevelZeroFreeMemoryTest, CompositePartitionedSubdevices) {
