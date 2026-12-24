@@ -360,20 +360,18 @@ public:
           std::vector<const RTDeviceBinaryImage *> AOTBinaries =
               ObjectBundleImpl.GetSYCLBINAOTBinaries(Dev);
 
-          // The AOT binaries need to be brought into executable state. They
-          // are considered unique, so they are placed directly into the unique
-          // images list.
+          // Create a set of AOT binaries for quick lookup.
+          const std::unordered_set<const RTDeviceBinaryImage *> AOTBinarySet(
+              AOTBinaries.begin(), AOTBinaries.end());
+
+          // The AOT binaries are considered unique, so they are placed directly
+          // into the unique images list.
           DevImages.reserve(AOTBinaries.size());
           for (const detail::RTDeviceBinaryImage *Image : AOTBinaries) {
-            device_image_plain &AOTDevImg =
-                DevImages.emplace_back(device_image_impl::create(
-                    Image, MContext, devices_range{Dev},
-                    bundle_state::executable,
-                    /*KernelIDs=*/nullptr, Managed<ur_program_handle_t>{},
-                    ImageOriginSYCLBIN));
-            DevImgPlainWithDeps AOTDevImgWithDeps{AOTDevImg};
-            ProgramManager::getInstance().bringSYCLDeviceImageToState(
-                AOTDevImgWithDeps, bundle_state::executable);
+            DevImages.emplace_back(device_image_impl::create(
+                Image, MContext, devices_range{Dev}, bundle_state::executable,
+                /*KernelIDs=*/nullptr, Managed<ur_program_handle_t>{},
+                ImageOriginSYCLBIN));
           }
 
           // Record all the AOT exported symbols and kernels.
@@ -395,21 +393,32 @@ public:
                 OfflineDeviceImageSet.end())
               continue;
 
+            // The same native binary is already in the list above (object
+            // bundles loaded from AOT-only SYCLBINs surface their native
+            // images as device images too).
+            if (AOTBinarySet.count(DevImg.get_bin_image_ref()))
+              continue;
+
             // If any of the exported symbols overlap with an AOT binary, skip
             // this image as fast-linking prioritizes AOT binaries.
             // This can happen if the same source files have been compiled to
             // both a usable AOT and JIT binary.
-            for (const sycl_device_binary_property &ESProp :
-                 DevImg.get_bin_image_ref()->getExportedSymbols())
-              if (AOTExportedSymbols.find(ESProp->Name) !=
-                  AOTExportedSymbols.end())
-                continue;
+            const auto ExportedSymbols =
+                DevImg.get_bin_image_ref()->getExportedSymbols();
+            if (std::any_of(ExportedSymbols.begin(), ExportedSymbols.end(),
+                            [&](sycl_device_binary_property ESProp) {
+                              return AOTExportedSymbols.count(ESProp->Name);
+                            }))
+              continue;
 
             // Same as above, but regarding kernels instead of exported symbols.
-            for (const sycl_device_binary_property &KNProp :
-                 DevImg.get_bin_image_ref()->getKernelNames())
-              if (AOTKernelNames.find(KNProp->Name) != AOTKernelNames.end())
-                continue;
+            const auto KernelNames =
+                DevImg.get_bin_image_ref()->getKernelNames();
+            if (std::any_of(KernelNames.begin(), KernelNames.end(),
+                            [&](sycl_device_binary_property KNProp) {
+                              return AOTKernelNames.count(KNProp->Name);
+                            }))
+              continue;
 
             DevImagesSet.insert(&DevImg);
           }
