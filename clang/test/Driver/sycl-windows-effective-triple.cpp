@@ -12,7 +12,7 @@
 // RUN:   --offload-new-driver -fsycl --no-offloadlib -fno-sycl-instrument-device-code -E -o %t.ii %s -### 2>&1 \
 // RUN:   | FileCheck -check-prefix CREATE %s
 // CREATE: llvm-offload-binary{{.*}} "-o" "{{.*}}.ii"
-// CREATE-SAME: "--image=file={{.*}}.ii,triple=spir64-unknown-unknown,arch=generic,kind=sycl"
+// CREATE-SAME: "--image=file={{.*}}.ii,triple=spir64-unknown-unknown,arch=generic,kind=sycl,compile-opts=-cl-uniform-work-group-size"
 // CREATE-SAME: "--image=file={{.*}}.ii,triple=x86_64-pc-windows-msvc19.29.30159,arch=generic,kind=host"
 
 // RUN: %clang --target=x86_64-pc-windows-msvc -fms-compatibility-version=19.29.30159 \

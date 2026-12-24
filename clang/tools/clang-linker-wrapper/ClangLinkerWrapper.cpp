@@ -1054,21 +1054,33 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   return *TempFileOrErr;
 }
 
+static void splitOclocOptions(StringRef Options,
+                              SmallVectorImpl<StringRef> &TopLevel,
+                              SmallVectorImpl<StringRef> &CompilerOptions) {
+  SmallVector<StringRef, 16> Tokens;
+  Options.split(Tokens, ' ', /*MaxSplit=*/-1, /*KeepEmpty=*/false);
+  bool InCompilerOptions = false;
+  for (StringRef Token : Tokens) {
+    if (Token == "-options") {
+      InCompilerOptions = true;
+      continue;
+    }
+    (InCompilerOptions ? CompilerOptions : TopLevel).push_back(Token);
+  }
+}
+
 /// Adds ocloc options required for SYCL AOT compilation step to \p CmdArgs.
 /// ocloc -options takes arguments in the form of '-options "-g
-/// -cl-opt-disable"' where each argument is separated with spaces. split
-/// function here returns a pair with everything before the separator
-/// ("-options") in the first member of the pair, and everything after the
-/// separator in the second part of the pair. The separator is not included in
-/// any of them.
+/// -cl-opt-disable"' where each argument is separated with spaces.
 /// \p BackendOptions is a string containing backend compilation options
 /// extracted from the device image (e.g. "-options -cl-opt-disable").
 /// \p AOTDeviceArgs are mapped tool options supplied via --device-linker=;
 /// each is an individual token appended to \p CmdArgs verbatim, preserving
-/// embedded spaces.
-// FIXME: This literal-substring split on "-options " is inherently fragile
-// (e.g. link-opts appended after a compile-opts "-options ..." blob get
-// silently absorbed into the -options value). The root issue is that
+/// embedded spaces, except that "-options <value>" pairs are merged into the
+/// single -options argument.
+// FIXME: Splitting the flat string on "-options" is inherently fragile
+// (e.g. top-level ocloc arguments placed after a user-supplied "-options ..."
+// group get silently absorbed into the -options value). The root issue is that
 // -Xsycl-target-backend/-Xsycl-target-linker require the driver and this
 // tool to parse and re-serialize ocloc's own option syntax. Consider
 // deprecating and removing -Xsycl-target-backend/-Xsycl-target-linker (and
@@ -1078,15 +1090,25 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
 // ocloc's option grammar.
 static void addOclocOptions(StringRef BackendOptions,
                             ArrayRef<std::string> AOTDeviceArgs,
-                            SmallVector<StringRef, 8> &CmdArgs) {
-  auto [BeforeOptions, AfterOptions] = BackendOptions.split("-options ");
-  BeforeOptions.split(CmdArgs, " ", /*MaxSplit=*/-1, /*KeepEmpty=*/false);
-  // Only add if not empty, an empty arg can lead to ocloc errors.
-  if (!AfterOptions.empty()) {
-    CmdArgs.push_back("-options");
-    CmdArgs.push_back(AfterOptions);
+                            SmallVector<StringRef, 8> &CmdArgs,
+                            StringSaver &Saver) {
+  SmallVector<StringRef, 16> CompilerOptions;
+  splitOclocOptions(BackendOptions, CmdArgs, CompilerOptions);
+  SmallVector<StringRef, 8> OtherDeviceArgs;
+  for (size_t I = 0; I < AOTDeviceArgs.size(); ++I) {
+    // Mapped CLI options are individual argv tokens, so "-options" is
+    // followed by exactly one value.
+    if (AOTDeviceArgs[I] == "-options" && I + 1 < AOTDeviceArgs.size()) {
+      CompilerOptions.push_back(AOTDeviceArgs[++I]);
+      continue;
+    }
+    OtherDeviceArgs.push_back(AOTDeviceArgs[I]);
   }
-  llvm::append_range(CmdArgs, AOTDeviceArgs);
+  if (!CompilerOptions.empty()) {
+    CmdArgs.push_back("-options");
+    CmdArgs.push_back(Saver.save(llvm::join(CompilerOptions, " ")));
+  }
+  llvm::append_range(CmdArgs, OtherDeviceArgs);
 }
 
 /// Run AOT compilation for Intel CPU.
@@ -1183,7 +1205,9 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
     CmdArgs.push_back("-device");
     CmdArgs.push_back(Arch);
   }
-  addOclocOptions(BackendOptions, AOTDeviceArgs, CmdArgs);
+  BumpPtrAllocator Alloc;
+  StringSaver Saver(Alloc);
+  addOclocOptions(BackendOptions, AOTDeviceArgs, CmdArgs, Saver);
   // Create a new file to write the translated file to.
   auto TempFileOrErr =
       createOutputFile(sys::path::filename(ExecutableName), "out");
@@ -2548,11 +2572,12 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // CompileLinkOptions holds image-embedded options as flat strings; mapped
   // CLI options live separately in AOTDeviceArgs and are appended without
   // re-splitting, preserving values with embedded spaces.
-  // FIXME: Concatenating compile-opts and link-opts into one flat string
-  // here means any "-options ..." wrapper already present in compile-opts
-  // (see SYCLToolChain::getSPIRVCompilationOptions) will swallow the
-  // appended link-opts into ocloc's -options value in addOclocOptions
-  // below. This is a symptom of -Xsycl-target-backend/-Xsycl-target-linker
+  // For ocloc, compile-opts and link-opts are split separately into top-level
+  // arguments and "-options" values so that an "-options ..." group in
+  // compile-opts (see SYCLToolChain::getSPIRVCompilationOptions) does not
+  // swallow the link-opts into ocloc's -options value in addOclocOptions
+  // below.
+  // FIXME: This is a symptom of -Xsycl-target-backend/-Xsycl-target-linker
   // requiring us to parse and re-serialize ocloc's option syntax; consider
   // deprecating and removing those options so backend/linker options can be
   // forwarded as opaque tokens without this kind of string surgery.
@@ -2562,7 +2587,17 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // options for this triple go into AOTDeviceArgs (token vector) or get
   // folded into CompileLinkOptions (flat string). Nothing enforces
   // agreement between the two.
-  if (Triple.isSPIRAOT()) {
+  if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen) {
+    SmallVector<StringRef, 16> TopLevel, CompilerOptions;
+    splitOclocOptions(CompileLinkOptions.first, TopLevel, CompilerOptions);
+    splitOclocOptions(CompileLinkOptions.second, TopLevel, CompilerOptions);
+    AOTOptions = llvm::join(TopLevel, " ");
+    if (!CompilerOptions.empty()) {
+      if (!AOTOptions.empty())
+        AOTOptions += ' ';
+      AOTOptions += "-options " + llvm::join(CompilerOptions, " ");
+    }
+  } else if (Triple.isSPIRAOT()) {
     AOTOptions = CompileLinkOptions.first;
     if (!CompileLinkOptions.second.empty()) {
       if (!AOTOptions.empty())
