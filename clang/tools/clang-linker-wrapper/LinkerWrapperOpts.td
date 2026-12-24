@@ -185,7 +185,8 @@ def sycl_compiler_rt_dir_EQ : Joined<["--", "-"],
 
 def sycl_libc_dir_EQ : Joined<["--", "-"],
   "sycl-libc-dir=">, Flags<[WrapperOnlyOption]>,
-  HelpText<"Location of libc.bc for SYCL SPIR/SPIR-V device code">;
+  HelpText<"Location of libc.bc and libm.bc for SYCL SPIR/SPIR-V device "
+           "code">;
 
 // Options that select the default SYCL device libraries linked into
 // SPIR/SPIR-V device code that was not linked with them at compile time.

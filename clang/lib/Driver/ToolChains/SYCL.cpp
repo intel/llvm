@@ -2003,7 +2003,9 @@ SYCLToolChain::getDeviceLibs(
 
   bool NoOffloadLib = !DriverArgs.hasFlag(options::OPT_offloadlib,
                                           options::OPT_no_offloadlib, true);
-  // Link device libc and libm for spirv64 target.
+  // Link device libc and libm for 64-bit SPIR/SPIR-V targets (spir64* and
+  // spirv64). Keep in sync with getDefaultSYCLDeviceLibNames in
+  // clang-linker-wrapper, which links them into old offloading model objects.
   if (getTriple().isSPIROrSPIRV() && getTriple().isArch64Bit() &&
       !NoOffloadLib) {
     std::optional<std::string> StdlibPath = getStdlibPath();
@@ -2019,7 +2021,8 @@ SYCLToolChain::getDeviceLibs(
       getDriver().Diag(diag::err_drv_no_sycl_device_lib) << LibName;
     }
 
-    // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc) for spirv64.
+    // Link compiler-rt builtins bitcode (libclang_rt.builtins.bc), which is
+    // built for spirv64 and also linked into spir64* device code.
     // The builtins are target infrastructure rather than SYCL runtime, so they
     // are only suppressed by --no-offloadlib.
     bool BuiltinsFound = false;
