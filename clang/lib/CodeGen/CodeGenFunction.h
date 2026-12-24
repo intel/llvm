@@ -3689,6 +3689,8 @@ public:
   void EmitStaticVarDecl(const VarDecl &D,
                          llvm::GlobalValue::LinkageTypes Linkage);
 
+  void EmitWorkGroupScopeVarDecl(const VarDecl &D);
+
   class ParamValue {
     union {
       Address Addr;
