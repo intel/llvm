@@ -161,3 +161,23 @@
 // CHECK_PARALLEL_JOBS-NOT: argument unused during compilation: '-fsycl-max-parallel-link-jobs=24'
 // CHECK_PARALLEL_JOBS: clang-linker-wrapper{{.*}} "--syclbin=executable"
 // CHECK_PARALLEL_JOBS-SAME: "--wrapper-jobs=24"
+
+/// SYCLBIN does not support IGCA targets yet, so an Intel GPU name, e.g.
+/// xe-pvc, or an IGCA target, e.g. igca_30r, in --offload-arch is an error. An
+/// old Intel GPU name, e.g. pvc, is an error in --offload-arch, and
+/// -fsycl-targets is suggested.
+// RUN: not %clangxx -fsyclbin=executable --offload-new-driver \
+// RUN:   --offload-arch=xe-mtl-u -ccc-install-dir %{clang_install_dir} \
+// RUN:   %s -### 2>&1 \
+// RUN: | FileCheck %s --check-prefix=CHECK_IGCA_GPU
+// CHECK_IGCA_GPU: error: invalid argument '--offload-arch=xe-mtl-u' not allowed with '-fsyclbin=executable'
+// RUN: not %clangxx -fsyclbin=input --offload-new-driver \
+// RUN:   --offload-arch=igca_30r -ccc-install-dir %{clang_install_dir} \
+// RUN:   %s -### 2>&1 \
+// RUN: | FileCheck %s --check-prefix=CHECK_IGCA_TARGET
+// CHECK_IGCA_TARGET: error: invalid argument '--offload-arch=igca_30r' not allowed with '-fsyclbin=input'
+// RUN: not %clangxx -fsyclbin=executable --offload-new-driver \
+// RUN:   --offload-arch=pvc -ccc-install-dir %{clang_install_dir} \
+// RUN:   %s -### 2>&1 \
+// RUN: | FileCheck %s --check-prefix=CHECK_OLD_NAME
+// CHECK_OLD_NAME: error: 'pvc' is not supported with '--offload-arch'; use '-fsycl-targets=intel_gpu_pvc' instead
