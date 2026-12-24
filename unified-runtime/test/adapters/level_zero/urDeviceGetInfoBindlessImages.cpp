@@ -17,6 +17,10 @@ struct urLevelZeroBindlessImagesInfoTest : uur::urDeviceTest {
   void SetUp() override {
     UUR_RETURN_ON_FATAL_FAILURE(uur::urDeviceTest::SetUp());
 
+    // The test binary may link its own (static) copy of the L0 loader, which
+    // must be initialized before making native L0 calls.
+    ASSERT_EQ(zeInit(ZE_INIT_FLAG_GPU_ONLY), ZE_RESULT_SUCCESS);
+
     ur_native_handle_t nativeDevice = 0;
     ASSERT_SUCCESS(urDeviceGetNativeHandle(device, &nativeDevice));
     auto zeDevice = reinterpret_cast<ze_device_handle_t>(nativeDevice);
