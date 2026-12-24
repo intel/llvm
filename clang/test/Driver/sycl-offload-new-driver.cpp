@@ -416,12 +416,12 @@
 
 /// '--offload-arch' with '-fsycl' needs no explicit '--offload-new-driver'
 /// when OpenMP in the same invocation already enables it implicitly.
-// RUN: %clangxx -### -fsycl --offload-arch=gfx900 -nogpulib \
+// RUN: %clangxx -### -fsycl --offload-arch=igca_30r \
 // RUN:          --no-offloadlib -fno-sycl-instrument-device-code \
-// RUN:          -fno-sycl-libspirv -fopenmp -fopenmp-targets=spir64 %s 2>&1 \
+// RUN:          -fopenmp -fopenmp-targets=spir64 %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT \
 // RUN:      --implicit-check-not=error: %s
-// CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT: llvm-offload-binary{{.*}} "--image={{.*}}triple=spir64-unknown-unknown,arch=gfx900,kind=sycl
+// CHK-OFFLOAD-ARCH-OPENMP-IMPLICIT: llvm-offload-binary{{.*}} "--image={{.*}}triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl
 
 /// -fsycl-max-parallel-link-jobs is passed to clang-linker-wrapper as
 /// --wrapper-jobs to compile split device modules in parallel.
@@ -432,7 +432,7 @@
 // RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s
 /// The same with an Intel GPU given by '--offload-arch', which implies
 /// '--offload-new-driver'.
-// RUN: %clangxx -### -fsycl -fsycl-max-parallel-link-jobs=4 --offload-arch=pvc \
+// RUN: %clangxx -### -fsycl -fsycl-max-parallel-link-jobs=4 --offload-arch=xe-pvc \
 // RUN:          -fsycl-device-code-split=per_kernel --no-offloadlib \
 // RUN:          -fno-sycl-instrument-device-code -fno-sycl-libspirv %s 2>&1 \
 // RUN:  | FileCheck -check-prefix CHK-PARALLEL-JOBS %s

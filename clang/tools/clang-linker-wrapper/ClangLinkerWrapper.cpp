@@ -21,6 +21,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
@@ -49,6 +50,7 @@
 #include "llvm/Remarks/HotnessThresholdParser.h"
 #include "llvm/SYCLLowerIR/SpecConstants.h"
 #include "llvm/SYCLPostLink/ModuleSplitter.h"
+#include "llvm/SYCLPostLink/PerTargetProperties.h"
 #include "llvm/SYCLPostLink/SYCLPostLink.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileOutputBuffer.h"
@@ -71,6 +73,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include <optional>
 
 #define COMPILE_OPTS "compile-opts"
@@ -138,6 +141,10 @@ static bool Verbose = false;
 
 /// Filename of the executable being created.
 static StringRef ExecutableName;
+
+/// The number of IGCA targets whose device images are combined into
+/// uber-modules, see createIGCAUberModules.
+static size_t NumIGCATargets = 0;
 
 /// Binary path for the CUDA installation.
 static std::string CudaBinaryPath;
@@ -640,6 +647,124 @@ fatbinary(ArrayRef<std::tuple<StringRef, StringRef, StringRef>> InputFiles,
 } // namespace amdgcn
 
 namespace sycl {
+
+/// Returns true if \p LinkerArgs is for an IGCA target, e.g. igca_30r.
+static bool isIGCATarget(const ArgList &LinkerArgs) {
+  return llvm::IntelGPU::parseIGCATarget(
+             LinkerArgs.getLastArgValue(OPT_arch_EQ))
+      .isValid();
+}
+
+/// Returns true if \p LinkerArgs is for an IGCA target with Intel GPUs in
+/// `--code`, which ocloc compiles ahead of time. The linker wrapper works this
+/// out once per device link and passes it to each step as IsIGCAAOT.
+static bool isIGCATargetAOT(const ArgList &LinkerArgs) {
+  return LinkerArgs.hasArg(OPT_code_EQ) && isIGCATarget(LinkerArgs);
+}
+
+/// Returns true if the bfloat16 device library of the IGCA target described by
+/// \p LinkerArgs, kept as SPIR-V, is linked into its device code instead of
+/// being kept as separate device images that the SYCL runtime selects from.
+/// That is the case if its device images are concatenated with those of other
+/// IGCA targets, because Level Zero cannot link an uber-module against the
+/// device library images. The library of an IGCA target compiled ahead of time
+/// is always linked in. See getIGCABfloat16LibToLink.
+static bool isIGCABfloat16LibLinked(const ArgList &LinkerArgs) {
+  return isIGCATarget(LinkerArgs) && !isIGCATargetAOT(LinkerArgs) &&
+         NumIGCATargets > 1;
+}
+
+/// Returns true if the SYCL device image is compiled ahead of time for an Intel
+/// CPU or GPU: for a SPIR AOT \p Triple, e.g. spir64_gen, or for an IGCA target
+/// with Intel GPUs (\p IsIGCAAOT).
+static bool needsAOTCompile(const llvm::Triple &Triple, bool IsIGCAAOT) {
+  return Triple.isSPIRAOT() || IsIGCAAOT;
+}
+
+/// Returns the name of the Intel GPU \p Code from --code without the "xe-" or
+/// "xe_" prefix, so that a numeric device name also matches, e.g.
+/// "xe_12.60.7" -> "pvc".
+static StringRef getIntelGPUName(StringRef Code) {
+  StringRef Name = llvm::IntelGPU::getArchName(llvm::IntelGPU::parseArch(Code));
+  return offloading::getSYCLOclocDeviceName(Name.empty() ? Code : Name);
+}
+
+/// Returns the Intel GPUs in --code as given, e.g. "xe-mtl-u", in order. A GPU
+/// given twice is listed once.
+static SmallSetVector<StringRef, 4> getIntelGPUsInCode(const ArgList &Args) {
+  SmallSetVector<StringRef, 4> GPUs;
+  for (const Arg *A : Args.filtered(OPT_code_EQ))
+    GPUs.insert(A->getValue());
+  return GPUs;
+}
+
+/// Returns the first Intel GPU in --code that this build does not know, e.g.
+/// "xe-foo", or an empty string if it knows all of them.
+static StringRef getUnknownIntelGPUInCode(const ArgList &Args) {
+  for (const Arg *A : Args.filtered(OPT_code_EQ))
+    if (llvm::IntelGPU::parseArch(A->getValue()) == llvm::IntelGPU::GK_NONE)
+      return A->getValue();
+  return {};
+}
+
+/// Returns the ocloc "-device" list for the Intel GPUs in --code, e.g.
+/// "mtl-u,mtl-h" for --code=xe-mtl-u --code=xe-mtl-h. A GPU given by two
+/// names, e.g. xe-pvc and xe_12.60.7, is listed once, by the first name, so
+/// ocloc compiles it once. The driver names its PVC options the same way.
+static std::string getOclocDeviceList(const ArgList &Args) {
+  SmallSet<llvm::IntelGPU::GPUKind, 4> Seen;
+  SmallVector<StringRef, 4> Names;
+  for (const Arg *A : Args.filtered(OPT_code_EQ))
+    if (Seen.insert(llvm::IntelGPU::parseArch(A->getValue())).second)
+      Names.push_back(offloading::getSYCLOclocDeviceName(A->getValue()));
+  return llvm::join(Names, ",");
+}
+
+/// Returns true if \p IsSupported is true for the name of every Intel GPU in
+/// --code, e.g. "pvc" for "xe-pvc" or "xe_12.60.7".
+static bool allIntelGPUsInCode(const ArgList &Args,
+                               function_ref<bool(StringRef)> IsSupported) {
+  return llvm::all_of(Args.filtered(OPT_code_EQ), [&](const Arg *A) {
+    return IsSupported(getIntelGPUName(A->getValue()));
+  });
+}
+
+/// Returns the bfloat16 device library that is linked into the device code of
+/// an IGCA target, if any. ocloc compiles an IGCA target with Intel GPUs
+/// (\p IsIGCAAOT), so it gets the native library if every GPU supports it and
+/// the fallback library otherwise. An IGCA target kept as SPIR-V gets the
+/// fallback library if isIGCABfloat16LibLinked, because its Intel GPUs are not
+/// known. No library is linked with --sycl-no-offloadlib, or if
+/// \p DefaultDeviceLibs already holds one, as for device code compiled with
+/// the old offloading model.
+/// TODO: Use the native library for an IGCA target kept as SPIR-V if all the
+/// Intel GPUs which support the IGCA target support it.
+static std::optional<std::string>
+getIGCABfloat16LibToLink(const ArgList &Args,
+                         ArrayRef<std::string> DefaultDeviceLibs,
+                         bool IsIGCAAOT) {
+  constexpr StringLiteral NativeBF16Lib = "libsycl-native-bfloat16.bc";
+  constexpr StringLiteral FallbackBF16Lib = "libsycl-fallback-bfloat16.bc";
+  StringRef DeviceLibDir =
+      Args.getLastArgValue(OPT_sycl_device_library_location_EQ);
+  if ((!IsIGCAAOT && !isIGCABfloat16LibLinked(Args)) || DeviceLibDir.empty() ||
+      Args.hasArg(OPT_sycl_no_offloadlib) ||
+      llvm::any_of(DefaultDeviceLibs, [&](StringRef Lib) {
+        StringRef Name = sys::path::filename(Lib);
+        return Name == NativeBF16Lib || Name == FallbackBF16Lib;
+      }))
+    return std::nullopt;
+
+  bool NativeBF16 =
+      IsIGCAAOT &&
+      allIntelGPUsInCode(Args, offloading::isSYCLOclocDeviceWithNativeBF16);
+  SmallString<128> BF16Lib(DeviceLibDir);
+  sys::path::append(BF16Lib, NativeBF16 ? NativeBF16Lib : FallbackBF16Lib);
+  if (!sys::fs::exists(BF16Lib))
+    return std::nullopt;
+  return std::string(BF16Lib);
+}
+
 /// This routine is used to convert SPIR-V input files into LLVM IR files.
 /// 'llvm-spirv -r' command is used for this purpose.
 /// If input is not a SPIR-V file, then the original file is returned.
@@ -677,6 +802,22 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
   return *TempFileOrErr;
 }
 
+/// Returns true if SYCL device code for \p Triple keeps native specialization
+/// constants. IGCA targets keep them, also with Intel GPUs, so only the triple
+/// is checked.
+static bool supportsNativeSpecConsts(const llvm::Triple &Triple) {
+  return !Triple.isNVPTX() && !Triple.isAMDGCN() && !Triple.isSPIRAOT() &&
+         !Triple.isNativeCPU();
+}
+
+/// Returns true if sycl-post-link reports the undefined symbols of the device
+/// code of \p Args as errors. With `--offload-arch` the device code is fully
+/// linked at this point, unless device image dependencies are allowed.
+static bool areSYCLUndefinedSymbolsErrors(const ArgList &Args) {
+  return isIGCATarget(Args) &&
+         !Args.hasArg(OPT_sycl_allow_device_image_dependencies);
+}
+
 /// \brief Creates and configures PostLinkSettings for SYCL post-link
 /// processing.
 ///
@@ -693,8 +834,7 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
 static sycl_post_link::PostLinkSettings
 getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   sycl_post_link::PostLinkSettings Settings;
-  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
-                              !Triple.isSPIRAOT() && !Triple.isNativeCPU());
+  bool SpecConstsSupported = supportsNativeSpecConsts(Triple);
   if (SpecConstsSupported)
     Settings.SpecConstMode = SpecConstantsPass::HandlingMode::native;
   else
@@ -745,7 +885,9 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   // off the undefined symbol check as -allow-device-image-dependencies does for
   // sycl-post-link.
 
-  Settings.UndefinedSymbols = SYCLUndefinedSymbols;
+  Settings.UndefinedSymbols = areSYCLUndefinedSymbolsErrors(Args)
+                                  ? module_split::UndefinedSymbolPolicy::Error
+                                  : SYCLUndefinedSymbols;
 
   return Settings;
 }
@@ -759,8 +901,7 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
                                SmallVector<StringRef, 8> &PostLinkArgs,
                                const llvm::Triple Triple) {
   const llvm::Triple HostTriple(Args.getLastArgValue(OPT_host_triple_EQ));
-  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
-                              !Triple.isSPIRAOT() && !Triple.isNativeCPU());
+  bool SpecConstsSupported = supportsNativeSpecConsts(Triple);
   if (SpecConstsSupported)
     PostLinkArgs.push_back("-spec-const=native");
   else
@@ -808,6 +949,9 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
                    OPT_no_sycl_add_default_spec_consts_image, false) &&
       IsAOT)
     PostLinkArgs.push_back("-generate-device-image-default-spec-consts");
+
+  if (areSYCLUndefinedSymbolsErrors(Args))
+    PostLinkArgs.push_back("-undefined-symbols=error");
 }
 
 /// Run sycl-post-link tool for SYCL offloading.
@@ -818,9 +962,11 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
 /// 'IsDevicePassedWithSyclTargetBackend' indicates whether the device
 /// architecture is already specified through -Xsycl-target-backend=spir64_gen
 /// "-device <arch>" format.
+/// 'IsIGCAAOT' is true for an IGCA target with Intel GPUs in --code.
 static Expected<std::vector<module_split::SplitModule>>
 runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
-                    bool IsDevicePassedWithSyclTargetBackend) {
+                    bool IsDevicePassedWithSyclTargetBackend, bool IsIGCAAOT,
+                    StringRef IGCASlicesFile) {
   Expected<std::string> SYCLPostLinkPath =
       findProgram("sycl-post-link", {getExecutableDir("sycl-post-link")});
   if (!SYCLPostLinkPath)
@@ -847,7 +993,8 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
   SmallVector<StringRef, 8> CmdArgs;
   CmdArgs.push_back(*SYCLPostLinkPath);
   Arg *SYCLDeviceLibLoc = Args.getLastArg(OPT_sycl_device_library_location_EQ);
-  if (SYCLDeviceLibLoc && !Triple.isSPIRAOT()) {
+  if (SYCLDeviceLibLoc && !needsAOTCompile(Triple, IsIGCAAOT) &&
+      !isIGCABfloat16LibLinked(Args)) {
     std::string SYCLDeviceLibLocParam = SYCLDeviceLibLoc->getValue();
     std::string BF16DeviceLibLoc =
         SYCLDeviceLibLocParam + "/libsycl-native-bfloat16.bc";
@@ -857,8 +1004,17 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
     }
   }
   getTripleBasedSYCLPostLinkOpts(Args, CmdArgs, Triple);
+  if (!IGCASlicesFile.empty())
+    CmdArgs.push_back(Args.MakeArgString("-igca-slices=" + IGCASlicesFile));
+  // sycl-post-link takes -undefined-symbols= once, so the one passed by
+  // getTripleBasedSYCLPostLinkOpts for undefined symbols reported as errors
+  // replaces those of the user, e.g. -undefined-symbols=ignore for
+  // -Wno-sycl-undefined-func-in-image.
+  bool UndefinedSymbolsAreErrors = areSYCLUndefinedSymbolsErrors(Args);
   for (const Arg *A : Args.filtered(OPT_sycl_post_link_arg_EQ))
-    CmdArgs.push_back(A->getValue());
+    if (!UndefinedSymbolsAreErrors ||
+        !StringRef(A->getValue()).starts_with("-undefined-symbols="))
+      CmdArgs.push_back(A->getValue());
   CmdArgs.push_back("-o");
   CmdArgs.push_back(Args.MakeArgString(OutputPathWithArch));
   for (auto &File : InputFiles)
@@ -892,12 +1048,20 @@ runSYCLPostLinkTool(ArrayRef<StringRef> InputFiles, const ArgList &Args,
 /// \returns The vector of split modules.
 static Expected<std::vector<module_split::SplitModule>>
 runSYCLPostLinkLibrary(ArrayRef<StringRef> InputFiles, const ArgList &Args,
-                       module_split::IRSplitMode SplitMode) {
+                       module_split::IRSplitMode SplitMode,
+                       StringRef IGCASlicesFile) {
   std::vector<module_split::SplitModule> SplitModules;
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
 
   sycl_post_link::PostLinkSettings Settings =
       getSYCLPostLinkSettings(Args, Triple);
+  if (!IGCASlicesFile.empty()) {
+    Expected<module_split::EntryPointSlices> SlicesOrErr =
+        module_split::readEntryPointSlices(IGCASlicesFile);
+    if (!SlicesOrErr)
+      return SlicesOrErr.takeError();
+    Settings.Slices = std::move(*SlicesOrErr);
+  }
 
   if (DryRun) {
     auto OutputFileOrErr = createOutputFile(
@@ -950,12 +1114,12 @@ runSYCLPostLinkLibrary(ArrayRef<StringRef> InputFiles, const ArgList &Args,
 }
 
 /// Add any llvm-spirv option that relies on a specific Triple in addition
-/// to user supplied options.
+/// to user supplied options. \p BFloat16 enables the bfloat16 extensions.
 /// NOTE: Any changes made here should be reflected in the similarly named
 /// function in clang/lib/Driver/ToolChains/Clang.cpp.
 static void
 getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
-                             const llvm::Triple Triple, StringRef Arch) {
+                             const llvm::Triple Triple, bool BFloat16) {
   bool IsCPU = Triple.isSPIR() &&
                Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64;
   TranslatorArgs.push_back("-spirv-debug-info-version=nonsemantic-shader-200");
@@ -1004,8 +1168,7 @@ getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
   // StringRefs stored in TranslatorArgs.
   static const std::string CRIExtArg =
       BaseExtArg + ",+SPV_KHR_bfloat16,+SPV_INTEL_16bit_atomics";
-  TranslatorArgs.push_back(
-      llvm::offloading::supportsBFloat16(Arch) ? CRIExtArg : BaseExtArg);
+  TranslatorArgs.push_back(BFloat16 ? CRIExtArg : BaseExtArg);
 }
 
 /// Run LLVM to SPIR-V translation.
@@ -1013,8 +1176,9 @@ getTripleBasedSPIRVTransOpts(SmallVector<StringRef, 8> &TranslatorArgs,
 /// 'Args' encompasses all arguments required for linking and wrapping device
 /// code and will be parsed to generate options required to be passed into the
 /// llvm-spirv tool.
-static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
-                                                     const ArgList &Args) {
+/// 'IsIGCAAOT' is true for an IGCA target with Intel GPUs in --code.
+static Expected<StringRef>
+runLLVMToSPIRVTranslation(StringRef File, const ArgList &Args, bool IsIGCAAOT) {
   Expected<std::string> LLVMToSPIRVPath =
       findProgram("llvm-spirv", {getExecutableDir("llvm-spirv")});
   if (!LLVMToSPIRVPath)
@@ -1024,7 +1188,14 @@ static Expected<StringRef> runLLVMToSPIRVTranslation(StringRef File,
   CmdArgs.push_back(*LLVMToSPIRVPath);
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
-  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, Arch);
+  // For an IGCA target, ocloc compiles for every Intel GPU in --code, e.g.
+  // xe-mtl-u. Turn on the bfloat16 SPIR-V extensions only if all of them
+  // support them. More GPUs get the native bfloat16 library in linkDevice(),
+  // as for spir64_gen.
+  bool BFloat16 = IsIGCAAOT
+                      ? allIntelGPUsInCode(Args, offloading::supportsBFloat16)
+                      : offloading::supportsBFloat16(Arch);
+  getTripleBasedSPIRVTransOpts(CmdArgs, Triple, BFloat16);
   // The driver resolves an Intel GPU --offload-arch to its IGCA target (e.g.
   // "igca_60r"). Pass it on so llvm-spirv can record the target architecture.
   // Keep in sync with SPIRVTranslator::ConstructJob in
@@ -1131,23 +1302,19 @@ runAOTCompileIntelCPU(StringRef InputFile, const ArgList &Args,
 /// host compile to force all device code images to be linked in, which
 /// may not happen for static archives with -fsycl-link.
 /// \p M The module.
-/// \p Args encompasses all arguments required for linking and wrapping device
-/// code.
-static void defineRegisterLibFuncs(Module &M, const ArgList &Args) {
-  // getLinkerArgs passes an empty arch for device images with no arch
-  // specified, but we need it to be "generic" for the areTargetsCompatible
-  // call.
-  StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
-  std::string Code = llvm::join(Args.getAllArgValues(OPT_code_EQ), ",");
-  OffloadFile::TargetID Target(Args.getLastArgValue(OPT_triple_EQ),
-                               Arch.empty() ? "generic" : Arch, Code);
+/// \p Targets The targets whose device images are wrapped in \p M.
+static void defineRegisterLibFuncs(Module &M,
+                                   ArrayRef<OffloadFile::TargetID> Targets) {
   // We need to keep track of the triple and arch because we may not use all
   // device images passed to the tool and we don't want to force unused objects
   // to be linked in. Define the symbols for every device image that can be
-  // linked into this target, using the same check as getDeviceInput.
+  // linked into one of the targets, using the same check as getDeviceInput.
   for (const auto &[Key, Names] : SYCLRegisterLibFuncMap) {
     const auto &[KeyTriple, KeyArch, KeyCode] = Key;
-    if (!object::areTargetsCompatible({KeyTriple, KeyArch, KeyCode}, Target))
+    if (llvm::none_of(Targets, [&](const OffloadFile::TargetID &Target) {
+          return object::areTargetsCompatible({KeyTriple, KeyArch, KeyCode},
+                                              Target);
+        }))
       continue;
     for (const std::string &Name : Names)
       offloading::defineSYCLRegisterLibFunc(M, Name);
@@ -1164,10 +1331,11 @@ static void defineRegisterLibFuncs(Module &M, const ArgList &Args) {
 /// \p AOTDeviceArgs are additional individual option tokens supplied on the
 /// clang-linker-wrapper command line, appended verbatim as separate argv
 /// entries (see addOclocOptions).
+/// \p IsIGCAAOT is true for an IGCA target with Intel GPUs in --code.
 static Expected<StringRef>
 runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
                       StringRef BackendOptions,
-                      ArrayRef<std::string> AOTDeviceArgs) {
+                      ArrayRef<std::string> AOTDeviceArgs, bool IsIGCAAOT) {
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   StringRef Arch(Args.getLastArgValue(OPT_arch_EQ));
   SmallVector<StringRef, 8> CmdArgs;
@@ -1179,10 +1347,17 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
   // The next line prevents ocloc from modifying the image name
   CmdArgs.push_back("-output_no_suffix");
   CmdArgs.push_back("-spirv_input");
-  if (!Arch.empty()) {
+  // An IGCA target, e.g. igca_30r, is compiled for its Intel GPUs in --code,
+  // e.g. xe-mtl-u. A spir64_gen image is compiled for --arch, e.g. pvc.
+  std::string DeviceList = IsIGCAAOT ? getOclocDeviceList(Args) : Arch.str();
+  if (!DeviceList.empty()) {
     CmdArgs.push_back("-device");
-    CmdArgs.push_back(Arch);
+    CmdArgs.push_back(DeviceList);
   }
+  // With --no-embed-virtual-arch, an IGCA target keeps only the code compiled
+  // ahead of time, so ocloc drops the SPIR-V.
+  if (IsIGCAAOT && Args.hasArg(OPT_no_embed_virtual_arch))
+    CmdArgs.push_back("-exclude_ir");
   addOclocOptions(BackendOptions, AOTDeviceArgs, CmdArgs);
   // Create a new file to write the translated file to.
   auto TempFileOrErr =
@@ -1205,19 +1380,19 @@ runAOTCompileIntelGPU(StringRef InputFile, const ArgList &Args,
 /// \p BackendOptions is a string containing backend compilation options
 /// extracted from the device image. For example, "-options -cl-opt-disable".
 /// \p AOTDeviceArgs are mapped tool options supplied via --device-linker=.
+/// \p IsIGCAAOT is true for an IGCA target with Intel GPUs in --code.
 static Expected<StringRef> runAOTCompile(StringRef InputFile,
                                          const ArgList &Args,
                                          StringRef BackendOptions,
-                                         ArrayRef<std::string> AOTDeviceArgs) {
+                                         ArrayRef<std::string> AOTDeviceArgs,
+                                         bool IsIGCAAOT) {
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
-  if (Triple.isSPIRAOT()) {
-    if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen)
-      return runAOTCompileIntelGPU(InputFile, Args, BackendOptions,
-                                   AOTDeviceArgs);
-    if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
-      return runAOTCompileIntelCPU(InputFile, Args, BackendOptions,
-                                   AOTDeviceArgs);
-  }
+  if (IsIGCAAOT || Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen)
+    return runAOTCompileIntelGPU(InputFile, Args, BackendOptions, AOTDeviceArgs,
+                                 IsIGCAAOT);
+  if (Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64)
+    return runAOTCompileIntelCPU(InputFile, Args, BackendOptions,
+                                 AOTDeviceArgs);
   return createStringError(inconvertibleErrorCode(),
                            "Unsupported SYCL Triple and Arch");
 }
@@ -1316,13 +1491,14 @@ createSYCLImages(ArrayRef<module_split::SplitModule> SplitModules,
 /// triple \p Target, in one LLVM IR module as constant data. If
 /// \p IsEmbeddedIR is true, the images are LLVM IR to be compiled at runtime.
 /// \p Args provides the global options, such as image compression and the
-/// host triple.
+/// host triple. \p RegisterLibTargets are the targets whose device images are
+/// wrapped; if empty, the target is taken from \p Args.
 ///
 /// \returns A path to the LLVM Module that contains wrapped images.
-Expected<StringRef>
-wrapSYCLBinariesFromFile(ArrayRef<module_split::SplitModule> SplitModules,
-                         const ArgList &Args, bool IsEmbeddedIR,
-                         const llvm::Triple &Target) {
+Expected<StringRef> wrapSYCLBinariesFromFile(
+    ArrayRef<module_split::SplitModule> SplitModules, const ArgList &Args,
+    bool IsEmbeddedIR, const llvm::Triple &Target,
+    ArrayRef<OffloadFile::TargetID> RegisterLibTargets = {}) {
   auto OutputFileOrErr = createOutputFile(
       sys::path::filename(ExecutableName) + ".sycl.image.wrapper", "bc");
   if (!OutputFileOrErr)
@@ -1358,7 +1534,18 @@ wrapSYCLBinariesFromFile(ArrayRef<module_split::SplitModule> SplitModules,
   M.setTargetTriple(Triple(
       Args.getLastArgValue(OPT_host_triple_EQ, sys::getDefaultTargetTriple())));
 
-  defineRegisterLibFuncs(M, Args);
+  if (RegisterLibTargets.empty()) {
+    // getLinkerArgs passes an empty arch for device images with no arch
+    // specified, but we need it to be "generic" for the areTargetsCompatible
+    // call.
+    StringRef Arch = Args.getLastArgValue(OPT_arch_EQ);
+    std::string Code = llvm::join(Args.getAllArgValues(OPT_code_EQ), ",");
+    defineRegisterLibFuncs(
+        M, OffloadFile::TargetID(Args.getLastArgValue(OPT_triple_EQ),
+                                 Arch.empty() ? "generic" : Arch, Code));
+  } else {
+    defineRegisterLibFuncs(M, RegisterLibTargets);
+  }
 
   if (Error E = offloading::wrapSYCLBinaries(M, Images,
                                              offloading::SYCLWrappingOptions()))
@@ -1919,7 +2106,8 @@ findDefaultSYCLDeviceLibs(const llvm::Triple &Triple, const ArgList &Args,
 ///
 /// SPIR/SPIRV device libraries are linked at compile time using
 /// -mlink-builtin-bitcode. This function now primarily handles device library
-/// linking for non-SPIR targets (NVPTX, AMD) at link time.
+/// linking for non-SPIR targets (NVPTX, AMD) at link time, and the bfloat16
+/// library for an IGCA target with Intel GPUs, whose GPUs are known only here.
 ///
 /// The legacy -sycl-device-libraries option (fat objects) has been removed.
 /// Use --bitcode-library=<triple>=<path> for device libraries instead.
@@ -1927,10 +2115,12 @@ findDefaultSYCLDeviceLibs(const llvm::Triple &Triple, const ArgList &Args,
 /// \param InputFiles List of LLVM IR device input files to link
 /// \param Args Command line arguments for linking and wrapping device code
 /// \param DefaultDeviceLibs Default device libraries to link in addition
+/// \param IsIGCAAOT True for an IGCA target with Intel GPUs in --code
 /// \return Path to the final linked device file
 static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
                                       const ArgList &Args,
-                                      ArrayRef<std::string> DefaultDeviceLibs) {
+                                      ArrayRef<std::string> DefaultDeviceLibs,
+                                      bool IsIGCAAOT) {
   // Non-RDC callers process one user module at a time. Only skip the user
   // module link; device-library resolution below is needed in both modes.
   assert((!Args.hasArg(OPT_no_sycl_rdc) || InputFiles.size() == 1) &&
@@ -1967,6 +2157,10 @@ static Expected<StringRef> linkDevice(ArrayRef<StringRef> InputFiles,
   }
 
   llvm::append_range(DeviceLibFiles, DefaultDeviceLibs);
+
+  if (std::optional<std::string> BF16Lib =
+          getIGCABfloat16LibToLink(Args, DefaultDeviceLibs, IsIGCAAOT))
+    DeviceLibFiles.push_back(std::move(*BF16Lib));
 
   // No device library files provided, second device linking step not required.
   if (DeviceLibFiles.empty())
@@ -2343,11 +2537,11 @@ namespace sycl {
 
 /// For NVPTX, AMDGCN, NativeCPU invokes clang backend.
 /// For spir[v]{32,64} performs SPIRV translation (JIT case) + possible AOT
-/// compilation (Intel CPU/GPU).
-Expected<StringRef>
-invokeBackendForSYCLDevice(StringRef InputFile, const ArgList &Args,
-                           StringRef SYCLBackendOptions,
-                           ArrayRef<std::string> AOTDeviceArgs) {
+/// compilation (Intel CPU/GPU). \p IsIGCAAOT is true for an IGCA target with
+/// Intel GPUs in --code.
+Expected<StringRef> invokeBackendForSYCLDevice(
+    StringRef InputFile, const ArgList &Args, StringRef SYCLBackendOptions,
+    ArrayRef<std::string> AOTDeviceArgs, bool IsIGCAAOT) {
   const llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   switch (Triple.getArch()) {
   case Triple::nvptx:
@@ -2367,21 +2561,14 @@ invokeBackendForSYCLDevice(StringRef InputFile, const ArgList &Args,
           "SYCL device compilation is not supported for the target: {0}",
           Triple.str()));
     Expected<StringRef> SPVFile =
-        sycl::runLLVMToSPIRVTranslation(InputFile, Args);
+        sycl::runLLVMToSPIRVTranslation(InputFile, Args, IsIGCAAOT);
     if (!SPVFile)
       return SPVFile.takeError();
     // TODO(NOM6): Add AOT support for other targets
-    bool NeedAOTCompile =
-        (Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
-         Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64);
-    Expected<StringRef> AOTFile =
-        (NeedAOTCompile)
-            ? sycl::runAOTCompile(*SPVFile, Args, SYCLBackendOptions,
-                                  AOTDeviceArgs)
-            : *SPVFile;
-    if (!AOTFile)
-      return AOTFile.takeError();
-    return NeedAOTCompile ? *AOTFile : *SPVFile;
+    if (!sycl::needsAOTCompile(Triple, IsIGCAAOT))
+      return *SPVFile;
+    return sycl::runAOTCompile(*SPVFile, Args, SYCLBackendOptions,
+                               AOTDeviceArgs, IsIGCAAOT);
   }
   default:
     if (Triple.getArchName().empty())
@@ -2393,13 +2580,15 @@ invokeBackendForSYCLDevice(StringRef InputFile, const ArgList &Args,
   }
 }
 
-Expected<StringRef>
-compileDeviceAndBundle(StringRef ModuleFilePath, const ArgList &LinkerArgs,
-                       const llvm::Triple &Triple,
-                       StringRef AdditionalCompileOptions,
-                       ArrayRef<std::string> AOTDeviceArgs) {
+Expected<StringRef> compileDeviceAndBundle(StringRef ModuleFilePath,
+                                           const ArgList &LinkerArgs,
+                                           const llvm::Triple &Triple,
+                                           StringRef AdditionalCompileOptions,
+                                           ArrayRef<std::string> AOTDeviceArgs,
+                                           bool IsIGCAAOT) {
   Expected<StringRef> OutputOrErr = invokeBackendForSYCLDevice(
-      ModuleFilePath, LinkerArgs, AdditionalCompileOptions, AOTDeviceArgs);
+      ModuleFilePath, LinkerArgs, AdditionalCompileOptions, AOTDeviceArgs,
+      IsIGCAAOT);
   if (!OutputOrErr)
     return OutputOrErr.takeError();
 
@@ -2424,10 +2613,13 @@ compileDeviceAndBundle(StringRef ModuleFilePath, const ArgList &LinkerArgs,
 /// * Set Compile/Link options to the output Modules.
 /// * Invokes device backend compilation + bundling.
 ///
-/// \p Triple, \p BackendOptions and \p IsDevicePassedWithSyclTargetBackend
-/// are derived from \p CompileLinkOptions/\p AOTDeviceArgs once per triple by
-/// the caller (they are identical across every module for a given triple),
-/// rather than being recomputed here on each call.
+/// \p Triple, \p BackendOptions, \p IsDevicePassedWithSyclTargetBackend and
+/// \p IsIGCAAOT are derived from \p CompileLinkOptions/\p AOTDeviceArgs once
+/// per triple by the caller (they are identical across every module for a given
+/// triple), rather than being recomputed here on each call.
+///
+/// \p IGCASlicesFile, if not empty, holds the slices of the entry points of
+/// IGCA targets, which sycl-post-link puts into different device images.
 ///
 /// \returns The list of the processed Modules.
 Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
@@ -2435,15 +2627,17 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     const llvm::Triple &Triple,
     const std::pair<std::string, std::string> &CompileLinkOptions,
     ArrayRef<std::string> AOTDeviceArgs, StringRef BackendOptions,
-    bool IsDevicePassedWithSyclTargetBackend,
-    function_ref<void(StringRef)> WrappedOutputCallback) {
+    bool IsDevicePassedWithSyclTargetBackend, bool IsIGCAAOT,
+    function_ref<void(StringRef)> WrappedOutputCallback,
+    StringRef IGCASlicesFile) {
   SmallVector<StringRef> InputFilesSYCL = {ModuleFilePath};
   Expected<std::vector<module_split::SplitModule>> SplitModulesOrErr =
       UseSYCLPostLinkTool
           ? sycl::runSYCLPostLinkTool(InputFilesSYCL, LinkerArgs,
-                                      IsDevicePassedWithSyclTargetBackend)
+                                      IsDevicePassedWithSyclTargetBackend,
+                                      IsIGCAAOT, IGCASlicesFile)
           : sycl::runSYCLPostLinkLibrary(InputFilesSYCL, LinkerArgs,
-                                         *SYCLModuleSplitMode);
+                                         *SYCLModuleSplitMode, IGCASlicesFile);
   if (!SplitModulesOrErr)
     return SplitModulesOrErr.takeError();
 
@@ -2478,7 +2672,7 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
   // TODO: We allow non-SPIR targets through this path, this logic matches what
   // we do for the old offload model, it is somewhat strange but at least one
   // test relies on this behavior: kernel-bundle-merge-options.cpp on NVPTX.
-  bool IsJIT = Triple.getSubArch() == llvm::Triple::NoSubArch;
+  bool IsJIT = Triple.getSubArch() == llvm::Triple::NoSubArch && !IsIGCAAOT;
   if (IsJIT)
     std::for_each(SplitModules.begin(), SplitModules.end(),
                   [&CompileLinkOptions](module_split::SplitModule &M) {
@@ -2488,9 +2682,9 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
 
   SmallVector<StringRef> Outputs(SplitModules.size());
   auto CompileModule = [&](size_t I) -> Error {
-    Expected<StringRef> OutputOrErr =
-        compileDeviceAndBundle(SplitModules[I].ModuleFilePath, LinkerArgs,
-                               Triple, BackendOptions, AOTDeviceArgs);
+    Expected<StringRef> OutputOrErr = compileDeviceAndBundle(
+        SplitModules[I].ModuleFilePath, LinkerArgs, Triple, BackendOptions,
+        AOTDeviceArgs, IsIGCAAOT);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
 
@@ -2525,23 +2719,312 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
   return std::move(SplitModules);
 }
 
-/// Run SYCL offloading pipeline for the given \p InputModules.
-/// Here steps consists of:
-/// * Link all input Modules.
-/// * PostLink process of the linked Module.
-///
-/// \p WrappedOutputCallback allows to save output modules early for
-/// -fsycl-embed-ir case.
-///
-/// \returns A list of split modules.
-Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
-    ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
-    const std::pair<std::string, std::string> &CompileLinkOptions,
-    ArrayRef<std::string> AOTDeviceArgs,
-    function_ref<void(StringRef)> WrappedOutputCallback,
-    bool NeedsDeviceLibResolution) {
-  const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
+/// The device code of one IGCA target.
+struct IGCATarget {
+  std::string Arch;
+  /// The Intel GPUs to compile the target for ahead of time, joined with
+  /// commas. It is empty if the target is kept as SPIR-V.
+  std::string Code;
+  llvm::Triple Triple;
+  /// The device inputs of the target.
+  ArrayRef<OffloadFile> Input;
+  std::pair<std::string, std::string> CompileLinkOptions;
+  std::vector<std::string> AOTDeviceArgs;
+  /// True if the target has Intel GPUs in --code, see isIGCATargetAOT.
+  bool IsIGCAAOT = false;
+  bool EmitOnlyKernelsAsEntryPoints = false;
+  /// The linked modules of the target and the entry points defined by each of
+  /// them.
+  std::vector<StringRef> LinkedModules;
+  std::vector<std::vector<std::string>> EntryPoints;
+};
 
+/// A slice of the device code: the entry points which are defined by exactly
+/// the same set of IGCA targets. The device images of the targets of a slice
+/// define the same entry points, so they can be combined into uber-modules.
+struct IGCASlice {
+  /// Indices of the IGCA targets defining the entry points, in increasing
+  /// order.
+  SmallVector<size_t> Targets;
+  std::vector<StringRef> EntryPoints;
+  /// For every IGCA target in Targets, the device images which define the
+  /// entry points of the slice.
+  std::vector<std::vector<module_split::SplitModule>> Images;
+};
+
+/// The slices of the device code of all IGCA targets.
+struct IGCASlices {
+  std::vector<IGCASlice> Slices;
+  /// Maps each entry point to the index of its slice.
+  module_split::EntryPointSlices SliceOf;
+  /// For every IGCA target, the device images which define no entry points,
+  /// e.g. the fallback and native bfloat16 device libraries.
+  std::vector<std::vector<module_split::SplitModule>> ImagesWithoutEntryPoints;
+};
+
+/// \returns The names of the entry points defined by the module in \p File.
+static Expected<std::vector<std::string>>
+collectEntryPoints(StringRef File, bool EmitOnlyKernelsAsEntryPoints) {
+  // The linked modules don't exist in a dry run, so nothing is known about
+  // their entry points.
+  if (DryRun)
+    return std::vector<std::string>();
+
+  // Only the function declarations are needed, so the bodies are not loaded.
+  LLVMContext Context;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = getLazyIRFileModule(File, Err, Context);
+  if (!M)
+    return createStringError("failed to load module '" + File +
+                             "': " + Err.getMessage());
+
+  std::vector<std::string> EntryPoints;
+  for (const Function &F : *M)
+    if (module_split::isEntryPoint(F, EmitOnlyKernelsAsEntryPoints))
+      EntryPoints.push_back(F.getName().str());
+  return EntryPoints;
+}
+
+/// Groups the entry points of all IGCA targets in \p Targets into slices, such
+/// that every IGCA target of a slice defines all the entry points
+/// of the slice. There is exactly one slice when all the IGCA targets define
+/// the same entry points. The images of the slices are assigned by
+/// assignIGCASliceImages.
+static IGCASlices computeIGCASlices(ArrayRef<IGCATarget> Targets) {
+  IGCASlices Result;
+  Result.ImagesWithoutEntryPoints.resize(Targets.size());
+
+  // The entry points are unknown in a dry run, so all the device code forms a
+  // single slice.
+  if (DryRun) {
+    IGCASlice &Slice = Result.Slices.emplace_back();
+    Slice.Targets = llvm::to_vector(llvm::seq<size_t>(0, Targets.size()));
+    Slice.Images.resize(Targets.size());
+    return Result;
+  }
+
+  // Find the IGCA targets which define each entry point. The targets are
+  // visited in order, so the indices are sorted.
+  StringMap<SmallVector<size_t>> DefiningTargets;
+  for (auto [I, Target] : llvm::enumerate(Targets))
+    for (const std::vector<std::string> &EntryPoints : Target.EntryPoints)
+      for (const std::string &Name : EntryPoints) {
+        SmallVector<size_t> &Indices = DefiningTargets[Name];
+        if (Indices.empty() || Indices.back() != I)
+          Indices.push_back(I);
+      }
+
+  // Sort the entry points by the IGCA targets which define them, then scan
+  // them: a new slice begins whenever the targets change.
+  SmallVector<std::pair<ArrayRef<size_t>, StringRef>> Entries;
+  for (const auto &Entry : DefiningTargets)
+    Entries.emplace_back(Entry.second, Entry.first());
+  llvm::sort(Entries);
+
+  for (auto [Indices, Name] : Entries) {
+    if (Result.Slices.empty() ||
+        ArrayRef(Result.Slices.back().Targets) != Indices)
+      Result.Slices.push_back({SmallVector<size_t>(Indices), {}, {}});
+    Result.Slices.back().EntryPoints.push_back(Name);
+    Result.SliceOf[Name] = Result.Slices.size() - 1;
+  }
+  for (IGCASlice &Slice : Result.Slices)
+    Slice.Images.resize(Slice.Targets.size());
+  return Result;
+}
+
+/// Assigns the device images \p Images of the IGCA target \p TargetIndex to
+/// the slices in \p Slices which their entry points belong to. sycl-post-link
+/// puts the entry points of different slices into different images. The
+/// images are visited in order, so the images of every slice are in the same
+/// order for all of its IGCA targets.
+static Error
+assignIGCASliceImages(std::vector<module_split::SplitModule> Images,
+                      size_t TargetIndex, IGCASlices &Slices) {
+  for (module_split::SplitModule &Image : Images) {
+    // The entry points are unknown in a dry run, so there is a single slice.
+    size_t SliceIndex = 0;
+    if (!DryRun) {
+      // An image without entry points belongs to no slice, see
+      // addIGCASliceOfImagesWithoutEntryPoints.
+      if (Image.Symbols.empty()) {
+        Slices.ImagesWithoutEntryPoints[TargetIndex].push_back(
+            std::move(Image));
+        continue;
+      }
+      StringRef Symbol = StringRef(Image.Symbols).split('\n').first;
+      auto It = Slices.SliceOf.find(Symbol);
+      if (It == Slices.SliceOf.end())
+        return createStringError("entry point '" + Symbol +
+                                 "' of an IGCA target belongs to no slice");
+      SliceIndex = It->second;
+    }
+
+    IGCASlice &Slice = Slices.Slices[SliceIndex];
+    auto Position = llvm::find(Slice.Targets, TargetIndex);
+    assert(Position != Slice.Targets.end() &&
+           "the IGCA target does not define the entry points of the slice");
+    Slice.Images[Position - Slice.Targets.begin()].push_back(std::move(Image));
+  }
+  return Error::success();
+}
+
+/// Adds a slice to \p Slices for the device images which define no entry
+/// points. The slice holds the IGCA targets with such images, and their images
+/// at the same position are combined into an uber-module.
+static void addIGCASliceOfImagesWithoutEntryPoints(IGCASlices &Slices) {
+  IGCASlice Slice;
+  for (auto [I, Images] : llvm::enumerate(Slices.ImagesWithoutEntryPoints)) {
+    if (Images.empty())
+      continue;
+    Slice.Targets.push_back(I);
+    Slice.Images.push_back(std::move(Images));
+  }
+  if (!Slice.Targets.empty())
+    Slices.Slices.push_back(std::move(Slice));
+}
+
+/// Returns true if \p A and \p B hold the same property sets with the same
+/// properties, regardless of their order.
+static bool haveSameProperties(const util::PropertySetRegistry &A,
+                               const util::PropertySetRegistry &B) {
+  const util::PropertySetRegistry::MapTy &SetsA = A.getPropSets();
+  const util::PropertySetRegistry::MapTy &SetsB = B.getPropSets();
+  if (SetsA.size() != SetsB.size())
+    return false;
+  for (const auto &[SetName, SetA] : SetsA) {
+    auto SetBIt = SetsB.find(SetName);
+    if (SetBIt == SetsB.end() || SetA.size() != SetBIt->second.size())
+      return false;
+    for (const auto &[Key, Value] : SetA) {
+      auto ValueBIt = SetBIt->second.find(Key);
+      if (ValueBIt == SetBIt->second.end() || ValueBIt->second != Value)
+        return false;
+    }
+  }
+  return true;
+}
+
+/// Gives \p UberModule, which concatenates the device images at position \p I
+/// of the IGCA targets of \p Slice, the properties of the images, folded with
+/// sycl_post_link::foldPerTargetProperties: a property that every image has
+/// with the same value keeps its set, because the runtime reads it from there,
+/// and the other properties go into the property sets of the IGCA target of
+/// their image. Level Zero selects the sub-module for the device, so the
+/// uber-module has no compile or link options of its own. The image of the
+/// first IGCA target is \p UberModule itself.
+///
+/// IGCA targets with the same arch but different Intel GPUs share the property
+/// sets, so their images must have the same properties.
+static Error setIGCAUberModuleMetadata(ArrayRef<IGCATarget> Targets,
+                                       IGCASlice &Slice, size_t I,
+                                       module_split::SplitModule &UberModule) {
+  // The first image of every arch, with the properties of its IGCA target.
+  SmallVector<sycl_post_link::PerTargetPropertySets> PropsPerTarget;
+  for (auto [Position, TargetIndex] : llvm::enumerate(Slice.Targets)) {
+    module_split::SplitModule &Image =
+        Position == 0 ? UberModule : Slice.Images[Position][I];
+    StringRef Arch = Targets[TargetIndex].Arch;
+    auto *It = llvm::find_if(PropsPerTarget,
+                             [&](const auto &P) { return P.Target == Arch; });
+    if (It == PropsPerTarget.end())
+      PropsPerTarget.push_back({Arch, &Image.Properties});
+    else if (!haveSameProperties(*It->Props, Image.Properties))
+      return createStringError("device images of IGCA target '" + Arch +
+                               "' with different properties cannot be "
+                               "combined into an uber-module");
+  }
+
+  UberModule.Properties =
+      sycl_post_link::foldPerTargetProperties(PropsPerTarget);
+  UberModule.CompileOptions.clear();
+  UberModule.LinkOptions.clear();
+  return Error::success();
+}
+
+/// Combines the device images of the slices in \p Slices into uber-modules.
+/// The IGCA targets of a slice compile the same entry points, so their images
+/// correspond one to one and the images at the same position are concatenated
+/// via `ocloc concat`. The archs of the IGCA targets of every uber-module,
+/// joined with commas in the order of \p Targets, are added to
+/// \p UberModuleArchs.
+///
+/// \returns The list of uber-modules.
+static Expected<std::vector<module_split::SplitModule>>
+createIGCAUberModules(ArrayRef<IGCATarget> Targets,
+                      MutableArrayRef<IGCASlice> Slices, const ArgList &Args,
+                      std::vector<std::string> &UberModuleArchs) {
+  std::vector<module_split::SplitModule> UberModules;
+  for (IGCASlice &Slice : Slices) {
+    // The post-link processing splits the modules of all IGCA targets of a
+    // slice in the same way, unless they differ in more than their target.
+    std::vector<module_split::SplitModule> &FirstImages = Slice.Images.front();
+    for (ArrayRef<module_split::SplitModule> Images : drop_begin(Slice.Images))
+      if (Images.size() != FirstImages.size() ||
+          llvm::any_of(llvm::zip_equal(Images, FirstImages), [](auto Pair) {
+            return std::get<0>(Pair).Symbols != std::get<1>(Pair).Symbols;
+          }))
+        return createStringError(
+            "device images of IGCA targets do not define the same kernels");
+
+    // IGCA targets with the same arch but different Intel GPUs give the arch
+    // once.
+    SmallVector<StringRef> Archs;
+    for (size_t TargetIndex : Slice.Targets)
+      if (Archs.empty() || Archs.back() != Targets[TargetIndex].Arch)
+        Archs.push_back(Targets[TargetIndex].Arch);
+    std::string SliceArchs = llvm::join(Archs, ",");
+
+    for (size_t I = 0, E = FirstImages.size(); I != E; ++I) {
+      module_split::SplitModule &UberModule =
+          UberModules.emplace_back(std::move(FirstImages[I]));
+      UberModuleArchs.push_back(SliceArchs);
+      if (Slice.Images.size() == 1)
+        continue;
+
+      if (Error Err = setIGCAUberModuleMetadata(Targets, Slice, I, UberModule))
+        return std::move(Err);
+
+      Expected<std::string> OclocPath = findOcloc(Args);
+      if (!OclocPath)
+        return OclocPath.takeError();
+      auto OutputFileOrErr = createOutputFile(
+          sys::path::filename(ExecutableName) + ".sycl.uber", "bin");
+      if (!OutputFileOrErr)
+        return OutputFileOrErr.takeError();
+
+      SmallVector<StringRef, 8> CmdArgs = {*OclocPath, "concat",
+                                           UberModule.ModuleFilePath};
+      for (ArrayRef<module_split::SplitModule> Images :
+           drop_begin(Slice.Images))
+        CmdArgs.push_back(Images[I].ModuleFilePath);
+      CmdArgs.push_back("-out");
+      CmdArgs.push_back(*OutputFileOrErr);
+      if (Error Err = executeCommands(*OclocPath, CmdArgs))
+        return std::move(Err);
+      UberModule.ModuleFilePath = *OutputFileOrErr;
+    }
+  }
+  return std::move(UberModules);
+}
+
+/// The backend options of the device code of a SYCL target.
+struct SYCLBackendOptions {
+  /// The options passed to the device backend compiler.
+  std::string Options;
+  /// Whether the user gave "-device <arch>" via -Xsycl-target-backend.
+  bool IsDevicePassedWithSyclTargetBackend = false;
+  /// The value of that "-device" option, if any.
+  std::string OclocDevices;
+};
+
+/// Returns the backend options of the \p Triple device code, from the
+/// image-embedded \p CompileLinkOptions and the CLI \p AOTDeviceArgs.
+/// \p IsIGCAAOT is true for an IGCA target with Intel GPUs in --code.
+static Expected<SYCLBackendOptions> getSYCLBackendOptions(
+    const ArgList &LinkerArgs, const llvm::Triple &Triple,
+    const std::pair<std::string, std::string> &CompileLinkOptions,
+    ArrayRef<std::string> AOTDeviceArgs, bool IsIGCAAOT) {
   // AOT tools (ocloc/opencl-aot) don't distinguish compile vs. link options,
   // so combine both here for image-embedded options. CLI options for AOT
   // are accepted only with the matching tool-specific mapping prefix.
@@ -2556,23 +3039,19 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // requiring us to parse and re-serialize ocloc's option syntax; consider
   // deprecating and removing those options so backend/linker options can be
   // forwarded as opaque tokens without this kind of string surgery.
-  std::string AOTOptions;
-  // TODO: This isSPIRAOT() check must stay in sync with the equivalent check
-  // in linkAndWrapDeviceFiles() above, which decides whether CLI-supplied
-  // options for this triple go into AOTDeviceArgs (token vector) or get
-  // folded into CompileLinkOptions (flat string). Nothing enforces
-  // agreement between the two.
-  if (Triple.isSPIRAOT()) {
-    AOTOptions = CompileLinkOptions.first;
+  SYCLBackendOptions Result;
+  // linkAndWrapDeviceFiles() made the same needsAOTCompile() call to decide
+  // whether options from the command line go into AOTDeviceArgs.
+  if (needsAOTCompile(Triple, IsIGCAAOT)) {
+    Result.Options = CompileLinkOptions.first;
     if (!CompileLinkOptions.second.empty()) {
-      if (!AOTOptions.empty())
-        AOTOptions += ' ';
-      AOTOptions += CompileLinkOptions.second;
+      if (!Result.Options.empty())
+        Result.Options += ' ';
+      Result.Options += CompileLinkOptions.second;
     }
+  } else {
+    Result.Options = CompileLinkOptions.first;
   }
-  StringRef BackendOptions = Triple.isSPIRAOT()
-                                 ? StringRef(AOTOptions)
-                                 : StringRef(CompileLinkOptions.first);
 
   // Detect whether the user already specified "-device <arch>" via
   // -Xsycl-target-backend, either embedded in the image string above or
@@ -2595,28 +3074,60 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   // the Arch this tool receives from whether it thinks "-device" was
   // explicit.
   SmallVector<StringRef, 16> CompileArgsSplit;
-  BackendOptions.split(CompileArgsSplit, ' ');
+  StringRef(Result.Options).split(CompileArgsSplit, ' ');
   for (StringRef Arg : AOTDeviceArgs)
     Arg.split(CompileArgsSplit, ' ');
   auto DeviceTok =
       std::find(CompileArgsSplit.begin(), CompileArgsSplit.end(), "-device");
-  bool IsDevicePassedWithSyclTargetBackend =
+  Result.IsDevicePassedWithSyclTargetBackend =
       DeviceTok != CompileArgsSplit.end();
-  StringRef OclocDevices =
-      IsDevicePassedWithSyclTargetBackend &&
-              std::next(DeviceTok) != CompileArgsSplit.end()
-          ? *std::next(DeviceTok)
-          : StringRef();
+  if (Result.IsDevicePassedWithSyclTargetBackend &&
+      std::next(DeviceTok) != CompileArgsSplit.end())
+    Result.OclocDevices = std::next(DeviceTok)->str();
+  if (IsIGCAAOT) {
+    // ocloc compiles an IGCA target for the Intel GPUs in --code, so a -device
+    // in the options would give ocloc a second device list. The driver gives
+    // the same error at compile time.
+    if (llvm::any_of(CompileArgsSplit, offloading::isOclocDeviceOption))
+      return createStringError(
+          "'-device' is not supported with '--offload-arch=%s'",
+          llvm::join(getIntelGPUsInCode(LinkerArgs), ",").c_str());
+    // The driver writes only Intel GPUs it knows into --code, so an unknown
+    // one, e.g. xe-foo, means a bad device image. Report it here, not as an
+    // ocloc failure.
+    StringRef UnknownGPU = getUnknownIntelGPUInCode(LinkerArgs);
+    if (!UnknownGPU.empty())
+      return createStringError("unknown Intel GPU '%s' in '--code'",
+                               UnknownGPU.str().c_str());
+  }
+  return Result;
+}
 
-  // Only device code compiled with the old offloading model still needs the
-  // default device libraries. Find them once for all modules.
-  SmallVector<std::string, 16> DefaultDeviceLibs;
-  if (Triple.isSPIROrSPIRV() && NeedsDeviceLibResolution)
-    DefaultDeviceLibs =
-        findDefaultSYCLDeviceLibs(Triple, LinkerArgs, OclocDevices);
+/// Returns the default device libraries to link into the device code of
+/// \p LinkerArgs. Only device code compiled with the old offloading model
+/// (\p NeedsDeviceLibResolution) still needs them. \p BackendOpts are the
+/// backend options of the device code.
+static SmallVector<std::string, 16>
+getDefaultSYCLDeviceLibs(const ArgList &LinkerArgs,
+                         const SYCLBackendOptions &BackendOpts,
+                         bool NeedsDeviceLibResolution) {
+  const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
+  if (!Triple.isSPIROrSPIRV() || !NeedsDeviceLibResolution)
+    return {};
+  return findDefaultSYCLDeviceLibs(Triple, LinkerArgs,
+                                   BackendOpts.OclocDevices);
+}
 
-  // Note: pipeline can skip linking due to -fno-sycl-rdc option.
-  // In that case, we apply sycl processing to several modules.
+/// Links the device code of \p InputModules together with the device
+/// libraries, including \p DefaultDeviceLibs. In "no-rdc" mode the translation
+/// units are kept separate, so one linked module is returned for every input
+/// module. \p IsIGCAAOT is true for an IGCA target with Intel GPUs in --code.
+///
+/// \returns The list of linked modules.
+Expected<std::vector<StringRef>>
+linkSYCLDeviceModules(ArrayRef<StringRef> InputModules,
+                      const ArgList &LinkerArgs,
+                      ArrayRef<std::string> DefaultDeviceLibs, bool IsIGCAAOT) {
   std::vector<StringRef> Modules;
   if (LinkerArgs.hasArg(OPT_no_sycl_rdc)) {
     // Keep user translation units independent, but resolve device libraries
@@ -2624,19 +3135,44 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     Modules = std::vector<StringRef>(InputModules.begin(), InputModules.end());
     for (StringRef &Module : Modules) {
       auto LinkedFile =
-          sycl::linkDevice({Module}, LinkerArgs, DefaultDeviceLibs);
+          sycl::linkDevice({Module}, LinkerArgs, DefaultDeviceLibs, IsIGCAAOT);
       if (!LinkedFile)
         return LinkedFile.takeError();
       Module = *LinkedFile;
     }
   } else {
-    Expected<StringRef> OutputOrErr =
-        sycl::linkDevice(InputModules, LinkerArgs, DefaultDeviceLibs);
+    Expected<StringRef> OutputOrErr = sycl::linkDevice(
+        InputModules, LinkerArgs, DefaultDeviceLibs, IsIGCAAOT);
     if (!OutputOrErr)
       return OutputOrErr.takeError();
 
     Modules.push_back(*OutputOrErr);
   }
+
+  return Modules;
+}
+
+/// Runs the post-link processing and the device backend compilation of the
+/// linked \p Modules.
+///
+/// \p BackendOpts are the backend options of the device code, see
+/// getSYCLBackendOptions. \p IsIGCAAOT is true for an IGCA target with Intel
+/// GPUs in --code.
+///
+/// \p WrappedOutputCallback allows to save output modules early for
+/// -fsycl-embed-ir case.
+///
+/// \p IGCASlicesFile, if not empty, holds the slices of the entry points of
+/// IGCA targets, which sycl-post-link puts into different device images.
+///
+/// \returns A list of split modules.
+Expected<std::vector<module_split::SplitModule>> postLinkSYCLDeviceModules(
+    ArrayRef<StringRef> Modules, const ArgList &LinkerArgs,
+    const std::pair<std::string, std::string> &CompileLinkOptions,
+    ArrayRef<std::string> AOTDeviceArgs, const SYCLBackendOptions &BackendOpts,
+    bool IsIGCAAOT, function_ref<void(StringRef)> WrappedOutputCallback,
+    StringRef IGCASlicesFile = "") {
+  const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
 
   std::vector<module_split::SplitModule> OutputModules;
   // TODO: parallelization of the loop below would lead to big performance
@@ -2646,9 +3182,9 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
     // split.
     Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
         postLinkProcessModule(Module, LinkerArgs, Triple, CompileLinkOptions,
-                              AOTDeviceArgs, BackendOptions,
-                              IsDevicePassedWithSyclTargetBackend,
-                              WrappedOutputCallback);
+                              AOTDeviceArgs, BackendOpts.Options,
+                              BackendOpts.IsDevicePassedWithSyclTargetBackend,
+                              IsIGCAAOT, WrappedOutputCallback, IGCASlicesFile);
     if (!ModulesOrErr)
       return ModulesOrErr.takeError();
 
@@ -2657,6 +3193,44 @@ Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
   }
 
   return OutputModules;
+}
+
+/// Run SYCL offloading pipeline for the given \p InputModules.
+/// Here steps consists of:
+/// * Link all input Modules.
+/// * PostLink process of the linked Module.
+///
+/// \p WrappedOutputCallback allows to save output modules early for
+/// -fsycl-embed-ir case.
+///
+/// \p NeedsDeviceLibResolution is set for device code compiled with the old
+/// offloading model, see getDefaultSYCLDeviceLibs.
+///
+/// \p IsIGCAAOT is true for an IGCA target with Intel GPUs in --code. The
+/// caller works it out once, so every step agrees on it.
+///
+/// \returns A list of split modules.
+Expected<std::vector<module_split::SplitModule>> runSYCLOffloadingPipeline(
+    ArrayRef<StringRef> InputModules, const ArgList &LinkerArgs,
+    const std::pair<std::string, std::string> &CompileLinkOptions,
+    ArrayRef<std::string> AOTDeviceArgs,
+    function_ref<void(StringRef)> WrappedOutputCallback,
+    bool NeedsDeviceLibResolution, bool IsIGCAAOT) {
+  const llvm::Triple Triple(LinkerArgs.getLastArgValue(OPT_triple_EQ));
+  Expected<SYCLBackendOptions> BackendOptsOrErr = getSYCLBackendOptions(
+      LinkerArgs, Triple, CompileLinkOptions, AOTDeviceArgs, IsIGCAAOT);
+  if (!BackendOptsOrErr)
+    return BackendOptsOrErr.takeError();
+  Expected<std::vector<StringRef>> ModulesOrErr = linkSYCLDeviceModules(
+      InputModules, LinkerArgs,
+      getDefaultSYCLDeviceLibs(LinkerArgs, *BackendOptsOrErr,
+                               NeedsDeviceLibResolution),
+      IsIGCAAOT);
+  if (!ModulesOrErr)
+    return ModulesOrErr.takeError();
+  return postLinkSYCLDeviceModules(
+      *ModulesOrErr, LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
+      *BackendOptsOrErr, IsIGCAAOT, WrappedOutputCallback);
 }
 
 } // namespace sycl
@@ -3303,23 +3877,41 @@ extractCompileLinkOptions(ArrayRef<OffloadFile> OffloadFiles) {
   if (OffloadFiles.size() == 0)
     return std::pair<std::string, std::string>{};
 
-  const OffloadBinary *OB = OffloadFiles[0].getBinary();
-  StringRef RefCompileOpts = OB->getString("compile-opts");
-  StringRef RefLinkOpts = OB->getString("link-opts");
+  // A generic SYCL image (arch=generic), e.g. from a static library compiled
+  // without --offload-arch, records the options for compiling at run time.
+  // When it is linked with SYCL images for a specific arch, e.g. igca_30r, its
+  // options are ignored and the options of those images are used.
+  auto IsGeneric = [](const OffloadFile &F) {
+    const OffloadBinary &Binary = *F.getBinary();
+    return Binary.getOffloadKind() == OFK_SYCL && Binary.getArch() == "generic";
+  };
+  // The indexes of the images whose options must match, e.g. {1, 2} if image
+  // 0 is generic. If all images are generic, all of them must match.
+  SmallVector<size_t, 4> ImagesToCheck;
+  for (size_t I = 0, E = OffloadFiles.size(); I != E; ++I)
+    if (!IsGeneric(OffloadFiles[I]))
+      ImagesToCheck.push_back(I);
+  if (ImagesToCheck.empty())
+    llvm::append_range(ImagesToCheck,
+                       llvm::seq<size_t>(0, OffloadFiles.size()));
 
-  for (size_t I = 1, E = OffloadFiles.size(); I != E; ++I) {
-    OB = OffloadFiles[I].getBinary();
+  size_t RefIdx = ImagesToCheck.front();
+  const OffloadBinary *Ref = OffloadFiles[RefIdx].getBinary();
+  StringRef RefCompileOpts = Ref->getString("compile-opts");
+  StringRef RefLinkOpts = Ref->getString("link-opts");
+  for (size_t I : llvm::drop_begin(ImagesToCheck)) {
+    const OffloadBinary *OB = OffloadFiles[I].getBinary();
     StringRef CompileOptions = OB->getString("compile-opts");
     StringRef LinkOptions = OB->getString("link-opts");
 
     if (CompileOptions != RefCompileOpts || LinkOptions != RefLinkOpts)
-      return createStringError(
-          formatv("compile and link options passed to the backend of the "
-                  "target device compiler must be identical for device images "
-                  "of the same target. Mismatched options:\n"
-                  "Input[0]: compile_options: {0}, link_options: {1}\n"
-                  "Input[{2}]: compile_options: {3}, link_options: {4}\n",
-                  RefCompileOpts, RefLinkOpts, I, CompileOptions, LinkOptions));
+      return createStringError(formatv(
+          "compile and link options passed to the backend of the "
+          "target device compiler must be identical for device images "
+          "of the same target. Mismatched options:\n"
+          "Input[{0}]: compile_options: {1}, link_options: {2}\n"
+          "Input[{3}]: compile_options: {4}, link_options: {5}\n",
+          RefIdx, RefCompileOpts, RefLinkOpts, I, CompileOptions, LinkOptions));
   }
 
   return std::make_pair(std::string(RefCompileOpts), std::string(RefLinkOpts));
@@ -3348,10 +3940,24 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
   std::mutex SYCLBINModulesMtx;
   SmallVector<SYCLBIN::SYCLBINModuleDesc> SYCLBINModules;
 
+  // With `--offload-arch`, the device images of all IGCA targets are combined
+  // into uber-modules once every target is processed.
+  std::mutex IGCATargetsMtx;
+  std::vector<sycl::IGCATarget> IGCATargets;
+
   // Initialize the images with any overriding inputs.
   if (Args.hasArg(OPT_override_image))
     if (Error Err = handleOverrideImages(Args, Images))
       return std::move(Err);
+
+  // The way some IGCA targets are linked depends on whether their device
+  // images are combined with those of other IGCA targets.
+  NumIGCATargets = llvm::count_if(LinkerInputFiles, [](const auto &Input) {
+    return llvm::any_of(Input, [](const OffloadFile &File) {
+      return File.getBinary()->getOffloadKind() == OFK_SYCL &&
+             File.getBinary()->getArch().starts_with("igca_");
+    });
+  });
 
   auto Err = parallelForEachError(LinkerInputFiles, [&](auto &Input) -> Error {
     llvm::TimeTraceScope TimeScope("Link device input");
@@ -3400,8 +4006,6 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
       // the rest (e.g. -flto). Other targets use clang as the device backend
       // and take all options. AOT options are kept as individual argv tokens;
       // the others are joined into the compile/link option strings.
-      // TODO: The isSPIRAOT() check must stay in sync with the equivalent
-      // check in runSYCLOffloadingPipeline().
       const llvm::Triple TargetTriple(
           LinkerArgs.getLastArgValue(OPT_triple_EQ));
       if (EmitFatbinOnly && !OutputSYCLBIN) {
@@ -3415,14 +4019,26 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
           return createStringError("--emit-fatbin-only is not supported with "
                                    "--sycl-embed-ir for NVPTX or AMDGCN");
       }
-      const bool IsAOT = TargetTriple.isSPIRAOT();
+      // Work out once whether this is an IGCA target with Intel GPUs, and
+      // pass it to every step of the SYCL pipeline.
+      const bool IsIGCAAOT = sycl::isIGCATargetAOT(LinkerArgs);
+      const bool IsAOT = sycl::needsAOTCompile(TargetTriple, IsIGCAAOT);
       std::vector<std::string> AOTDeviceArgs;
+      // One spir64 link can have both images compiled at run time and IGCA
+      // targets with Intel GPUs, so the driver passes -Xsycl-target-backend
+      // and -Xsycl-target-linker options with the JIT prefix. An IGCA target
+      // with Intel GPUs takes those as well as the --ocloc-options= ones.
       auto AddDeviceOptions = [&](opt::OptSpecifier OptID, bool IsLink,
                                   std::string &Joined) {
-        StringRef Prefix =
+        StringRef Prefix = llvm::offloading::getSYCLBackendOptionPrefix(
+            TargetTriple, IsLink, IsIGCAAOT);
+        StringRef JITPrefix =
             llvm::offloading::getSYCLBackendOptionPrefix(TargetTriple, IsLink);
         for (StringRef Value : LinkerArgs.getAllArgValues(OptID)) {
-          if (!Value.consume_front(Prefix) || Value.empty())
+          if (!Value.consume_front(Prefix) &&
+              !(IsIGCAAOT && Value.consume_front(JITPrefix)))
+            continue;
+          if (Value.empty())
             continue;
           if (IsAOT) {
             AOTDeviceArgs.push_back(Value.str());
@@ -3454,63 +4070,110 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         return !File.getBinary()->getString("old-offload-model").empty();
       });
 
-      Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
-          sycl::runSYCLOffloadingPipeline(
-              InputFiles, LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
-              AppendImageToWrapperOutput, NeedsDeviceLibResolution);
-      if (!ModulesOrErr)
-        return ModulesOrErr.takeError();
+      // The entry points of all IGCA targets are grouped into slices once every
+      // target is linked, so only the linking is done here.
+      if (!OutputSYCLBIN && sycl::isIGCATarget(LinkerArgs)) {
+        Expected<sycl::SYCLBackendOptions> BackendOptsOrErr =
+            sycl::getSYCLBackendOptions(LinkerArgs, TargetTriple,
+                                        CompileLinkOptions, AOTDeviceArgs,
+                                        IsIGCAAOT);
+        if (!BackendOptsOrErr)
+          return BackendOptsOrErr.takeError();
+        Expected<std::vector<StringRef>> LinkedModulesOrErr =
+            sycl::linkSYCLDeviceModules(
+                InputFiles, LinkerArgs,
+                sycl::getDefaultSYCLDeviceLibs(LinkerArgs, *BackendOptsOrErr,
+                                               NeedsDeviceLibResolution),
+                IsIGCAAOT);
+        if (!LinkedModulesOrErr)
+          return LinkedModulesOrErr.takeError();
 
-      std::vector<module_split::SplitModule> &Modules = *ModulesOrErr;
-      if (OutputSYCLBIN) {
-        SYCLBIN::SYCLBINModuleDesc MD;
-        MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
-        MD.TargetTriple =
-            llvm::Triple{LinkerArgs.getLastArgValue(OPT_triple_EQ)};
-        MD.SplitModules = std::move(Modules);
-        std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
-        SYCLBINModules.emplace_back(std::move(MD));
-      } else if (EmitFatbinOnly) {
-        // Package the finalized images with their runtime metadata; the host
-        // compilation wraps them for registration with the SYCL runtime.
-        Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
-            sycl::createSYCLImages(Modules, LinkerArgs,
-                                   /*IsEmbeddedIR=*/false, TargetTriple);
-        if (!SYCLImagesOrErr)
-          return SYCLImagesOrErr.takeError();
-
-        std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
-        // Keep the SYCL group even if post-link removed every image so the
-        // fatbin-only path below can emit the container needed by the host.
-        auto &SYCLImages = Images[OFK_SYCL];
-        for (offloading::SYCLImage &SYCLImage : *SYCLImagesOrErr) {
-          OffloadingImage TheImage{};
-          TheImage.TheImageKind =
-              Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
-          TheImage.TheOffloadKind = OFK_SYCL;
-          TheImage.StringData["triple"] =
-              Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_triple_EQ));
-          TheImage.StringData["arch"] =
-              Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_arch_EQ));
-          offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
-                                          SYCLImageStringSaver);
-          TheImage.Image = std::move(SYCLImage.Image);
-
-          SYCLImages.emplace_back(std::move(TheImage));
+        sycl::IGCATarget Target;
+        Target.Arch = LinkerArgs.getLastArgValue(OPT_arch_EQ).str();
+        Target.Code = llvm::join(LinkerArgs.getAllArgValues(OPT_code_EQ), ",");
+        Target.Triple = TargetTriple;
+        Target.Input = Input;
+        Target.CompileLinkOptions = std::move(CompileLinkOptions);
+        Target.AOTDeviceArgs = std::move(AOTDeviceArgs);
+        Target.IsIGCAAOT = IsIGCAAOT;
+        // The SYCLPostLink library considers SYCL_EXTERNAL functions as entry
+        // points as well, see splitSYCLModule.
+        Target.EmitOnlyKernelsAsEntryPoints =
+            UseSYCLPostLinkTool &&
+            sycl::getSYCLPostLinkSettings(LinkerArgs, TargetTriple)
+                .EmitOnlyKernelsAsEntryPoints;
+        Target.LinkedModules = std::move(*LinkedModulesOrErr);
+        for (StringRef File : Target.LinkedModules) {
+          Expected<std::vector<std::string>> EntryPointsOrErr =
+              sycl::collectEntryPoints(File,
+                                       Target.EmitOnlyKernelsAsEntryPoints);
+          if (!EntryPointsOrErr)
+            return EntryPointsOrErr.takeError();
+          Target.EntryPoints.push_back(std::move(*EntryPointsOrErr));
         }
-      } else {
-        // TODO(NOM7): Remove this call and use community flow for bundle/wrap
-        Expected<StringRef> OutputFile =
-            sycl::runWrapperAndCompile(Modules, LinkerArgs);
-        if (!OutputFile)
-          return OutputFile.takeError();
 
-        // SYCL offload kind images are all ready to be sent to host linker.
-        // TODO: Currently, device code wrapping for SYCL offload happens in a
-        // separate path inside 'linkDevice' call seen above.
-        // This will eventually be refactored to use the 'common' wrapping
-        // logic that is used for other offload kinds.
-        AppendImageToWrapperOutput(*OutputFile);
+        std::scoped_lock<std::mutex> Guard(IGCATargetsMtx);
+        IGCATargets.push_back(std::move(Target));
+      } else {
+        Expected<std::vector<module_split::SplitModule>> ModulesOrErr =
+            sycl::runSYCLOffloadingPipeline(
+                InputFiles, LinkerArgs, CompileLinkOptions, AOTDeviceArgs,
+                AppendImageToWrapperOutput, NeedsDeviceLibResolution,
+                IsIGCAAOT);
+        if (!ModulesOrErr)
+          return ModulesOrErr.takeError();
+
+        std::vector<module_split::SplitModule> &Modules = *ModulesOrErr;
+        if (OutputSYCLBIN) {
+          SYCLBIN::SYCLBINModuleDesc MD;
+          MD.ArchString = LinkerArgs.getLastArgValue(OPT_arch_EQ);
+          MD.TargetTriple =
+              llvm::Triple{LinkerArgs.getLastArgValue(OPT_triple_EQ)};
+          MD.SplitModules = std::move(Modules);
+          std::scoped_lock<std::mutex> Guard(SYCLBINModulesMtx);
+          SYCLBINModules.emplace_back(std::move(MD));
+        } else if (EmitFatbinOnly) {
+          // Package the finalized images with their runtime metadata; the host
+          // compilation wraps them for registration with the SYCL runtime.
+          Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
+              sycl::createSYCLImages(Modules, LinkerArgs,
+                                     /*IsEmbeddedIR=*/false, TargetTriple);
+          if (!SYCLImagesOrErr)
+            return SYCLImagesOrErr.takeError();
+
+          std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
+          // Keep the SYCL group even if post-link removed every image so the
+          // fatbin-only path below can emit the container needed by the host.
+          auto &SYCLImages = Images[OFK_SYCL];
+          for (offloading::SYCLImage &SYCLImage : *SYCLImagesOrErr) {
+            OffloadingImage TheImage{};
+            TheImage.TheImageKind =
+                Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
+            TheImage.TheOffloadKind = OFK_SYCL;
+            TheImage.StringData["triple"] =
+                Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_triple_EQ));
+            TheImage.StringData["arch"] =
+                Args.MakeArgString(LinkerArgs.getLastArgValue(OPT_arch_EQ));
+            offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
+                                            SYCLImageStringSaver);
+            TheImage.Image = std::move(SYCLImage.Image);
+
+            SYCLImages.emplace_back(std::move(TheImage));
+          }
+        } else {
+          // TODO(NOM7): Remove this call and use community flow for bundle/wrap
+          Expected<StringRef> OutputFile =
+              sycl::runWrapperAndCompile(Modules, LinkerArgs);
+          if (!OutputFile)
+            return OutputFile.takeError();
+
+          // SYCL offload kind images are all ready to be sent to host linker.
+          // TODO: Currently, device code wrapping for SYCL offload happens in a
+          // separate path inside 'linkDevice' call seen above.
+          // This will eventually be refactored to use the 'common' wrapping
+          // logic that is used for other offload kinds.
+          AppendImageToWrapperOutput(*OutputFile);
+        }
       }
     }
     if (FirstNonSYCLKind != OFK_None) {
@@ -3591,6 +4254,126 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
     if (!OutputOrErr)
       return OutputOrErr.takeError();
     WrappedOutput.push_back(*OutputOrErr);
+  }
+
+  if (!IGCATargets.empty()) {
+    // Targets are collected in parallel, sort them for a deterministic output.
+    llvm::sort(IGCATargets,
+               [](const sycl::IGCATarget &A, const sycl::IGCATarget &B) {
+                 return std::make_tuple(StringRef(A.Arch), StringRef(A.Code),
+                                        A.Triple.str()) <
+                        std::make_tuple(StringRef(B.Arch), StringRef(B.Code),
+                                        B.Triple.str());
+               });
+    sycl::IGCASlices Slices = sycl::computeIGCASlices(IGCATargets);
+
+    // sycl-post-link puts the entry points of different slices into different
+    // device images.
+    StringRef SlicesFile;
+    if (Slices.Slices.size() > 1) {
+      Expected<StringRef> SlicesFileOrErr = createOutputFile(
+          sys::path::filename(ExecutableName) + ".igca.slices", "txt");
+      if (!SlicesFileOrErr)
+        return SlicesFileOrErr.takeError();
+      SlicesFile = *SlicesFileOrErr;
+      if (Error Err =
+              module_split::writeEntryPointSlices(SlicesFile, Slices.SliceOf))
+        return std::move(Err);
+    }
+
+    // Finalize the device code of every target and assign its images to the
+    // slices.
+    Err = parallelForEachError(
+        llvm::seq<size_t>(0, IGCATargets.size()), [&](size_t I) -> Error {
+          const sycl::IGCATarget &Target = IGCATargets[I];
+          const OptTable &Tbl = getOptTable();
+          BumpPtrAllocator Alloc;
+          StringSaver Saver(Alloc);
+          auto BaseArgs =
+              Tbl.parseArgs(Argc, Argv, OPT_INVALID, Saver, [](StringRef Err) {
+                reportError(createStringError(Err));
+              });
+          auto LinkerArgs = getLinkerArgs(Target.Input, BaseArgs, OFK_SYCL);
+
+          // The options were checked when the target was linked.
+          Expected<sycl::SYCLBackendOptions> BackendOptsOrErr =
+              sycl::getSYCLBackendOptions(
+                  LinkerArgs, Target.Triple, Target.CompileLinkOptions,
+                  Target.AOTDeviceArgs, Target.IsIGCAAOT);
+          if (!BackendOptsOrErr)
+            return BackendOptsOrErr.takeError();
+          Expected<std::vector<module_split::SplitModule>> ImagesOrErr =
+              sycl::postLinkSYCLDeviceModules(
+                  Target.LinkedModules, LinkerArgs, Target.CompileLinkOptions,
+                  Target.AOTDeviceArgs, *BackendOptsOrErr, Target.IsIGCAAOT,
+                  [&](StringRef ImagePath) {
+                    std::scoped_lock<decltype(ImageMtx)> Guard(ImageMtx);
+                    WrappedOutput.push_back(ImagePath);
+                  },
+                  SlicesFile);
+          if (!ImagesOrErr)
+            return ImagesOrErr.takeError();
+          return sycl::assignIGCASliceImages(std::move(*ImagesOrErr), I,
+                                             Slices);
+        });
+    if (Err)
+      return std::move(Err);
+
+    sycl::addIGCASliceOfImagesWithoutEntryPoints(Slices);
+    std::vector<std::string> UberModuleArchs;
+    Expected<std::vector<module_split::SplitModule>> UberModulesOrErr =
+        sycl::createIGCAUberModules(IGCATargets, Slices.Slices, Args,
+                                    UberModuleArchs);
+    if (!UberModulesOrErr)
+      return UberModulesOrErr.takeError();
+
+    // The uber-modules keep the triple of the IGCA targets, spir64, which
+    // gives their runtime target: the SYCL runtime finds them by
+    // [SYCL/igca metadata], and Level Zero selects their sub-module for the
+    // device. Wrapping them uses no option of a single IGCA target, so it
+    // reads the options of the linker wrapper, e.g. --compress.
+    const llvm::Triple &Triple = IGCATargets.front().Triple;
+    if (EmitFatbinOnly) {
+      Expected<SmallVector<offloading::SYCLImage>> SYCLImagesOrErr =
+          sycl::createSYCLImages(*UberModulesOrErr, Args,
+                                 /*IsEmbeddedIR=*/false, Triple);
+      if (!SYCLImagesOrErr)
+        return SYCLImagesOrErr.takeError();
+
+      // Every uber-module records the IGCA targets whose device images it
+      // holds.
+      auto &SYCLImages = Images[OFK_SYCL];
+      for (auto [SYCLImage, Archs] :
+           llvm::zip_equal(*SYCLImagesOrErr, UberModuleArchs)) {
+        OffloadingImage TheImage{};
+        TheImage.TheImageKind =
+            Args.hasArg(OPT_embed_bitcode) ? IMG_Bitcode : IMG_Object;
+        TheImage.TheOffloadKind = OFK_SYCL;
+        TheImage.StringData["triple"] = Args.MakeArgString(Triple.str());
+        TheImage.StringData["arch"] = Args.MakeArgString(Archs);
+        offloading::addSYCLImageStrings(SYCLImage, TheImage.StringData,
+                                        SYCLImageStringSaver);
+        TheImage.Image = std::move(SYCLImage.Image);
+        SYCLImages.emplace_back(std::move(TheImage));
+      }
+    } else {
+      // The uber-modules hold the device images of every IGCA target, so the
+      // register functions of all of them must be defined.
+      SmallVector<OffloadFile::TargetID> RegisterLibTargets;
+      for (const sycl::IGCATarget &Target : IGCATargets)
+        for (const OffloadFile &File : Target.Input)
+          RegisterLibTargets.emplace_back(File);
+      Expected<StringRef> WrapperFileOrErr = sycl::wrapSYCLBinariesFromFile(
+          *UberModulesOrErr, Args, /*IsEmbeddedIR=*/false, Triple,
+          RegisterLibTargets);
+      if (!WrapperFileOrErr)
+        return WrapperFileOrErr.takeError();
+      Expected<StringRef> OutputFileOrErr =
+          sycl::runCompile(*WrapperFileOrErr, Args);
+      if (!OutputFileOrErr)
+        return OutputFileOrErr.takeError();
+      WrappedOutput.push_back(*OutputFileOrErr);
+    }
   }
 
   for (auto &[Kind, Input] : Images) {

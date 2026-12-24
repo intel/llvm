@@ -12,6 +12,7 @@
 #include "clang/Driver/SyclInstallationDetector.h"
 #include "clang/Driver/Tool.h"
 #include "clang/Driver/ToolChain.h"
+#include "llvm/ADT/StringSet.h"
 
 namespace clang {
 namespace driver {
@@ -43,6 +44,11 @@ void populateSYCLDeviceTraitsMacrosArgs(
 SmallString<64> getSYCLTargetMacro(const llvm::Triple &TT, StringRef Device);
 
 bool shouldDoPerObjectFileLinking(const Compilation &C);
+
+/// Returns true if \p Triple is the only triple that --offload-arch compiles an
+/// IGCA target, e.g. igca_30r, or an Intel GPU, e.g. xe-pvc, for:
+/// spir64-unknown-unknown.
+bool isIGCATriple(const llvm::Triple &Triple);
 
 // Returns the device sanitizer ("address", "memory" or "thread") enabled by
 // -fsanitize= or forwarded with -Xsycl-target-frontend or -Xarch_device, or
@@ -157,17 +163,20 @@ public:
   /// Interpret compiler-owned options using the full target context. These
   /// arguments are serialized with device images. They retain the existing
   /// backend protocol, including the JIT runtime's frontend-option spellings.
-  llvm::opt::ArgStringList
-  getSPIRVCompilationOptions(const llvm::Triple &Triple,
-                             const llvm::opt::ArgList &Args,
-                             const JobAction &JA, const ToolChain &HostTC,
-                             StringRef Device = "") const;
+  /// \p AOTDevices are the Intel GPUs of an IGCA target. If not empty, the
+  /// spir64_gen options are used.
+  llvm::opt::ArgStringList getSPIRVCompilationOptions(
+      const llvm::Triple &Triple, const llvm::opt::ArgList &Args,
+      const JobAction &JA, const ToolChain &HostTC, StringRef Device = "",
+      ArrayRef<StringRef> AOTDevices = {}) const;
 
   /// Interpret only linker options. Do not process compiler options or
-  /// generate compiler defaults during link orchestration.
-  llvm::opt::ArgStringList
-  getSPIRVLinkOptions(const llvm::Triple &Triple,
-                      const llvm::opt::ArgList &Args) const;
+  /// generate compiler defaults during link orchestration. If \p UseOcloc,
+  /// return the spir64_gen options, which ocloc also takes for an IGCA target
+  /// with Intel GPUs.
+  llvm::opt::ArgStringList getSPIRVLinkOptions(const llvm::Triple &Triple,
+                                               const llvm::opt::ArgList &Args,
+                                               bool UseOcloc = false) const;
 
   /// Append compilation options and any applicable linker options for the old
   /// offload driver, which does not split their ownership. Used by AOT backend
@@ -250,6 +259,10 @@ private:
                              llvm::opt::OptSpecifier Opt_EQ) const;
   const ToolChain &HostTC;
   SYCLInstallationDetector SYCLInstallation;
+  /// The sorted Intel GPU lists, e.g. "xe-mtl-h,xe-mtl-u", for which a -device
+  /// from the user has been reported, so that the error is given once per Intel
+  /// GPU list, not once per source file.
+  mutable llvm::StringSet<> UserDeviceDiagnosed;
 };
 
 // TC is a SYCLToolChain only for SPIR/SPIR-V/NativeCPU triples (NVPTX/AMDGCN

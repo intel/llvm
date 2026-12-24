@@ -82,6 +82,8 @@ struct PostLinkSettings {
   // uses but does not define.
   module_split::UndefinedSymbolPolicy UndefinedSymbols =
       module_split::UndefinedSymbolPolicy::Warn;
+  // Entry points of different slices are put into different device images.
+  module_split::EntryPointSlices Slices;
   llvm::sycl_post_link::ESIMDProcessingOptions ESIMDOptions;
 };
 
