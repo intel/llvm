@@ -520,9 +520,8 @@ void shutdown_late() {
 }
 
 #ifdef _WIN32
-extern "C" __SYCL_EXPORT BOOL WINAPI DllMain(HINSTANCE hinstDLL,
-                                             DWORD fdwReason,
-                                             LPVOID lpReserved) {
+extern "C" BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason,
+                               LPVOID lpReserved) {
   bool PrintUrTrace = false;
   try {
     PrintUrTrace =
