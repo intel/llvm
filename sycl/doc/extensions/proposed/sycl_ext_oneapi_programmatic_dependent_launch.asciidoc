@@ -64,7 +64,7 @@ specification.*
 == Backend support status
 
 The APIs in this extension may be used only on a device that has
-`aspect::ext_oneapi_programmatic_serialization`.
+`aspect::ext_oneapi_programmatic_wait`.
 The application must check that the device has this aspect before submitting a
 kernel using any of the APIs in this extension.
 If the application fails to do this, the implementation throws an exception as
@@ -85,8 +85,8 @@ The simplified code snippet below helps illustrate the flow.
 The first call to `nd_launch` enqueues the primary kernel, and the second call
 enqueues the dependent kernel.
 The launch of the dependent kernel uses the special property
-`programmatic_serialization`, which allows the dependent kernel to be launched
-even before the primary kernel completes.
+`programmatic_wait`, which allows the dependent kernel to be launched even
+before the primary kernel completes.
 Work-items in the dependent kernel may do some work that does not require the
 results from the primary kernel.
 However, each work-item in the dependent kernel must eventually call
@@ -103,7 +103,7 @@ syclex::nd_launch(q, ndr, [=](sycl::nd_item<1> it) {
 
 syclex::launch_config cfg{
   ndr,
-  syclex::properties{syclex::programmatic_serialization{}}
+  syclex::properties{syclex::programmatic_wait{}}
 };
 
 syclex::nd_launch(q, cfg, [=](sycl::nd_item<1> it) {
@@ -147,7 +147,7 @@ device supports programmatic dependencies.
 namespace sycl {
 
 enum class aspect {
-  ext_oneapi_programmatic_serialization
+  ext_oneapi_programmatic_wait
 
   // ...
 };
@@ -157,10 +157,10 @@ enum class aspect {
 
 '''
 
-`*ext_oneapi_programmatic_serialization*`
+`*ext_oneapi_programmatic_wait*`
 
-Indicates that the device supports programmatic serialization as described in
-this extension.
+Indicates that the device supports programmatic wait as described in this
+extension.
 
 '''
 
@@ -171,21 +171,21 @@ implement programmatic dependencies between a primary kernel and its dependent
 kernel(s).
 
 In the current version of this extension, there is only one type of programmatic
-dependency called "programmatic serialization", but other forms of programmatic
+dependency called "programmatic wait", but other forms of programmatic
 dependencies might be added in future versions of this extension.
 The function defined in this section is expected to work with all forms of
 programmatic dependencies.
-Although programmatic serialization involves one primary kernel and one
-dependent kernel, other forms of programmatic dependencies might involve one
-primary kernel and multiple dependent kernels.
+Although programmatic wait involves one primary kernel and one dependent kernel,
+other forms of programmatic dependencies might involve one primary kernel and
+multiple dependent kernels.
 
 The specific type of dependency is determined by the properties used to launch
 the primary and dependent kernels.
-The property used for programmatic serialization is described later in this
-document.
+The property used for programmatic wait is described later in this document.
 
 In all forms of programmatic dependency, the dependent kernels may be launched
-even before the primary kernel completes.
+any time after the primary kernel starts execution (i.e. even before the primary
+kernel completes).
 Therefore, each work-item in the dependent kernels must call
 `group_wait_for_primary_kernel`, which causes the work-item to block until the
 primary kernel completes.
@@ -194,6 +194,12 @@ the dependent kernels that precede their calls to
 `group_wait_for_primary_kernel` (the dependent kernels' prolog).
 Although this overlap is possible, there is no guarantee that code overlaps in
 this manner.
+
+Code in the dependent kernels' prologs must not read or write any memory that is
+written by the primary kernel.
+Code in the dependent kernels' prologs must not write any memory that is read by
+the primary kernel.
+
 
 '''
 
@@ -235,28 +241,28 @@ This function is an optional kernel feature as defined by section 5.7 of the
 core SYCL specification.
 If a kernel's static call tree contains a call to this function and the
 application submits the kernel to a device that does not have
-`aspect::ext_oneapi_programmatic_serialization`, the implementation throws a
-synchronous `exception` with the error code `errc::kernel_not_supported` from
-the kernel invocation command.
+`aspect::ext_oneapi_programmatic_wait`, the implementation throws a synchronous
+`exception` with the error code `errc::kernel_not_supported` from the kernel
+invocation command.
 
 '''
 
-=== Programmatic serialization
+=== Programmatic wait
 
-One type of programmatic dependency is called "programmatic serialization".
+One type of programmatic dependency is called "programmatic wait".
 This type of dependency can only be used when two kernels are submitted
 consecutively to the same in-order queue.
 The first kernel is the primary kernel and the second is the dependent kernel.
-When programmatic serialization is used, the dependent kernel may launch even
-before the primary kernel completes, and the two kernels synchronize via
+When programmatic wait is used, the dependent kernel may launch even before the
+primary kernel completes, and the two kernels synchronize via
 `group_wait_for_primary_kernel`.
 
 In order to use this type of programmatic dependency, the primary kernel does
 not need to be launched with any special property.
-However, the dependent kernel must be launched with the
-`programmatic_serialization` property set to `true`.
+However, the dependent kernel must be launched with the `programmatic_wait`
+property set to `true`.
 
-Kernels using programmatic serialization may be chained together.
+Kernels using programmatic wait may be chained together.
 In this case, a single kernel may act as both the dependent kernel to its
 predecessor and as the primary kernel to its successor.
 
@@ -268,26 +274,24 @@ This property is defined as follows:
 ----
 namespace sycl::ext::oneapi::experimental {
 
-struct programmatic_serialization {
-  constexpr programmatic_serialization() : value{true} {}
-  constexpr explicit programmatic_serialization(bool v) : value{v} {}
+struct programmatic_wait {
+  constexpr programmatic_wait() : value{true} {}
+  constexpr explicit programmatic_wait(bool v) : value{v} {}
   bool value;
 };
-using programmatic_serialization_key = programmatic_serialization;
+using programmatic_wait_key = programmatic_wait;
 
 }
 ----
 
 When a kernel is launched with this property and the value is `true`, it becomes
-the dependent kernel in a programmatic serialization dependency as described
-above.
+the dependent kernel in a programmatic wait dependency as described above.
 A kernel launched with this property and the value `false` behaves as though it
 was launched without the property.
 
 If a kernel is launched with this property and the value `true` on a device that
-does not have `aspect::ext_oneapi_programmatic_serialization`, the launch
-function throws a synchronous `exception` with the `errc::feature_not_supported`
-error code.
+does not have `aspect::ext_oneapi_programmatic_wait`, the launch function throws
+a synchronous `exception` with the `errc::feature_not_supported` error code.
 
 If a kernel is launched with this property and the value `true` on an
 out-of-order queue, the launch function throws a synchronous `exception` with
@@ -314,10 +318,10 @@ described above.
 
 == Examples
 
-=== Programmatic serialization
+=== Programmatic wait
 
-A simple example that demonstrates programmatic serialization of two kernels
-submitted to an in-order queue.
+A simple example that demonstrates programmatic wait of two kernels submitted to
+an in-order queue.
 
 [source,c++]
 ----
@@ -332,16 +336,16 @@ int main() {
   sycl::queue q{sycl::property::queue::in_order{}};
   sycl::nd_range<1> ndr{GLOBAL, LOCAL};
 
-  // Launch the first kernel in the programmatic serialization pair.
+  // Launch the first kernel in the programmatic wait pair.
   syclex::nd_launch(q, ndr, [=](sycl::nd_item<1> it) {
     // body of first kernel potentially overlapped with prolog of second kernel ...
   });
 
-  // Launch the second kernel in the programmatic serialization pair.
+  // Launch the second kernel in the programmatic wait pair.
   // Each work-item calls "group_wait_for_primary_kernel" to wait for the first
   // kernel to complete and for data it has written to be visible.
   syclex::launch_config cfg{ndr,
-                            syclex::properties{syclex::programmatic_serialization{}}};
+                            syclex::properties{syclex::programmatic_wait{}}};
   syclex::nd_launch(q, cfg, [=](sycl::nd_item<1> it) {
     // ... potentially overlapped with first kernel
     syclex::group_wait_for_primary_kernel(it->get_group());
@@ -350,7 +354,7 @@ int main() {
 }
 ----
 
-=== Programmatic serialization with free function kernel
+=== Programmatic wait with free function kernel
 
 The same thing but with free function kernels.
 
@@ -378,12 +382,12 @@ int main() {
   sycl::queue q{sycl::property::queue::in_order{}};
   sycl::nd_range<1> ndr{GLOBAL, LOCAL};
 
-  // Launch the first kernel in the programmatic serialization pair.
+  // Launch the first kernel in the programmatic wait pair.
   syclex::nd_launch(q, ndr, syclex::kernel_function<primary> /*, args*/);
 
-  // Launch the second kernel in the programmatic serialization pair.
+  // Launch the second kernel in the programmatic wait pair.
   syclex::launch_config cfg{ndr,
-                            syclex::properties{syclex::programmatic_serialization{}}};
+                            syclex::properties{syclex::programmatic_wait{}}};
   syclex::nd_launch(q, cfg, syclex::kernel_function<dependent> /*, args*/);
 }
 ----
@@ -394,3 +398,17 @@ int main() {
 * We need document how this extension interacts with graphs.
   The team responsible for the graph extension plans a separate PR which will
   document this interaction in the graph extension specification.
+
+* Strictly speaking, the dependent kernels may not access any memory that
+  resides in the same 256 byte cache line as memory that is written by the
+  primary kernel.
+  It's not clear how we should express this cache line limitation in the spec
+  since the size of a cache line is not fixed.
+  In particular, other vendors may have different cache line sizes.
+  Even on Intel devices, is it possible that a future device might have a
+  different cache line size?
+  One option is to document the 256 byte cache line size in the spec, and make
+  this extension Intel specific.
+  (That only works if we are sure the cache line size won't be larger in a
+  future Intel device.)
+  Another option is to add some sort of query for the cache line size.
