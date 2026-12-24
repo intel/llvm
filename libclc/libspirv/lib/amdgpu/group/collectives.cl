@@ -133,8 +133,25 @@ __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, half, -INFINITY)
 __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, float, -INFINITY)
 __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, double, -INFINITY)
 
-__CLC_SUBGROUP_COLLECTIVE(All, __CLC_AND, bool, true)
-__CLC_SUBGROUP_COLLECTIVE(Any, __CLC_OR, bool, false)
+_CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAll(uint op, bool x,
+                                                               bool *carry) {
+  if (op == Reduce) {
+    bool result = __builtin_amdgcn_ballot_w64(x) == __builtin_amdgcn_read_exec();
+    *carry = result;
+    return result;
+  }
+  __CLC_SUBGROUP_COLLECTIVE_BODY(__CLC_AND, bool, true)
+}
+
+_CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAny(uint op, bool x,
+                                                               bool *carry) {
+  if (op == Reduce) {
+    bool result = __builtin_amdgcn_ballot_w64(x) != 0;
+    *carry = result;
+    return result;
+  }
+  __CLC_SUBGROUP_COLLECTIVE_BODY(__CLC_OR, bool, false)
+}
 
 __CLC_SUBGROUP_COLLECTIVE(BitwiseAndKHR, __CLC_AND, uchar, ~0)
 __CLC_SUBGROUP_COLLECTIVE(BitwiseOrKHR, __CLC_OR, uchar, 0)
