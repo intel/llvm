@@ -25,7 +25,7 @@
 using namespace sycl;
 #ifdef SYCL_EXT_ONEAPI_SUB_GROUP_MASK
 constexpr int global_size = 128;
-constexpr int local_size = 32;
+constexpr int local_size = 64;
 template <size_t> class sycl_subgr;
 
 template <size_t SGSize> void test(queue Queue) {
@@ -33,9 +33,9 @@ template <size_t SGSize> void test(queue Queue) {
             << std::endl;
   try {
     nd_range<1> NdRange(global_size, local_size);
-    int Res[32 / SGSize] = {0};
+    int Res[local_size / SGSize] = {0};
     {
-      buffer resbuf(Res, range<1>(32 / SGSize));
+      buffer resbuf(Res, range<1>(local_size / SGSize));
 
       Queue.submit([&](handler &cgh) {
         auto resacc = resbuf.template get_access<access_mode::read_write>(cgh);
@@ -70,7 +70,7 @@ template <size_t SGSize> void test(queue Queue) {
             });
       });
     }
-    for (size_t i = 0; i < 32 / SGSize; i++) {
+    for (size_t i = 0; i < local_size / SGSize; i++) {
       if (Res[i]) {
         std::cout
             << "Unexpected result for sub_group_mask operation for sub-group "
@@ -101,6 +101,9 @@ int main() {
       break;
     case 32:
       test<32>(Queue);
+      break;
+    case 64:
+      test<64>(Queue);
       break;
     default:
       std::cout << "Sub group size of " << x << " supported, but not tested."
