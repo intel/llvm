@@ -1019,3 +1019,28 @@ TEST_F(ReusableEventsTest, SignalOnNonProfilingThenProfilingQueue) {
   EXPECT_NO_THROW(
       event.get_profiling_info<sycl::info::event_profiling::command_end>());
 }
+
+// A profiling tag from a non-profiling queue has a backend event that is only
+// timestamped, so signaling it on a profiling queue must recreate it.
+TEST_F(ReusableEventsTest, SignalProfilingTagOnProfilingQueueRecreatesEvent) {
+  // The tag's handle is not DummyEventHandle, so skip the check on release.
+  CheckUrEventReleaseHandle = false;
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::queue Queue{Ctx, Dev, sycl::property::queue::in_order{}};
+  sycl::queue ProfilingQueue{Ctx, Dev,
+                             sycl::property::queue::enable_profiling{}};
+
+  sycl::event event = syclex::submit_profiling_tag(Queue);
+  // The tag event was created through urEnqueueTimestampRecordingExp, not
+  // urEventCreateExp.
+  EXPECT_EQ(UrEventCreateExp_counter, 0);
+
+  syclex::enqueue_signal_event(ProfilingQueue, event);
+
+  EXPECT_EQ(UrEventCreateExp_counter, 1);
+  EXPECT_TRUE(LastCreateHadProfilingFlag);
+  ProfilingQueue.wait();
+  Queue.wait();
+}

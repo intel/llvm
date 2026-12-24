@@ -304,12 +304,44 @@ ur_event_handle_t event_impl::getHandleReusable(queue_impl &Queue) {
   initContextIfNeeded();
 
   if (MContext->supportsReusableEvents()) {
-    if (MIsDefaultConstructed) {
-      // If the event was constructed (through make_event or a default
-      // constructor), but not enqueued for signaling yet, change the event
-      // state from default constructed to device event.
-      toDeviceEvent(Queue);
+    const bool HandleHasProfiling = MHandleHasProfiling || MIsProfilingEnabled;
+
+    // An imported IPC event created without profiling cannot be signaled on a
+    // profiling-enabled queue, as that would require replacing the backend
+    // event that other processes reference.
+    if (MOpenedFromIpc && !HandleHasProfiling && Queue.MIsProfilingEnabled)
+      throw sycl::exception(
+          sycl::make_error_code(errc::invalid),
+          "An imported IPC event created without profiling cannot be signaled "
+          "on a queue that has profiling enabled.");
+
+    const std::weak_ptr<queue_impl> PrevQueue = MQueue;
+    const bool PrevIsProfilingEnabled = MIsProfilingEnabled;
+    const bool PrevProfilingTagEvent = MProfilingTagEvent;
+
+    setQueue(Queue);
+    try {
+      if (MIsDefaultConstructed) {
+        // If the event was constructed (through make_event or a default
+        // constructor), but not enqueued for signaling yet, change the event
+        // state from default constructed to device event.
+        toDeviceEvent(Queue);
+      } else if (MIsProfilingEnabled && !HandleHasProfiling && getHandle()) {
+        // A backend event created without profiling cannot record this
+        // signal's timestamps.
+        ur_event_handle_t NewHandle =
+            createDeviceUrEvent(Queue.getDeviceImpl());
+        getAdapter().call<UrApiKind::urEventRelease>(getHandle());
+        setHandle(NewHandle);
+      }
+    } catch (...) {
+      // Keep the flags consistent with the handle that is still installed.
+      MQueue = PrevQueue;
+      MIsProfilingEnabled = PrevIsProfilingEnabled;
+      MProfilingTagEvent = PrevProfilingTagEvent;
+      throw;
     }
+    MHandleHasProfiling = HandleHasProfiling || MIsProfilingEnabled;
   } else {
     // IPC support implies reusable-event support.
     assert(!MIPCEnabled &&
