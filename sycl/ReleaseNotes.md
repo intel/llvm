@@ -28,6 +28,11 @@
   to `__sycl_registerlib_<id>` if no SYCL device link is run for that target.
   intel/llvm#24051
 
+### Core SYCL 2020 functionality
+
+- Fixed zero-size USM `memcpy`, `copy`, `memset` and `fill` operations, and
+  zero-area 2D USM operations. intel/llvm#24134
+
 ### Component A
 
 - Improved handling of ... intel/llvm#pr

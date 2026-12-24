@@ -88,4 +88,48 @@ TEST(USM, NoOpPreservesDependencyChain) {
   free(Dst, Q);
   TestContext.Deps.clear();
 }
+
+ur_event_handle_t NoOpWaitEvent = nullptr;
+size_t NoOpWaitCalls = 0;
+
+ur_result_t redefinedEnqueueEventsWaitNoOpAfter(void *pParams) {
+  auto params = *static_cast<ur_enqueue_events_wait_params_t *>(pParams);
+  ++NoOpWaitCalls;
+  NoOpWaitEvent = *params.pphEvent ? **params.pphEvent : nullptr;
+  return UR_RESULT_SUCCESS;
+}
+
+// Regression test for zero-sized USM operations without dependencies.
+TEST(USM, NoOpWithoutDepsReturnsMarkerEvent) {
+  sycl::unittest::UrMock<> Mock;
+  sycl::platform Plt = sycl::platform();
+  mock::getCallbacks().set_after_callback("urEnqueueEventsWait",
+                                          &redefinedEnqueueEventsWaitNoOpAfter);
+
+  for (bool InOrder : {false, true}) {
+    SCOPED_TRACE(InOrder ? "in-order queue" : "out-of-order queue");
+    queue Q = InOrder ? queue{property::queue::in_order{}} : queue{};
+
+    int *Src = malloc_device<int>(4, Q);
+    int *Dst = malloc_device<int>(4, Q);
+
+    auto Check = [&](const char *Name, auto Op) {
+      SCOPED_TRACE(Name);
+      NoOpWaitEvent = nullptr;
+      NoOpWaitCalls = 0;
+      event E = Op();
+      EXPECT_EQ(NoOpWaitCalls, 1u);
+      EXPECT_NE(getVal(E), nullptr);
+      EXPECT_EQ(getVal(E), NoOpWaitEvent);
+    };
+
+    Check("memcpy", [&] { return Q.memcpy(Dst, Src, 0); });
+    Check("copy", [&] { return Q.copy(Src, Dst, 0); });
+    Check("memset", [&] { return Q.memset(Dst, 0, 0); });
+    Check("fill", [&] { return Q.fill(Dst, 1, 0); });
+
+    free(Src, Q);
+    free(Dst, Q);
+  }
+}
 } // namespace
