@@ -8,15 +8,24 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
 
-// With -fno-sycl-rdc, the old offloading model only emits it if the device
-// bitcode has symbols, as an object without device code may be linked without a
-// device link. With -fsycl-rdc, a device link is always needed, so it is
-// emitted even without device code.
+// The old offloading model only emits it if the device bitcode has symbols, as
+// an object without device code may be linked without a device link.
 // RUN: echo 'define void @f() { ret void }' | llvm-as -o %t.old.dev.bc
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s
 // RUN: echo 'target datalayout = "e"' | llvm-as -o %t.old.empty.bc
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=OLD
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=OLD
+
+// Nor if the device compilation left the integration header empty, as then
+// there are no kernels, such as for a library of SYCL_EXTERNAL functions whose
+// host code is also linked into a host-only binary. The new offloading model
+// still emits it.
+// RUN: rm -f %t.empty-header.h && touch %t.empty-header.h
+// RUN: echo '// kernels' > %t.header.h
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -include-internal-header %t.empty-header.h -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s --check-prefix=OLD
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -include-internal-header %t.empty-header.h -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s --check-prefix=OLD
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -include-internal-header %t.header.h -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=uid42 -include-internal-header %t.empty-header.h -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
 
 // With LTO, the reference is only emitted with the new offloading model, as
 // clang-offload-wrapper never sees the old one's host bitcode to define it, see
