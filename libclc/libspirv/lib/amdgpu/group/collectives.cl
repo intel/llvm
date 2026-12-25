@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <clc/subgroup/clc_subgroup.h>
 #include <libspirv/spirv.h>
 #include <libspirv/spirv_types.h>
 
@@ -136,7 +137,7 @@ __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, double, -INFINITY)
 _CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAll(uint op, bool x,
                                                                bool *carry) {
   if (op == Reduce) {
-    bool result = __builtin_amdgcn_ballot_w64(x) == __builtin_amdgcn_read_exec();
+    bool result = __clc_sub_group_all(x);
     *carry = result;
     return result;
   }
@@ -146,7 +147,7 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAll(uint op, bool x,
 _CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAny(uint op, bool x,
                                                                bool *carry) {
   if (op == Reduce) {
-    bool result = __builtin_amdgcn_ballot_w64(x) != 0;
+    bool result = __clc_sub_group_any(x);
     *carry = result;
     return result;
   }
