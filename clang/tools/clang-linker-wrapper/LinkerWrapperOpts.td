@@ -317,14 +317,15 @@ def sycl_allow_device_image_dependencies : Flag<["--", "-"], "sycl-allow-device-
   Flags<[WrapperOnlyOption, HelpHidden]>,
   HelpText<"Allow dependencies between device code images">;
 
-// Silences sycl-post-link's per-image "Undefined function ... found in ..."
-// warning when the in-process library path is used. Forwarded by the clang
-// driver from -Wno-sycl-undefined-func-in-image.
-def sycl_suppress_undefined_func_warnings :
-    Flag<["--", "-"], "sycl-suppress-undefined-func-warnings">,
+// What sycl-post-link does with the undefined symbols of a device image when
+// the in-process library path is used. The clang driver passes "ignore" for
+// -Wno-sycl-undefined-func-in-image.
+def sycl_undefined_symbols_EQ :
+    Joined<["--", "-"], "sycl-undefined-symbols=">,
     Flags<[WrapperOnlyOption, HelpHidden]>,
-    HelpText<"Suppress sycl-post-link's warning about undefined functions in "
-             "a device image.">;
+    MetaVarName<"<ignore|warn|error>">,
+    HelpText<"What sycl-post-link does with the functions and global variables "
+             "which a device image uses but does not define.">;
 
 // Options to force the output to be of the SYCLBIN format.
 def syclbin_EQ : Joined<["--", "-"], "syclbin=">,

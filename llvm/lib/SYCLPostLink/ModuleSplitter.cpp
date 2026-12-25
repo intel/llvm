@@ -12,6 +12,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Demangle/Demangle.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
@@ -299,20 +300,45 @@ static bool isIntrinsicOrBuiltin(const Function &F) {
          isSpirvSyclBuiltin(F.getName()) || isESIMDBuiltin(F.getName());
 }
 
-// Checks for use of undefined user functions and emits a warning message.
-static void
-checkForCallsToUndefinedFunctions(const Module &M,
-                                  bool AllowDeviceImageDependencies,
-                                  bool SuppressUndefinedFuncWarnings) {
-  if (AllowDeviceImageDependencies || SuppressUndefinedFuncWarnings)
-    return;
-  for (const Function &F : M) {
-    if (!isIntrinsicOrBuiltin(F) && F.isDeclaration() && !F.use_empty())
-      WithColor::warning()
-          << "Undefined function " << F.getName() << " found in " << M.getName()
-          << ". This may result in runtime errors. Use "
-             "-Wno-sycl-undefined-func-in-image to suppress this warning.\n";
+// Returns true if \p F is used but not defined in its module. Intrinsics and
+// builtins are resolved by the device backend. Virtual functions are defined in
+// other device images and are linked by the SYCL runtime.
+static bool isUsedUndefinedFunction(const Function &F) {
+  return F.isDeclaration() && !F.use_empty() && !isIntrinsicOrBuiltin(F) &&
+         !F.hasFnAttribute("indirectly-callable");
+}
+
+// Returns true if \p GV is used but not defined in its module. As for
+// functions, names starting with "__" are reserved for the variables which the
+// device backend or the SYCL runtime provide, such as the SPIR-V built-in
+// variables and the sanitizer launch info.
+static bool isUsedUndefinedGlobalVariable(const GlobalVariable &GV) {
+  return GV.isDeclaration() && !GV.use_empty() &&
+         !GV.getName().starts_with("__");
+}
+
+// Returns the names of the entry points of \p MD which use \p GV, directly or
+// through other functions and global variables.
+static SmallVector<StringRef> getEntryPointsUsing(const ModuleDesc &MD,
+                                                  const GlobalValue &GV) {
+  SmallPtrSet<const Value *, 16> Visited;
+  SmallVector<const Value *> Worklist{&GV};
+  while (!Worklist.empty()) {
+    const Value *V = Worklist.pop_back_val();
+    for (const User *U : V->users()) {
+      const Value *Next = U;
+      if (const auto *I = dyn_cast<Instruction>(U))
+        Next = I->getFunction();
+      if (Visited.insert(Next).second)
+        Worklist.push_back(Next);
+    }
   }
+
+  SmallVector<StringRef> Names;
+  for (const Function *F : MD.entries())
+    if (Visited.contains(F))
+      Names.push_back(F->getName());
+  return Names;
 }
 
 // Check "spirv.ExecutionMode" named metadata in the module and remove nodes
@@ -388,7 +414,6 @@ extractSubModule(const ModuleDesc &MD, const SetVector<const GlobalValue *> GVs,
 std::unique_ptr<ModuleDesc> extractCallGraph(
     const ModuleDesc &MD, EntryPointGroup &&ModuleEntryPoints,
     const DependencyGraph &CG, bool AllowDeviceImageDependencies,
-    bool SuppressUndefinedFuncWarnings,
     const std::function<bool(const Function *)> &IncludeFunctionPredicate =
         nullptr) {
   SetVector<const GlobalValue *> GVs;
@@ -402,9 +427,6 @@ std::unique_ptr<ModuleDesc> extractCallGraph(
   // GenXSPIRVWriterAdaptor pass that relies on this cleanup. This cleanup call
   // can be removed once that pass no longer depends on this cleanup.
   SplitM->cleanup(AllowDeviceImageDependencies);
-  checkForCallsToUndefinedFunctions(SplitM->getModule(),
-                                    AllowDeviceImageDependencies,
-                                    SuppressUndefinedFuncWarnings);
 
   return SplitM;
 }
@@ -450,10 +472,6 @@ public:
     // GenXSPIRVWriterAdaptor pass that relies on this cleanup. This cleanup
     // call can be removed once that pass no longer depends on this cleanup.
     Desc->cleanup(AllowDeviceImageDependencies);
-    // Disabling splitting must not disable undefined-function diagnostics.
-    checkForCallsToUndefinedFunctions(Desc->getModule(),
-                                      AllowDeviceImageDependencies,
-                                      SuppressUndefinedFuncWarnings);
     return Desc;
   }
 };
@@ -461,17 +479,14 @@ public:
 class ModuleSplitter : public ModuleSplitterBase {
 public:
   ModuleSplitter(std::unique_ptr<ModuleDesc> MD, EntryPointGroupVec &&GroupVec,
-                 bool AllowDeviceImageDependencies,
-                 bool SuppressUndefinedFuncWarnings)
+                 bool AllowDeviceImageDependencies)
       : ModuleSplitterBase(std::move(MD), std::move(GroupVec),
-                           AllowDeviceImageDependencies,
-                           SuppressUndefinedFuncWarnings),
+                           AllowDeviceImageDependencies),
         CG(Input->getModule(), AllowDeviceImageDependencies) {}
 
   std::unique_ptr<ModuleDesc> nextSplit() override {
     return extractCallGraph(*Input, nextGroup(), CG,
-                            AllowDeviceImageDependencies,
-                            SuppressUndefinedFuncWarnings);
+                            AllowDeviceImageDependencies);
   }
 
 private:
@@ -505,6 +520,28 @@ StringRef convertSplitModeToString(IRSplitMode Mode) {
     return "auto";
   case IRSplitMode::SPLIT_NONE:
     return "none";
+  }
+
+  llvm_unreachable("uncovered input value");
+}
+
+std::optional<UndefinedSymbolPolicy>
+convertStringToUndefinedSymbolPolicy(StringRef S) {
+  return StringSwitch<std::optional<UndefinedSymbolPolicy>>(S)
+      .Case("ignore", UndefinedSymbolPolicy::Ignore)
+      .Case("warn", UndefinedSymbolPolicy::Warn)
+      .Case("error", UndefinedSymbolPolicy::Error)
+      .Default(std::nullopt);
+}
+
+StringRef convertUndefinedSymbolPolicyToString(UndefinedSymbolPolicy Policy) {
+  switch (Policy) {
+  case UndefinedSymbolPolicy::Ignore:
+    return "ignore";
+  case UndefinedSymbolPolicy::Warn:
+    return "warn";
+  case UndefinedSymbolPolicy::Error:
+    return "error";
   }
 
   llvm_unreachable("uncovered input value");
@@ -1067,8 +1104,7 @@ std::string computeFuncCategoryForSplitting(const Function &F,
 std::unique_ptr<ModuleSplitterBase>
 getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
                       bool IROutputOnly, bool EmitOnlyKernelsAsEntryPoints,
-                      bool AllowDeviceImageDependencies,
-                      bool SuppressUndefinedFuncWarnings) {
+                      bool AllowDeviceImageDependencies) {
   EntryPointsGroupScope Scope =
       selectDeviceCodeGroupScope(MD->getModule(), Mode, IROutputOnly);
 
@@ -1114,12 +1150,10 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
 
   if (DoSplit)
     return std::make_unique<ModuleSplitter>(std::move(MD), std::move(Groups),
-                                            AllowDeviceImageDependencies,
-                                            SuppressUndefinedFuncWarnings);
+                                            AllowDeviceImageDependencies);
 
   return std::make_unique<ModuleCopier>(std::move(MD), std::move(Groups),
-                                        AllowDeviceImageDependencies,
-                                        SuppressUndefinedFuncWarnings);
+                                        AllowDeviceImageDependencies);
 }
 
 // Splits input module into two:
@@ -1143,8 +1177,7 @@ getDeviceCodeSplitter(std::unique_ptr<ModuleDesc> MD, IRSplitMode Mode,
 // outside of this function.
 SmallVector<std::unique_ptr<ModuleDesc>, 2>
 splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
-             bool AllowDeviceImageDependencies,
-             bool SuppressUndefinedFuncWarnings) {
+             bool AllowDeviceImageDependencies) {
 
   SmallVector<std::unique_ptr<module_split::ModuleDesc>, 2> Result;
   EntryPointGroupVec EntryPointGroups{};
@@ -1204,7 +1237,6 @@ splitByESIMD(std::unique_ptr<ModuleDesc> MD, bool EmitOnlyKernelsAsEntryPoints,
       // module here.
       Result.emplace_back(extractCallGraph(
           *MD, std::move(Group), CG, AllowDeviceImageDependencies,
-          SuppressUndefinedFuncWarnings,
           [=](const Function *F) -> bool { return !isESIMDFunction(*F); }));
     }
   }
@@ -1261,19 +1293,61 @@ Error splitSYCLModule(
   auto Splitter = getDeviceCodeSplitter(std::move(MD), Settings.Mode,
                                         /*IROutputOnly=*/false,
                                         /*EmitOnlyKernelsAsEntryPoints=*/false,
-                                        Settings.AllowDeviceImageDependencies,
-                                        Settings.SuppressUndefinedFuncWarnings);
+                                        Settings.AllowDeviceImageDependencies);
 
   size_t ID = 0;
   while (Splitter->hasMoreSplits()) {
     std::unique_ptr<ModuleDesc> MD2 = Splitter->nextSplit();
-    if (Error E = PostSplitCallback(std::move(MD2)); E)
-      return createStringError(formatv(
-          "SYCL Module split failed for part index {0}. error: {1}", ID, E));
+    Error E = diagnoseUndefinedSymbols(*MD2, Settings.UndefinedSymbols,
+                                       Settings.AllowDeviceImageDependencies);
+    if (!E)
+      E = PostSplitCallback(std::move(MD2));
+    if (E)
+      return createStringError(
+          formatv("SYCL Module split failed for part index {0}. error: {1}", ID,
+                  toString(std::move(E))));
 
     ++ID;
   }
 
+  return Error::success();
+}
+
+Error diagnoseUndefinedSymbols(const ModuleDesc &MD,
+                               UndefinedSymbolPolicy Policy,
+                               bool AllowDeviceImageDependencies) {
+  if (Policy == UndefinedSymbolPolicy::Ignore || AllowDeviceImageDependencies)
+    return Error::success();
+
+  const Module &M = MD.getModule();
+  SmallVector<std::string> Messages;
+  auto Report = [&](const GlobalValue &GV, StringRef Kind) {
+    SmallVector<StringRef> EntryPoints = getEntryPointsUsing(MD, GV);
+    if (EntryPoints.empty())
+      Messages.push_back(formatv("Undefined {0} {1} found in {2}", Kind,
+                                 GV.getName(), M.getName()));
+    else
+      Messages.push_back(formatv("Undefined {0} {1} used by {2}", Kind,
+                                 GV.getName(), join(EntryPoints, ", ")));
+  };
+  for (const Function &F : M)
+    if (isUsedUndefinedFunction(F))
+      Report(F, "function");
+  for (const GlobalVariable &GV : M.globals())
+    if (isUsedUndefinedGlobalVariable(GV))
+      Report(GV, "global variable");
+
+  if (Policy == UndefinedSymbolPolicy::Error) {
+    if (Messages.empty())
+      return Error::success();
+    return createStringError(join(Messages, "\n"));
+  }
+
+  for (const std::string &Message : Messages)
+    WithColor::warning()
+        << Message
+        << ". This may result in runtime errors. Use "
+           "-Wno-sycl-undefined-func-in-image to suppress this warning.\n";
   return Error::success();
 }
 

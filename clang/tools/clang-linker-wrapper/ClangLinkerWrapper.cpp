@@ -112,6 +112,9 @@ static std::list<SmallString<128>> TempFiles;
 
 static std::optional<llvm::module_split::IRSplitMode> SYCLModuleSplitMode;
 
+static llvm::module_split::UndefinedSymbolPolicy SYCLUndefinedSymbols =
+    llvm::module_split::UndefinedSymbolPolicy::Warn;
+
 static bool UseSYCLPostLinkTool;
 
 static bool OutputSYCLBIN = false;
@@ -779,11 +782,12 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
 
   Settings.SplitMode = Settings.ESIMDOptions.SplitMode = *SYCLModuleSplitMode;
   // TODO: fill AllowDeviceImageDependencies, ESIMDOptions.OptLevel and
-  // ESIMDOptions.ForceDisableESIMDOpt
+  // ESIMDOptions.ForceDisableESIMDOpt. AllowDeviceImageDependencies also has to
+  // reach the ModuleSplitterSettings in performPostLinkProcessing, which turns
+  // off the undefined symbol check as -allow-device-image-dependencies does for
+  // sycl-post-link.
 
-  Settings.SuppressUndefinedFuncWarnings =
-      Settings.ESIMDOptions.SuppressUndefinedFuncWarnings =
-          Args.hasArg(OPT_sycl_suppress_undefined_func_warnings);
+  Settings.UndefinedSymbols = SYCLUndefinedSymbols;
 
   return Settings;
 }
@@ -4300,6 +4304,18 @@ int main(int Argc, char **Argv) {
                   StrMode)));
   } else
     SYCLModuleSplitMode = module_split::IRSplitMode::SPLIT_NONE;
+
+  if (Args.hasArg(OPT_sycl_undefined_symbols_EQ)) {
+    StringRef StrPolicy = Args.getLastArgValue(OPT_sycl_undefined_symbols_EQ);
+    std::optional<module_split::UndefinedSymbolPolicy> Policy =
+        module_split::convertStringToUndefinedSymbolPolicy(StrPolicy);
+    if (!Policy)
+      reportError(createStringError(
+          inconvertibleErrorCode(),
+          formatv("sycl-undefined-symbols value isn't recognized: {0}",
+                  StrPolicy)));
+    SYCLUndefinedSymbols = *Policy;
+  }
 
   if (Args.hasArg(OPT_sycl_dump_device_code_EQ)) {
     Arg *A = Args.getLastArg(OPT_sycl_dump_device_code_EQ);

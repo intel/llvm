@@ -58,6 +58,18 @@ SYCLFixupESIMDKernelWrapperMDPass::run(Module &M, ModuleAnalysisManager &MAM) {
               GraphNode->setMetadata(
                   llvm::esimd::ESIMD_MARKER_MD,
                   llvm::MDNode::get(GraphNode->getContext(), {}));
+              // CompileTimePropertiesPass runs before this pass and lowers the
+              // sycl-grf-size attribute of non-ESIMD kernels to
+              // RegisterAllocMode metadata. Now that the function is ESIMD,
+              // that metadata is invalid: GRF size for ESIMD is conveyed via
+              // the sycl-grf-size function attribute which should already
+              // exist. IGC fails to compile the module if RegisterAllocMode is
+              // kept.
+              assert((!GraphNode->getMetadata("RegisterAllocMode") ||
+                      GraphNode->hasFnAttribute("sycl-grf-size")) &&
+                     "RegisterAllocMode metadata without sycl-grf-size "
+                     "attribute");
+              GraphNode->setMetadata("RegisterAllocMode", nullptr);
               Modified = true;
             }
           },
