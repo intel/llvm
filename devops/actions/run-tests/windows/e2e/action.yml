@@ -85,6 +85,8 @@ runs:
       build_dir: 'build-e2e'
       # --timeout kills an individual hung test (e.g. a GPU driver hang) instead of
       # letting it block the whole suite until the job's own timeout-minutes fires.
+      # --max-time must stay below the calling step's timeout-minutes so lit
+      # stops first and the test summary/log artifacts are still produced.
       extra_lit_opts: >-
         --max-time ${{ inputs.testing_mode == 'run-only' && 1200 || 3600 }} --timeout 1200
         --param print_features=True --param test-mode=${{ inputs.testing_mode }}
