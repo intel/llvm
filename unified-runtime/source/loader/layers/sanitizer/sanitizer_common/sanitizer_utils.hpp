@@ -97,8 +97,16 @@ size_t GetKernelLocalMemorySize(ur_kernel_handle_t Kernel,
                                 ur_device_handle_t Device);
 size_t GetKernelPrivateMemorySize(ur_kernel_handle_t Kernel,
                                   ur_device_handle_t Device);
+/// Page size for mapping virtual memory, which may be larger for larger
+/// allocations.
 size_t GetVirtualMemGranularity(ur_context_handle_t Context,
-                                ur_device_handle_t Device);
+                                ur_device_handle_t Device,
+                                size_t AllocationSize = 1);
+/// Page size for mapping shadow memory on GPU. Mapping the shadow of a
+/// multi-GB allocation one 64 KiB page at a time takes minutes, so use the page
+/// size of a 2 MiB allocation.
+size_t GetShadowPageSize(ur_context_handle_t Context,
+                         ur_device_handle_t Device);
 
 inline bool hasZeroGlobalWorkSize(uint32_t WorkDim,
                                   const size_t *GlobalWorkSize) {

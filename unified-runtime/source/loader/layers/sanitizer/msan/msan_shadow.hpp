@@ -204,8 +204,12 @@ private:
   uptr PrivateShadowOffset = 0;
   uptr PrivateBasePtr = 0;
 
-  // [Begin, End) of the reservations of the shadow memory
+  // [Begin, End) of the reservations of the shadow memory, aligned to the
+  // shadow page size
   std::vector<std::pair<uptr, uptr>> Reservations;
+  // (Begin, Size) of the virtual memory reserved for Reservations, which is one
+  // shadow page larger, see Reserve()
+  std::vector<std::pair<uptr, size_t>> VirtualMemReservations;
 
   uptr Anchor = 0;
 };
