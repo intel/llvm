@@ -3529,6 +3529,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining)
       B.addAttribute(llvm::Attribute::NoInline);
 
+    addOptimizeForSizeAttrs(B);
     F->addFnAttrs(B);
     return;
   }
@@ -3595,10 +3596,6 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     // much of their semantics.
     if (D->hasAttr<NakedAttr>())
       B.addAttribute(llvm::Attribute::Naked);
-
-    // OptimizeNone wins over OptimizeForSize and MinSize.
-    F->removeFnAttr(llvm::Attribute::OptimizeForSize);
-    F->removeFnAttr(llvm::Attribute::MinSize);
   } else if (D->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
     B.addAttribute(llvm::Attribute::Naked);
@@ -3640,6 +3637,10 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       }
     }
   }
+
+  // OptimizeNone wins over OptimizeForSize and MinSize.
+  if (!B.contains(llvm::Attribute::OptimizeNone))
+    addOptimizeForSizeAttrs(B);
 
   // Add other optimization related attributes if we are optimizing this
   // function.

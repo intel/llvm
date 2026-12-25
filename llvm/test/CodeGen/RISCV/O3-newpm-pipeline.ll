@@ -126,7 +126,7 @@
 ; CHECK-NEXT:     stackmap-liveness
 ; CHECK-NEXT:     live-debug-values
 ; CHECK-NEXT:     machine-sanmd
-; CHECK-NEXT: MachineOutlinerPass
+; CHECK-NEXT: machine-outliner
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     cfi-fixup

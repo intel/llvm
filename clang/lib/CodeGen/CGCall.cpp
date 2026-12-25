@@ -2535,17 +2535,21 @@ static void addZeroCallUsedRegsAttr(const CodeGenOptions &CodeGenOpts,
   }
 }
 
+static void addOptimizeForSizeAttrs(const CodeGenOptions &CodeGenOpts,
+                                    llvm::AttrBuilder &FuncAttrs) {
+  if (CodeGenOpts.OptimizeSize)
+    FuncAttrs.addAttribute(llvm::Attribute::OptimizeForSize);
+  if (CodeGenOpts.OptimizeSize == 2)
+    FuncAttrs.addAttribute(llvm::Attribute::MinSize);
+}
+
 static void getTrivialDefaultFunctionAttributes(
     StringRef Name, bool HasOptnone, const CodeGenOptions &CodeGenOpts,
     const LangOptions &LangOpts, bool AttrOnCallSite,
     llvm::AttrBuilder &FuncAttrs) {
   // OptimizeNoneAttr takes precedence over -Os or -Oz. No warning needed.
-  if (!HasOptnone) {
-    if (CodeGenOpts.OptimizeSize)
-      FuncAttrs.addAttribute(llvm::Attribute::OptimizeForSize);
-    if (CodeGenOpts.OptimizeSize == 2)
-      FuncAttrs.addAttribute(llvm::Attribute::MinSize);
-  }
+  if (AttrOnCallSite && !HasOptnone)
+    addOptimizeForSizeAttrs(CodeGenOpts, FuncAttrs);
 
   if (CodeGenOpts.DisableRedZone)
     FuncAttrs.addAttribute(llvm::Attribute::NoRedZone);
@@ -2701,6 +2705,8 @@ void CodeGen::mergeDefaultFunctionDefinitionAttributes(
   ::getTrivialDefaultFunctionAttributes(F.getName(), F.hasOptNone(),
                                         CodeGenOpts, LangOpts,
                                         /*AttrOnCallSite=*/false, FuncAttrs);
+  if (!F.hasOptNone())
+    addOptimizeForSizeAttrs(CodeGenOpts, FuncAttrs);
   addZeroCallUsedRegsAttr(CodeGenOpts, FuncAttrs);
 
   if (!WillInternalize && F.isInterposable()) {
@@ -2758,10 +2764,15 @@ void CodeGenModule::getDefaultFunctionAttributes(StringRef Name,
     addMergableDefaultFunctionAttributes(CodeGenOpts, FuncAttrs);
 }
 
+void CodeGenModule::addOptimizeForSizeAttrs(llvm::AttrBuilder &Attrs) const {
+  ::addOptimizeForSizeAttrs(CodeGenOpts, Attrs);
+}
+
 void CodeGenModule::addDefaultFunctionDefinitionAttributes(
     llvm::AttrBuilder &attrs) {
   getDefaultFunctionAttributes(/*function name*/ "", /*optnone*/ false,
                                /*for call*/ false, attrs);
+  addOptimizeForSizeAttrs(attrs);
   addZeroCallUsedRegsAttr(CodeGenOpts, attrs);
   GetCPUAndFeaturesAttributes(GlobalDecl(), attrs);
 }
@@ -2991,7 +3002,9 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
     }
 
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (TargetDecl->hasAttr<ConstAttr>()) {
+    if (TargetDecl->hasAttr<ConstAttr>() &&
+        (AttrOnCallSite ||
+         !CodeGenUtils::isConstOnlyWithoutErrno(TargetDecl, getLangOpts()))) {
       FuncAttrs.addMemoryAttr(llvm::MemoryEffects::none());
       FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
