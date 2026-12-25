@@ -607,19 +607,24 @@ ur_result_t urQueueCreate(
     auto warmupQueueGroup = [Q](bool UseCopyEngine,
                                 uint32_t RepeatCount) -> ur_result_t {
       ur_command_list_ptr_t CommandList;
+      std::vector<ze_command_list_handle_t> WarmupHandles;
       while (RepeatCount--) {
         if (Q->UsingImmCmdLists) {
           CommandList = Q->getQueueGroup(UseCopyEngine).getImmCmdList();
         } else {
-          // Heuristically create some number of regular command-list to reuse.
+          // Acquire distinct lists from the context cache before returning any.
           for (int I = 0; I < 10; ++I) {
-            UR_CALL(Q->createCommandList(UseCopyEngine, CommandList));
-            // Immediately return them to the cache of available command-lists.
-            std::vector<ur_event_handle_t> EventsUnused;
-            UR_CALL(Q->resetCommandList(CommandList, true /* MakeAvailable */,
-                                        EventsUnused));
+            UR_CALL(Q->Context->getAvailableCommandList(
+                Q, CommandList, UseCopyEngine, 0, nullptr,
+                false /* AllowBatching */, nullptr /* ForcedCmdQueue */));
+            WarmupHandles.push_back(CommandList->first);
           }
         }
+      }
+      for (auto Handle : WarmupHandles) {
+        std::vector<ur_event_handle_t> EventsUnused;
+        UR_CALL(Q->resetCommandList(Q->CommandListMap.find(Handle),
+                                    true /* MakeAvailable */, EventsUnused));
       }
       return UR_RESULT_SUCCESS;
     };
@@ -630,12 +635,18 @@ ur_result_t urQueueCreate(
     // command-lists. Other threads have not accessed the queue yet. So we can
     // only warmup the initial thread's command-lists.
     const auto &QueueGroup = Q->ComputeQueueGroupsByTID.get();
-    UR_CALL(warmupQueueGroup(false, QueueGroup.UpperIndex -
-                                        QueueGroup.LowerIndex + 1));
-    if (Q->useCopyEngine()) {
+    ur_result_t Res = warmupQueueGroup(false, QueueGroup.UpperIndex -
+                                                  QueueGroup.LowerIndex + 1);
+    if (Res == UR_RESULT_SUCCESS && Q->useCopyEngine()) {
       const auto &CopyQueueGroup = Q->CopyQueueGroupsByTID.get();
-      UR_CALL(warmupQueueGroup(true, CopyQueueGroup.UpperIndex -
-                                         CopyQueueGroup.LowerIndex + 1));
+      Res = warmupQueueGroup(true, CopyQueueGroup.UpperIndex -
+                                       CopyQueueGroup.LowerIndex + 1);
+    }
+    if (Res != UR_RESULT_SUCCESS) {
+      // Releasing the queue returns the command-lists it holds to the cache.
+      ur::level_zero::v1::urQueueRelease(*QueueOpque);
+      *QueueOpque = nullptr;
+      return Res;
     }
     // TODO: warmup event pools. Both host-visible and device-only.
   }
