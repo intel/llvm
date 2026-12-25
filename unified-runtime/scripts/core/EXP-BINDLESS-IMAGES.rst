@@ -159,9 +159,9 @@ Enums
     * ${X}_MEM_TYPE_IMAGE_CUBEMAP_EXP
     * ${X}_MEM_TYPE_IMAGE_GATHER_EXP
 
-* {x}_exp_image_mem_type_t
-    * {X}_EXP_IMAGE_MEM_TYPE_USM_POINTER
-    * {X}_EXP_IMAGE_MEM_TYPE_OPAQUE_HANDLE
+* ${x}_exp_image_mem_type_t
+    * ${X}_EXP_IMAGE_MEM_TYPE_USM_POINTER
+    * ${X}_EXP_IMAGE_MEM_TYPE_OPAQUE_HANDLE
 
 Types
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -213,100 +213,100 @@ Functions
 Changelog
 --------------------------------------------------------------------------------
 
-+----------+----------------------------------------------------------+
-| Revision | Changes                                                  |
-+==========+==========================================================+
-| 1.0      | Initial Draft                                            |
-+----------+----------------------------------------------------------+
-| 2.0      || Added device parameters to UR functions.                |
-|          || Added sub-region copy parameters to image copy function.|
-|          || Removed 3D USM capabilities.                            |
-|          || Added mip filter mode.                                  |
-+----------+----------------------------------------------------------+
-| 3.0      | Added device query for bindless images on shared USM     |
-+----------+-------------------------------------------------------------+
-| 4.0      || Added platform specific interop resource handles.          |
-|          || Added and updated to use new interop resource descriptors. |
-+----------+-------------------------------------------------------------+
-| 5.0      | Update interop struct and func param names to adhere to convention. |
-+----------+-------------------------------------------------------------+
-| 6.0      | Fix semaphore import function parameter name.               |
-+----------+-------------------------------------------------------------+
-| 7.0      | Add layered image properties struct.                        |
-+----------+-------------------------------------------------------------+
-| 8.0      | Added structure for sampler addressing modes per dimension. |
-+------------------------------------------------------------------------+
-| 9.0      | Remove layered image properties struct.                     |
-+------------------------------------------------------------------------+
-| 10.0     | Added cubemap image type, sampling properties, and device   |
-|          | queries.                                                    |
-+------------------------------------------------------------------------+
-| 11.0     | Added device queries for sampled image fetch capabilities.  |
-+----------+-------------------------------------------------------------+
-| 12.0     | Added image arrays to list of supported bindless images     |
-+----------+-------------------------------------------------------------+
-| 13.0     || Interop import API has been adapted to cater to multiple   |
-|          ||  external memory and semaphore handle types                |
-|          || Removed the following APIs:                                |
-|          ||  - ImportExternalOpaqueFDExp                               |
-|          ||  - ImportExternalSemaphoreOpaqueFDExp                      |
-|          || Added the following APIs:                                  |
-|          ||  - ImportExternalMemoryExp                                 |
-|          ||  - ImportExternalSemaphoreExp                              |
-|          || Added the following enums:                                 |
-|          ||  - exp_external_mem_type_t                                 |
-|          ||  - exp_external_semaphore_type_t                           |
-|          || Semaphore oparations now take value parameters which set   |
-|          || the state the semaphore should wait on or signal.          |
-|          || Introduced resource enums for DX12 interop:                |
-|          ||  - ${X}_EXP_EXTERNAL_MEM_TYPE_WIN32_NT_DX12_RESOURCE       |
-|          ||  - ${X}_EXP_EXTERNAL_SEMAPHORE_TYPE_WIN32_NT_DX12_FENCE    |
-+------------------------------------------------------------------------+
-| 14.0     || Rename func BindlessImagesDestroyExternalSemaphoreExp to   |
-|          || BindlessImagesReleaseExternalSemaphoreExp                  |
-+------------------------------------------------------------------------+
-| 15.0     | Added structures for supporting copying.                    |
-+----------+-------------------------------------------------------------+
-| 16.0     || Update device queries to resolve inconsistencies and       |
-|          || missing queries.                                           |
-+----------+-------------------------------------------------------------+
-| 17.0     || Rename interop related structs and funcs with "external"   |
-|          || keyword over "interop".                                    |
-+----------+-------------------------------------------------------------+
-| 18.0     | Added BindlessImagesMapExternalLinearMemoryExp function.    |
-+----------+-------------------------------------------------------------+
-| 19.0     || Added ${X}_EXP_IMAGE_COPY_FLAG_HOST_TO_HOST                | 
-|          || Added support for DtoD usm pitch copies                    |
-|          || Added support for HtoH copies                              |
-+----------+-------------------------------------------------------------+
-| 20.0     | Added timeline semaphores for CUDA and L0 backends          |
-+----------+--------------------------------------------------------------------+
-| 21.0     || Renamed image fetch 1D/2D/3D enums from                           |
-|          || DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_EXP               |
-|          || to DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP    |
-|          || to be more consistent with other UR enums                         |
-+----------+--------------------------------------------------------------------+
-| 22.0     || Added the following enum:                                  |
-|          ||  - exp_image_mem_type_t                                    |
-|          || Added the following APIs:                                  |
-|          ||  - GetImageMemoryHandleTypeSupportExp                      |
-|          ||  - GetImageUnsampledHandleSupportExp                       |
-|          ||  - GetImageSampledHandleSupportExp                         |
-+----------+-------------------------------------------------------------+
-| 23.0     | Added BindlessImagesFreeMappedLinearMemory function.        |
-+----------+-------------------------------------------------------------+
-| 24.0     || Update the ${x}BindlessImagesSampledImageCreateExp API     |
-|          || to take a sampler description instead of sampler handle.   |
-+----------+-------------------------------------------------------------+
-| 25.0     || Added support for importing dma_buf                        |
-|          || and checking if device supports importing it               |
-|          || (or other external memory handle types):                   |
-|          ||   * ${X}_EXP_EXTERNAL_MEM_TYPE_DMA_BUF                     |
-|          ||   * ${x}BindlessImagesSupportsImportingHandleTypeExp       |
-+----------+-------------------------------------------------------------+
-| 26.0     || Added support for importing DX11 resources                 |
-|          ||   * ${X}_EXP_EXTERNAL_MEM_TYPE_WIN32_NT_DX11_RESOURCE      |
-+----------+-------------------------------------------------------------+
++----------+----------------------------------------------------------------------------------------------------------------+
+| Revision | Changes                                                                                                        |
++==========+================================================================================================================+
+| 1.0      | Initial Draft                                                                                                  |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 2.0      || Added device parameters to UR functions.                                                                      |
+|          || Added sub-region copy parameters to image copy function.                                                      |
+|          || Removed 3D USM capabilities.                                                                                  |
+|          || Added mip filter mode.                                                                                        |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 3.0      | Added device query for bindless images on shared USM                                                           |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 4.0      || Added platform specific interop resource handles.                                                             |
+|          || Added and updated to use new interop resource descriptors.                                                    |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 5.0      | Update interop struct and func param names to adhere to convention.                                            |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 6.0      | Fix semaphore import function parameter name.                                                                  |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 7.0      | Add layered image properties struct.                                                                           |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 8.0      | Added structure for sampler addressing modes per dimension.                                                    |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 9.0      | Remove layered image properties struct.                                                                        |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 10.0     | Added cubemap image type, sampling properties, and device                                                      |
+|          | queries.                                                                                                       |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 11.0     | Added device queries for sampled image fetch capabilities.                                                     |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 12.0     | Added image arrays to list of supported bindless images                                                        |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 13.0     || Interop import API has been adapted to cater to multiple                                                      |
+|          ||  external memory and semaphore handle types                                                                   |
+|          || Removed the following APIs:                                                                                   |
+|          ||  - ImportExternalOpaqueFDExp                                                                                  |
+|          ||  - ImportExternalSemaphoreOpaqueFDExp                                                                         |
+|          || Added the following APIs:                                                                                     |
+|          ||  - ImportExternalMemoryExp                                                                                    |
+|          ||  - ImportExternalSemaphoreExp                                                                                 |
+|          || Added the following enums:                                                                                    |
+|          ||  - exp_external_mem_type_t                                                                                    |
+|          ||  - exp_external_semaphore_type_t                                                                              |
+|          || Semaphore oparations now take value parameters which set                                                      |
+|          || the state the semaphore should wait on or signal.                                                             |
+|          || Introduced resource enums for DX12 interop:                                                                   |
+|          ||  - ${X}_EXP_EXTERNAL_MEM_TYPE_WIN32_NT_DX12_RESOURCE                        |
+|          ||  - ${X}_EXP_EXTERNAL_SEMAPHORE_TYPE_WIN32_NT_DX12_FENCE               |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 14.0     || Rename func BindlessImagesDestroyExternalSemaphoreExp to                                                      |
+|          || BindlessImagesReleaseExternalSemaphoreExp                                                                     |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 15.0     | Added structures for supporting copying.                                                                       |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 16.0     || Update device queries to resolve inconsistencies and                                                          |
+|          || missing queries.                                                                                              |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 17.0     || Rename interop related structs and funcs with "external"                                                      |
+|          || keyword over "interop".                                                                                       |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 18.0     | Added BindlessImagesMapExternalLinearMemoryExp function.                                                       |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 19.0     || Added ${X}_EXP_IMAGE_COPY_FLAG_HOST_TO_HOST                                  |
+|          || Added support for DtoD usm pitch copies                                                                       |
+|          || Added support for HtoH copies                                                                                 |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 20.0     | Added timeline semaphores for CUDA and L0 backends                                                             |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 21.0     || Renamed image fetch 1D/2D/3D enums from                                                                       |
+|          || DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_EXP                                                           |
+|          || to DEVICE_INFO_BINDLESS_SAMPLED_IMAGE_FETCH_1D_USM_SUPPORT_EXP                                                |
+|          || to be more consistent with other UR enums                                                                     |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 22.0     || Added the following enum:                                                                                     |
+|          ||  - exp_image_mem_type_t                                                                                       |
+|          || Added the following APIs:                                                                                     |
+|          ||  - GetImageMemoryHandleTypeSupportExp                                                                         |
+|          ||  - GetImageUnsampledHandleSupportExp                                                                          |
+|          ||  - GetImageSampledHandleSupportExp                                                                            |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 23.0     | Added BindlessImagesFreeMappedLinearMemory function.                                                           |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 24.0     || Update the ${x}BindlessImagesSampledImageCreateExp API                                                   |
+|          || to take a sampler description instead of sampler handle.                                                      |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 25.0     || Added support for importing dma_buf                                                                           |
+|          || and checking if device supports importing it                                                                  |
+|          || (or other external memory handle types):                                                                      |
+|          ||   * ${X}_EXP_EXTERNAL_MEM_TYPE_DMA_BUF                                      |
+|          ||   * ${x}BindlessImagesSupportsImportingHandleTypeExp                                                     |
++----------+----------------------------------------------------------------------------------------------------------------+
+| 26.0     || Added support for importing DX11 resources                                                                    |
+|          ||   * ${X}_EXP_EXTERNAL_MEM_TYPE_WIN32_NT_DX11_RESOURCE                       |
++----------+----------------------------------------------------------------------------------------------------------------+
 
 Contributors
 --------------------------------------------------------------------------------

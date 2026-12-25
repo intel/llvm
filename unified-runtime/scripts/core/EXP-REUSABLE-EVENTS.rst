@@ -59,21 +59,21 @@ Functions
 Changelog
 --------------------------------------------------------------------------------
 
-+-----------+-----------------------------------------------+
-| Revision  | Changes                                       |
-+===========+===============================================+
-| 1.0       | Initial Draft                                 |
-+-----------+-----------------------------------------------+
-| 1.1       | Add ``${x}_exp_event_sync_mode_desc_t`` and   |
-|           | ``${x}_exp_event_sync_mode_flags_t`` for      |
-|           | adjusting event synchronization modes on      |
-|           | reusable events.                              |
-+-----------+-----------------------------------------------+
-| 1.2       | Profiling info is only available for events   |
-|           | created with                                  |
-|           | ``${X}_EXP_EVENT_FLAG_ENABLE_PROFILING``,     |
-|           | regardless of the signaling queue.            |
-+-----------+-----------------------------------------------+
++-----------+-----------------------------------------------------------------------------+
+| Revision  | Changes                                                                     |
++===========+=============================================================================+
+| 1.0       | Initial Draft                                                               |
++-----------+-----------------------------------------------------------------------------+
+| 1.1       | Add ``${x}_exp_event_sync_mode_desc_t`` and                           |
+|           | ``${x}_exp_event_sync_mode_flags_t`` for                              |
+|           | adjusting event synchronization modes on                                    |
+|           | reusable events.                                                            |
++-----------+-----------------------------------------------------------------------------+
+| 1.2       | Profiling info is only available for events                                 |
+|           | created with                                                                |
+|           | ``${X}_EXP_EVENT_FLAG_ENABLE_PROFILING``,      |
+|           | regardless of the signaling queue.                                          |
++-----------+-----------------------------------------------------------------------------+
 
 
 Support

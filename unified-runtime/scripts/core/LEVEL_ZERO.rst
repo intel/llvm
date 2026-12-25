@@ -4,9 +4,9 @@
     X=x.upper()
 %>
 
-==========================
+================================
 Level Zero UR Reference Document
-==========================
+================================
 
 This document gives general guidelines on differences in the UR L0 adapter for customer usecases.
 
@@ -158,6 +158,7 @@ Environment Variables
 |                                             | in a single instruction, which is useful for optimizing      | width size to config. If this width size is not supported,   |                  |
 |                                             | data-parallel workloads and understanding device caps.       | then the default "max" will be used.                         |                  |
 +---------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------------+
+
 Contributors
 ------------
 
