@@ -27,7 +27,7 @@ float next();
 
 // HOST-LABEL: define {{.*}} @_Z9eval_oncePf(
 // HOST-NOT: @_Z4nextv
-// HOST: getelementptr inbounds {{.*}} float, ptr %{{.*}}, i32 1
+// HOST: getelementptr inbounds {{.*}} i8, ptr %{{.*}}, i64 4
 // HOST-NOT: getelementptr
 // HOST: call {{.*}} @_Z4nextv()
 // HOST-NOT: @_Z4nextv
