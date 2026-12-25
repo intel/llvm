@@ -826,10 +826,12 @@ ur_result_t urCommandBufferAppendNativeCommandExp(
 ur_result_t urCommandBufferGetNativeHandleExp(
     ::ur_exp_command_buffer_handle_t hCommandBufferOpque,
     ::ur_native_handle_t *phNativeCommandBuffer) {
-  auto commandListLocked =
-      v2_cast(hCommandBufferOpque)->commandListManager.lock();
+  // The handle is created on construction and never changed so no lock is
+  // needed.
   ze_command_list_handle_t ZeCommandList =
-      commandListLocked->getZeCommandList();
+      v2_cast(hCommandBufferOpque)
+          ->commandListManager.get_no_lock()
+          ->getZeCommandList();
   *phNativeCommandBuffer = reinterpret_cast<ur_native_handle_t>(ZeCommandList);
   return UR_RESULT_SUCCESS;
 }
