@@ -978,6 +978,21 @@ void MemoryManager::copy_2d_usm(const void *SrcMem, size_t SrcPitch,
 #endif // NDEBUG
 
   // The fallback in this case is to insert a copy per row.
+  if (Queue.isInOrder()) {
+    // The rows complete in order, so the event of the last one stands for the
+    // whole copy. A separate wait command could complete much later, because
+    // the backend may run it on another engine, behind unrelated work.
+    for (size_t I = 0; I < Height; ++I) {
+      char *DstItBegin = static_cast<char *>(DstMem) + I * DstPitch;
+      const char *SrcItBegin = static_cast<const char *>(SrcMem) + I * SrcPitch;
+      Adapter.call<UrApiKind::urEnqueueUSMMemcpy>(
+          Queue.getHandleRef(),
+          /* blocking */ false, DstItBegin, SrcItBegin, Width, DepEvents.size(),
+          DepEvents.data(), I + 1 == Height ? OutEvent : nullptr);
+    }
+    return;
+  }
+
   std::vector<OwnedUrEvent> CopyEventsManaged;
   CopyEventsManaged.reserve(Height);
   // We'll need continuous range of events for a wait later as well.

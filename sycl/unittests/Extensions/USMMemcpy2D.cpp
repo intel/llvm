@@ -591,3 +591,83 @@ TEST(USMMemcpy2DTest, NegativeUSM2DOps) {
            "destination pitch.";
   }
 }
+
+namespace {
+std::vector<ur_event_handle_t> RowCopyEvents;
+size_t RowCopyCount = 0;
+size_t EventsWaitCount = 0;
+const void *DevicePtr = nullptr;
+
+// Reports DevicePtr as device memory and everything else as host memory.
+ur_result_t after_urUSMGetMemAllocInfoHostToDevice(void *pParams) {
+  auto params = *static_cast<ur_usm_get_mem_alloc_info_params_t *>(pParams);
+  return *params.ppMem == DevicePtr
+             ? after_urUSMGetMemAllocInfo<UR_USM_TYPE_DEVICE>(pParams)
+             : after_urUSMGetMemAllocInfo<UR_USM_TYPE_HOST>(pParams);
+}
+
+ur_result_t after_urEnqueueUSMMemcpy(void *pParams) {
+  auto params = *static_cast<ur_enqueue_usm_memcpy_params_t *>(pParams);
+  ++RowCopyCount;
+  if (*params.pphEvent)
+    RowCopyEvents.push_back(**params.pphEvent);
+  return UR_RESULT_SUCCESS;
+}
+
+ur_result_t after_urEnqueueEventsWait(void *) {
+  ++EventsWaitCount;
+  return UR_RESULT_SUCCESS;
+}
+
+// Runs a 2D copy from host to device memory without native support and returns
+// the native handle of its event.
+ur_event_handle_t runRowByRowCopy(sycl::queue &Q, size_t Height) {
+  mock::getCallbacks().set_after_callback(
+      "urContextGetInfo", &after_urContextGetInfo<false, false, false>);
+  mock::getCallbacks().set_after_callback(
+      "urUSMGetMemAllocInfo", &after_urUSMGetMemAllocInfoHostToDevice);
+  mock::getCallbacks().set_after_callback("urEnqueueUSMMemcpy",
+                                          &after_urEnqueueUSMMemcpy);
+  mock::getCallbacks().set_after_callback("urEnqueueEventsWait",
+                                          &after_urEnqueueEventsWait);
+  RowCopyEvents.clear();
+  RowCopyCount = 0;
+  EventsWaitCount = 0;
+
+  // The mock adapter copies the data, so this needs real memory.
+  std::vector<char> Src(8 * Height), Dst(8 * Height);
+  DevicePtr = Dst.data();
+  sycl::event E =
+      Q.ext_oneapi_memcpy2d(Dst.data(), 8, Src.data(), 8, 4, Height);
+  ur_event_handle_t Handle = sycl::detail::getSyclObjImpl(E)->getHandle();
+  Q.wait();
+  return Handle;
+}
+} // namespace
+
+// Tests that a row-by-row copy on an in-order queue returns the event of the
+// last row and does not add a wait command.
+TEST(USMMemcpy2DTest, RowByRowCopyInOrderQueue) {
+  sycl::unittest::UrMock<> Mock;
+  sycl::platform Plt = sycl::platform();
+  sycl::queue Q{Plt.get_devices()[0], sycl::property::queue::in_order{}};
+
+  ur_event_handle_t Handle = runRowByRowCopy(Q, 4);
+  EXPECT_EQ(RowCopyCount, 4u);
+  EXPECT_EQ(EventsWaitCount, 0u);
+  ASSERT_EQ(RowCopyEvents.size(), 1u);
+  EXPECT_EQ(Handle, RowCopyEvents.back());
+}
+
+// Tests that a row-by-row copy on an out-of-order queue still waits for the
+// events of all rows.
+TEST(USMMemcpy2DTest, RowByRowCopyOutOfOrderQueue) {
+  sycl::unittest::UrMock<> Mock;
+  sycl::platform Plt = sycl::platform();
+  sycl::queue Q{Plt.get_devices()[0]};
+
+  runRowByRowCopy(Q, 4);
+  EXPECT_EQ(RowCopyCount, 4u);
+  EXPECT_EQ(RowCopyEvents.size(), 4u);
+  EXPECT_EQ(EventsWaitCount, 1u);
+}
