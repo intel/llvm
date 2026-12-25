@@ -3444,7 +3444,11 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
   auto AspectsPropIt = getPropIt("aspects");
   auto JointMatrixPropIt = getPropIt("joint_matrix");
   auto JointMatrixMadPropIt = getPropIt("joint_matrix_mad");
+#ifndef __INTEL_PREVIEW_BREAKING_CHANGES
+  // TODO: Eliminate the lookup of the 32-bit reqd_work_group_size property
+  // once __INTEL_PREVIEW_BREAKING_CHANGES becomes the default.
   auto ReqdWGSizeUint32TPropIt = getPropIt("reqd_work_group_size");
+#endif // __INTEL_PREVIEW_BREAKING_CHANGES
   auto ReqdWGSizeUint64TPropIt = getPropIt("reqd_work_group_size_uint64_t");
   auto ReqdSubGroupSizePropIt = getPropIt("reqd_sub_group_size");
   auto WorkGroupNumDim = getPropIt("work_group_num_dim");
@@ -3513,16 +3517,19 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
   }
 
   // Checking if device supports defined required work group size
-  if (ReqdWGSizeUint32TPropIt || ReqdWGSizeUint64TPropIt) {
-    /// TODO: Before intel/llvm#10620, the reqd_work_group_size attribute
-    // stores its values as uint32_t, but this needed to be expanded to
-    // uint64_t.  However, this change did not happen in ABI-breaking
-    // window, so we attach the required work-group size as the
-    // reqd_work_group_size_uint64_t attribute. At the next ABI-breaking
-    // window, we can remove the logic for the 32 bit property.
-    bool usingUint64_t = ReqdWGSizeUint64TPropIt.has_value();
-    auto it = usingUint64_t ? ReqdWGSizeUint64TPropIt : ReqdWGSizeUint32TPropIt;
-
+#ifndef __INTEL_PREVIEW_BREAKING_CHANGES
+  /// TODO: Until intel/llvm#10620 the reqd_work_group_size attribute stored
+  // its values as uint32_t, but it had to be expanded to uint64_t. The change,
+  // however, was not made in an ABI-breaking window, so we attach the required
+  // work-group size as the reqd_work_group_size_uint64_t attribute. Drop the
+  // handling of the 32 bit property when __INTEL_PREVIEW_BREAKING_CHANGES is
+  // the default.
+  bool usingUint64_t = ReqdWGSizeUint64TPropIt.has_value();
+  auto it = usingUint64_t ? ReqdWGSizeUint64TPropIt : ReqdWGSizeUint32TPropIt;
+#else
+  auto it = ReqdWGSizeUint64TPropIt;
+#endif // __INTEL_PREVIEW_BREAKING_CHANGES
+  if (it) {
     ByteArray ReqdWGSize = DeviceBinaryProperty(*(it.value())).asByteArray();
     // Drop 8 bytes describing the size of the byte array.
     ReqdWGSize.dropBytes(8);
@@ -3530,8 +3537,12 @@ checkDevSupportDeviceRequirements(const device_impl &Dev,
     std::vector<uint64_t> ReqdWGSizeVec;
     int Dims = 0;
     while (!ReqdWGSize.empty()) {
+#ifndef __INTEL_PREVIEW_BREAKING_CHANGES
       uint64_t SingleDimSize = usingUint64_t ? ReqdWGSize.consume<uint64_t>()
                                              : ReqdWGSize.consume<uint32_t>();
+#else
+      uint64_t SingleDimSize = ReqdWGSize.consume<uint64_t>();
+#endif // __INTEL_PREVIEW_BREAKING_CHANGES
       if (auto res = multiply_with_overflow_check(ReqdWGSizeAllDimsTotal,
                                                   SingleDimSize))
         ReqdWGSizeAllDimsTotal = *res;
