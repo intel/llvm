@@ -68,14 +68,11 @@ enum InternalOp {
   IOpCooperativeMatrixStoreCheckedINTEL = 6194,
   IOpCooperativeMatrixConstructCheckedINTEL = 6195,
   IOpTypeTaskSequenceINTEL = 6199,
-  IOpClampConvertFToFINTEL = 6216, // old op, for backward compatibility
-  IOpStochasticRoundFToFINTEL = 6217,
+  IOpClampConvertFToFINTEL = 6216,         // old op, for backward compatibility
   IOpClampStochasticRoundFToFINTEL = 6218, // old op, for backward compatibility
-  IOpClampStochasticRoundFToSINTEL = 6219,
   IOpCooperativeMatrixLoadOffsetINTEL = 6239,
   IOpCooperativeMatrixStoreOffsetINTEL = 6240,
   IOpSubgroupScaledMatrixMultiplyAccumulateINTEL = 6264,
-  IOpClampConvertFToSINTEL = 6424,
   IOpMaskedGatherINTEL = 6428,
   IOpMaskedScatterINTEL = 6429,
   IOpJointMatrixGetElementCoordINTEL = 6440,
@@ -102,18 +99,10 @@ enum InternalCapability {
   ICapGlobalVariableDecorationsINTEL = 6146,
   ICapabilityTaskSequenceINTEL = 6162,
   ICapabilitySigmoidINTEL = 6167,
-  ICapabilityDeviceBarrierINTEL = 6185,
   ICapabilityCooperativeMatrixCheckedInstructionsINTEL = 6192,
   ICapabilityFloat4E2M1INTEL = 6212,
   ICapabilityFloat4E2M1CooperativeMatrixINTEL = 6213,
-  ICapabilityFloatConversionsFtoFINTEL = 6215,
-  ICapabilityFloatConversionsFtoSINTEL = 6216,
   ICapabilityCooperativeMatrixOffsetInstructionsINTEL = 6238,
-  ICapabilityAtomicBFloat16AddINTEL = 6255,
-  ICapabilityAtomicBFloat16MinMaxINTEL = 6256,
-  ICapabilityAtomicInt16CompareExchangeINTEL = 6260,
-  ICapabilityInt16AtomicsINTEL = 6261,
-  ICapabilityAtomicBFloat16LoadStoreINTEL = 6262,
   ICapabilitySubgroupScaledMatrixMultiplyAccumulateINTEL = 6263,
   ICapabilityCooperativeMatrixPrefetchINTEL = 6411,
   ICapabilityMaskedGatherScatterINTEL = 6427,
@@ -147,7 +136,6 @@ enum InternalFPEncoding {
 enum InternalBuiltIn {
   IBuiltInSubDeviceIDINTEL = 6135,
   IBuiltInGlobalHWThreadIDINTEL = 6136,
-  IBuiltInDeviceBarrierValidINTEL = 6186,
 };
 
 enum InternalMatrixMultiplyAccumulateOperandsMask {
@@ -185,9 +173,6 @@ _SPIRV_OP(Op, CooperativeMatrixStoreOffsetINTEL)
 _SPIRV_OP(Capability, CooperativeMatrixInvocationInstructionsINTEL)
 _SPIRV_OP(Op, CooperativeMatrixApplyFunctionINTEL)
 
-_SPIRV_OP(Capability, DeviceBarrierINTEL)
-_SPIRV_OP(BuiltIn, DeviceBarrierValidINTEL)
-
 _SPIRV_OP(Capability, HWThreadQueryINTEL)
 _SPIRV_OP(BuiltIn, SubDeviceIDINTEL)
 _SPIRV_OP(BuiltIn, GlobalHWThreadIDINTEL)
@@ -210,21 +195,13 @@ _SPIRV_OP(Op, ConvertHandleToImageINTEL)
 _SPIRV_OP(Op, ConvertHandleToSamplerINTEL)
 _SPIRV_OP(Op, ConvertHandleToSampledImageINTEL)
 
-_SPIRV_OP(Capability, AtomicBFloat16AddINTEL)
-_SPIRV_OP(Capability, AtomicBFloat16MinMaxINTEL)
-
 _SPIRV_OP(Capability, SigmoidINTEL)
 _SPIRV_OP(Op, FSigmoidINTEL)
 _SPIRV_OP(Capability, Float4E2M1INTEL)
 _SPIRV_OP(Capability, Float4E2M1CooperativeMatrixINTEL)
 
-_SPIRV_OP(Capability, FloatConversionsFtoFINTEL)
 _SPIRV_OP(Op, ClampConvertFToFINTEL)
-_SPIRV_OP(Op, StochasticRoundFToFINTEL)
 _SPIRV_OP(Op, ClampStochasticRoundFToFINTEL)
-_SPIRV_OP(Capability, FloatConversionsFtoSINTEL)
-_SPIRV_OP(Op, ClampConvertFToSINTEL)
-_SPIRV_OP(Op, ClampStochasticRoundFToSINTEL)
 
 _SPIRV_OP(Capability, SubgroupScaledMatrixMultiplyAccumulateINTEL)
 _SPIRV_OP(Op, SubgroupScaledMatrixMultiplyAccumulateINTEL)
@@ -292,13 +269,6 @@ constexpr Capability CapabilityGlobalVariableDecorationsINTEL =
 
 constexpr ExecutionMode ExecutionModeNamedSubgroupSizeINTEL =
     static_cast<ExecutionMode>(IExecModeNamedSubgroupSizeINTEL);
-
-constexpr Capability CapabilityAtomicInt16CompareExchangeINTEL =
-    static_cast<Capability>(ICapabilityAtomicInt16CompareExchangeINTEL);
-constexpr Capability CapabilityInt16AtomicsINTEL =
-    static_cast<Capability>(ICapabilityInt16AtomicsINTEL);
-constexpr Capability CapabilityAtomicBFloat16LoadStoreINTEL =
-    static_cast<Capability>(ICapabilityAtomicBFloat16LoadStoreINTEL);
 
 } // namespace internal
 } // namespace spv

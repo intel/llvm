@@ -281,9 +281,9 @@ inline bool isValid(spv::BuiltIn V) {
   case BuiltInWarpIDNV:
   case BuiltInSMIDNV:
   case BuiltInCullMaskKHR:
+  case BuiltInDeviceBarrierExecutionValidINTEL:
   case internal::BuiltInSubDeviceIDINTEL:
   case internal::BuiltInGlobalHWThreadIDINTEL:
-  case internal::BuiltInDeviceBarrierValidINTEL:
     return true;
   default:
     return false;

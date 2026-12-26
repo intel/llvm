@@ -1,3 +1,6 @@
+;; Test that the forward translation still recognizes the old
+;; DeviceBarrierValidINTEL builtin name.
+
 ; RUN: llvm-as %s -o %t.bc
 
 ; Test with typed pointers:
@@ -35,7 +38,7 @@ target triple = "spir-unknown-unknown"
 define spir_kernel void @f() #0 !kernel_arg_addr_space !0 !kernel_arg_access_qual !0 !kernel_arg_type !0 !kernel_arg_base_type !0 !kernel_arg_type_qual !0 {
 entry:
   %0 = load i1, ptr addrspace(1) @__spirv_BuiltInDeviceBarrierValidINTEL, align 4
-  ; CHECK-SPV-IR: %0 = call spir_func i1 @_Z38__spirv_BuiltInDeviceBarrierValidINTELv() #1
+  ; CHECK-SPV-IR: %0 = call spir_func i1 @_Z47__spirv_BuiltInDeviceBarrierExecutionValidINTELv() #1
   ret void
 }
 

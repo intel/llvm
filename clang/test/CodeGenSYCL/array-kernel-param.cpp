@@ -37,14 +37,14 @@ int main() {
 // CHECK-NEXT:    [[__SYCLKERNEL:%.*]] = alloca [[CLASS_ANON:%.*]], align 4
 // CHECK-NEXT:    [[__SYCLKERNEL_ASCAST:%.*]] = addrspacecast ptr [[__SYCLKERNEL]] to ptr addrspace(4)
 // CHECK-NEXT:    [[_ARG_ARRAY_ASCAST:%.*]] = addrspacecast ptr [[_ARG_ARRAY]] to ptr addrspace(4)
-// CHECK-NEXT:    [[ARRAY:%.*]] = getelementptr inbounds nuw [[CLASS_ANON]], ptr addrspace(4) [[__SYCLKERNEL_ASCAST]], i32 0, i32 0
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT___WRAPPER_CLASS]], ptr addrspace(4) [[_ARG_ARRAY_ASCAST]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds [2 x i32], ptr addrspace(4) [[ARRAY]], i64 0, i64 0
+// CHECK-NEXT:    [[ARRAY:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[__SYCLKERNEL_ASCAST]], i64 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[_ARG_ARRAY_ASCAST]], i64 0
+// CHECK-NEXT:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARRAY]], i64 0
 // CHECK-NEXT:    br label %[[ARRAYINIT_BODY:.*]]
 // CHECK:       [[ARRAYINIT_BODY]]:
 // CHECK-NEXT:    [[ARRAYINIT_INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ARRAYINIT_NEXT:%.*]], %[[ARRAYINIT_BODY]] ]
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr addrspace(4) [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [2 x i32], ptr addrspace(4) [[TMP0]], i64 0, i64 [[ARRAYINIT_INDEX]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(4) [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP0]], i64 [[ARRAYINIT_INDEX]]
 // CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX]], align 4
 // CHECK-NEXT:    store i32 [[TMP2]], ptr addrspace(4) [[TMP1]], align 4
 // CHECK-NEXT:    [[ARRAYINIT_NEXT]] = add nuw i64 [[ARRAYINIT_INDEX]], 1
@@ -64,8 +64,8 @@ int main() {
 // CHECK-NEXT:    [[LOCAL_ASCAST:%.*]] = addrspacecast ptr [[LOCAL]] to ptr addrspace(4)
 // CHECK-NEXT:    store ptr addrspace(4) [[THIS]], ptr addrspace(4) [[THIS_ADDR_ASCAST]], align 8
 // CHECK-NEXT:    [[THIS1:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[THIS_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAY:%.*]] = getelementptr inbounds nuw [[CLASS_ANON:%.*]], ptr addrspace(4) [[THIS1]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x i32], ptr addrspace(4) [[ARRAY]], i64 0, i64 1
+// CHECK-NEXT:    [[ARRAY:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[THIS1]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARRAY]], i64 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX]], align 4
 // CHECK-NEXT:    store i32 [[TMP0]], ptr addrspace(4) [[LOCAL_ASCAST]], align 4
 // CHECK-NEXT:    ret void
@@ -77,14 +77,14 @@ int main() {
 // CHECK-NEXT:    [[__SYCLKERNEL:%.*]] = alloca [[CLASS_ANON_1:%.*]], align 8
 // CHECK-NEXT:    [[__SYCLKERNEL_ASCAST:%.*]] = addrspacecast ptr [[__SYCLKERNEL]] to ptr addrspace(4)
 // CHECK-NEXT:    [[_ARG_ARRAYOFPOINTERS_ASCAST:%.*]] = addrspacecast ptr [[_ARG_ARRAYOFPOINTERS]] to ptr addrspace(4)
-// CHECK-NEXT:    [[ARRAYOFPOINTERS:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_1]], ptr addrspace(4) [[__SYCLKERNEL_ASCAST]], i32 0, i32 0
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT___WRAPPER_CLASS_0]], ptr addrspace(4) [[_ARG_ARRAYOFPOINTERS_ASCAST]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds [2 x ptr addrspace(4)], ptr addrspace(4) [[ARRAYOFPOINTERS]], i64 0, i64 0
+// CHECK-NEXT:    [[ARRAYOFPOINTERS:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[__SYCLKERNEL_ASCAST]], i64 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[_ARG_ARRAYOFPOINTERS_ASCAST]], i64 0
+// CHECK-NEXT:    [[ARRAYINIT_BEGIN:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARRAYOFPOINTERS]], i64 0
 // CHECK-NEXT:    br label %[[ARRAYINIT_BODY:.*]]
 // CHECK:       [[ARRAYINIT_BODY]]:
 // CHECK-NEXT:    [[ARRAYINIT_INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[ARRAYINIT_NEXT:%.*]], %[[ARRAYINIT_BODY]] ]
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds ptr addrspace(4), ptr addrspace(4) [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [2 x ptr addrspace(4)], ptr addrspace(4) [[TMP0]], i64 0, i64 [[ARRAYINIT_INDEX]]
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [8 x i8], ptr addrspace(4) [[ARRAYINIT_BEGIN]], i64 [[ARRAYINIT_INDEX]]
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [8 x i8], ptr addrspace(4) [[TMP0]], i64 [[ARRAYINIT_INDEX]]
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[ARRAYIDX]], align 8
 // CHECK-NEXT:    store ptr addrspace(4) [[TMP2]], ptr addrspace(4) [[TMP1]], align 8
 // CHECK-NEXT:    [[ARRAYINIT_NEXT]] = add nuw i64 [[ARRAYINIT_INDEX]], 1
@@ -104,9 +104,14 @@ int main() {
 // CHECK-NEXT:    [[LOCAL_ASCAST:%.*]] = addrspacecast ptr [[LOCAL]] to ptr addrspace(4)
 // CHECK-NEXT:    store ptr addrspace(4) [[THIS]], ptr addrspace(4) [[THIS_ADDR_ASCAST]], align 8
 // CHECK-NEXT:    [[THIS1:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[THIS_ADDR_ASCAST]], align 8
-// CHECK-NEXT:    [[ARRAYOFPOINTERS:%.*]] = getelementptr inbounds nuw [[CLASS_ANON_1:%.*]], ptr addrspace(4) [[THIS1]], i32 0, i32 0
-// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x ptr addrspace(4)], ptr addrspace(4) [[ARRAYOFPOINTERS]], i64 0, i64 1
+// CHECK-NEXT:    [[ARRAYOFPOINTERS:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[THIS1]], i64 0
+// CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ARRAYOFPOINTERS]], i64 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load ptr addrspace(4), ptr addrspace(4) [[ARRAYIDX]], align 8
 // CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(4) [[TMP0]], align 4
 // CHECK-NEXT:    store i32 [[TMP1]], ptr addrspace(4) [[LOCAL_ASCAST]], align 4
 // CHECK-NEXT:    ret void
+//
+//.
+// CHECK: [[META12]] = !{i32 686}
+// CHECK: [[META13]] = !{i32 855}
+//.

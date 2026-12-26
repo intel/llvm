@@ -18,7 +18,7 @@ target triple = "spir64-unknown-unknown"
 
 ; CHECK-LLVM: @testfunction_i32A
 ; Uses of result should be replaced with freeze's source
-; CHECK-LLVM-NEXT: add nsw i32 %val, 1
+; CHECK-LLVM-NEXT: add {{(nsw )?}}i32 %val, 1
 define spir_func i32 @testfunction_i32A(i32 %val) {
    %1 = freeze i32 %val
    %2 = add nsw i32 %1, 1

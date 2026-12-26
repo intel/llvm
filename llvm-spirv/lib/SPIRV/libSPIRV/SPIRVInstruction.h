@@ -2614,7 +2614,7 @@ public:
 
   SPIRVCapVec getRequiredCapability() const override {
     if (isDeviceBarrier()) {
-      return getVec(internal::CapabilityDeviceBarrierINTEL);
+      return getVec(CapabilityDeviceBarrierINTEL);
     }
     return SPIRVInstruction::getRequiredCapability();
   }
@@ -3107,6 +3107,28 @@ _SPIRV_OP(PowN, true, 11)
 
 class SPIRVAtomicInstBase : public SPIRVInstTemplateBase {
 public:
+  // SPV_INTEL_16bit_atomics allows bfloat16 only for this subset of the atomic
+  // instructions; notably, compare-exchange is not included.
+  static bool allowsBFloat16(Op OC) {
+    switch (OC) {
+    case OpAtomicLoad:
+    case OpAtomicStore:
+    case OpAtomicExchange:
+    case OpAtomicFAddEXT:
+    case OpAtomicFMinEXT:
+    case OpAtomicFMaxEXT:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  bool isBFloat16Atomic() const {
+    return hasType() && getType()->isTypeFloat(16, FPEncodingBFloat16KHR);
+  }
+
+  bool isInt16Atomic() const { return hasType() && getType()->isTypeInt(16); }
+
   SPIRVCapVec getRequiredCapability() const override {
     // Most of the atomic instructions require a specific capability when
     // operating on 64-bit integers.
@@ -3119,12 +3141,11 @@ public:
     if (hasType()) {
       if (getType()->isTypeInt(64))
         return {CapabilityInt64Atomics};
-      if (getType()->isTypeInt(16) &&
-          Module->isAllowedToUseExtension(
-              ExtensionID::SPV_INTEL_16bit_atomics)) {
-        Module->addExtension(ExtensionID::SPV_INTEL_16bit_atomics);
-        return {internal::CapabilityInt16AtomicsINTEL};
-      }
+      if ((Module->isAllowedToUseExtension(
+               ExtensionID::SPV_INTEL_16bit_atomics) &&
+           isInt16Atomic()) ||
+          isBFloat16Atomic())
+        return {CapabilityInt16AtomicsINTEL};
     }
     return {};
   }
@@ -3139,9 +3160,17 @@ public:
   }
 
   void validate() const override {
+    SPIRVInstruction::validate();
     if (OpCode == OpAtomicCompareExchangeWeak)
       assert(this->getModule()->getSPIRVVersion() < VersionNumber::SPIRV_1_4 &&
              "OpAtomicCompareExchangeWeak is removed starting from SPIR-V 1.4");
+    if (Module->isAllowedToUseExtension(ExtensionID::SPV_INTEL_16bit_atomics) &&
+        isBFloat16Atomic())
+      getModule()->getErrorLog().checkError(
+          allowsBFloat16(OpCode), SPIRVEC_InvalidInstruction,
+          OpCodeNameMap::map(OpCode) +
+              "\nbfloat16 is not a supported type for this atomic "
+              "instruction\n");
   }
 
   // This method is needed for correct translation of atomic instructions when
@@ -3170,11 +3199,12 @@ public:
 class SPIRVAtomicCompareExchangeInstructions : public SPIRVAtomicInstBase {
 public:
   SPIRVCapVec getRequiredCapability() const override {
-    if (hasType() && getType()->isTypeInt(16) &&
-        this->getModule()->isAllowedToUseExtension(
-            ExtensionID::SPV_INTEL_16bit_atomics)) {
-      Module->addExtension(ExtensionID::SPV_INTEL_16bit_atomics);
-      return {internal::CapabilityAtomicInt16CompareExchangeINTEL};
+    if (Module->isAllowedToUseExtension(ExtensionID::SPV_INTEL_16bit_atomics) &&
+        hasType()) {
+      if (isBFloat16Atomic() && allowsBFloat16(OpCode))
+        return {CapabilityAtomicBFloat16LoadStoreINTEL};
+      if (isInt16Atomic())
+        return {CapabilityAtomicInt16CompareExchangeINTEL};
     }
     return SPIRVAtomicInstBase::getRequiredCapability();
   }
@@ -3182,13 +3212,21 @@ public:
 
 class SPIRVAtomicStoreInst : public SPIRVAtomicCompareExchangeInstructions {
 public:
-  // Overriding the following method because of 'const'-related
-  // issues with overriding getRequiredCapability(). TODO: Resolve.
+  // OpAtomicStore has no result type, so the capability is determined by the
+  // type of the Value operand instead.
   void setOpWords(const std::vector<SPIRVWord> &TheOps) override {
     SPIRVInstTemplateBase::setOpWords(TheOps);
     static const unsigned ValueOperandIndex = 3;
-    if (getOperand(ValueOperandIndex)->getType()->isTypeInt(64))
+    SPIRVType *ValueTy = getOperand(ValueOperandIndex)->getType();
+    if (ValueTy->isTypeInt(64)) {
       Module->addCapability(CapabilityInt64Atomics);
+    } else if (ValueTy->isTypeFloat(16, FPEncodingBFloat16KHR)) {
+      Module->addCapability(CapabilityAtomicBFloat16LoadStoreINTEL);
+    } else if (Module->isAllowedToUseExtension(
+                   ExtensionID::SPV_INTEL_16bit_atomics) &&
+               ValueTy->isTypeInt(16)) {
+      Module->addCapability(CapabilityAtomicInt16CompareExchangeINTEL);
+    }
   }
 };
 
@@ -3199,8 +3237,6 @@ public:
     if (getType()->isTypeVector() &&
         getType()->getVectorComponentType()->isTypeFloat(16))
       return ExtensionID::SPV_NV_shader_atomic_fp16_vector;
-    if (getType()->isTypeFloat(16, FPEncodingBFloat16KHR))
-      Module->addExtension(ExtensionID::SPV_INTEL_16bit_atomics);
     if (getType()->isTypeFloat(16))
       return ExtensionID::SPV_EXT_shader_atomic_float16_add;
     return ExtensionID::SPV_EXT_shader_atomic_float_add;
@@ -3212,7 +3248,7 @@ public:
         getType()->getVectorComponentType()->isTypeFloat(16))
       return {CapabilityAtomicFloat16VectorNV};
     if (getType()->isTypeFloat(16, FPEncodingBFloat16KHR))
-      return {internal::CapabilityAtomicBFloat16AddINTEL};
+      return {CapabilityAtomicBFloat16AddINTEL};
     if (getType()->isTypeFloat(16))
       return {CapabilityAtomicFloat16AddEXT};
     if (getType()->isTypeFloat(32))
@@ -3230,8 +3266,6 @@ public:
     if (getType()->isTypeVector() &&
         getType()->getVectorComponentType()->isTypeFloat(16))
       return ExtensionID::SPV_NV_shader_atomic_fp16_vector;
-    if (getType()->isTypeFloat(16, FPEncodingBFloat16KHR))
-      Module->addExtension(ExtensionID::SPV_INTEL_16bit_atomics);
     return ExtensionID::SPV_EXT_shader_atomic_float_min_max;
   }
 
@@ -3241,7 +3275,7 @@ public:
         getType()->getVectorComponentType()->isTypeFloat(16))
       return {CapabilityAtomicFloat16VectorNV};
     if (getType()->isTypeFloat(16, FPEncodingBFloat16KHR))
-      return {internal::CapabilityAtomicBFloat16MinMaxINTEL};
+      return {CapabilityAtomicBFloat16MinMaxINTEL};
     if (getType()->isTypeFloat(16))
       return {CapabilityAtomicFloat16MinMaxEXT};
     if (getType()->isTypeFloat(32))
@@ -4814,6 +4848,32 @@ _SPIRV_OP(PredicatedLoad, true, 6, true)
 _SPIRV_OP(PredicatedStore, false, 4, true)
 #undef _SPIRV_OP
 
+class SPIRVPauseINTELInst : public SPIRVInstTemplateBase {
+public:
+  std::optional<ExtensionID> getRequiredExtension() const override {
+    return ExtensionID::SPV_INTEL_pause;
+  }
+  SPIRVCapVec getRequiredCapability() const override {
+    return getVec(CapabilityPauseINTEL);
+  }
+
+protected:
+  void validate() const override {
+    SPIRVInstruction::validate();
+    if (!getModule()->getErrorLog().checkError(
+            Ops.size() == 1, SPIRVEC_InvalidNumberOfOperands, "OpPauseINTEL\n"))
+      return;
+    if (getValue(Ops[0])->isForward())
+      return;
+    SPIRVType *ClocksTy = getValueType(Ops[0]);
+    getModule()->getErrorLog().checkError(
+        ClocksTy->isTypeInt(32), SPIRVEC_InvalidInstruction,
+        "OpPauseINTEL\nClocks must be a 32-bit integer scalar\n");
+  }
+};
+typedef SPIRVInstTemplate<SPIRVPauseINTELInst, OpPauseINTEL, false, 2>
+    SPIRVPauseINTEL;
+
 template <Op OC> class SPIRVFSigmoidINTELInstBase : public SPIRVUnaryInst<OC> {
 public:
   SPIRVCapVec getRequiredCapability() const override {
@@ -4873,10 +4933,10 @@ public:
 _SPIRV_OP(FSigmoidINTEL)
 #undef _SPIRV_OP
 
-class SPIRVFPConversionFtoFINTELInstBase : public SPIRVInstTemplateBase {
+class SPIRVFPConversionFToFINTELInstBase : public SPIRVInstTemplateBase {
 public:
   SPIRVCapVec getRequiredCapability() const override {
-    return getVec(internal::CapabilityFloatConversionsFtoFINTEL);
+    return getVec(CapabilityFloatConversionsFToFINTEL);
   }
 
   std::optional<ExtensionID> getRequiredExtension() const override {
@@ -4885,13 +4945,19 @@ public:
 };
 
 #define _SPIRV_OP_FTOF(x, ...)                                                 \
-  typedef SPIRVInstTemplate<SPIRVFPConversionFtoFINTELInstBase,                \
+  typedef SPIRVInstTemplate<SPIRVFPConversionFToFINTELInstBase, Op##x##INTEL,  \
+                            __VA_ARGS__>                                       \
+      SPIRV##x##INTEL;
+_SPIRV_OP_FTOF(StochasticRoundFToF, true, 5, true)
+#undef _SPIRV_OP_FTOF
+
+#define _SPIRV_OP_FTOF_INTERNAL(x, ...)                                        \
+  typedef SPIRVInstTemplate<SPIRVFPConversionFToFINTELInstBase,                \
                             internal::Op##x##INTEL, __VA_ARGS__>               \
       SPIRV##x##INTEL;
-_SPIRV_OP_FTOF(ClampConvertFToF, true, 4, false)
-_SPIRV_OP_FTOF(StochasticRoundFToF, true, 5, true)
-_SPIRV_OP_FTOF(ClampStochasticRoundFToF, true, 5, true)
-#undef _SPIRV_OP_FTOF
+_SPIRV_OP_FTOF_INTERNAL(ClampConvertFToF, true, 4, false)
+_SPIRV_OP_FTOF_INTERNAL(ClampStochasticRoundFToF, true, 5, true)
+#undef _SPIRV_OP_FTOF_INTERNAL
 
 class SPIRVSubgroupBitcastShuffleINTELInst : public SPIRVInstTemplateBase {
 public:
@@ -4907,10 +4973,10 @@ typedef SPIRVInstTemplate<SPIRVSubgroupBitcastShuffleINTELInst,
                           OpSubgroupBitcastShuffleINTEL, true, 4>
     SPIRVSubgroupBitcastShuffleINTEL;
 
-class SPIRVFPConversionFtoSINTELInstBase : public SPIRVInstTemplateBase {
+class SPIRVFPConversionFToSINTELInstBase : public SPIRVInstTemplateBase {
 public:
   SPIRVCapVec getRequiredCapability() const override {
-    return getVec(internal::CapabilityFloatConversionsFtoSINTEL);
+    return getVec(CapabilityFloatConversionsFToSINTEL);
   }
 
   std::optional<ExtensionID> getRequiredExtension() const override {
@@ -4919,8 +4985,8 @@ public:
 };
 
 #define _SPIRV_OP_FTOS(x, ...)                                                 \
-  typedef SPIRVInstTemplate<SPIRVFPConversionFtoSINTELInstBase,                \
-                            internal::Op##x##INTEL, __VA_ARGS__>               \
+  typedef SPIRVInstTemplate<SPIRVFPConversionFToSINTELInstBase, Op##x##INTEL,  \
+                            __VA_ARGS__>                                       \
       SPIRV##x##INTEL;
 _SPIRV_OP_FTOS(ClampConvertFToS, true, 4, false)
 _SPIRV_OP_FTOS(ClampStochasticRoundFToS, true, 5, true)

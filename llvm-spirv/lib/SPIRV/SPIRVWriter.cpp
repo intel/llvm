@@ -317,6 +317,26 @@ bool isUniformGroupOperation(Function *F) {
   return false;
 }
 
+// If Ptr points to an integer narrower than 8 bits, and AccessTy is a wider
+// integer, return the pointee. The access goes through the byte that holds the
+// integer in memory (see SPIRVTypeScavenger::getSubBytePointee). The pointee
+// comes from the scavenged type so that untyped pointers are covered as well.
+static IntegerType *getSubByteIntPointee(SPIRVTypeScavenger &Scavenger,
+                                         Value *Ptr, Type *AccessTy) {
+  auto *AccessIntTy = dyn_cast<IntegerType>(AccessTy);
+  if (!AccessIntTy)
+    return nullptr;
+  auto *PtrTy = dyn_cast<TypedPointerType>(Scavenger.getScavengedType(Ptr));
+  if (!PtrTy)
+    return nullptr;
+  auto *PointeeTy = dyn_cast<IntegerType>(PtrTy->getElementType());
+  if (!PointeeTy || PointeeTy->getBitWidth() == 1 ||
+      PointeeTy->getBitWidth() >= 8 ||
+      PointeeTy->getBitWidth() >= AccessIntTy->getBitWidth())
+    return nullptr;
+  return PointeeTy;
+}
+
 static bool recursiveType(const StructType *ST, const Type *Ty) {
   SmallPtrSet<const StructType *, 4> Seen;
 
@@ -2202,13 +2222,21 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
     // Variables with common linkage are represented as uninitialized with
     // 'Export' linkage, just as tentative definitions look in C.
     // Undef/poison initializers are dropped unless the variable is constant
-    // with an aggregate type
-    auto HasInit = [](const GlobalVariable *GV) {
+    // with an aggregate type. Workgroup variables never keep an initializer.
+    auto HasInit = [this](GlobalVariable *GV) {
       if (!GV->hasInitializer() || GV->hasCommonLinkage())
         return false;
-      if (isa<UndefValue>(GV->getInitializer()))
-        return GV->isConstant() &&
-               GV->getInitializer()->getType()->isAggregateType();
+      const Constant *Init = GV->getInitializer();
+      // The OpenCL environment forbids an Initializer on Workgroup variables.
+      if (GV->getAddressSpace() == SPIRAS_Local) {
+        getErrorLog().checkError(
+            Init->isNullValue() || isa<UndefValue>(Init),
+            SPIRVEC_InvalidLlvmModule, GV,
+            "Workgroup variable cannot have a non-null initializer");
+        return false;
+      }
+      if (isa<UndefValue>(Init))
+        return GV->isConstant() && Init->getType()->isAggregateType();
       return true;
     };
     llvm::Constant *Init = HasInit(GV) ? GV->getInitializer() : nullptr;
@@ -2429,11 +2457,16 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
     if (MemoryAccess.front() == 0)
       MemoryAccess.clear();
 
-    return mapValue(V,
-                    BM->addStoreInst(transValue(ST->getPointerOperand(), BB),
-                                     transValue(ST->getValueOperand(), BB, true,
-                                                FuncTransMode::Pointer),
-                                     MemoryAccess, BB));
+    SPIRVValue *Ptr = transValue(ST->getPointerOperand(), BB);
+    SPIRVValue *Val =
+        transValue(ST->getValueOperand(), BB, true, FuncTransMode::Pointer);
+    // An integer narrower than 8 bits is stored from the byte that holds it
+    // in memory: narrow the byte to the pointee type.
+    if (IntegerType *SubByteTy =
+            getSubByteIntPointee(*Scavenger, ST->getPointerOperand(),
+                                 ST->getValueOperand()->getType()))
+      Val = BM->addUnaryInst(OpUConvert, transType(SubByteTy), Val, BB);
+    return mapValue(V, BM->addStoreInst(Ptr, Val, MemoryAccess, BB));
   }
 
   if (LoadInst *LD = dyn_cast<LoadInst>(V)) {
@@ -2457,19 +2490,28 @@ LLVMToSPIRVBase::transValueWithoutDecoration(Value *V, SPIRVBasicBlock *BB,
                              MemoryAccessNoAliasINTELMaskMask);
     if (MemoryAccess.front() == 0)
       MemoryAccess.clear();
+    // An integer narrower than 8 bits is loaded into the byte that holds it in
+    // memory: load the pointee type and widen it to that byte.
+    IntegerType *SubByteTy = getSubByteIntPointee(
+        *Scavenger, LD->getPointerOperand(), LD->getType());
+    SPIRVValue *Source = transValue(LD->getPointerOperand(), BB);
+    SPIRVValue *Load = nullptr;
     if (BM->isAllowedToUseExtension(ExtensionID::SPV_KHR_untyped_pointers)) {
-      SPIRVValue *Source = transValue(LD->getPointerOperand(), BB);
       SPIRVType *PtrElTy = Source->getType()->getPointerElementType();
-      SPIRVType *LoadTy = transType(LD->getType());
+      SPIRVType *LoadTy =
+          transType(SubByteTy ? static_cast<Type *>(SubByteTy) : LD->getType());
       // For special types (images, pipes, etc.) do not use explicit load type,
       // but rather use the source type (calculated in SPIRVLoad constructor)
       if (LoadTy->isTypeUntypedPointerKHR() && PtrElTy->isSPIRVOpaqueType()) {
         LoadTy = nullptr;
       }
-      return mapValue(V, BM->addLoadInst(Source, MemoryAccess, BB, LoadTy));
+      Load = BM->addLoadInst(Source, MemoryAccess, BB, LoadTy);
+    } else {
+      Load = BM->addLoadInst(Source, MemoryAccess, BB);
     }
-    return mapValue(V, BM->addLoadInst(transValue(LD->getPointerOperand(), BB),
-                                       MemoryAccess, BB));
+    if (SubByteTy)
+      Load = BM->addUnaryInst(OpUConvert, transType(LD->getType()), Load, BB);
+    return mapValue(V, Load);
   }
 
   if (BinaryOperator *B = dyn_cast<BinaryOperator>(V)) {
@@ -4585,6 +4627,35 @@ bool allowDecorateWithLatencyControlINTEL(IntrinsicInst *II) {
   return false;
 }
 
+// High half of the double-width product of A and B; the low half is stored
+// to Lo if it is not null.
+// Not all consumers support the struct returned by OpSMulExtended/
+// OpUMulExtended, so they are only used for types mul_hi does not cover.
+SPIRVValue *LLVMToSPIRVBase::transMulHi(bool IsSigned, Type *Ty, SPIRVValue *A,
+                                        SPIRVValue *B, SPIRVBasicBlock *BB,
+                                        SPIRVValue **Lo) {
+  SPIRVType *STy = transType(Ty);
+  unsigned BitWidth = Ty->getScalarSizeInBits();
+  auto *VecTy = dyn_cast<FixedVectorType>(Ty);
+  if ((BitWidth == 8 || BitWidth == 16 || BitWidth == 32 || BitWidth == 64) &&
+      (!VecTy || isValidVectorSize(VecTy->getNumElements()))) {
+    SPIRVValue *Hi =
+        BM->addExtInst(STy, BM->getExtInstSetId(SPIRVEIS_OpenCL),
+                       IsSigned ? OpenCLLIB::SMul_hi : OpenCLLIB::UMul_hi,
+                       std::vector<SPIRVValue *>{A, B}, BB);
+    if (Lo)
+      *Lo = BM->addBinaryInst(OpIMul, STy, A, B, BB);
+    return Hi;
+  }
+  SPIRVValue *Mul =
+      BM->addBinaryInst(IsSigned ? OpSMulExtended : OpUMulExtended,
+                        transType(StructType::get(Ty, Ty)), A, B, BB);
+  SPIRVValue *Hi = BM->addCompositeExtractInst(STy, Mul, {1}, BB);
+  if (Lo)
+    *Lo = BM->addCompositeExtractInst(STy, Mul, {0}, BB);
+  return Hi;
+}
+
 SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
                                                 SPIRVBasicBlock *BB) {
   auto GetMemoryAccess =
@@ -5215,13 +5286,10 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
 
     // The result is bits [Scale, Scale + BitWidth) of the full product.
     bool IsSigned = IID == Intrinsic::smulh || IID == Intrinsic::smul_fix;
-    Op MulOp = IsSigned ? OpSMulExtended : OpUMulExtended;
-    SPIRVValue *Mul = BM->addBinaryInst(
-        MulOp, transType(StructType::get(ValTy, ValTy)), A, B, BB);
-    SPIRVValue *Hi = BM->addCompositeExtractInst(Ty, Mul, {1}, BB);
     if (Scale == BitWidth)
-      return Hi;
-    SPIRVValue *Lo = BM->addCompositeExtractInst(Ty, Mul, {0}, BB);
+      return transMulHi(IsSigned, ValTy, A, B, BB);
+    SPIRVValue *Lo = nullptr;
+    SPIRVValue *Hi = transMulHi(IsSigned, ValTy, A, B, BB, &Lo);
     SPIRVValue *LoBits =
         BM->addBinaryInst(OpShiftRightLogical, Ty, Lo,
                           transValue(ConstantInt::get(ValTy, Scale), BB), BB);
@@ -5257,11 +5325,8 @@ SPIRVValue *LLVMToSPIRVBase::transIntrinsicInst(IntrinsicInst *II,
     SPIRVValue *Overflow = nullptr;
     if (IID == Intrinsic::smul_with_overflow) {
       // Overflow iff the high half is not the sign extension of the low half.
-      SPIRVValue *Ext = BM->addBinaryInst(
-          OpSMulExtended, transType(StructType::get(OpLLVMTy, OpLLVMTy)), A, B,
-          BB);
-      Res = BM->addCompositeExtractInst(OpTy, Ext, {0}, BB);
-      SPIRVValue *High = BM->addCompositeExtractInst(OpTy, Ext, {1}, BB);
+      SPIRVValue *High =
+          transMulHi(/*IsSigned=*/true, OpLLVMTy, A, B, BB, &Res);
       SPIRVValue *Sign = BM->addBinaryInst(
           OpShiftRightArithmetic, OpTy, Res,
           transValue(

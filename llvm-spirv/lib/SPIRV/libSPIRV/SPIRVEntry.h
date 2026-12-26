@@ -962,8 +962,16 @@ public:
       return ExtensionID::SPV_EXT_bfloat16_arithmetic;
     case CapabilityRoundedDivideSqrtINTEL:
       return ExtensionID::SPV_INTEL_rounded_divide_sqrt;
-    case internal::CapabilityDeviceBarrierINTEL:
+    case CapabilityPauseINTEL:
+      return ExtensionID::SPV_INTEL_pause;
+    case CapabilityDeviceBarrierINTEL:
       return ExtensionID::SPV_INTEL_device_barrier;
+    case CapabilityAtomicInt16CompareExchangeINTEL:
+    case CapabilityInt16AtomicsINTEL:
+    case CapabilityAtomicBFloat16LoadStoreINTEL:
+    case CapabilityAtomicBFloat16AddINTEL:
+    case CapabilityAtomicBFloat16MinMaxINTEL:
+      return ExtensionID::SPV_INTEL_16bit_atomics;
     case CapabilityFloatControls2:
       return ExtensionID::SPV_KHR_float_controls2;
     case CapabilityInt64ImageEXT:

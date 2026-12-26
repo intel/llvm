@@ -168,6 +168,11 @@ class SPIRVTypeScavenger {
   /// Retrieve the list of typing rules for an instruction.
   void getTypeRules(Instruction &I, SmallVectorImpl<TypeRule> &Rules);
 
+  /// If Ptr is known to point to an integer narrower than 8 bits, and AccessTy
+  /// is a wider integer, return the pointee: the access goes through the byte
+  /// that holds the integer in memory, and must not retype the pointer.
+  Type *getSubBytePointee(Value *Ptr, Type *AccessTy);
+
   /// Get the best guess for the type of the value, applying any type rules to
   /// the return value of an instruction that exist. The return type may refer
   /// to type variables that have yet to be resolved, if the type rules are

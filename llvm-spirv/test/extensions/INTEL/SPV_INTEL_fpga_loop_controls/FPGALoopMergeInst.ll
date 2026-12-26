@@ -113,8 +113,12 @@
 ; RUN: llvm-spirv -r %t.spv -o %t.rev.bc
 ; RUN: llvm-dis < %t.rev.bc | FileCheck %s --check-prefix=CHECK-LLVM
 
+; RUN: llvm-spirv %s -o - -spirv-text | FileCheck %s --check-prefix=CHECK-SPIRV-NEGATIVE
+
 ; CHECK-SPIRV: 2 Capability FPGALoopControlsINTEL
 ; CHECK-SPIRV: 9 Extension "SPV_INTEL_fpga_loop_controls"
+; CHECK-SPIRV-NEGATIVE-NOT: Capability FPGALoopControlsINTEL
+; CHECK-SPIRV-NEGATIVE-NOT: Extension "SPV_INTEL_fpga_loop_controls"
 
 ; CHECK-SPIRV: 6 Name [[FOR:[0-9]+]] "while.body20"
 
@@ -190,6 +194,7 @@ while.end:                                        ; preds = %while.cond
 ; LoopControlInitiationIntervalINTELMask = 0x10000 (65536)
 ; CHECK-SPIRV: 5 LoopMerge {{[0-9]+}} {{[0-9]+}} 65536 2
 ; CHECK-SPIRV-NEXT: 4 BranchConditional {{[0-9]+}} {{[0-9]+}} {{[0-9]+}}
+; CHECK-SPIRV-NEGATIVE-NOT: 5 LoopMerge {{[0-9]+}} {{[0-9]+}} 65536 2
 while.cond1:                                      ; preds = %if.end8, %if.then6, %while.end
   %4 = load i32, ptr %i, align 4, !tbaa !9
   %5 = load i32, ptr %m, align 4, !tbaa !9
@@ -217,6 +222,7 @@ while.end9:                                       ; preds = %while.cond1
 ; LoopControlMaxConcurrencyINTELMask = 0x20000 (131072)
 ; CHECK-SPIRV: 5 LoopMerge {{[0-9]+}} {{[0-9]+}} 131072 4
 ; CHECK-SPIRV-NEXT: 4 BranchConditional {{[0-9]+}} {{[0-9]+}} {{[0-9]+}}
+; CHECK-SPIRV-NEGATIVE-NOT: 5 LoopMerge {{[0-9]+}} {{[0-9]+}} 131072 4
 while.cond10:                                     ; preds = %if.end17, %if.then15, %while.end9
   %8 = load i32, ptr %i, align 4, !tbaa !9
   %9 = load i32, ptr %m, align 4, !tbaa !9

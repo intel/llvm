@@ -42,6 +42,7 @@
 #include "SPIRVInternal.h"
 #include "libSPIRV/SPIRVDebug.h"
 
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -1543,24 +1544,22 @@ void OCLToSPIRVBase::visitCallEnqueueKernel(CallInst *CI,
       Args.push_back(AlignVal);
     }
   } else {
-
+    // The block is stored on the stack and filled by StoreInsts.
     Value *Base = getUnderlyingObject(BlockLiteral);
     Value *ParamSizeVal = nullptr;
     Value *ParamAlignVal = nullptr;
 
     for (User *U : Base->users()) {
       if (auto *GEP = dyn_cast<GetElementPtrInst>(U)) {
-        if (GEP->getNumIndices() < 2)
+        APInt Offset(DL.getIndexSizeInBits(GEP->getPointerAddressSpace()), 0);
+        if (!GEP->accumulateConstantOffset(DL, Offset))
           continue;
-        auto *CI1 = dyn_cast<ConstantInt>(GEP->getOperand(2));
-        if (!CI1)
-          continue;
-        uint64_t FieldIndex = CI1->getZExtValue();
         for (User *GEPUser : GEP->users()) {
           if (auto *Store = dyn_cast<StoreInst>(GEPUser)) {
-            if (FieldIndex == 0)
+            // Block header layout is {i32 size, i32 align, ...}
+            if (Offset == 0)
               ParamSizeVal = dyn_cast<ConstantInt>(Store->getValueOperand());
-            else if (FieldIndex == 1)
+            else if (Offset == 4)
               ParamAlignVal = dyn_cast<ConstantInt>(Store->getValueOperand());
           }
         }
@@ -1583,17 +1582,17 @@ void OCLToSPIRVBase::visitCallEnqueueKernel(CallInst *CI,
   // so we need to unpack them
   if (DemangledName.find("_varargs") != StringRef::npos) {
     const unsigned LocalSizeArrayIdx = HasEvents ? 9 : 6;
-    auto *LocalSizeArray =
-        cast<GetElementPtrInst>(CI->getArgOperand(LocalSizeArrayIdx));
+    auto *LocalSizeArray = cast<AllocaInst>(
+        getUnderlyingObject(CI->getArgOperand(LocalSizeArrayIdx)));
     auto *LocalSizeArrayTy =
-        cast<ArrayType>(LocalSizeArray->getSourceElementType());
+        cast<ArrayType>(LocalSizeArray->getAllocatedType());
     const uint64_t LocalSizeNum = LocalSizeArrayTy->getNumElements();
     for (unsigned I = 0; I < LocalSizeNum; ++I)
-      Args.push_back(GetElementPtrInst::Create(
-          LocalSizeArray->getSourceElementType(), // Pointee type
-          LocalSizeArray->getPointerOperand(),    // Alloca
-          {getInt32(M, 0), getInt32(M, I)},       // Indices
-          "", CI->getIterator()));
+      Args.push_back(
+          GetElementPtrInst::Create(LocalSizeArrayTy, // Pointee type
+                                    LocalSizeArray,   // Alloca
+                                    {getInt32(M, 0), getInt32(M, I)}, // Indices
+                                    "", CI->getIterator()));
   }
 
   StringRef NewName = "__spirv_EnqueueKernel__";

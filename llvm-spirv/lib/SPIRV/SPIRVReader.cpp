@@ -1097,10 +1097,10 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
     CO = IsExt ? Instruction::ZExt : Instruction::Trunc;
     break;
   case internal::OpClampConvertFToFINTEL:
-  case internal::OpClampConvertFToSINTEL:
-  case internal::OpStochasticRoundFToFINTEL:
+  case OpClampConvertFToSINTEL:
+  case OpStochasticRoundFToFINTEL:
   case internal::OpClampStochasticRoundFToFINTEL:
-  case internal::OpClampStochasticRoundFToSINTEL:
+  case OpClampStochasticRoundFToSINTEL:
   case OpConvertSToF:
   case OpConvertFToS:
   case OpConvertUToF:
@@ -1115,10 +1115,9 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
         OC == internal::OpClampStochasticRoundFToFINTEL;
     // These opcodes accept no explicit FPRoundingMode.
     // Nothing else is restricted here.
-    if (OC == internal::OpClampConvertFToSINTEL ||
-        OC == internal::OpStochasticRoundFToFINTEL ||
+    if (OC == OpClampConvertFToSINTEL || OC == OpStochasticRoundFToFINTEL ||
         OC == internal::OpClampStochasticRoundFToFINTEL ||
-        OC == internal::OpClampStochasticRoundFToSINTEL)
+        OC == OpClampStochasticRoundFToSINTEL)
       BM->getErrorLog().checkError(
           !BC->hasFPRoundingMode(), SPIRVEC_InvalidInstruction,
           "FPRoundingMode: not supported on this conversion.\n");
@@ -1153,7 +1152,7 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
       } else if (HasSaturatedFP8Decor) {
         BM->getErrorLog().checkError(
             (OC == OpFConvert || OC == OpConvertSToF || OC == OpConvertUToF ||
-             OC == internal::OpStochasticRoundFToFINTEL) &&
+             OC == OpStochasticRoundFToFINTEL) &&
                 (DstEnc == FPEncodingWrap::E4M3 ||
                  DstEnc == FPEncodingWrap::E5M2),
             SPIRVEC_InvalidInstruction,
@@ -1172,9 +1171,9 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
         if (OC == internal::OpClampConvertFToFINTEL)
           LookupOC = OpFConvert;
         else if (OC == internal::OpClampStochasticRoundFToFINTEL)
-          LookupOC = internal::OpStochasticRoundFToFINTEL;
+          LookupOC = OpStochasticRoundFToFINTEL;
         FPEncodingWrap LookupDstEnc = DstEnc;
-        if (LookupOC == internal::OpStochasticRoundFToFINTEL &&
+        if (LookupOC == OpStochasticRoundFToFINTEL &&
             DstEnc == FPEncodingWrap::E2M1INTEL)
           LookupDstEnc = FPEncodingWrap::E2M1;
         FPConversionDesc FPDesc = {SrcEnc, LookupDstEnc, LookupOC,
@@ -1188,9 +1187,9 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
         BuiltinFuncMangleInfo Info;
         std::string MangledName;
         // Translate additional Ops for stochastic conversions.
-        if (OC == internal::OpStochasticRoundFToFINTEL ||
+        if (OC == OpStochasticRoundFToFINTEL ||
             OC == internal::OpClampStochasticRoundFToFINTEL ||
-            OC == internal::OpClampStochasticRoundFToSINTEL) {
+            OC == OpClampStochasticRoundFToSINTEL) {
           // Seed.
           Ops.emplace_back(transValue(SPVOps[1], F, BB, true));
           OpsTys.emplace_back(Ops[1]->getType());
@@ -1228,7 +1227,7 @@ Value *SPIRVToLLVM::transConvertInst(SPIRVValue *BV, Function *F,
     // equivalent. For fp4/fp8/int4 types, they are handled via the
     // __builtin_spirv path above. For the remaining types they are emitted as
     // an __spirv_<OpName>_R<type> builtin call.
-    if (OC == internal::OpStochasticRoundFToFINTEL || IsOldConvertFToFOp)
+    if (OC == OpStochasticRoundFToFINTEL || IsOldConvertFToFOp)
       return mapValue(BV, transSPIRVBuiltinFromInst(
                               static_cast<SPIRVInstruction *>(BV), BB));
 
@@ -1930,17 +1929,20 @@ Value *SPIRVToLLVM::transValueWithoutDecoration(SPIRVValue *BV, Function *F,
                                     GlobalVariable::NotThreadLocal,
                                     BM->mapAddrSpace(AddrSpace));
     auto *Res = mapValue(BV, LVar);
+    // A variable without initializer that is not imported is a definition.
+    bool IsDecl = BVar->getLinkageType() == LinkageTypeImport;
     if (Init)
       Initializer = dyn_cast<Constant>(transValue(Init, F, BB, false));
     else if (LinkageTy == GlobalValue::CommonLinkage)
       // In LLVM, variables with common linkage type must be initialized to 0.
       Initializer = Constant::getNullValue(Ty);
-    else if (BS == SPIRVStorageClassKind::StorageClassWorkgroup &&
-             LinkageTy != GlobalValue::ExternalLinkage)
+    else if (BS == SPIRVStorageClassKind::StorageClassWorkgroup && !IsDecl)
       Initializer = dyn_cast<Constant>(PoisonValue::get(Ty));
-    else if ((LinkageTy != GlobalValue::ExternalLinkage) &&
+    else if (!IsDecl &&
              (BS == SPIRVStorageClassKind::StorageClassCrossWorkgroup))
       Initializer = Constant::getNullValue(Ty);
+    else if (IsConst && !IsDecl && BS == StorageClassUniformConstant)
+      Initializer = PoisonValue::get(Ty);
 
     LVar->setUnnamedAddr((IsConst && Ty->isArrayTy() &&
                           Ty->getArrayElementType()->isIntegerTy(8))
@@ -4302,9 +4304,9 @@ Instruction *SPIRVToLLVM::transSPIRVBuiltinFromInst(SPIRVInstruction *BI,
   case internal::OpTaskSequenceCreateINTEL:
   case internal::OpConvertHandleToImageINTEL:
   case internal::OpConvertHandleToSampledImageINTEL:
-  case internal::OpClampConvertFToSINTEL:
-  case internal::OpStochasticRoundFToFINTEL:
-  case internal::OpClampStochasticRoundFToSINTEL:
+  case OpClampConvertFToSINTEL:
+  case OpStochasticRoundFToFINTEL:
+  case OpClampStochasticRoundFToSINTEL:
   case OpSubgroupBitcastShuffleINTEL:
   // Old opcodes, for backward compatibility.
   case internal::OpClampConvertFToFINTEL:
@@ -6112,8 +6114,9 @@ SPIRVToLLVM::transLinkageType(const SPIRVValue *V) {
   case LinkageTypeExport:
     if (V->getOpCode() == OpVariable ||
         V->getOpCode() == OpUntypedVariableKHR) {
-      if (static_cast<const SPIRVVariableBase *>(V)->getInitializer() == 0)
-        // Tentative definition
+      const auto *Var = static_cast<const SPIRVVariableBase *>(V);
+      // Tentative definition. LLVM forbids common linkage on a constant.
+      if (Var->getInitializer() == 0 && !Var->isConstant())
         return GlobalValue::CommonLinkage;
     }
     return GlobalValue::ExternalLinkage;

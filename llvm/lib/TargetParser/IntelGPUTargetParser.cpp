@@ -107,6 +107,17 @@ GPUKind llvm::IntelGPU::parseArch(StringRef Name) {
       .Default(GK_NONE);
 }
 
+void llvm::IntelGPU::fillValidGPUNameList(SmallVectorImpl<StringRef> &Values) {
+  static constexpr StringLiteral Names[] = {
+#define INTEL_GPU(NAME, KIND, MAJOR, MINOR, IGCA_TARGET, IGCA_FEATURE_SETS)    \
+  NAME,
+#define INTEL_GPU_COMPAT(NAME, KIND, IGCA_TARGET, IGCA_FEATURE_SETS) NAME,
+#define INTEL_GPU_ALIAS(NAME, KIND) NAME,
+#include "llvm/TargetParser/IntelGPUTargetParser.def"
+  };
+  Values.append(std::begin(Names), std::end(Names));
+}
+
 namespace {
 // The IGCA target of each row in IntelGPUTargetParser.def, e.g. {20,
 // ComputeExact} for xe-pvc. Several rows can have the same IGCA target, e.g.
