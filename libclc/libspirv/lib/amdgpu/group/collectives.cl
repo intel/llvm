@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <clc/subgroup/clc_subgroup.h>
 #include <libspirv/spirv.h>
 #include <libspirv/spirv_types.h>
 
@@ -133,8 +134,25 @@ __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, half, -INFINITY)
 __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, float, -INFINITY)
 __CLC_SUBGROUP_COLLECTIVE(FMax, __CLC_MAX, double, -INFINITY)
 
-__CLC_SUBGROUP_COLLECTIVE(All, __CLC_AND, bool, true)
-__CLC_SUBGROUP_COLLECTIVE(Any, __CLC_OR, bool, false)
+_CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAll(uint op, bool x,
+                                                               bool *carry) {
+  if (op == Reduce) {
+    bool result = __clc_sub_group_all(x);
+    *carry = result;
+    return result;
+  }
+  __CLC_SUBGROUP_COLLECTIVE_BODY(__CLC_AND, bool, true)
+}
+
+_CLC_DEF _CLC_OVERLOAD _CLC_CONVERGENT bool __clc__SubgroupAny(uint op, bool x,
+                                                               bool *carry) {
+  if (op == Reduce) {
+    bool result = __clc_sub_group_any(x);
+    *carry = result;
+    return result;
+  }
+  __CLC_SUBGROUP_COLLECTIVE_BODY(__CLC_OR, bool, false)
+}
 
 __CLC_SUBGROUP_COLLECTIVE(BitwiseAndKHR, __CLC_AND, uchar, ~0)
 __CLC_SUBGROUP_COLLECTIVE(BitwiseOrKHR, __CLC_OR, uchar, 0)
