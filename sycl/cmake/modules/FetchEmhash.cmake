@@ -11,6 +11,8 @@ if(NOT emhash_FOUND)
     GIT_REPOSITORY    ${EMHASH_REPO}
     GIT_TAG           e84fa51009e5040a82801290313b22976bfa56de
     SOURCE_SUBDIR  emhash
+    # Skip the benchmark-only "thirdparty" submodule added in v1.3.0.
+    GIT_SUBMODULES ""
   )
   FetchContent_MakeAvailable(emhash)
 
