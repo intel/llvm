@@ -36,3 +36,40 @@ int testVariableSize(queue &Q, size_t Width, size_t Height, T ExpectedVal) {
   free<DstAllocKind>(USMMemDst, Q);
   return Failures;
 }
+
+// #23392 diagnostic: like testVariableSize, but exposes SrcPitch/DestPitch,
+// a source offset, and separate source/destination allocation sizes
+// instead of assuming a tightly-packed Width x Height buffer on both
+// sides. Lets a caller reproduce the exact memory layout of one of
+// copy2d_common.hpp's existing subtests (pitch, offset, allocation size -
+// read from that implementation, not guessed) in isolation, to compare a
+// tightly-packed rectangle against the identical transfer read from a
+// padded/strided source.
+template <typename T, Alloc SrcAllocKind, Alloc DstAllocKind,
+          OperationPath PathKind>
+int testPitchedCopy(queue &Q, size_t SrcAllocElems, size_t SrcOffset,
+                    size_t SrcPitch, size_t DstAllocElems, size_t DstPitch,
+                    size_t Width, size_t Height, T ExpectedVal) {
+  T *USMMemSrc = allocate<T, SrcAllocKind>(SrcAllocElems, Q);
+  T *USMMemDst = allocate<T, DstAllocKind>(DstAllocElems, Q);
+  event SrcFillEvent =
+      fill<SrcAllocKind>(Q, USMMemSrc, ExpectedVal, SrcAllocElems);
+  event DstMemsetEvent =
+      memset<DstAllocKind>(Q, USMMemDst, 0, DstAllocElems * sizeof(T));
+  event CopyEvent = doCopy2D<T, PathKind>(Q, USMMemSrc + SrcOffset, SrcPitch,
+                                          USMMemDst, DstPitch, Width, Height,
+                                          {SrcFillEvent, DstMemsetEvent});
+  diagnosticWait(Q, CopyEvent);
+
+  std::vector<T> Results;
+  Results.resize(DstAllocElems);
+  copy_to_host<DstAllocKind>(Q, USMMemDst, Results.data(), DstAllocElems)
+      .wait();
+  int Failures = reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
+      Results, DstAllocElems, [=](size_t) { return ExpectedVal; },
+      "PitchedCopy");
+
+  free<SrcAllocKind>(USMMemSrc, Q);
+  free<DstAllocKind>(USMMemDst, Q);
+  return Failures;
+}
