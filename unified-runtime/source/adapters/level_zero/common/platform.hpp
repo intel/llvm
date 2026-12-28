@@ -8,7 +8,10 @@
 //===----------------------------------------------------------------------===//
 #pragma once
 
+#include <map>
 #include <mutex>
+#include <string>
+#include <string_view>
 
 #include "device.hpp"
 #include "interfaces.hpp"
@@ -69,8 +72,12 @@ struct ur_platform_handle_t_ : ur::level_zero::ur_object_t, public ur_platform {
 
   bool IsDriverVersionSkipListed{false};
 
-  // Cache driver extensions
-  std::unordered_map<std::string, uint32_t> zeDriverExtensionMap;
+  // Checks whether the driver reports the extension with at least MinVersion.
+  bool supportsExtension(std::string_view Name, uint32_t MinVersion = 0) const {
+    const auto Extension = zeDriverExtensionMap.find(Name);
+    return Extension != zeDriverExtensionMap.end() &&
+           Extension->second >= MinVersion;
+  }
 
   // Flags to tell whether various Level Zero platform extensions are available.
   bool ZeDriverGlobalOffsetExtensionFound{false};
@@ -346,6 +353,10 @@ struct ur_platform_handle_t_ : ur::level_zero::ur_object_t, public ur_platform {
     ur_ze_pfnIntelMemGetHandleForAddressRange_t
         zeIntelMemGetHandleForAddressRange = nullptr;
   } ZeMemGetHandleForAddressRangeExt;
+
+private:
+  // Versions of the extensions reported by the driver, keyed by name.
+  std::map<std::string, uint32_t, std::less<>> zeDriverExtensionMap;
 };
 
 } // namespace ur::level_zero

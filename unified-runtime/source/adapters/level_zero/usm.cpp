@@ -957,8 +957,7 @@ umf_result_t L0MemoryProvider::get_cache_line_size(size_t *size) {
   UR_ASSERT(size, UMF_RESULT_ERROR_INVALID_ARGUMENT);
 
   *size = 128;
-  if (Device->Platform->zeDriverExtensionMap.count(
-          ZE_CACHELINE_SIZE_EXT_NAME)) {
+  if (Device->Platform->supportsExtension(ZE_CACHELINE_SIZE_EXT_NAME)) {
     const auto CacheLineSize =
         Device->ZeDeviceCacheLinePropertiesExt->cacheLineSize;
     if (CacheLineSize > 0) {
