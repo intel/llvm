@@ -74,7 +74,8 @@ ur_exp_command_buffer_handle_t_::ur_exp_command_buffer_handle_t_(
       isInOrder(desc ? desc->isInOrder : false),
       commandListManager(
           context, device,
-          std::forward<v2::raii::command_list_unique_handle>(commandList)),
+          std::forward<v2::raii::command_list_unique_handle>(commandList),
+          false /* isImmediate */),
       context(context), device(device),
       eventPool(context->getEventPoolCache(v2::PoolCacheType::Regular)
                     .borrow(device->Id.value(),

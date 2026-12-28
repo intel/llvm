@@ -18,8 +18,45 @@
 #include "kernel.hpp"
 #include "memory.hpp"
 #include "ur_interface_loader.hpp"
+#include "ur_util.hpp"
+
+#include <charconv>
 
 namespace ur::level_zero::v2 {
+
+const size_t ur_command_list_manager::maxSubmittedKernels = [] {
+  constexpr size_t defaultLimit = 10000;
+  // Only create a logger when there is something to report. Static adapters
+  // share the loader's singleton, which urLoaderInit has not configured yet,
+  // and a second logger would reopen the same output file.
+  // Destroying a stderr sink marks logging as torn down for the whole library.
+  auto warn = [](auto &&...args) {
+    static auto log = logger::create_logger("level_zero");
+    UR_LOG_L(log, WARN, args...);
+  };
+
+  std::optional<std::string> value;
+  try {
+    value = ur_getenv("UR_L0_V2_MAX_SUBMITTED_KERNELS");
+  } catch (const std::invalid_argument &) {
+    // Windows ur_getenv rejects values of 1024 bytes or longer.
+    warn("UR_L0_V2_MAX_SUBMITTED_KERNELS value too long; using {}",
+         defaultLimit);
+    return defaultLimit;
+  }
+  if (!value)
+    return defaultLimit;
+
+  size_t limit = 0;
+  auto [end, error] =
+      std::from_chars(value->data(), value->data() + value->size(), limit);
+  if (error == std::errc{} && end == value->data() + value->size() && limit > 0)
+    return limit;
+
+  warn("Invalid UR_L0_V2_MAX_SUBMITTED_KERNELS value '{}'; using {}", *value,
+       defaultLimit);
+  return defaultLimit;
+}();
 
 thread_local std::vector<ze_event_handle_t> waitList;
 // The wait_list_view is a wrapper for eventsWaitLists, which:
@@ -114,9 +151,20 @@ void wait_list_view::addEvent(ur_event_handle_t phEvent) {
 
 ur_command_list_manager::ur_command_list_manager(
     ur_context_handle_t hContext, ur_device_handle_t hDevice,
-    v2::raii::command_list_unique_handle &&commandList)
+    v2::raii::command_list_unique_handle &&commandList, bool isImmediate)
     : hContext(hContext), hDevice(hDevice),
-      zeCommandList(std::move(commandList)) {}
+      zeCommandList(std::move(commandList)), isImmediate(isImmediate) {}
+
+ur_command_list_manager::~ur_command_list_manager() {
+  // Moved-from managers own no command list.
+  if (zeCommandList && hContext.get() && tracksGraphCapture())
+    hContext.get()->releaseCapturedKernels(getZeCommandList(),
+                                           true /* listDestroyed */);
+}
+
+bool ur_command_list_manager::tracksGraphCapture() {
+  return isImmediate && checkGraphExtensionSupport(hContext.get());
+}
 
 v2::raii::command_list_unique_handle &&
 ur_command_list_manager::releaseCommandList() {
@@ -250,6 +298,17 @@ ur_result_t ur_command_list_manager::appendKernelLaunchLocked(
   UR_CALL(hKernel->prepareForSubmission(
       hContext.get(), hDevice.get(), pGlobalWorkOffset, workDim, WG[0], WG[1],
       WG[2], getZeCommandList(), waitListView));
+
+  // Hold GraphMapMutex from the append until the kernel is recorded, so that
+  // ending a capture (which can also end forks on other lists) cannot happen
+  // in between and leave a captured kernel without a graph reference. The
+  // lock is shared, so launches do not wait for each other. An append that
+  // blocks delays capture ends and graph creation or destruction, and, if a
+  // waiting writer blocks new readers (not so with glibc's default rwlock),
+  // other launches too.
+  std::shared_lock captureLock(hContext.get()->GraphMapMutex, std::defer_lock);
+  if (tracksGraphCapture())
+    captureLock.lock();
 
   if (callWithArgs) {
     // zeCommandListAppendLaunchKernelWithArguments
@@ -1085,6 +1144,27 @@ ur_result_t ur_command_list_manager::appendNativeCommandExp(
 
 void ur_command_list_manager::recordSubmittedKernel(
     ur_kernel_handle_t hKernel) {
+  // Query after the append: appending work that depends on a capturing event
+  // makes this list join (fork from) that capture. The driver is asked on
+  // every launch because a capture can also be started on the native command
+  // list, bypassing UR, so UR cannot tell on its own that none is active.
+  if (tracksGraphCapture()) {
+    auto ZeResult = hContext.get()->queryGraphCaptureState(getZeCommandList());
+    if (ZeResult != ZE_RESULT_QUERY_FALSE) {
+      // The kernel belongs to the graph being recorded. If the query failed,
+      // keep it alive conservatively: it is either handed to the next graph
+      // whose capture ends or released when this list is finished.
+      if (ZeResult != ZE_RESULT_QUERY_TRUE)
+        UR_LOG(WARN,
+               "Graph capture query failed after kernel append ({}); "
+               "retaining the kernel for a possible graph",
+               ZeResult);
+      capturedKernelCount =
+          hContext.get()->retainCapturedKernel(getZeCommandList(), hKernel);
+      return;
+    }
+  }
+
   auto [_, inserted] = submittedKernels.insert(hKernel);
   if (inserted) {
     hKernel->RefCount.retain();
@@ -1151,11 +1231,53 @@ ur_result_t ur_command_list_manager::appendEventsWaitWithBarrier(
 }
 
 ur_result_t ur_command_list_manager::releaseSubmittedKernels() {
-  // Free deferred kernels
+  if (tracksGraphCapture())
+    capturedKernelCount = hContext.get()->releaseCapturedKernels(
+        getZeCommandList(), false /* listDestroyed */);
+
+  // Free deferred kernels. Release all of them even if one fails, so that
+  // none is released twice by a later call.
+  ur_result_t result = UR_RESULT_SUCCESS;
   for (auto &hKernel : submittedKernels) {
-    UR_CALL(hKernel->release());
+    ur_result_t releaseResult;
+    try {
+      releaseResult = hKernel->release();
+    } catch (...) {
+      releaseResult = exceptionToResult(std::current_exception());
+    }
+    if (releaseResult != UR_RESULT_SUCCESS && result == UR_RESULT_SUCCESS)
+      result = releaseResult;
   }
   submittedKernels.clear();
+  return result;
+}
+
+ur_result_t ur_command_list_manager::releaseSubmittedKernelsOnLimit() {
+  // Kernels the context keeps for this list after its capture (e.g. as a
+  // possible fork) count too: they are released by the same reclamation.
+  if (submittedKernels.size() + capturedKernelCount < maxSubmittedKernels)
+    return UR_RESULT_SUCCESS;
+
+  // Reclamation is opportunistic: if the list is capturing or still busy, keep
+  // the kernels and retry on the next launch. Do not wait here; the list may
+  // depend on work (host tasks, external semaphores, user events) that needs
+  // the caller's queue lock to make progress. Synchronizing a capturing list
+  // does not wait for the work submitted before the capture, so reclaim only
+  // if the list is known not to be capturing (a failed query counts as
+  // capturing).
+  if (tracksGraphCapture() && hContext.get()->queryGraphCaptureState(
+                                  getZeCommandList()) != ZE_RESULT_QUERY_FALSE)
+    return UR_RESULT_SUCCESS;
+  if (ZE_CALL_NOCHECK(zeCommandListHostSynchronize, (getZeCommandList(), 0)) !=
+      ZE_RESULT_SUCCESS)
+    return UR_RESULT_SUCCESS;
+
+  // The kernels belong to earlier launches; failing to release one must not
+  // fail the launch that triggered the reclamation.
+  ur_result_t result = releaseSubmittedKernels();
+  if (result != UR_RESULT_SUCCESS)
+    UR_LOG(WARN, "Failed to release submitted kernels at the limit: {}",
+           result);
   return UR_RESULT_SUCCESS;
 }
 
@@ -1412,6 +1534,9 @@ ur_command_list_manager::endGraphCapture(ur_exp_graph_handle_t *phGraph) {
     return UR_RESULT_ERROR_UNSUPPORTED_FEATURE;
   }
 
+  // Hold GraphMapMutex from ending the capture until the captured kernels are
+  // transferred to the graph, see appendKernelLaunchLocked.
+  std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
   ze_graph_handle_t zeGraph = nullptr;
   ze_result_t ZeResult =
       ZE_CALL_NOCHECK(hContext.get()->getPlatform()->ZeGraphExt.endGraphCapture,
@@ -1422,19 +1547,20 @@ ur_command_list_manager::endGraphCapture(ur_exp_graph_handle_t *phGraph) {
   const bool endedWithUnjoinedForks =
       ZeResult == ZE_RESULT_ERROR_GRAPH_UNJOINED_FORKS && zeGraph != nullptr;
   if (ZeResult != ZE_RESULT_SUCCESS && !endedWithUnjoinedForks) {
+    // No graph to hand the kernels to. If the capture is over anyway, no
+    // graph can need them; otherwise they stay for a later capture end.
+    capturedKernelCount = hContextInternal->releaseCapturedKernelsLocked(
+        getZeCommandList(), false /* listDestroyed */);
     return ze2urResult(ZeResult);
   }
 
-  {
-    std::scoped_lock<ur_shared_mutex> lock(hContextInternal->GraphMapMutex);
-    auto hUrGraph = hContextInternal->getGraphFromZeHandle(zeGraph);
-    if (!hUrGraph) {
-      hUrGraph = new ur_exp_graph_handle_t_(hContextInternal, zeGraph);
-      hContextInternal->registerGraph(zeGraph, hUrGraph);
-    }
-
-    *phGraph = hUrGraph;
+  auto hUrGraph = hContextInternal->getGraphFromZeHandle(zeGraph);
+  if (!hUrGraph) {
+    hUrGraph = new ur_exp_graph_handle_t_(hContextInternal, zeGraph);
+    hContextInternal->registerGraph(zeGraph, hUrGraph);
   }
+  hContextInternal->transferCapturedKernels(hUrGraph, getZeCommandList());
+  *phGraph = hUrGraph;
 
   return ze2urResult(ZeResult);
 }

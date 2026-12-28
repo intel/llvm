@@ -526,7 +526,9 @@ public:
     wait_list_view waitListView =
         wait_list_view(phEventWaitList, numEventsInWaitList);
 
-    return commandListManager.lock()->appendKernelLaunchWithArgsExp(
+    auto lockedCommandListManager = commandListManager.lock();
+    UR_CALL(lockedCommandListManager->releaseSubmittedKernelsOnLimit());
+    return lockedCommandListManager->appendKernelLaunchWithArgsExp(
         hKernel, workDim, pGlobalWorkOffset, pGlobalWorkSize, pLocalWorkSize,
         numArgs, pArgs, launchPropList, waitListView,
         createEventIfRequested(eventPool.get(), phEvent, this));

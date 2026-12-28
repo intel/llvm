@@ -13,6 +13,8 @@
 #include "context.hpp"
 #include "unified-runtime/ur_api.h"
 
+#include <unordered_set>
+
 namespace ur::level_zero::v2 {
 
 struct ur_exp_graph_handle_t_ : v2::ur_object_t {
@@ -28,9 +30,16 @@ public:
   ze_graph_handle_t getZeHandle() { return zeGraph; }
   ur_context_handle_t getContext() { return hContext; }
 
+  // Take over the references in kernels. Call with GraphMapMutex held
+  // exclusively.
+  void adoptCapturedKernels(std::unordered_set<ur_kernel_handle_t> &kernels);
+
 private:
   ur_context_handle_t hContext = nullptr;
   ze_graph_handle_t zeGraph = nullptr;
+  // Kernels recorded into this graph, one reference each. Executable graphs
+  // need no references of their own: they must be destroyed before the graph.
+  std::unordered_set<ur_kernel_handle_t> capturedKernels;
 };
 
 struct ur_exp_executable_graph_handle_t_ : v2::ur_object_t {
