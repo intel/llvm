@@ -107,6 +107,33 @@ runs:
       name: ${{ inputs.binaries_artifact }}
       path: e2e_binaries.tar.zst
       retention-days: ${{ inputs.retention-days }}
+
+  # TEMP (#23392): publish the USM/memops2d L0v2 diagnostic logs (adapter
+  # info + per-iteration logs for the batched/offload_disabled/native_wait
+  # experiments) as their own artifact, scoped to this job and run before
+  # cleanup below deletes build-e2e. Most e2e jobs produce no such files
+  # (the diagnostics only run where the lit tests execute), hence
+  # if-no-files-found: ignore. Remove once #23392 is root-caused and the
+  # diagnostics are retired.
+  - name: Resolve memops2d diagnostics artifact name
+    if: always()
+    id: memops2d_artifact
+    shell: bash
+    env:
+      JOB_NAME: ${{ inputs.job_name }}
+    run: |
+      safe_name=$(echo "$JOB_NAME" | tr -c '[:alnum:]._-' '-' | sed 's/-\+/-/g; s/^-//; s/-$//')
+      echo "name=memops2d-diagnostics-${safe_name:-unnamed}" >> "$GITHUB_OUTPUT"
+  - name: Upload memops2d diagnostic logs
+    if: always()
+    uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+    with:
+      name: ${{ steps.memops2d_artifact.outputs.name }}
+      path: build-e2e/USM/memops2d/Output/*.log
+      if-no-files-found: ignore
+      retention-days: ${{ inputs.retention-days }}
+      compression-level: 9
+
   - name: Cleanup E2E tests
     if: ${{ !cancelled() }}
     shell: bash
