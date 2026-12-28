@@ -1,4 +1,5 @@
-// REQUIRES: linux, arch-intel_gpu_pvc, level_zero, level_zero_dev_kit
+// REQUIRES: linux, level_zero, level_zero_dev_kit
+// REQUIRES: arch-intel_gpu_{{pvc|bmg_g(21|31)|lnl_m|cri}}
 //
 // RUN: %{build} %level_zero_options -o %t.out
 // RUN: env UR_L0_DEBUG=1 %{run} %t.out 2>&1 | FileCheck %s
@@ -7,7 +8,9 @@
 // CHECK: zeCommandListCreateImmediate(
 
 // This test checks that immediate commandlists are used and not regular ones on
-// PVC Linux.
+// Linux on PVC, BMG, LNL and CRI. The Level Zero v1 adapter uses them by
+// default on these devices and the Level Zero v2 adapter always uses them for
+// queues.
 
 #include <sycl/detail/core.hpp>
 
