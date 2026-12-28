@@ -91,8 +91,27 @@ class ModulePass;
 
   FunctionPass *createPPCISelDagLegacyPass(PPCTargetMachine &TM,
                                            CodeGenOptLevel OL);
-  FunctionPass *createPPCTLSDynamicCallPass();
-  FunctionPass *createPPCBoolRetToIntPass();
+
+  class PPCTLSDynamicCallPass
+      : public RequiredPassInfoMixin<PPCTLSDynamicCallPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCTLSDynamicCallLegacyPass();
+
+  class PPCBoolRetToIntPass
+      : public OptionalPassInfoMixin<PPCBoolRetToIntPass> {
+  public:
+    PPCBoolRetToIntPass(const PPCTargetMachine &TM) : TM(TM) {}
+    PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+
+  private:
+    const PPCTargetMachine &TM;
+  };
+
+  FunctionPass *createPPCBoolRetToIntLegacyPass();
   FunctionPass *createPPCPreEmitPeepholePass();
 
   class PPCExpandAtomicPseudoPass
@@ -123,9 +142,9 @@ class ModulePass;
   void initializePPCReduceCRLogicalsPass(PassRegistry&);
   void initializePPCBranchSelectorLegacyPass(PassRegistry &);
   void initializePPCBranchCoalescingPass(PassRegistry&);
-  void initializePPCBoolRetToIntPass(PassRegistry &);
+  void initializePPCBoolRetToIntLegacyPass(PassRegistry &);
   void initializePPCPreEmitPeepholePass(PassRegistry &);
-  void initializePPCTLSDynamicCallPass(PassRegistry &);
+  void initializePPCTLSDynamicCallLegacyPass(PassRegistry &);
   void initializePPCMIPeepholePass(PassRegistry&);
   void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);

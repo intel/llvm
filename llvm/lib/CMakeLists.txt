@@ -90,7 +90,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMHexagonAsmParser
       LLVMHexagonCodeGen
       LLVMHexagonDesc
-      LLVMInstCombine
       LLVMInstrumentation
       LLVMInterpreter
       LLVMJITLink
@@ -117,7 +116,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMVectorize
       LLVMWebAssemblyCodeGen
       LLVMX86CodeGen
-      LLVMipo
       )
     if (TARGET ${lib})
       target_compile_options(${lib} PRIVATE -Wno-global-constructors)

@@ -94,7 +94,7 @@ add_llvm_unittest(SupportTests
   SipHashTest.cpp
   SourceMgrTest.cpp
   SpecialCaseListTest.cpp
-  SuffixTreeTest.cpp
+  SuffixArrayTest.cpp
   SwapByteOrderTest.cpp
   TarWriterTest.cpp
   TextEncodingTest.cpp

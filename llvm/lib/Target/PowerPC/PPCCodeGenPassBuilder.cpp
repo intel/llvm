@@ -72,9 +72,9 @@ protected:
 void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   const PPCOptions &CLOpts = getTM().getCLOpts();
 
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCBoolRetToIntPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addFunctionPass(PPCBoolRetToIntPass(getTM()), PMW);
+
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
@@ -220,9 +220,8 @@ void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   }
 
   // FIXME: We probably don't need to run these for -fPIE.
-  if (getTM().isPositionIndependent()) {
-    // TODO(XFabian): Add PPCTLSDynamicCallPass
-  }
+  if (getTM().isPositionIndependent())
+    addMachineFunctionPass(PPCTLSDynamicCallPass(), PMW);
   if (getTM().getCLOpts().extra_toc_reg_deps)
     addMachineFunctionPass(PPCTOCRegDepsPass(), PMW);
 }
