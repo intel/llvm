@@ -19,6 +19,9 @@
 // %{run} itself can't be used here: it re-runs once per backend configured for
 // this job and would overwrite the same log files). Skips cleanly if no
 // L0v2 device is present instead of guessing from static lit features.
+// Each iteration's log is kept for inspection (CI deletes the empty,
+// all-passed ones before upload); a mismatch or other_failure is
+// reported immediately per iteration, not just in the final summary.
 // RUN: bash -c ' \
 // RUN:   echo "[MEMOPS2D] diagnostics-start variant=char_only"; \
 // RUN:   env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 SYCL_UR_TRACE=2 %{run-unfiltered-devices} sycl-ls --verbose > %t.char_only_adapter_info.log 2>&1 || true; \
@@ -32,9 +35,15 @@
 // RUN:     rc=$?; \
 // RUN:     if grep -q "did not match" %t.char_only$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
-// RUN:       if [ $rc -eq 0 ]; then exit0_mismatches=$((exit0_mismatches + 1)); fi; \
+// RUN:       if [ $rc -eq 0 ]; then \
+// RUN:         exit0_mismatches=$((exit0_mismatches + 1)); \
+// RUN:         echo "[MEMOPS2D] variant=char_only iteration=$i result=mismatch_exit0"; \
+// RUN:       else echo "[MEMOPS2D] variant=char_only iteration=$i result=mismatch"; fi; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
-// RUN:     else other_failures=$((other_failures + 1)); fi; \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=char_only iteration=$i result=other_failure"; \
+// RUN:     fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=char_only iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
 // RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'

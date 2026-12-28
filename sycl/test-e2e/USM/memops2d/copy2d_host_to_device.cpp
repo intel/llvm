@@ -24,15 +24,17 @@
 // unconditionally, probes the actual adapter via sycl-ls --verbose (the
 // same "Level-Zero V2" string lit.cfg.py itself checks for), and skips
 // cleanly if no L0v2 device is present instead of guessing from static
-// features. Every iteration's log is kept for inspection, and each run
-// is classified as mismatch (a "did not match" report, even on a
-// surprising exit 0), passed, or other_failure (crash, etc. with no
-// mismatch report) instead of masking a nonzero exit code with
-// "|| true". Each block always exits 0 (recording any corruption found
-// into %t.diag_failures instead), so one variant's findings can't abort
-// lit before the other variants, or the unmodified default control path
-// below, get a chance to run; the accumulated failures are surfaced by
-// a single RUN line at the very end of this file instead.
+// features. Every iteration's log is kept for inspection (CI deletes the
+// empty, all-passed ones before upload), and each run is classified and
+// immediately reported as mismatch (even on a surprising exit 0, tagged
+// mismatch_exit0) or other_failure (crash, etc. with no mismatch
+// report), instead of masking a nonzero exit code with "|| true" or
+// requiring a search through every log file. Each block always exits 0
+// (recording any corruption found into %t.diag_failures instead), so
+// one variant's findings can't abort lit before the other variants, or
+// the unmodified default control path below, get a chance to run; the
+// accumulated failures are surfaced by a single RUN line at the very end
+// of this file instead.
 // Run the batched (non-immediate command list) experiment first and
 // before the default path below (which can abort the script on a real
 // failure), so a real failure there can't prevent us from seeing whether
@@ -50,9 +52,15 @@
 // RUN:     rc=$?; \
 // RUN:     if grep -q "did not match" %t.batched$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
-// RUN:       if [ $rc -eq 0 ]; then exit0_mismatches=$((exit0_mismatches + 1)); fi; \
+// RUN:       if [ $rc -eq 0 ]; then \
+// RUN:         exit0_mismatches=$((exit0_mismatches + 1)); \
+// RUN:         echo "[MEMOPS2D] variant=batched iteration=$i result=mismatch_exit0"; \
+// RUN:       else echo "[MEMOPS2D] variant=batched iteration=$i result=mismatch"; fi; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
-// RUN:     else other_failures=$((other_failures + 1)); fi; \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=batched iteration=$i result=other_failure"; \
+// RUN:     fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=batched iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
@@ -76,9 +84,15 @@
 // RUN:     rc=$?; \
 // RUN:     if grep -q "did not match" %t.offload_disabled$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
-// RUN:       if [ $rc -eq 0 ]; then exit0_mismatches=$((exit0_mismatches + 1)); fi; \
+// RUN:       if [ $rc -eq 0 ]; then \
+// RUN:         exit0_mismatches=$((exit0_mismatches + 1)); \
+// RUN:         echo "[MEMOPS2D] variant=offload_disabled iteration=$i result=mismatch_exit0"; \
+// RUN:       else echo "[MEMOPS2D] variant=offload_disabled iteration=$i result=mismatch"; fi; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
-// RUN:     else other_failures=$((other_failures + 1)); fi; \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=offload_disabled iteration=$i result=other_failure"; \
+// RUN:     fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=offload_disabled iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
@@ -101,9 +115,15 @@
 // RUN:     rc=$?; \
 // RUN:     if grep -q "did not match" %t.native_wait$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
-// RUN:       if [ $rc -eq 0 ]; then exit0_mismatches=$((exit0_mismatches + 1)); fi; \
+// RUN:       if [ $rc -eq 0 ]; then \
+// RUN:         exit0_mismatches=$((exit0_mismatches + 1)); \
+// RUN:         echo "[MEMOPS2D] variant=native_wait iteration=$i result=mismatch_exit0"; \
+// RUN:       else echo "[MEMOPS2D] variant=native_wait iteration=$i result=mismatch"; fi; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
-// RUN:     else other_failures=$((other_failures + 1)); fi; \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=native_wait iteration=$i result=other_failure"; \
+// RUN:     fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=native_wait iterations=30 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \

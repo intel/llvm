@@ -124,6 +124,13 @@ runs:
     run: |
       safe_name=$(echo "$JOB_NAME" | tr -c '[:alnum:]._-' '-' | sed 's/-\+/-/g; s/^-//; s/-$//')
       echo "name=memops2d-diagnostics-${safe_name:-unnamed}" >> "$GITHUB_OUTPUT"
+  - name: Remove empty memops2d diagnostic logs
+    # Passing iterations produce empty logs (nothing printed on success);
+    # only non-empty ones (mismatches, crashes, adapter_info) are useful.
+    if: always()
+    shell: bash
+    run: |
+      find build-e2e/USM/memops2d -type f -name '*.log' -empty -delete 2>/dev/null || true
   - name: Upload memops2d diagnostic logs
     if: always()
     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
