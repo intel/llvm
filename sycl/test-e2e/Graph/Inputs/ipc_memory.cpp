@@ -140,7 +140,6 @@ int producer(const std::string &Exe, const std::string &CommsFile) {
     Queue.parallel_for(range<1>{N},
                        [=](id<1> Idx) { Data[Idx] = static_cast<int>(Idx); });
   });
-  
   auto Handle = ipc_memory::get(Data, Ctx);
   ipc::handle_data_t HandleData = Handle.data();
   std::ofstream{CommsFile, std::ios::binary}.write(
