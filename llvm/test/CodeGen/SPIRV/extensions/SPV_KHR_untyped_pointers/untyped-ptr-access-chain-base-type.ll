@@ -53,7 +53,7 @@ define spir_func ptr addrspace(1) @get(ptr addrspace(1) %x) {
 }
 
 ; Postprocessing deduces i32 for %g without retyping it.
-; CHECK: %[[#G:]] = OpGenericCastToPtrExplicit
+; CHECK: %[[#G:]] = OpGenericCastToPtr %[[#]] %[[#]]
 ; CHECK-NEXT: OpUntypedInBoundsPtrAccessChainKHR %[[#]] %[[#I8]] %[[#G]] %[[#OFF]]
 define spir_kernel void @byte_gep_on_to_global(ptr addrspace(4) %p) {
   %g = call spir_func ptr addrspace(1) @_Z9to_globalPU3AS4v(ptr addrspace(4) %p)
