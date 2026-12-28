@@ -56,6 +56,7 @@ struct MockState {
   std::vector<TraceEntry> Trace;
   std::unordered_map<ur_exp_graph_handle_t, GraphState> Graphs;
   std::unordered_map<ur_queue_handle_t, ur_exp_graph_handle_t> PrimaryCapturing;
+  std::unordered_map<ur_event_handle_t, ur_exp_event_flags_t> EventCreateFlags;
   uint64_t NextGraphId = FirstGraphId;
 
   GraphState &graph(ur_exp_graph_handle_t Handle);
@@ -126,6 +127,19 @@ using UrWaitLists = std::vector<std::vector<ur_event_handle_t>>;
 
 // Event wait list seen by each call to EntryPoint, in call order.
 UrWaitLists getUrWaitLists(std::string_view EntryPoint);
+
+// Whether each call to urEnqueueEventsWaitWithBarrierExt, in call order, set
+// UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL.
+std::vector<bool> getUrBarrierGraphExternalFlags();
+
+using UrOutputEvents = std::vector<std::optional<ur_event_handle_t>>;
+
+// Output event of each call to urEnqueueEventsWaitWithBarrierExt, in call
+// order.
+UrOutputEvents getUrBarrierOutputEvents();
+
+// Flags urEventCreateExp was called with to create Event.
+ur_exp_event_flags_t getUrEventCreateFlags(ur_event_handle_t Event);
 
 // Resets the mock state and registers the callbacks. Must run after the UrMock
 // constructor. The default callbacks are meant to

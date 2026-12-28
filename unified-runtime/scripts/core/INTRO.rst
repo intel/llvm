@@ -255,7 +255,7 @@ UR is capable of discovering adapter libraries in the following ways in the list
 
     + This method is disabled on Windows.
 
-    + If on Linux, use the shared library discovery mechanism (see **ld.so**(8) for details).
+    + If on Linux, use the shared library discovery mechanism (see ``ld.so(8)`` for details).
 
   - Search in directory at the UR loader location.
 
@@ -409,7 +409,7 @@ Specific environment variables can be set to control the behavior of unified run
 
     .. note::
 
-    See the Layers_ section for details of the layers currently included in the runtime.
+       See the Layers_ section for details of the layers currently included in the runtime.
 
 .. envvar:: UR_LOADER_PRELOAD_FILTER
 
@@ -417,7 +417,7 @@ Specific environment variables can be set to control the behavior of unified run
 
     .. note::
 
-    This environment variable is default enabled on Linux, but default disabled on Windows.
+       This environment variable is default enabled on Linux, but default disabled on Windows.
 
 CTS Environment Variables
 -------------------------

@@ -18,9 +18,9 @@
 // RUN: %{run} %t4.out
 // RUN: %{igca} --offload-arch=igca_30r,igca_35r,igca_35ra,igca_40r -DIGCA_TARGETS='"igca_30r,igca_35r,igca_35ra,igca_40r"' %s -o %t5.out
 // RUN: %{run} %t5.out
-// No Core target: older render devices and compute devices other than igca_20
-// can run none of these.
-// RUN: %{igca} --offload-arch=igca_20c,igca_40r -DIGCA_TARGETS='"igca_20c,igca_40r"' %s -o %t6.out
+// A higher number beats a more specific suffix: render devices from igca_20 up
+// must pick igca_20 over igca_10r.
+// RUN: %{igca} --offload-arch=igca_10r,igca_20 -DIGCA_TARGETS='"igca_10r,igca_20"' %s -o %t6.out
 // RUN: %{run} %t6.out
 
 #include "../Inputs/igca_common.hpp"

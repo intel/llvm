@@ -57,8 +57,8 @@ ${x}_device_handle_t. ${x}CommandBufferCreateExp takes a descriptor
 to provide additional properties for how the command-buffer should be
 constructed. The members defined in ${x}_exp_command_buffer_desc_t are:
 
-* ``isUpdatable``, which should be set to ``true`` to support :ref:`updating
-  command-buffer commands`.
+* ``isUpdatable``, which should be set to ``true`` to support
+  :ref:`updating-command-buffer-commands`.
 * ``isInOrder``, which should be set to ``true`` to enforce commands appended
   to a command-buffer to be executed in an in-order fashion.
 * ``enableProfiling``, which should be set to ``true`` to enable profiling of
@@ -81,7 +81,7 @@ are used to express synchronization external to the command-buffer.
 The entry-points for appending commands also return an optional handle to the
 command being appended. This handle can be used to update the command
 configuration between command-buffer executions, see the section on
-:ref:`updating command-buffer commands`.
+:ref:`updating-command-buffer-commands`.
 
 Currently only the following commands are supported:
 
@@ -177,7 +177,7 @@ directional synchronization case, where the signal events of one
 command-buffer's commands are used as a wait events of another command-buffer's
 commands. Such a relationship defines a permanent dependency between the
 command-buffers which does not need to be updated using
-:ref:`command event update` to preserve synchronization on future enqueues of
+:ref:`command-event-update` to preserve synchronization on future enqueues of
 the command-buffer.
 
 Bi-directional sync between individual commands in two separate command-buffers
@@ -252,6 +252,8 @@ dependencies.
     ${x}EnqueueCommandBufferExp(hQueueB, hCommandBuffer, 0, nullptr,
                                 nullptr);
 
+
+.. _updating-command-buffer-commands:
 
 Updating Command-Buffer Commands
 --------------------------------------------------------------------------------
@@ -356,6 +358,8 @@ ${x}CommandBufferUpdateKernelLaunchExp.
     // Perform the update
     ${x}CommandBufferUpdateKernelLaunchExp(hCommandBuffer, 1, &update);
 
+.. _command-event-update:
+
 Command Event Update
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -424,14 +428,14 @@ ${x}CommandBufferUpdateSignalEventExp there must also have been a non-null
 
     // Update wait events to a new event
     ${x}_event_handle_t hNewWaitEvents[2] = ...;
-    {x}CommandBufferUpdateWaitEventsExp(hCommand, 2, &hNewWaitEvents);
+    ${x}CommandBufferUpdateWaitEventsExp(hCommand, 2, &hNewWaitEvents);
 
 
 API
 --------------------------------------------------------------------------------
 
 Enums
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 * ${x}_device_info_t
     * ${X}_DEVICE_INFO_COMMAND_BUFFER_SUPPORT_EXP
     * ${X}_DEVICE_INFO_COMMAND_BUFFER_UPDATE_CAPABILITIES_EXP
@@ -483,7 +487,7 @@ Enums
     * ${X}_EXP_COMMAND_BUFFER_COMMAND_INFO_REFERENCE_COUNT
 
 Types
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 * ${x}_exp_command_buffer_desc_t
 * ${x}_exp_command_buffer_update_kernel_launch_desc_t
 * ${x}_exp_command_buffer_update_memobj_arg_desc_t
@@ -494,7 +498,7 @@ Types
 * ${x}_exp_command_buffer_command_handle_t
 
 Functions
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 * ${x}CommandBufferCreateExp
 * ${x}CommandBufferRetainExp
 * ${x}CommandBufferReleaseExp

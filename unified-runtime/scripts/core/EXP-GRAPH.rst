@@ -121,41 +121,41 @@ capture mode.
 Changelog
 --------------------------------------------------------------------------------
 
-+-----------+---------------------------------------------+
-| Revision  | Changes                                     |
-+===========+=============================================+
-| 1.0       | Initial Draft                               |
-+-----------+---------------------------------------------+
-| 1.1       | Extend ${x}_device_info_t enumerator with   |
-|           | graph record and replay entry.              |
-+-----------+---------------------------------------------+
-| 1.2       | Extend ${x}_command_t enumerator with       |
-|           | enqueue graph event entry. Cleanup spec     |
-|           | entry descriptions and return values.       |
-|           | Rename QueueAppendGraphExp into             |
-|           | EnqueueGraphExp.                            |
-+-----------+---------------------------------------------+
-| 1.3       | Add ${x}QueueGetGraphExp to retrieve graph  |
-|           | handle from queue in capture mode.          |
-+-----------+---------------------------------------------+
-| 1.4       | Add ${x}GraphSetDestructionCallbackExp to   |
-|           | register user callbacks invoked on graph    |
-|           | destruction.                                |
-+-----------+---------------------------------------------+
-| 1.5       | Add ${x}GraphGetIdExp to retrieve a         |
-|           | process-unique identifier for a graph.      |
-+-----------+---------------------------------------------+
-| 1.6       | Document when graph capture error codes are |
-|           | returned.                                   |
-+-----------+---------------------------------------------+
-| 1.7       | ${x}QueueEndGraphCaptureExp returns the     |
-|           | recorded graph on unjoined forks.           |
-+-----------+---------------------------------------------+
-| 1.8       | Add graph-external events: the              |
-|           | ${X}_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL    |
-|           | enqueue flag and a device info to query     |
-|           | support for it.                             |
-+-----------+---------------------------------------------+
++-----------+---------------------------------------------------------------------------------+
+| Revision  | Changes                                                                         |
++===========+=================================================================================+
+| 1.0       | Initial Draft                                                                   |
++-----------+---------------------------------------------------------------------------------+
+| 1.1       | Extend ${x}_device_info_t enumerator with                                  |
+|           | graph record and replay entry.                                                  |
++-----------+---------------------------------------------------------------------------------+
+| 1.2       | Extend ${x}_command_t enumerator with                                      |
+|           | enqueue graph event entry. Cleanup spec                                         |
+|           | entry descriptions and return values.                                           |
+|           | Rename QueueAppendGraphExp into                                                 |
+|           | EnqueueGraphExp.                                                                |
++-----------+---------------------------------------------------------------------------------+
+| 1.3       | Add ${x}QueueGetGraphExp to retrieve graph                                 |
+|           | handle from queue in capture mode.                                              |
++-----------+---------------------------------------------------------------------------------+
+| 1.4       | Add ${x}GraphSetDestructionCallbackExp to                                  |
+|           | register user callbacks invoked on graph                                        |
+|           | destruction.                                                                    |
++-----------+---------------------------------------------------------------------------------+
+| 1.5       | Add ${x}GraphGetIdExp to retrieve a                                        |
+|           | process-unique identifier for a graph.                                          |
++-----------+---------------------------------------------------------------------------------+
+| 1.6       | Document when graph capture error codes are                                     |
+|           | returned.                                                                       |
++-----------+---------------------------------------------------------------------------------+
+| 1.7       | ${x}QueueEndGraphCaptureExp returns the                                    |
+|           | recorded graph on unjoined forks.                                               |
++-----------+---------------------------------------------------------------------------------+
+| 1.8       | Add graph-external events: the                                                  |
+|           | ${X}_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL      |
+|           | enqueue flag and a device info to query                                         |
+|           | support for it.                                                                 |
++-----------+---------------------------------------------------------------------------------+
 
 Support
 --------------------------------------------------------------------------------

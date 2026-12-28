@@ -15,6 +15,8 @@
 
 #include <sycl/ext/oneapi/experimental/reusable_events.hpp>
 
+#include <future>
+
 using NativeRecordingMock::expectFailure;
 using NativeRecordingMock::External;
 using NativeRecordingMock::state;
@@ -251,13 +253,39 @@ TEST_F(NativeRecordingTest, ExternalEventsUnsupportedError) {
   Graph.end_recording(Queue);
 }
 
-// Placeholder until wait and signal are implemented.
-TEST_F(NativeRecordingTest, ExternalEventsNotYetImplementedError) {
+TEST_F(NativeRecordingTest, ExternalWaitOnHeldEventError) {
+  auto Graph = makeGraph();
+  sycl::queue BlockedQueue{
+      Queue.get_context(), Dev, {sycl::property::queue::in_order{}}};
+  std::promise<void> Release;
+  std::future<void> Released = Release.get_future();
+  BlockedQueue.submit(
+      [&](sycl::handler &CGH) { CGH.host_task([&]() { Released.wait(); }); });
+  sycl::event Held = BlockedQueue.submit(
+      [&](sycl::handler &CGH) { CGH.single_task<TestKernel>([]() {}); });
+
+  Graph.begin_recording(Queue);
+  std::string Message = expectFailure(
+      [&]() { experimental::enqueue_wait_event(Queue, Held, External); },
+      std::nullopt, sycl::errc::invalid);
+  EXPECT_THAT(Message, HasSubstr("not enqueued in the backend"));
+  Graph.end_recording(Queue);
+  EXPECT_EQ(traceCount("urEnqueueEventsWaitWithBarrierExt"), 0u);
+
+  Release.set_value();
+  BlockedQueue.wait();
+}
+
+// Placeholder until signal is implemented.
+TEST_F(NativeRecordingTest, ExternalSignalNotYetImplementedError) {
   auto Graph = makeGraph();
   auto Event = experimental::make_event(Queue.get_context());
 
   Graph.begin_recording(Queue);
-  expectExternalSignalAndWaitThrow(
-      Queue, Event, sycl::errc::feature_not_supported, "not yet implemented");
+  std::string Message = expectFailure(
+      [&]() { experimental::enqueue_signal_event(Queue, Event, External); },
+      std::nullopt, sycl::errc::feature_not_supported);
+  EXPECT_THAT(Message, HasSubstr("not yet implemented"));
   Graph.end_recording(Queue);
+  EXPECT_EQ(traceCount("urEnqueueEventsWaitWithBarrierExt"), 0u);
 }

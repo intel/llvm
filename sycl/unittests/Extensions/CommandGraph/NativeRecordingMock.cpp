@@ -73,6 +73,34 @@ UrWaitLists getUrWaitLists(std::string_view EntryPoint) {
   return WaitLists;
 }
 
+std::vector<bool> getUrBarrierGraphExternalFlags() {
+  std::vector<bool> GraphExternal;
+  for (const TraceEntry &Entry : state().Trace) {
+    if (Entry.EntryPoint == "urEnqueueEventsWaitWithBarrierExt")
+      GraphExternal.push_back(Entry.Flags &
+                              UR_EXP_ENQUEUE_EXT_FLAG_GRAPH_EXTERNAL);
+  }
+  return GraphExternal;
+}
+
+ur_exp_event_flags_t getUrEventCreateFlags(ur_event_handle_t Event) {
+  auto It = state().EventCreateFlags.find(Event);
+  if (It == state().EventCreateFlags.end()) {
+    ADD_FAILURE() << "Event was not created by urEventCreateExp";
+    return 0;
+  }
+  return It->second;
+}
+
+UrOutputEvents getUrBarrierOutputEvents() {
+  UrOutputEvents OutputEvents;
+  for (const TraceEntry &Entry : state().Trace) {
+    if (Entry.EntryPoint == "urEnqueueEventsWaitWithBarrierExt")
+      OutputEvents.push_back(Entry.OutputEvent);
+  }
+  return OutputEvents;
+}
+
 namespace {
 
 // This is called after urDeviceGetInfo() to inject native recording support
@@ -103,6 +131,7 @@ ur_result_t mock_urDeviceGetInfoAfter(void *pParams) {
 ur_result_t mock_urEventCreateExp(void *pParams) {
   auto Params = *static_cast<ur_event_create_exp_params_t *>(pParams);
   **Params.pphEvent = mock::createDummyHandle<ur_event_handle_t>();
+  state().EventCreateFlags[**Params.pphEvent] = (*Params.ppEventDesc)->flags;
   return UR_RESULT_SUCCESS;
 }
 
