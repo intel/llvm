@@ -27,7 +27,7 @@
 
 // FIXME Windows version prints '(null)' instead of '<unknown func>' once in a
 // while for some insane reason.
-// CHECK:      {{.*}}assert_in_simultaneous_kernels.hpp:30: {{<unknown func>|\(null\)|void assertFunc\(\)}}:
+// CHECK:      {{.*}}assert_in_simultaneous_kernels.hpp:30: {{<unknown func>|\(null\)}}:
 // CHECK-SAME: {{.*}} [1023,1023,0], {{.*}} [0,0,0]
 // CHECK-SAME: Assertion `false && "from assert statement"` failed.
 // CHECK-NOT:  The test ended.
