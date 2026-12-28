@@ -6,9 +6,9 @@
 // it (existing behaviour), and that -Wno-sycl-undefined-func-in-image
 // suppresses it.
 
-// CHECK-WARNING: warning: Undefined function _Z11external_f1ii found in
-// CHECK-WARNING-DYNAMIC-NOT: warning: Undefined function _Z11external_f1ii found in
-// CHECK-WARNING-SUPPRESSED-NOT: warning: Undefined function _Z11external_f1ii found in
+// CHECK-WARNING: warning: Undefined function _Z11external_f1ii used by
+// CHECK-WARNING-DYNAMIC-NOT: warning: Undefined function _Z11external_f1ii
+// CHECK-WARNING-SUPPRESSED-NOT: warning: Undefined function _Z11external_f1ii
 
 #include <sycl/sycl.hpp>
 
