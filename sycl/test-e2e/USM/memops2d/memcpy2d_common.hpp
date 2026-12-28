@@ -130,7 +130,9 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
 
     Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
         Results, DST_ELEMS,
-        [=](size_t I) { return (I / RECT_WIDTH) % 2 ? ExpectedVal2 : ExpectedVal1; },
+        [=](size_t I) {
+          return (I / RECT_WIDTH) % 2 ? ExpectedVal2 : ExpectedVal1;
+        },
         "Test 3");
 
     free<SrcAllocKind>(USMMemSrc1, Q);
@@ -182,9 +184,8 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
     Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
         Results, DST_ELEMS,
         [=](size_t I) {
-          return ((I / RECT_WIDTH) + (I / (2 * SRC_ELEMS))) % 2
-                     ? ExpectedVal2
-                     : ExpectedVal1;
+          return ((I / RECT_WIDTH) + (I / (2 * SRC_ELEMS))) % 2 ? ExpectedVal2
+                                                                : ExpectedVal1;
         },
         "Test 4");
 
@@ -339,7 +340,9 @@ int test(queue &Q, T ExpectedVal1, T ExpectedVal2) {
 
     Failures += reportMismatches<SrcAllocKind, DstAllocKind, PathKind>(
         Results, SRC_ELEMS,
-        [=](size_t I) { return I >= 2 * DST_ELEMS ? ExpectedVal2 : ExpectedVal1; },
+        [=](size_t I) {
+          return I >= 2 * DST_ELEMS ? ExpectedVal2 : ExpectedVal1;
+        },
         "Test 7");
 
     free<SrcAllocKind>(USMMemSrc, Q);

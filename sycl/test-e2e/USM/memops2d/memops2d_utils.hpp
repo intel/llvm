@@ -204,9 +204,8 @@ int reportMismatches(std::vector<T> &Results, size_t Count,
       if (Results[I] != Zero)
         AllMismatchesAreZero = false;
       if (Mismatches < 30)
-        checkResult<SrcAllocKind, DstAllocKind, PathKind>(Results[I],
-                                                          ExpectedVal, I,
-                                                          TestName);
+        checkResult<SrcAllocKind, DstAllocKind, PathKind>(
+            Results[I], ExpectedVal, I, TestName);
       ++Mismatches;
     }
   }
