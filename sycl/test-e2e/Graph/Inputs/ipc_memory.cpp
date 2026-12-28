@@ -136,12 +136,12 @@ int producer(const std::string &Exe, const std::string &CommsFile) {
 
   int *Data = malloc_device<int>(N, Queue);
   int *Snapshot = malloc_host<int>(N, Queue);
-  auto Handle = ipc_memory::get(Data, Ctx);
   recordAndReplay(Queue, 1, [&] {
     Queue.parallel_for(range<1>{N},
                        [=](id<1> Idx) { Data[Idx] = static_cast<int>(Idx); });
   });
-
+  
+  auto Handle = ipc_memory::get(Data, Ctx);
   ipc::handle_data_t HandleData = Handle.data();
   std::ofstream{CommsFile, std::ios::binary}.write(
       reinterpret_cast<const char *>(HandleData.data()), HandleData.size());
