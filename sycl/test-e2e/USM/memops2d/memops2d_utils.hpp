@@ -18,10 +18,13 @@
 #include <sycl/ext/oneapi/memcpy2d.hpp>
 #include <sycl/usm.hpp>
 
-// Experiment C (#23392): diagnostic native-wait path, only compiled in
-// because this build always has level_zero_dev_kit available (see
-// REQUIRES: level_zero_dev_kit on the affected .cpp test files).
+// Experiment C (#23392): diagnostic native-wait path. Only pulled in when
+// MEMOPS2D_NATIVE_WAIT_LINKED is defined, i.e. only by the .cpp files that
+// REQUIRE level_zero_dev_kit and link ze_loader via %level_zero_options;
+// every other memops2d test must not need Level Zero at link time.
+#ifdef MEMOPS2D_NATIVE_WAIT_LINKED
 #include <level_zero/ze_api.h>
+#endif
 
 using namespace sycl;
 
@@ -253,6 +256,7 @@ inline bool nativeWaitRequested() {
 }
 
 inline void diagnosticWait(queue &Q, event Ev) {
+#ifdef MEMOPS2D_NATIVE_WAIT_LINKED
   if (nativeWaitRequested() &&
       Q.get_backend() == backend::ext_oneapi_level_zero) {
     try {
@@ -264,10 +268,14 @@ inline void diagnosticWait(queue &Q, event Ev) {
       // No native L0 handle for this event; fall through to Ev.wait().
     }
   }
+#else
+  (void)Q;
+#endif
   Ev.wait();
 }
 
 inline void diagnosticWaitAll(queue &Q, std::vector<event> Evs) {
+#ifdef MEMOPS2D_NATIVE_WAIT_LINKED
   if (nativeWaitRequested() &&
       Q.get_backend() == backend::ext_oneapi_level_zero) {
     for (event &Ev : Evs) {
@@ -281,7 +289,10 @@ inline void diagnosticWaitAll(queue &Q, std::vector<event> Evs) {
       }
       Ev.wait();
     }
-  } else {
-    event::wait(Evs);
+    return;
   }
+#else
+  (void)Q;
+#endif
+  event::wait(Evs);
 }

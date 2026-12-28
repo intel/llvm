@@ -10,7 +10,7 @@
 // TODO: level_zero_dev_kit is only needed for Experiment C's native L0
 // interop; drop it (narrows coverage vs. the original test) once that
 // diagnostic is retired.
-// RUN: %{build} -o %t.out
+// RUN: %{build} %level_zero_options -DMEMOPS2D_NATIVE_WAIT_LINKED -o %t.out
 // TODO: revert this once #23392 is root-caused and fixed.
 // Run the batched (non-immediate command list) experiment first and
 // unconditionally, capturing its output, so a real failure in the default
