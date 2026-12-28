@@ -287,6 +287,8 @@ ur_event_handle_t event_impl::getHandleReusable(queue_impl &Queue) {
   initContextIfNeeded();
 
   if (MContext->supportsReusableEvents()) {
+    // Taken before setQueue(), when MIsProfilingEnabled still describes the
+    // previous signal.
     const bool HandleHasProfiling = MHandleHasProfiling || MIsProfilingEnabled;
 
     // An imported IPC event created without profiling cannot be signaled on a
@@ -303,15 +305,18 @@ ur_event_handle_t event_impl::getHandleReusable(queue_impl &Queue) {
     const bool PrevProfilingTagEvent = MProfilingTagEvent;
 
     setQueue(Queue);
+    // Set by setQueue(); describes the signal being submitted now.
+    const bool SignalNeedsProfiling = MIsProfilingEnabled;
     try {
       if (MIsDefaultConstructed) {
         // If the event was constructed (through make_event or a default
         // constructor), but not enqueued for signaling yet, change the event
         // state from default constructed to device event.
         toDeviceEvent(Queue);
-      } else if (MIsProfilingEnabled && !HandleHasProfiling && getHandle()) {
-        // A backend event created without profiling cannot record this
-        // signal's timestamps.
+      } else if (SignalNeedsProfiling && !HandleHasProfiling && getHandle()) {
+        // The queue made this signal profiled, but the existing backend event
+        // was created without profiling and cannot record its timestamps,
+        // so it must be re-created.
         ur_event_handle_t NewHandle =
             createDeviceUrEvent(Queue.getDeviceImpl());
         getAdapter().call<UrApiKind::urEventRelease>(getHandle());
