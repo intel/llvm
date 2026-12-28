@@ -15,7 +15,7 @@
 // RUN:  -fopenmp-targets=spirv64-intel -emit-llvm-bc %s -o \
 // RUN:  %t-ppc-host-spv.bc
 
-// RUN: %clang_cc1 -verify -fopenmp -fopenmp-cuda-mode -x c++ \
+// RUN: %clang_cc1 -disable-llvm-passes -verify -fopenmp -fopenmp-cuda-mode -x c++ \
 // RUN:  -triple spirv64-intel -DCUA \
 // RUN:  -fopenmp-targets=spirv64-intel -emit-llvm %s \
 // RUN:  -fopenmp-is-target-device -fopenmp-host-ir-file-path %t-ppc-host-spv.bc \
