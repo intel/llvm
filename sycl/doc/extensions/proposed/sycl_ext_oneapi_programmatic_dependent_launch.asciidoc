@@ -265,6 +265,12 @@ property set to `true`.
 Kernels using programmatic wait may be chained together.
 In this case, a single kernel may act as both the dependent kernel to its
 predecessor and as the primary kernel to its successor.
+As a special rule, when kernels are chained like this, the dependent kernel is
+not launched until all kernels prior to the primary kernel have completed.
+To illustrate, consider a chain like _K1_ -> _K2_ -> _K3_.
+Kernel _K2_ is guaranteed not to start until after kernel _K2_ has started.
+Kernel _K3_ is guaranteed not to start until after kernel _K1_ had completed
+and until after kernel _K2_ has started.
 
 This property is defined as follows:
 
