@@ -18,7 +18,7 @@
 #include <sycl/detail/spirv.hpp>
 #include <sycl/multi_ptr.hpp>
 #else
-#include <atomic> // for atomic
+#include <sycl/detail/host_atomic_ref.hpp>
 #endif
 
 #include <stddef.h>    // for size_t, ptrdiff_t
@@ -169,9 +169,7 @@ public:
       : ptr(ext::oneapi::experimental::static_address_cast<AddressSpace>(
             &ref)) {}
 #else
-  // FIXME: This reinterpret_cast is UB, but happens to work for now
-  explicit atomic_ref_base(T &ref)
-      : ptr(reinterpret_cast<std::atomic<T> *>(&ref)) {}
+  explicit atomic_ref_base(T &ref) : ptr(&ref) {}
 #endif
   // Our implementation of copy constructor could be trivial
   // Defined this way for consistency with standard atomic_ref
@@ -184,7 +182,7 @@ public:
     detail::spirv::AtomicStore(ptr, scope, order, operand);
 #else
     (void)scope;
-    ptr->store(operand, detail::getStdMemoryOrder(order));
+    getHostAtomicRef().store(operand, detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -199,7 +197,7 @@ public:
     return detail::spirv::AtomicLoad(ptr, scope, order);
 #else
     (void)scope;
-    return ptr->load(detail::getStdMemoryOrder(order));
+    return getHostAtomicRef().load(detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -211,7 +209,8 @@ public:
     return detail::spirv::AtomicExchange(ptr, scope, order, operand);
 #else
     (void)scope;
-    return ptr->exchange(operand, detail::getStdMemoryOrder(order));
+    return getHostAtomicRef().exchange(operand,
+                                       detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -229,9 +228,9 @@ public:
     return succeeded;
 #else
     (void)scope;
-    return ptr->compare_exchange_strong(expected, desired,
-                                        detail::getStdMemoryOrder(success),
-                                        detail::getStdMemoryOrder(failure));
+    return getHostAtomicRef().compare_exchange_strong(
+        expected, desired, detail::getStdMemoryOrder(success),
+        detail::getStdMemoryOrder(failure));
 #endif
   }
 
@@ -260,9 +259,9 @@ public:
     return compare_exchange_strong(expected, desired, success, failure, scope);
 #else
     (void)scope;
-    return ptr->compare_exchange_weak(expected, desired,
-                                      detail::getStdMemoryOrder(success),
-                                      detail::getStdMemoryOrder(failure));
+    return getHostAtomicRef().compare_exchange_weak(
+        expected, desired, detail::getStdMemoryOrder(success),
+        detail::getStdMemoryOrder(failure));
 #endif
   }
 
@@ -284,7 +283,12 @@ protected:
 #ifdef __SYCL_DEVICE_ONLY__
   multi_ptr<T, AddressSpace, access::decorated::no> ptr;
 #else
-  std::atomic<T> *ptr;
+  // Keep the layout independent of the host standard library.
+  T *ptr;
+
+  host_atomic_ref<T> getHostAtomicRef() const noexcept {
+    return host_atomic_ref<T>{*ptr};
+  }
 #endif
 };
 
@@ -332,7 +336,8 @@ public:
     return detail::spirv::AtomicIAdd(ptr, scope, order, operand);
 #else
     (void)scope;
-    return ptr->fetch_add(operand, detail::getStdMemoryOrder(order));
+    return this->getHostAtomicRef().fetch_add(operand,
+                                              detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -356,7 +361,8 @@ public:
     return detail::spirv::AtomicISub(ptr, scope, order, operand);
 #else
     (void)scope;
-    return ptr->fetch_sub(operand, detail::getStdMemoryOrder(order));
+    return this->getHostAtomicRef().fetch_sub(operand,
+                                              detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -380,7 +386,8 @@ public:
     return detail::spirv::AtomicAnd(ptr, scope, order, operand);
 #else
     (void)scope;
-    return ptr->fetch_and(operand, detail::getStdMemoryOrder(order));
+    return this->getHostAtomicRef().fetch_and(operand,
+                                              detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -394,7 +401,8 @@ public:
     return detail::spirv::AtomicOr(ptr, scope, order, operand);
 #else
     (void)scope;
-    return ptr->fetch_or(operand, detail::getStdMemoryOrder(order));
+    return this->getHostAtomicRef().fetch_or(operand,
+                                             detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -406,7 +414,8 @@ public:
     return detail::spirv::AtomicXor(ptr, scope, order, operand);
 #else
     (void)scope;
-    return ptr->fetch_xor(operand, detail::getStdMemoryOrder(order));
+    return this->getHostAtomicRef().fetch_xor(operand,
+                                              detail::getStdMemoryOrder(order));
 #endif
   }
 
@@ -748,17 +757,18 @@ public:
 template <typename T, size_t SizeOfT, memory_order DefaultOrder,
           memory_scope DefaultScope, access::address_space AddressSpace>
 #ifndef __SYCL_DEVICE_ONLY__
-class atomic_ref_impl<
+class atomic_ref_impl<T *, SizeOfT, DefaultOrder, DefaultScope, AddressSpace>
+    : public atomic_ref_base<T *, DefaultOrder, DefaultScope, AddressSpace> {
+  using base_type =
+      atomic_ref_base<T *, DefaultOrder, DefaultScope, AddressSpace>;
 #else
-class [[__sycl_detail__::__uses_aspects__(aspect::atomic64)]] atomic_ref_impl<
-#endif
-    T *, SizeOfT, DefaultOrder, DefaultScope, AddressSpace>
+class [[__sycl_detail__::__uses_aspects__(aspect::atomic64)]]
+atomic_ref_impl<T *, SizeOfT, DefaultOrder, DefaultScope, AddressSpace>
     : public atomic_ref_base<uintptr_t, DefaultOrder, DefaultScope,
                              AddressSpace> {
-
-private:
   using base_type =
       atomic_ref_base<uintptr_t, DefaultOrder, DefaultScope, AddressSpace>;
+#endif
 
 public:
   using value_type = T *;
@@ -775,6 +785,12 @@ public:
 
   using base_type::is_lock_free;
 
+#ifndef __SYCL_DEVICE_ONLY__
+  explicit atomic_ref_impl(T *&ref) : base_type(ref) {}
+  using base_type::operator=;
+  using base_type::compare_exchange_weak;
+  using base_type::load;
+#else
   explicit atomic_ref_impl(T *&ref)
       : base_type(reinterpret_cast<uintptr_t &>(ref)) {}
 
@@ -800,6 +816,7 @@ public:
     return reinterpret_cast<T *>(base_type::exchange(
         reinterpret_cast<uintptr_t>(operand), order, scope));
   }
+#endif
 
   T *fetch_add(difference_type operand,
                memory_order order = default_read_modify_write_order,
@@ -848,6 +865,7 @@ public:
     return fetch_sub(difference_type(1)) - difference_type(1);
   }
 
+#ifdef __SYCL_DEVICE_ONLY__
   bool
   compare_exchange_strong(T *&expected, T *desired, memory_order success,
                           memory_order failure,
@@ -879,6 +897,7 @@ public:
                         memory_scope scope = default_scope) const noexcept {
     return compare_exchange_weak(expected, desired, order, order, scope);
   }
+#endif
 
 private:
   using base_type::ptr;
