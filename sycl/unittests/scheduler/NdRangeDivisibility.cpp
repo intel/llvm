@@ -65,8 +65,7 @@ static void checkThrows(sycl::nd_range<Dims> NDR,
 
 // Verifies that a valid nd_range (global evenly divisible by local) does not
 // throw and reaches the UR kernel launch.
-template <int Dims>
-static void checkNoThrow(sycl::nd_range<Dims> NDR) {
+template <int Dims> static void checkNoThrow(sycl::nd_range<Dims> NDR) {
   sycl::unittest::UrMock<> Mock;
   sycl::platform Plt = sycl::platform();
   mock::getCallbacks().set_before_callback("urEnqueueKernelLaunchWithArgsExp",
