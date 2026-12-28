@@ -143,7 +143,10 @@ jobs:
     - name: Run E2E Tests
       if: inputs.tests_selector == 'e2e'
       uses: ./devops/actions/run-tests/windows/e2e
-      timeout-minutes: 60
+      # Must be larger than lit's --max-time (60m, set in the e2e action) so
+      # lit stops itself first and the reporting/artifact upload steps inside
+      # the action still run. This limit applies to the whole composite action.
+      timeout-minutes: 75
       with:
         ref: ${{ inputs.tests_ref || inputs.repo_ref || github.sha }}
         binaries_artifact: ${{ inputs.binaries_artifact }}
