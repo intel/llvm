@@ -1,6 +1,6 @@
 REQUIRES: x86-registered-target
 
-RUN: env PATH= dsymutil --linker classic -f -verbose -o %t.classic %p/Inputs/fat-test.dylib -oso-prepend-path %p | FileCheck %s
+RUN: dsymutil --linker classic -f -verbose -o %t.classic %p/Inputs/fat-test.dylib -oso-prepend-path %p | FileCheck %s
 RUN: llvm-dwarfdump --arch=x86_64 %t.classic | FileCheck %s --check-prefix=X86-64
 RUN: llvm-dwarfdump --arch=i386 %t.classic | FileCheck %s --check-prefix=I386
 RUN: llvm-dwarfdump --arch=x86_64h %t.classic | FileCheck %s --check-prefix=X86-64H
