@@ -3851,6 +3851,10 @@ static Error extractOffloadBinariesAndRegisterLibSymbolsFromObject(
       // but SPIR bundles are taken whole as the triple with no arch.
       if (!llvm::Triple(TripleStr).isSPIROrSPIRV())
         std::tie(TripleStr, Arch) = TripleStr.rsplit('-');
+      // defineRegisterLibFuncs compares against "generic" for device images
+      // with no arch.
+      if (Arch.empty())
+        Arch = "generic";
       Targets.push_back({TripleStr.str(), Arch.str(), ""});
     }
   }
@@ -4083,9 +4087,17 @@ getDeviceInput(const ArgList &Args) {
       continue;
 
     SmallVector<OffloadFile::TargetID> CompatibleTargets = {Binary};
+    // Old offload model SYCL images have no arch. Match them as "generic", so
+    // that they are extracted for new offload model images. With
+    // ExtractSYCLFromArchives they already get their own image, and the match
+    // would wrap the same kernels twice.
+    OffloadFile::TargetID Provided = Binary;
+    if (Provided.Arch.empty() && !ExtractSYCLFromArchives &&
+        Binary.getBinary()->getOffloadKind() == OFK_SYCL)
+      Provided.Arch = "generic";
     for (const auto &[ID, Input] : InputFiles)
       if (OffloadFile::TargetID(Binary) != ID &&
-          object::areTargetsCompatible(Binary, ID))
+          object::areTargetsCompatible(Provided, ID))
         CompatibleTargets.emplace_back(ID);
 
     for (const auto &[Index, ID] : llvm::enumerate(CompatibleTargets)) {
