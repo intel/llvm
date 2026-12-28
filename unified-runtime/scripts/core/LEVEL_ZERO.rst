@@ -142,8 +142,9 @@ Environment Variables
 |                                             |                                                              | access to the device of allocation. Default forces           |                  |
 |                                             |                                                              | residency on all devices for device allocations only.        |                  |
 +---------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------------+
-| UR_L0_DISABLE_USM_ALLOCATOR                 | Controls the use of the USM allocator.                       | "0": USM allocator is enabled.                               | "0"              |
-|                                             |                                                              | Any other value: USM allocator is disabled.                  |                  |
+| UR_L0_DISABLE_USM_ALLOCATOR                 | Controls the use of the USM allocator.                       | "1", "y", "yes", "t", or "true" (case-insensitive): true.    | Unset (false)    |
+|                                             | The legacy SYCL_PI_LEVEL_ZERO_DISABLE_USM_ALLOCATOR          | Unset or any other value, including "0": false.              |                  |
+|                                             | variable also disables the allocator when true.              | If either variable is true, the allocator is disabled.       |                  |
 +---------------------------------------------+--------------------------------------------------------------+--------------------------------------------------------------+------------------+
 | UR_L0_CMD_BUFFER_USE_IMMEDIATE_APPEND_PATH  | Controls which command-buffer implementation path is used.   | "1": the immediate append path will always be enabled as     | Unset            |
 |                                             | The paths rely on different APIs to enqueue command-buffers. | long as the pre-requisites are met.                          |                  |
