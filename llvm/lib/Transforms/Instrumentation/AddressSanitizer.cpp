@@ -3031,6 +3031,12 @@ void ModuleAddressSanitizer::instrumentSyclStaticLocalMemory(IRBuilder<> &IRB) {
             ? ConstantStruct::get(NewTy, G.getInitializer(),
                                   Constant::getNullValue(RightRedZoneTy))
             : nullptr;
+    // llvm-spirv rejects a Workgroup variable whose initializer is neither
+    // null nor undef, so do not add a null redzone to an undef initializer.
+    if (NewInitializer && isa<UndefValue>(G.getInitializer()))
+      NewInitializer = isa<PoisonValue>(G.getInitializer())
+                           ? PoisonValue::get(NewTy)
+                           : UndefValue::get(NewTy);
 
     GlobalVariable *NewGlobal = new GlobalVariable(
         M, NewTy, G.isConstant(), G.getLinkage(), NewInitializer, "", &G,
