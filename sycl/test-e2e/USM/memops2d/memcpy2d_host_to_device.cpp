@@ -12,26 +12,36 @@
 // diagnostic is retired.
 // RUN: %{build} %level_zero_options -DMEMOPS2D_NATIVE_WAIT_LINKED -o %t.out
 // TODO: revert this once #23392 is root-caused and fixed.
-// Diagnostic variants below only run under %if level_zero_v2_adapter and
-// use %{run-unfiltered-devices} with an explicit device selector instead
-// of %{run}, which otherwise re-runs (and overwrites the same log files)
-// once per backend configured for this job, e.g. L0v1 and OpenCL. Every
-// iteration's log is kept for inspection; a one-off sycl-ls trace logs
-// the actual adapter/device selected, since matching ONEAPI_DEVICE_SELECTOR
-// + UR_LOADER_USE_LEVEL_ZERO_V2 is what the rest of the lit config uses,
-// but isn't verified at runtime otherwise. Each run is classified as
-// mismatch (a "did not match" report, even on a surprising exit 0),
-// passed, or other_failure (crash, missing device, etc. with no
+// Diagnostic variants below use %{run-unfiltered-devices} with an
+// explicit device selector instead of %{run}, which otherwise re-runs
+// (and overwrites the same log files) once per backend configured for
+// this job, e.g. L0v1 and OpenCL. They can't be gated with
+// "%if level_zero_v2_adapter %{ ... %}": that feature is only injected
+// into the %if conditions for %{run} lines (per-device fanout), not for
+// plain commands like these, so the condition is always false here and
+// silently drops the whole line ("RUN: ... has no command after
+// substitutions"). Each block instead prints a diagnostics-start marker
+// unconditionally, probes the actual adapter via sycl-ls --verbose (the
+// same "Level-Zero V2" string lit.cfg.py itself checks for), and skips
+// cleanly if no L0v2 device is present instead of guessing from static
+// features. Every iteration's log is kept for inspection, and each run
+// is classified as mismatch (a "did not match" report, even on a
+// surprising exit 0), passed, or other_failure (crash, etc. with no
 // mismatch report) instead of masking a nonzero exit code with
-// "|| true", and the loop ends with one [MEMOPS2D] summary line per
-// variant and fails if any run didn't cleanly pass.
+// "|| true"; the loop ends with one [MEMOPS2D] summary line per variant
+// and fails if any run didn't cleanly pass.
 // Run the batched (non-immediate command list) experiment first and
 // before the default path below (which can abort the script on a real
 // failure), so a real failure there can't prevent us from seeing whether
 // batched mode avoids it.
-// RUN: %if level_zero_v2_adapter %{ bash -c ' \
-// RUN:   passed=0; mismatches=0; exit0_mismatches=0; other_failures=0; \
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=batched"; \
 // RUN:   env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 SYCL_UR_TRACE=2 %{run-unfiltered-devices} sycl-ls --verbose > %t.batched_adapter_info.log 2>&1 || true; \
+// RUN:   if ! grep -q "Level-Zero V2" %t.batched_adapter_info.log; then \
+// RUN:     echo "[MEMOPS2D] backend=level_zero_v2 variant=batched skipped=no_level_zero_v2_device"; \
+// RUN:     exit 0; \
+// RUN:   fi; \
+// RUN:   passed=0; mismatches=0; exit0_mismatches=0; other_failures=0; \
 // RUN:   for i in $(seq 1 100); do \
 // RUN:     env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 UR_L0_V2_FORCE_BATCHED=1 %{run-unfiltered-devices} %t.out > %t.batched$i.log 2>&1; \
 // RUN:     rc=$?; \
@@ -42,14 +52,19 @@
 // RUN:     else other_failures=$((other_failures + 1)); fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=batched iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
-// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]' %}
+// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'
 // Isolate the copy-offload-hint variable from the submission-mode
 // variable: keep immediate command lists (the default), but force the
 // driver to disable copy engine offload globally, independent of any
 // DG2-specific gating in this adapter's own code.
-// RUN: %if level_zero_v2_adapter %{ bash -c ' \
-// RUN:   passed=0; mismatches=0; exit0_mismatches=0; other_failures=0; \
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=offload_disabled"; \
 // RUN:   env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 SYCL_UR_TRACE=2 %{run-unfiltered-devices} sycl-ls --verbose > %t.offload_disabled_adapter_info.log 2>&1 || true; \
+// RUN:   if ! grep -q "Level-Zero V2" %t.offload_disabled_adapter_info.log; then \
+// RUN:     echo "[MEMOPS2D] backend=level_zero_v2 variant=offload_disabled skipped=no_level_zero_v2_device"; \
+// RUN:     exit 0; \
+// RUN:   fi; \
+// RUN:   passed=0; mismatches=0; exit0_mismatches=0; other_failures=0; \
 // RUN:   for i in $(seq 1 100); do \
 // RUN:     env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 UR_L0_V2_FORCE_DISABLE_COPY_OFFLOAD=1 %{run-unfiltered-devices} %t.out > %t.offload_disabled$i.log 2>&1; \
 // RUN:     rc=$?; \
@@ -60,13 +75,18 @@
 // RUN:     else other_failures=$((other_failures + 1)); fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=offload_disabled iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
-// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]' %}
+// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'
 // Experiment C (#23392): diagnostic native Level Zero host-synchronize
 // instead of SYCL event::wait(), to check whether the bug is in the actual
 // data transfer or in how UR/SYCL report its completion.
-// RUN: %if level_zero_v2_adapter %{ bash -c ' \
-// RUN:   passed=0; mismatches=0; exit0_mismatches=0; other_failures=0; \
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=native_wait"; \
 // RUN:   env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 SYCL_UR_TRACE=2 %{run-unfiltered-devices} sycl-ls --verbose > %t.native_wait_adapter_info.log 2>&1 || true; \
+// RUN:   if ! grep -q "Level-Zero V2" %t.native_wait_adapter_info.log; then \
+// RUN:     echo "[MEMOPS2D] backend=level_zero_v2 variant=native_wait skipped=no_level_zero_v2_device"; \
+// RUN:     exit 0; \
+// RUN:   fi; \
+// RUN:   passed=0; mismatches=0; exit0_mismatches=0; other_failures=0; \
 // RUN:   for i in $(seq 1 30); do \
 // RUN:     env ONEAPI_DEVICE_SELECTOR=level_zero:gpu UR_LOADER_USE_LEVEL_ZERO_V2=1 MEMOPS2D_NATIVE_WAIT=1 %{run-unfiltered-devices} %t.out > %t.native_wait$i.log 2>&1; \
 // RUN:     rc=$?; \
@@ -77,7 +97,7 @@
 // RUN:     else other_failures=$((other_failures + 1)); fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=native_wait iterations=30 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
-// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]' %}
+// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'
 // Default (immediate command list) path; repeated for intermittent
 // failures. A real failure here aborts the test, as before.
 // RUN: %{run} %t.out
