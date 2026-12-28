@@ -1500,11 +1500,8 @@ ur_result_t ZeMemFreeHelper(ur_context_handle_t Context, void *Ptr) {
 }
 
 static bool ShouldUseUSMAllocator() {
-  // Enable allocator by default if it's not explicitly disabled
-  const char *UrRet = std::getenv("UR_L0_DISABLE_USM_ALLOCATOR");
-  const char *PiRet = std::getenv("SYCL_PI_LEVEL_ZERO_DISABLE_USM_ALLOCATOR");
-  const char *Res = UrRet ? UrRet : (PiRet ? PiRet : nullptr);
-  return Res == nullptr;
+  return !getenv_tobool("UR_L0_DISABLE_USM_ALLOCATOR") &&
+         !getenv_tobool("SYCL_PI_LEVEL_ZERO_DISABLE_USM_ALLOCATOR");
 }
 
 const bool UseUSMAllocator = ShouldUseUSMAllocator();
