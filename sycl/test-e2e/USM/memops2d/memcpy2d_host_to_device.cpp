@@ -28,8 +28,11 @@
 // is classified as mismatch (a "did not match" report, even on a
 // surprising exit 0), passed, or other_failure (crash, etc. with no
 // mismatch report) instead of masking a nonzero exit code with
-// "|| true"; the loop ends with one [MEMOPS2D] summary line per variant
-// and fails if any run didn't cleanly pass.
+// "|| true". Each block always exits 0 (recording any corruption found
+// into %t.diag_failures instead), so one variant's findings can't abort
+// lit before the other variants, or the unmodified default control path
+// below, get a chance to run; the accumulated failures are surfaced by
+// a single RUN line at the very end of this file instead.
 // Run the batched (non-immediate command list) experiment first and
 // before the default path below (which can abort the script on a real
 // failure), so a real failure there can't prevent us from seeing whether
@@ -52,7 +55,10 @@
 // RUN:     else other_failures=$((other_failures + 1)); fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=batched iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
-// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=batched mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0' %}
 // Isolate the copy-offload-hint variable from the submission-mode
 // variable: keep immediate command lists (the default), but force the
 // driver to disable copy engine offload globally, independent of any
@@ -75,7 +81,10 @@
 // RUN:     else other_failures=$((other_failures + 1)); fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=offload_disabled iterations=100 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
-// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=offload_disabled mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0' %}
 // Experiment C (#23392): diagnostic native Level Zero host-synchronize
 // instead of SYCL event::wait(), to check whether the bug is in the actual
 // data transfer or in how UR/SYCL report its completion.
@@ -97,7 +106,10 @@
 // RUN:     else other_failures=$((other_failures + 1)); fi; \
 // RUN:   done; \
 // RUN:   echo "[MEMOPS2D] backend=level_zero_v2 variant=native_wait iterations=30 passed=$passed mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures"; \
-// RUN:   [ "$mismatches" -eq 0 ] && [ "$other_failures" -eq 0 ]'
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=native_wait mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0' %}
 // Default (immediate command list) path; repeated for intermittent
 // failures. A real failure here aborts the test, as before.
 // RUN: %{run} %t.out
@@ -200,6 +212,11 @@
 // RUN: %{run} %t.out
 // RUN: %{run} %t.out
 // RUN: %{run} %t.out
+
+// Surface any corruption the diagnostic variants above recorded, now that
+// they (and the unmodified default control path above) have all had a
+// chance to run regardless of each other's outcome.
+// RUN: bash -c '[ ! -s %t.diag_failures ] && exit 0; echo "[MEMOPS2D] diagnostic variant(s) detected corruption:"; cat %t.diag_failures; exit 1'
 
 // UNSUPPORTED: hip
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/10157
