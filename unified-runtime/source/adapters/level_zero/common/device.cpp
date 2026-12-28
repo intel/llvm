@@ -10,7 +10,6 @@
 #include "adapter.hpp"
 #include "logger/ur_logger.hpp"
 #include "platform.hpp"
-#include "sysman_memory.hpp"
 #include "ur_pool_manager.hpp"
 #include "ur_util.hpp"
 #include <algorithm>
@@ -345,91 +344,123 @@ getZesDeviceData(ur_device_handle_t Device) {
   return {ZesDevice, ZesDeviceData, UR_RESULT_SUCCESS};
 }
 
-static ur_result_t getMemoryPciProperties(ze_device_handle_t Device,
-                                          ze_pci_ext_properties_t &Properties) {
-  Properties.stype = ZE_STRUCTURE_TYPE_PCI_EXT_PROPERTIES;
-  Properties.pNext = nullptr;
-  const auto Result =
-      ZE_CALL_NOCHECK(zeDevicePciGetPropertiesExt, (Device, &Properties));
+static ur_result_t sysmanResultToUr(ze_result_t Result) {
   if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
       Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
     return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
   return ze2urResult(Result);
 }
 
-// A disengaged SubdeviceId denotes a whole card, including a single-tile GPU.
-static ur_result_t
-getSysmanMemoryScope(ur_device_handle_t Device, zes_device_handle_t ZesDevice,
-                     const ur_zes_device_handle_data_t &ZesDeviceData,
-                     bool LegacySysman, bool MayHaveHiddenPeers,
-                     std::optional<uint32_t> &SubdeviceId) {
-  SubdeviceId.reset();
-  if (ZesDeviceData.SubDevice) {
-    SubdeviceId = ZesDeviceData.SubDeviceId;
-    return UR_RESULT_SUCCESS;
-  }
+// Read the PCI address of a device. Known is false if the driver does not
+// support the query.
+static ur_result_t getPciAddress(ze_device_handle_t Device,
+                                 ze_pci_address_ext_t &Address, bool &Known) {
+  ZeStruct<ze_pci_ext_properties_t> Properties;
+  ur_result_t Result = sysmanResultToUr(
+      ZE_CALL_NOCHECK(zeDevicePciGetPropertiesExt, (Device, &Properties)));
+  Known = Result == UR_RESULT_SUCCESS;
+  if (Result != UR_RESULT_SUCCESS &&
+      Result != UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION)
+    return Result;
+  Address = Properties.address;
+  return UR_RESULT_SUCCESS;
+}
+
+// Which Sysman memory modules belong to a root device whose Sysman handle can
+// cover a whole multi-tile card.
+enum class RootMemoryScope {
+  WholeDevice,     // All modules.
+  WholeIfUnscoped, // All modules, unless one is scoped to a tile.
+  Tile,            // Only the modules of the tile with the core subdeviceId.
+  Unsupported,     // The modules of the device cannot be identified.
+};
+
+static bool samePciFunction(const ze_pci_address_ext_t &A,
+                            const ze_pci_address_ext_t &B) {
+  return A.domain == B.domain && A.bus == B.bus && A.device == B.device &&
+         A.function == B.function;
+}
+
+// Classify a root device as a whole card or single-tile GPU, or as one tile
+// of a multi-tile card. Legacy tells whether legacy Sysman is in use.
+static ur_result_t getRootMemoryScope(ur_device_handle_t Device, bool Legacy,
+                                      RootMemoryScope &Scope) {
+  // A sub-device, or a COMBINED tile, which has the native sub-device flag and
+  // keeps its physical subdeviceId under an affinity mask.
   if (Device->isSubDevice() ||
       (Device->ZeDeviceProperties->flags & ZE_DEVICE_PROPERTY_FLAG_SUBDEVICE)) {
-    SubdeviceId = Device->ZeDeviceProperties->subdeviceId;
+    Scope = RootMemoryScope::Tile;
     return UR_RESULT_SUCCESS;
   }
-
-  // Query native topology: a COMBINED-mode card created from a native handle
-  // does not necessarily have its UR SubDevices vector populated.
+  Scope = RootMemoryScope::WholeDevice;
   uint32_t SubdeviceCount = 0;
   ZE2UR_CALL(zeDeviceGetSubDevices,
              (Device->ZeDevice, &SubdeviceCount, nullptr));
   if (SubdeviceCount != 0)
+    return UR_RESULT_SUCCESS; // A whole card.
+
+  // A FLAT tile has no such flag. FLAT tiles of one card share a PCI function,
+  // unlike independent GPUs. With modern Sysman, they can also share a
+  // card-level Sysman handle.
+  ze_pci_address_ext_t Address{};
+  bool PciKnown = false;
+  UR_CALL(getPciAddress(Device->ZeDevice, Address, PciKnown));
+  bool PeerUnknown = !PciKnown;
+  const auto &SysmanMap = Device->Platform->ZedeviceToZesDeviceMap;
+  const auto Self = SysmanMap.find(Device->ZeDevice);
+  uint32_t DeviceCount = 0;
+  ZE2UR_CALL(zeDeviceGet, (Device->Platform->ZeDriver, &DeviceCount, nullptr));
+  std::vector<ze_device_handle_t> Devices(DeviceCount);
+  ZE2UR_CALL(zeDeviceGet,
+             (Device->Platform->ZeDriver, &DeviceCount, Devices.data()));
+  Devices.resize(DeviceCount);
+  for (auto ZeDevice : Devices) {
+    if (ZeDevice == Device->ZeDevice)
+      continue;
+    const auto Other = SysmanMap.find(ZeDevice);
+    bool Peer = !Legacy && Self != SysmanMap.end() &&
+                Other != SysmanMap.end() &&
+                Other->second.ZesDevice == Self->second.ZesDevice;
+    if (!Peer && PciKnown) {
+      ze_pci_address_ext_t OtherAddress{};
+      bool OtherKnown = false;
+      UR_CALL(getPciAddress(ZeDevice, OtherAddress, OtherKnown));
+      PeerUnknown |= !OtherKnown;
+      Peer = OtherKnown && samePciFunction(Address, OtherAddress);
+    }
+    if (!Peer)
+      continue;
+    // A subdeviceId shared with a peer tile cannot select the modules of
+    // this tile.
+    ZeStruct<ze_device_properties_t> OtherProperties;
+    ZE2UR_CALL(zeDeviceGetProperties, (ZeDevice, &OtherProperties));
+    if (OtherProperties.subdeviceId ==
+        Device->ZeDeviceProperties->subdeviceId) {
+      Scope = RootMemoryScope::Unsupported;
+      return UR_RESULT_SUCCESS;
+    }
+    Scope = RootMemoryScope::Tile;
+  }
+  if (Scope == RootMemoryScope::Tile)
     return UR_RESULT_SUCCESS;
 
-  std::vector<ze_device_handle_t> Peers;
-  if (!LegacySysman) {
-    for (const auto &[ZeDevice, Data] :
-         Device->Platform->ZedeviceToZesDeviceMap) {
-      if (ZeDevice != Device->ZeDevice && Data.ZesDevice == ZesDevice)
-        Peers.push_back(ZeDevice);
-    }
-  }
-  if (Peers.empty()) {
-    // Legacy Sysman has no UUID map, and a modern map can be incomplete.
-    // FLAT tiles share a PCI function, unlike independent single-tile GPUs.
-    ZeStruct<ze_pci_ext_properties_t> PciProperties;
-    UR_CALL(getMemoryPciProperties(Device->ZeDevice, PciProperties));
-    uint32_t DeviceCount = 0;
-    ZE2UR_CALL(zeDeviceGet,
-               (Device->Platform->ZeDriver, &DeviceCount, nullptr));
-    std::vector<ze_device_handle_t> Devices(DeviceCount);
-    ZE2UR_CALL(zeDeviceGet,
-               (Device->Platform->ZeDriver, &DeviceCount, Devices.data()));
-    Devices.resize(DeviceCount);
-    for (auto ZeDevice : Devices) {
-      if (ZeDevice == Device->ZeDevice)
-        continue;
-      ZeStruct<ze_pci_ext_properties_t> OtherPciProperties;
-      UR_CALL(getMemoryPciProperties(ZeDevice, OtherPciProperties));
-      const auto &Address = PciProperties.address;
-      const auto &OtherAddress = OtherPciProperties.address;
-      if (Address.domain == OtherAddress.domain &&
-          Address.bus == OtherAddress.bus &&
-          Address.device == OtherAddress.device &&
-          Address.function == OtherAddress.function)
-        Peers.push_back(ZeDevice);
-    }
+  // An affinity mask can hide the peer tiles and renumbers the subdeviceId of
+  // a FLAT tile, so a masked device without visible peers cannot be told
+  // apart from a single-tile GPU, and its modules cannot be identified.
+  const char *AffinityMask = std::getenv("ZE_AFFINITY_MASK");
+  if (AffinityMask && *AffinityMask) {
+    Scope = RootMemoryScope::Unsupported;
+    return UR_RESULT_SUCCESS;
   }
 
-  // Some FLAT drivers clear the subdevice flag but retain distinct core IDs.
-  // Do not use the Sysman ID when its onSubdevice flag is false, or accept
-  // both IDs: either could select another tile's memory.
-  std::vector<uint32_t> PeerIds;
-  for (auto Peer : Peers) {
-    ZeStruct<ze_device_properties_t> Properties;
-    ZE2UR_CALL(zeDeviceGetProperties, (Peer, &Properties));
-    PeerIds.push_back(Properties.subdeviceId);
-  }
-  // A mask can hide the other tile, so absence of a peer no longer proves
-  // that an unscoped module belongs to a single-tile GPU.
-  return getSysmanRootMemoryScope(Device->ZeDeviceProperties->subdeviceId,
-                                  PeerIds, MayHaveHiddenPeers, SubdeviceId);
+  // Without the PCI addresses, a FLAT tile cannot be told apart from a
+  // single-tile GPU either. Legacy Sysman exposes an unscoped module through
+  // the handle of a FLAT tile, so it cannot tell them apart at all. With
+  // modern Sysman, only a single-tile GPU has no modules scoped to a tile.
+  if (PeerUnknown)
+    Scope = Legacy ? RootMemoryScope::Unsupported
+                   : RootMemoryScope::WholeIfUnscoped;
+  return UR_RESULT_SUCCESS;
 }
 
 // Sum the free memory of the Sysman memory modules belonging to the device.
@@ -439,50 +470,59 @@ static ur_result_t getFreeMemoryFromSysman(ur_device_handle_t Device,
   if (Result != UR_RESULT_SUCCESS)
     return Result;
 
-  std::optional<uint32_t> SubdeviceId;
-  const bool LegacySysman = getenv_tobool("ZES_ENABLE_SYSMAN", false);
-  const char *AffinityMask = std::getenv("ZE_AFFINITY_MASK");
-  const bool MayHaveHiddenPeers = AffinityMask && *AffinityMask;
-  UR_CALL(Device->SysmanMemoryScope.get(
-      {ZesDevice, LegacySysman, MayHaveHiddenPeers},
-      [&](std::optional<uint32_t> &Id) {
-        return getSysmanMemoryScope(Device, ZesDevice, ZesDeviceData,
-                                    LegacySysman, MayHaveHiddenPeers, Id);
-      },
-      SubdeviceId));
+  // The Sysman handle of a root device that is one tile of a card can cover
+  // the whole card: legacy Sysman always uses the core device handle, and the
+  // UUID lookup can return the card. Count only the memory modules of that
+  // tile then. Legacy Sysman exposes, through the handle of each FLAT tile,
+  // only an unscoped module that does not track the allocations of that tile,
+  // so such unreliable data is not reported.
+  auto Scope = RootMemoryScope::WholeDevice;
+  if (!ZesDeviceData.SubDevice) {
+    UR_CALL(getRootMemoryScope(
+        Device, getenv_tobool("ZES_ENABLE_SYSMAN", false), Scope));
+    if (Scope == RootMemoryScope::Unsupported)
+      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+    if (Scope == RootMemoryScope::Tile) {
+      ZesDeviceData.SubDevice = true;
+      ZesDeviceData.SubDeviceId = Device->ZeDeviceProperties->subdeviceId;
+    }
+  }
 
   uint32_t MemCount = 0;
-  const auto ZeResult = ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,
-                                        (ZesDevice, &MemCount, nullptr));
-  if (ZeResult == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
-      ZeResult == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
-    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-  if (ZeResult != ZE_RESULT_SUCCESS)
-    return ze2urResult(ZeResult);
-  if (MemCount == 0)
-    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  UR_CALL(sysmanResultToUr(ZE_CALL_NOCHECK(zesDeviceEnumMemoryModules,
+                                           (ZesDevice, &MemCount, nullptr))));
   std::vector<zes_mem_handle_t> ZesMemHandles(MemCount);
   ZE2UR_CALL(zesDeviceEnumMemoryModules,
              (ZesDevice, &MemCount, ZesMemHandles.data()));
   ZesMemHandles.resize(MemCount);
-  return readSysmanFreeMemory(
-      ZesMemHandles, SubdeviceId,
-      [](zes_mem_handle_t Module, zes_mem_properties_t *Properties) {
-        const auto Result =
-            ZE_CALL_NOCHECK(zesMemoryGetProperties, (Module, Properties));
-        if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
-            Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
-          return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-        return ze2urResult(Result);
-      },
-      [](zes_mem_handle_t Module, zes_mem_state_t *State) {
-        const auto Result = ZE_CALL_NOCHECK(zesMemoryGetState, (Module, State));
-        if (Result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE ||
-            Result == ZE_RESULT_ERROR_UNSUPPORTED_VERSION)
-          return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-        return ze2urResult(Result);
-      },
-      FreeMemory);
+
+  uint64_t Total = 0;
+  bool FoundModule = false;
+  for (auto ZesMemHandle : ZesMemHandles) {
+    ZesStruct<zes_mem_properties_t> ZesMemProperties;
+    UR_CALL(sysmanResultToUr(ZE_CALL_NOCHECK(
+        zesMemoryGetProperties, (ZesMemHandle, &ZesMemProperties))));
+    if (Scope == RootMemoryScope::WholeIfUnscoped &&
+        ZesMemProperties.onSubdevice)
+      return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+    // For a root device, report memory from all memory modules, since that is
+    // what is available in the default implicit scaling mode. For a
+    // sub-device, report only memory local to it. The subdeviceId of an
+    // unscoped module is undefined, not tile zero.
+    if (ZesDeviceData.SubDevice &&
+        (!ZesMemProperties.onSubdevice ||
+         ZesMemProperties.subdeviceId != ZesDeviceData.SubDeviceId))
+      continue;
+    ZesStruct<zes_mem_state_t> ZesMemState;
+    UR_CALL(sysmanResultToUr(
+        ZE_CALL_NOCHECK(zesMemoryGetState, (ZesMemHandle, &ZesMemState))));
+    Total += ZesMemState.free;
+    FoundModule = true;
+  }
+  if (!FoundModule)
+    return UR_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
+  FreeMemory = Total;
+  return UR_RESULT_SUCCESS;
 }
 
 ur_result_t urDeviceGetInfo(
