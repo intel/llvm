@@ -21,12 +21,12 @@
 
 // RUN: %{build} -o %t.out
 // RUN: %{run} %t.out &> %t.txt ; \
-// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if cuda %{,CUDA%} %else %{,NONCUDA%}
+// RUN: FileCheck %s --input-file %t.txt --check-prefixes=CHECK%if target-nvidia %{,NVIDIA%} %else %{,NONNVIDIA%}
 
 // CHECK-NOT:  One shouldn't see this message
 // CHECK:      {{.*}}assert_in_kernels.hpp:40: void kernelFunc2(int *, int):
-// NONCUDA-SAME: global id: [{{[02]}},0,0]
-// CUDA-SAME: block: [0,0,0], thread: [{{[02]}},0,0]
+// NONNVIDIA-SAME: global id: [{{[02]}},0,0]
+// NVIDIA-SAME: block: [0,0,0], thread: [{{[02]}},0,0]
 // CHECK-SAME: Assertion `Buf[wiID] == 0 && "from assert statement"` failed
 // CHECK-NOT:  test aborts earlier, one shouldn't see this message
 // CHECK-NOT:  The test ended.
