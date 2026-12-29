@@ -16,6 +16,7 @@
 
 import gdb.printing
 import gdb.xmethod
+import struct
 
 
 def strip_version(name):
@@ -41,6 +42,7 @@ class SYCLType:
 
     """ Cached basic type information."""
     _char_type = None
+    _float_type = None
     _size_type = None
     _void_type = None
 
@@ -55,6 +57,12 @@ class SYCLType:
         if SYCLType._char_type is None:
             SYCLType._char_type = gdb.lookup_type("char")
         return SYCLType._char_type
+
+    @staticmethod
+    def float_type():
+        if SYCLType._float_type is None:
+            SYCLType._float_type = gdb.lookup_type("float")
+        return SYCLType._float_type
 
     @staticmethod
     def size_type():
@@ -850,6 +858,108 @@ class SYCLLocalAccessorPrinter(SYCLPrinter):
         return string
 
 
+class SYCLBfloat16Printer(SYCLPrinter):
+    """Pretty printer for a sycl::ext::oneapi::bfloat16.
+
+    A bfloat16 holds the upper 16 bits of an IEEE-754 binary32 value in its
+    'value' member. The printer widens those bits back to a float, so gdb
+    formats the result like any other floating-point value.
+
+    Examples:
+      (gdb) p bf
+      $1 = 3.140625
+      (gdb) p bf_array
+      $2 = {1, -2.5, inf, nan(0x400000)}
+    """
+
+    def __init__(self, gdb_value):
+        super().__init__(gdb_value)
+
+    def bits(self):
+        return int(self.gdb_value()["value"]) & 0xFFFF
+
+    def to_string(self):
+        try:
+            widened = struct.pack("<I", self.bits() << 16)
+            as_float = struct.unpack("<f", widened)[0]
+            # A Python float is a double; every bfloat16 value is exactly
+            # representable as a float, so this cast is lossless.
+            return gdb.Value(as_float).cast(SYCLType.float_type())
+        except Exception:
+            return self.UNKNOWN
+
+
+class SYCLFp4E2M1Printer(SYCLPrinter):
+    """Base class for sycl::ext::oneapi::experimental::fp4_e2m1_x<N> printers.
+
+    E2M1 has 1 sign, 2 exponent (bias 1) and 1 mantissa bit, and no inf or
+    NaN encodings, so all 16 codes are finite. Element 0 is in the low part
+    of vals[0], element 1 in the high part.
+    """
+
+    # Indexed by the 4-bit code.
+    VALUES = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0]
+    VALUES += [-v for v in VALUES]
+
+    def __init__(self, gdb_value):
+        super().__init__(gdb_value)
+
+    def element(self, index):
+        packed = self.gdb_value()["vals"][0]
+        code = (int(packed) >> (4 * index)) & 0xF
+        return gdb.Value(self.VALUES[code]).cast(SYCLType.float_type())
+
+
+class SYCLFp4E2M1ScalarPrinter(SYCLFp4E2M1Printer):
+    """Pretty printer for a fp4_e2m1 (fp4_e2m1_x<1>).
+
+    Example:
+      (gdb) p fp4
+      $1 = 1.5
+    """
+
+    def to_string(self):
+        try:
+            return self.element(0)
+        except Exception:
+            return self.UNKNOWN
+
+
+class SYCLFp4E2M1PairPrinter(SYCLFp4E2M1Printer):
+    """Pretty printer for a fp4_e2m1_x2 (fp4_e2m1_x<2>).
+
+    Example:
+      (gdb) p fp4x2
+      $1 = {-6, 0.5}
+    """
+
+    def to_string(self):
+        return None
+
+    def children(self):
+        try:
+            return [(f"[{i}]", self.element(i)) for i in range(2)]
+        except Exception:
+            return [("[0]", self.UNKNOWN)]
+
+    def display_hint(self):
+        return "array"
+
+
+def SYCLFp4E2M1XPrinter(gdb_value):
+    """Selects the printer for a sycl::ext::oneapi::experimental::fp4_e2m1_x<N>
+    by its element count N (1 or 2)."""
+    gdb_type = gdb_value.type.strip_typedefs()
+    try:
+        count = int(gdb_type.template_argument(0))
+    except Exception:
+        # No template parameter DIEs: fall back to the type name.
+        count = int(str(gdb_type).partition("<")[2].rstrip(">").rstrip("ul"))
+    if count == 1:
+        return SYCLFp4E2M1ScalarPrinter(gdb_value)
+    return SYCLFp4E2M1PairPrinter(gdb_value)
+
+
 class SYCLBufferPrinter(SYCLPrinter):
     """Pretty printer for a sycl::buffer.
 
@@ -1141,9 +1251,27 @@ class SYCLPrettyPrinters:
 
     PRINTERS = [
         (SYCLAccessorPrinter, [("sycl::_V1::accessor", "^sycl::_V1::accessor<.*>$")]),
+        (
+            SYCLBfloat16Printer,
+            [
+                (
+                    "sycl::_V1::ext::oneapi::bfloat16",
+                    "^sycl::_V1::ext::oneapi::bfloat16$",
+                )
+            ],
+        ),
         (SYCLBufferPrinter, [("sycl::_V1::buffer", "^sycl::_V1::buffer<.*>$")]),
         (SYCLDevicePrinter, [("sycl::_V1::device", "^sycl::_V1::device$")]),
         (SYCLExceptionPrinter, [("sycl::_V1::exception", "^sycl::_V1::exception$")]),
+        (
+            SYCLFp4E2M1XPrinter,
+            [
+                (
+                    "sycl::_V1::ext::oneapi::experimental::fp4_e2m1_x",
+                    "^sycl::_V1::ext::oneapi::experimental::fp4_e2m1_x<.*>$",
+                )
+            ],
+        ),
         (SYCLHandlerPrinter, [("sycl::_V1::handler", "^sycl::_V1::handler$")]),
         (SYCLIdPrinter, [("sycl::_V1::id", "^sycl::_V1::id<.*>$")]),
         (SYCLItemPrinter, [("sycl::_V1::item", "^sycl::_V1::item<.*>$")]),
