@@ -221,14 +221,6 @@ uint64_t calculateGlobalMemSize(ur_device_handle_t Device) {
   return Device->ZeGlobalMemSize.get().value;
 }
 
-static bool supportsDriverExtension(ur_platform_handle_t Platform,
-                                    const char *ExtensionName) {
-  constexpr uint32_t MinVersion = ZE_MAKE_VERSION(1, 0);
-  auto Extension = Platform->zeDriverExtensionMap.find(ExtensionName);
-  return Extension != Platform->zeDriverExtensionMap.end() &&
-         Extension->second >= MinVersion;
-}
-
 // Checks whether the driver accepts ze_srgb_ext_desc_t on bindless images.
 // NEO accepts it since 26.18 but does not advertise ZE_extension_srgb; older
 // drivers reject it at zeImageCreate with
@@ -238,7 +230,7 @@ static bool probeBindlessSrgb(ur_platform_handle_t Platform,
                               ze_device_handle_t ZeDevice) {
   if (!Platform->ZeBindlessImagesExtensionSupported)
     return false;
-  if (supportsDriverExtension(Platform, ZE_SRGB_EXT_NAME))
+  if (Platform->supportsExtension(ZE_SRGB_EXT_NAME, ZE_MAKE_VERSION(1, 0)))
     return true;
 
   ZeStruct<ze_srgb_ext_desc_t> SrgbDesc;
@@ -280,8 +272,8 @@ static bool probeBindlessSrgb(ur_platform_handle_t Platform,
 static bool
 supportsDeviceUsableMemSizeExtension(ur_platform_handle_t Platform) {
 #ifdef ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME
-  return supportsDriverExtension(Platform,
-                                 ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME);
+  return Platform->supportsExtension(
+      ZE_DEVICE_USABLEMEM_SIZE_PROPERTIES_EXT_NAME, ZE_MAKE_VERSION(1, 0));
 #else
   std::ignore = Platform;
   return false;
@@ -598,8 +590,7 @@ ur_result_t urDeviceGetInfo(
       // Supports reading and writing of images.
       SupportedExtensions += ("cl_khr_3d_image_writes ");
 
-    if (Device->Platform->zeDriverExtensionMap.count(
-            ZE_BFLOAT16_CONVERSIONS_EXT_NAME))
+    if (Device->Platform->supportsExtension(ZE_BFLOAT16_CONVERSIONS_EXT_NAME))
       SupportedExtensions += ("cl_intel_bfloat16_conversions ");
     else if ((Device->ZeDeviceProperties->deviceId & 0xfff) == 0x201 ||
              (Device->ZeDeviceProperties->deviceId & 0xff0) == 0xbd0)
@@ -845,8 +836,7 @@ ur_result_t urDeviceGetInfo(
   case UR_DEVICE_INFO_GLOBAL_MEM_CACHE_TYPE:
     return ReturnValue(UR_DEVICE_MEM_CACHE_TYPE_READ_WRITE_CACHE);
   case UR_DEVICE_INFO_GLOBAL_MEM_CACHELINE_SIZE:
-    if (Device->Platform->zeDriverExtensionMap.count(
-            ZE_CACHELINE_SIZE_EXT_NAME)) {
+    if (Device->Platform->supportsExtension(ZE_CACHELINE_SIZE_EXT_NAME)) {
       return ReturnValue(uint32_t{static_cast<uint32_t>(
           Device->ZeDeviceCacheLinePropertiesExt->cacheLineSize)});
     } else {
@@ -1368,7 +1358,7 @@ ur_result_t urDeviceGetInfo(
   }
   case UR_DEVICE_INFO_BFLOAT16_CONVERSIONS_NATIVE: {
     bool Bfloat16ConversionSupport =
-        (Device->Platform->zeDriverExtensionMap.count(
+        (Device->Platform->supportsExtension(
             ZE_BFLOAT16_CONVERSIONS_EXT_NAME)) ||
         ((Device->ZeDeviceProperties->deviceId & 0xfff) == 0x201 ||
          (Device->ZeDeviceProperties->deviceId & 0xff0) == 0xbd0);
@@ -1786,8 +1776,8 @@ ur_result_t urDeviceGetInfo(
         uint32_t{Device->ZeXEDeviceProperties->maxNumLanesPerHwThread});
   case UR_DEVICE_INFO_IGCA_TARGET:
   case UR_DEVICE_INFO_IGCA_FEATURE_SET: {
-    if (supportsDriverExtension(Device->Platform,
-                                UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME)) {
+    if (Device->Platform->supportsExtension(UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME,
+                                            ZE_MAKE_VERSION(1, 0))) {
       const auto &IgcaProperties = Device->ZeDeviceIgcaTargetProperties.get();
       // A device implementing no IGCA feature set has no IGCA target.
       if (IgcaProperties.featureSets != 0) {
@@ -2300,7 +2290,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   ZeDeviceFloatAtomicExtProperties.Compute =
       [ZeDev,
        Platform = Platform](ze_float_atomic_ext_properties_t &Properties) {
-        if (!Platform->zeDriverExtensionMap.count(ZE_FLOAT_ATOMICS_EXT_NAME))
+        if (!Platform->supportsExtension(ZE_FLOAT_ATOMICS_EXT_NAME))
           return; // leave zero-initialized flags
         ZeStruct<ze_device_module_properties_t> P;
         P.pNext = &Properties;
@@ -2316,8 +2306,8 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
   ZeDeviceIgcaTargetProperties.Compute =
       [ZeDev, Platform = Platform](
           ZexStruct<ur_ze_device_igca_target_ext_properties_t> &Properties) {
-        if (!supportsDriverExtension(Platform,
-                                     UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME))
+        if (!Platform->supportsExtension(UR_ZE_DEVICE_IGCA_TARGET_EXT_NAME,
+                                         ZE_MAKE_VERSION(1, 0)))
           return; // leave the target and the feature sets zero-initialized
         ZeStruct<ze_device_module_properties_t> P;
         P.pNext = &Properties;
@@ -2400,7 +2390,7 @@ ur_result_t ur_device_handle_t_::initialize(int SubSubDeviceOrdinal,
                         (ZeDev, &Count, &Properties));
       };
 
-  if (this->Platform->zeDriverExtensionMap.count(ZE_CACHELINE_SIZE_EXT_NAME)) {
+  if (this->Platform->supportsExtension(ZE_CACHELINE_SIZE_EXT_NAME)) {
     ZeDeviceCacheLinePropertiesExt.Compute =
         [ZeDev](ze_device_cache_line_size_ext_t &Properties) {
           // TODO: Since v1.0 there can be multiple cache properties.
@@ -2650,9 +2640,7 @@ void ZeDriverVersionStringExtension::setZeDriverVersionString(
   // pointer. The pointer will be used when reading the Driver Version for
   // users.
   ze_driver_handle_t DriverHandle = Platform->ZeDriver;
-  if (auto extension = Platform->zeDriverExtensionMap.find(
-          "ZE_intel_get_driver_version_string");
-      extension != Platform->zeDriverExtensionMap.end()) {
+  if (Platform->supportsExtension("ZE_intel_get_driver_version_string")) {
     if (ZE_CALL_NOCHECK(zeDriverGetExtensionFunctionAddress,
                         (DriverHandle, "zeIntelGetDriverVersionString",
                          reinterpret_cast<void **>(
