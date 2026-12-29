@@ -259,6 +259,9 @@ ur_queue_batched_t::~ur_queue_batched_t() {
   } catch (...) {
     // Ignore errors during destruction
   }
+
+  // Events can outlive the queue and must not refer to its batches anymore.
+  eventPoolRegular->clearEventBatches();
 }
 
 ur_result_t ur_queue_batched_t::enqueueMemBufferRead(

@@ -59,6 +59,14 @@ void event_pool::free(ur_event_handle_t event) {
 
 event_provider *event_pool::getProvider() const { return provider.get(); }
 
+void event_pool::clearEventBatches() {
+  std::unique_lock<ur_mutex> lock(mutex);
+
+  for (auto &event : events) {
+    event.clearBatch();
+  }
+}
+
 event_flags_t event_pool::getFlags() const {
   return getProvider()->eventFlags();
 }

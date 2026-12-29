@@ -91,6 +91,8 @@ public:
   // For batched queues
   // Set the batch that this event is associated with
   void setBatch(ur_event_generation_t batch_generation);
+  // Forget the batch (and thereby the need to submit it) of this event
+  void clearBatch();
   // Ensure that the batch associated with this event is submitted for
   // execution, otherwise the event will never be signalled
   void onWaitListUse();

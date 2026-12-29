@@ -51,6 +51,10 @@ public:
   // Free an event back to the pool. Thread safe.
   void free(ur_event_handle_t event);
 
+  // Drop the batch association of every event of the pool, including events
+  // still held by the user. Thread safe.
+  void clearEventBatches();
+
   event_provider *getProvider() const;
   event_flags_t getFlags() const;
 

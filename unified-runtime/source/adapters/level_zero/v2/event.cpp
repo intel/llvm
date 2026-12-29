@@ -131,6 +131,8 @@ void ur_event_handle_t_::setBatch(ur_event_generation_t batch_generation) {
   this->batchGeneration = batch_generation;
 }
 
+void ur_event_handle_t_::clearBatch() { batchGeneration = std::nullopt; }
+
 void ur_event_handle_t_::setCommandType(ur_command_t newCommandType) {
   this->commandType = newCommandType;
 }
