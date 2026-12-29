@@ -139,7 +139,7 @@ void ur_event_handle_t_::setCommandType(ur_command_t newCommandType) {
 // of its current batch
 void ur_event_handle_t_::onWaitListUse() {
   if (batchGeneration) {
-    hQueue->onEventWaitListUse(batchGeneration.value());
+    UR_CALL_THROWS(hQueue->onEventWaitListUse(batchGeneration.value()));
   }
 }
 
