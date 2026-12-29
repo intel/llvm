@@ -674,7 +674,19 @@ function createChartContainer(data, canvasId, type) {
     return container;
 }
 
+// The prefix fallback scans all metadata and is called for every result, so
+// lookups are cached. The cache is reset by initializeCharts().
+const metadataCache = new Map();
+
 function metadataForLabel(label, type) {
+    const cacheKey = `${type}:${label}`;
+    if (!metadataCache.has(cacheKey)) {
+        metadataCache.set(cacheKey, findMetadata(label, type));
+    }
+    return metadataCache.get(cacheKey);
+}
+
+function findMetadata(label, type) {
     // First try exact match
     if (benchmarkMetadata[label]?.type === type) {
         return benchmarkMetadata[label];
@@ -1074,6 +1086,16 @@ function processLayerComparisonsData() {
         });
     });
 
+    // Only groups that compare different layers are shown
+    const layerGroups = new Set(Object.keys(labelsByGroup).filter(group => {
+        const uniqueLayers = new Set();
+        labelsByGroup[group].forEach(label => {
+            const layerTags = getLayerTags(metadataForLabel(label, 'benchmark'));
+            layerTags.forEach(tag => uniqueLayers.add(tag));
+        });
+        return uniqueLayers.size > 1;
+    }));
+
     loadedBenchmarkRuns.forEach(run => {
         run.results.forEach(result => {
             // Get explicit_group from metadata
@@ -1085,19 +1107,7 @@ function processLayerComparisonsData() {
             const metadata = metadataForLabel(explicitGroup, 'group');
             if (!metadata) return;
 
-            // Get all benchmark labels in this group
-            const labelsInGroup = labelsByGroup[explicitGroup];
-
-            // Check if this group compares different layers
-            const uniqueLayers = new Set();
-            labelsInGroup.forEach(label => {
-                const labelMetadata = metadataForLabel(label, 'benchmark');
-                const layerTags = getLayerTags(labelMetadata);
-                layerTags.forEach(tag => uniqueLayers.add(tag));
-            });
-
-            // Only process groups that compare different layers
-            if (uniqueLayers.size <= 1) return;
+            if (!layerGroups.has(explicitGroup)) return;
 
             if (!groupedResults[explicitGroup]) {
                 groupedResults[explicitGroup] = {
@@ -1430,6 +1440,8 @@ function initializeCharts() {
     console.log('loadedBenchmarkRuns:', loadedBenchmarkRuns.length, 'runs');
     console.log('First run name:', loadedBenchmarkRuns.length > 0 ? loadedBenchmarkRuns[0].name : 'no runs');
     console.log('defaultCompareNames:', defaultCompareNames);
+
+    metadataCache.clear();
 
     // Process raw data
     console.log('Processing timeseries data...');
