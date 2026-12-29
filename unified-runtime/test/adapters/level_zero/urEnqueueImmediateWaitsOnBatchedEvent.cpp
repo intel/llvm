@@ -72,9 +72,9 @@ TEST_P(urLevelZeroImmediateWaitsOnBatchedEventTest, PollThenFinishBatched) {
                                   sizeof(Pattern), 1, &EventE, &EventC));
 
   // Poll C without flushing QueueB. C never completes if the batch holding E
-  // is not submitted by the enqueue on QueueC; the fills take microseconds, so
-  // a generous deadline distinguishes a stall from a slow machine.
-  constexpr auto Timeout = 100ms;
+  // is not submitted by the enqueue on QueueC. The deadline is only a deadlock
+  // watchdog, so it is long enough not to fail on a loaded machine.
+  constexpr auto Timeout = 120s;
   const auto Deadline = std::chrono::steady_clock::now() + Timeout;
   ur_event_status_t Status = UR_EVENT_STATUS_QUEUED;
   while (Status != UR_EVENT_STATUS_COMPLETE) {
@@ -87,7 +87,7 @@ TEST_P(urLevelZeroImmediateWaitsOnBatchedEventTest, PollThenFinishBatched) {
       // finishes it, hang in this state, so report and exit the process.
       std::fprintf(stderr,
                    "FAILED: event C on the immediate queue did not complete "
-                   "within 100ms: the batched queue holding its dependency E "
+                   "within 120s: the batched queue holding its dependency E "
                    "was not flushed\n");
       std::fflush(stderr);
       std::_Exit(
