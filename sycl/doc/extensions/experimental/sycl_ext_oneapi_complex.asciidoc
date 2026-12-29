@@ -241,8 +241,8 @@ type is `complex`, in any of their overloads:
 * The increment and decrement operators `++` and `--`, in both their prefix and
   postfix forms.
 * The bitwise operators `&`, `|`, `^`, `~`, `&=`, `|=`, and `^=`.
-* The shift operators `<<`, `>>`, `<<=`, and `>>=`.
-* The relational operators `<`, `>`, `<=`, and `>=`.
+* The shift operators `<<`, `>>`, `+<<=+`, and `>>=`.
+* The relational operators `<`, `>`, `+<=+`, and `>=`.
 * The logical operators `&&`, `||`, and `!`.
 
 An `marray` whose element type is `complex` is trivially copyable, and the
@@ -253,8 +253,7 @@ An `marray` whose element type is `complex` is trivially copyable, and the
 This extension adds the following functions which operate on the `complex` type
 defined above. Unless otherwise specified, these functions are available in
 both host and device code. Unless otherwise specified, each behaves the same as
-its corresponding {cpp} function in the `std` namespace, including its behavior
-for NaN and Inf values.
+its corresponding {cpp} function in the `std` namespace.
 
 The overloads of `real`, `imag`, `arg`, `norm`, `conj`, and `proj` that take a
 single scalar template parameter of type `T` have the following constraint:
