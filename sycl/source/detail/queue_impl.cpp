@@ -605,7 +605,7 @@ EventImplPtr queue_impl::submit_barrier_scheduler_bypass(
     ResEvent->cleanDepEventsThroughOneLevelUnlocked();
   }
 
-  return (DiscardEvent || EventForReuse) ? nullptr : ResEvent;
+  return (DiscardEvent && !EventForReuse) ? nullptr : ResEvent;
 }
 
 void queue_impl::submit_barrier_graph_external_scheduler_bypass(
