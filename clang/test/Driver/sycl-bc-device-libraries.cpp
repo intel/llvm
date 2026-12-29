@@ -25,6 +25,15 @@
 
 // CHECK-NVPTX-BC: clang-linker-wrapper
 // CHECK-NVPTX-BC-SAME: "--bitcode-library=nvptx64-nvidia-cuda={{.*}}devicelib-nvptx64-nvidia-cuda.bc"
+// CHECK-NVPTX-BC-SAME: "--bitcode-library=nvptx64-nvidia-cuda={{.*}}libdevice.10.bc"
+
+// RUN: %clang -### -fsycl --offload-new-driver -ccc-install-dir %S/Inputs/SYCL/bin \
+// RUN:   -fno-sycl-libspirv -Wno-unsafe-libspirv-not-linked --no-offloadlib \
+// RUN:   -fsycl-targets=nvptx64-nvidia-cuda \
+// RUN:   --cuda-path=%S/Inputs/CUDA_102/usr/local/cuda \
+// RUN:   %s 2>&1 | FileCheck -check-prefix=CHECK-NO-CUDA-BC %s
+// CHECK-NO-CUDA-BC: clang-linker-wrapper
+// CHECK-NO-CUDA-BC-NOT: libdevice.10.bc
 
 /// Check devicelib is linked for amdgcn.
 // RUN: %clang -### -fsycl --offload-new-driver -ccc-install-dir %S/Inputs/SYCL/bin \
