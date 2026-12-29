@@ -109,3 +109,25 @@ TEST_P(urLevelZeroImmediateWaitsOnBatchedEventTest, PollThenFinishBatched) {
   ASSERT_EQ(HostA, Pattern);
   ASSERT_EQ(HostB, Pattern);
 }
+
+// The event of a batched queue stays valid after the queue is released, so
+// using it in a wait list must not touch the destroyed queue. A use-after-free
+// here is only reported by a memory checker (ASAN or valgrind).
+TEST_P(urLevelZeroImmediateWaitsOnBatchedEventTest,
+       EventOutlivesReleasedBatchedQueue) {
+  constexpr uint32_t Pattern = 42;
+
+  ur_event_handle_t EventE = nullptr;
+  ASSERT_SUCCESS(urEnqueueUSMFill(QueueB, A, sizeof(Pattern), &Pattern,
+                                  sizeof(Pattern), 0, nullptr, &EventE));
+  ASSERT_SUCCESS(urQueueFinish(QueueB));
+  ASSERT_SUCCESS(urQueueRelease(QueueB));
+  QueueB = nullptr;
+
+  ur_event_handle_t EventC = nullptr;
+  ASSERT_SUCCESS(urEnqueueUSMFill(QueueC, B, sizeof(Pattern), &Pattern,
+                                  sizeof(Pattern), 1, &EventE, &EventC));
+  ASSERT_SUCCESS(urQueueFinish(QueueC));
+  ASSERT_SUCCESS(urEventRelease(EventC));
+  ASSERT_SUCCESS(urEventRelease(EventE));
+}
