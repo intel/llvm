@@ -168,7 +168,7 @@ void memBufferCreateHelper(adapter_impl &Adapter, ur_context_handle_t Ctx,
 }
 
 void memReleaseHelper(adapter_impl &Adapter, ur_mem_handle_t Mem) {
-  // FIXME urMemRelease does not guarante memory release. It is only true if
+  // FIXME urMemRelease does not guarantee memory release. It is only true if
   // reference counter is 1. However, SYCL runtime currently only calls
   // urMemRetain only for OpenCL interop
 #ifdef XPTI_ENABLE_INSTRUMENTATION

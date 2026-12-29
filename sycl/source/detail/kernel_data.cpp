@@ -44,7 +44,7 @@ static void addArgsForGlobalAccessor(detail::Requirement *AccImpl, size_t Index,
   Args.emplace_back(kernel_param_kind_t::kind_accessor, AccImpl, Size,
                     Index + IndexShift);
 
-  // TODO ESIMD currently does not suport offset, memory and access ranges -
+  // TODO ESIMD currently does not support offset, memory and access ranges -
   // accessor::init for ESIMD-mode accessor has a single field, translated
   // to a single kernel argument set above.
   if (!isESIMD && !IsKernelCreatedFromSource) {
@@ -84,7 +84,7 @@ static void addArgsForLocalAccessor(detail::LocalAccessorImplHost *LAcc,
   SizeInBytes = std::max(SizeInBytes, 1);
   Args.emplace_back(kernel_param_kind_t::kind_std_layout, nullptr, SizeInBytes,
                     Index + IndexShift);
-  // TODO ESIMD currently does not suport MSize field passing yet
+  // TODO ESIMD currently does not support MSize field passing yet
   // accessor::init for ESIMD-mode accessor has a single field, translated
   // to a single kernel argument set above.
   if (!IsESIMD && !IsKernelCreatedFromSource) {

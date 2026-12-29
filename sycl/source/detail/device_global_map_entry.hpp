@@ -98,10 +98,10 @@ struct DeviceGlobalMapEntry {
       // if multiple images contain the device-global. They must agree on the
       // information.
       assert(MDeviceGlobalTSize == DeviceGlobalTSize &&
-             "Device global intializations disagree on type size.");
+             "Device global initializations disagree on type size.");
       assert(
           MIsDeviceImageScopeDecorated == IsDeviceImageScopeDecorated &&
-          "Device global intializations disagree on image scope decoration.");
+          "Device global initializations disagree on image scope decoration.");
       return;
     }
     MImages.insert(Img);
@@ -130,7 +130,7 @@ struct DeviceGlobalMapEntry {
   // Removes resources for device_globals associated with the context.
   void removeAssociatedResources(const context_impl *CtxImpl);
 
-  // Cleans up the USM memory and intialization events associated with this
+  // Cleans up the USM memory and initialization events associated with this
   // entry. This should only be called when the device global entry is not
   // owned by the program manager, as otherwise it will be bound to the lifetime
   // of the owner context and will be cleaned up through

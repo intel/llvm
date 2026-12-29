@@ -180,7 +180,7 @@ public:
 
   // Device ids are consecutive across platforms within a adapter.
   // We need to return the same starting index for the given platform.
-  // So, instead of returing the last device id of the given platform,
+  // So, instead of returning the last device id of the given platform,
   // return the last device id of the predecessor platform.
   // The function is expected to be called in a thread safe manner.
   int getStartingDeviceId(ur_platform_handle_t Platform) {
@@ -317,7 +317,7 @@ public:
   }
 
   Managed retain() {
-    assert(R && "Cannot retain unintialized resource!");
+    assert(R && "Cannot retain uninitialized resource!");
     Adapter->call<Retain>(R);
     return Managed{R, *Adapter};
   }

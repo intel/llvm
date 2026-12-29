@@ -723,7 +723,7 @@ __ESIMD_NS::simd<T, N> dp4(__ESIMD_NS::simd<T, N> v1,
 /// convert_to_bf8 - converts vector of fp32 values to "bf8" data format.
 // Available on PVC platform
 // maps to FCVT vISA instruction
-/// \param src0 fp32 operand that requires convertion to "bf8"
+/// \param src0 fp32 operand that requires conversion to "bf8"
 /// \return the vector of integers that contains the result of conversion
 template <typename SrcType, int N>
 __ESIMD_API __ESIMD_NS::simd<uint8_t, N>
@@ -736,7 +736,7 @@ convert_to_bf8(__ESIMD_NS::simd<SrcType, N> src0) {
 /// convert_from_bf8 - converts vector of bf8 values to fp32 data format.
 // Available on PVC platform
 // maps to FCVT vISA instruction
-/// \param src0 bf8 operand that requires convertion to fp32
+/// \param src0 bf8 operand that requires conversion to fp32
 /// \return the vector of fp32 value that contains the result of conversion
 template <typename DstType, int N>
 __ESIMD_API __ESIMD_NS::simd<DstType, N>
@@ -763,7 +763,7 @@ struct SrndPrecisionTypeStorage<
 };
 
 /// srnd - perform stochastic rounding.
-// Supported convertions:
+// Supported conversions:
 //   half -> bf8
 //   fp32 (float) -> half
 //   fp32 -> bf8 (emulated sequence, fp32 converted to half)
@@ -796,7 +796,7 @@ __ESIMD_API
 
   if constexpr (is_bf8_fp32) {
     using half_t = sycl::detail::half_impl::StorageT;
-    // emulated sequence, uses convertion of fp32->hf
+    // emulated sequence, uses conversion of fp32->hf
     __ESIMD_NS::simd<half_t, N> src0_hf = src0;
     __ESIMD_NS::simd<half_t, N> src1_hf = src1;
     return __esimd_srnd<N, DstStorageT, half_t>(src0_hf.data(), src1_hf.data());

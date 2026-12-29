@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // ===--------------------------------------------------------------------=== //
-// Part of the implemenation of the sycl_ext_oneapi_invoke_simd extension.
+// Part of the implementation of the sycl_ext_oneapi_invoke_simd extension.
 // https://github.com/intel/llvm/blob/sycl/sycl/doc/extensions/proposed/sycl_ext_oneapi_invoke_simd.asciidoc
 // ===--------------------------------------------------------------------=== //
 

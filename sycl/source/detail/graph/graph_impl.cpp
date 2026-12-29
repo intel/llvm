@@ -2242,7 +2242,7 @@ void modifiable_command_graph::make_edge(node &Src, node &Dest) {
 command_graph<graph_state::executable>
 modifiable_command_graph::finalize(const sycl::property_list &PropList) const {
   // Graph is read and written in this scope so we lock
-  // this graph with full priviledges.
+  // this graph with full privileges.
   graph_impl::WriteLock Lock(impl->MMutex);
   // If the graph uses graph-owned allocations and an executable graph already
   // exists we must throw an error.

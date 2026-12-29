@@ -83,7 +83,7 @@ convertToFloat4(vec<T, 4> Coords) {
 }
 
 // This method compute an offset in bytes for a given Coords.
-// Retured offset is used to find the address location of a pixel from a base
+// Returned offset is used to find the address location of a pixel from a base
 // ptr.
 template <typename T>
 std::enable_if_t<std::is_integral_v<T>, size_t>
@@ -116,7 +116,7 @@ __SYCL_EXPORT int4 getPixelCoordNearestFiltMode(float4, const addressing_mode,
 __SYCL_EXPORT int8 getPixelCoordLinearFiltMode(float4, const addressing_mode,
                                                const range<3>, float4 &);
 
-// Check if PixelCoord are out of range for Sampler with clamp adressing mode.
+// Check if PixelCoord are out of range for Sampler with clamp addressing mode.
 __SYCL_EXPORT bool isOutOfRange(const int4 PixelCoord,
                                 const addressing_mode SmplAddrMode,
                                 const range<3> ImgRange);
@@ -1064,7 +1064,7 @@ DataT imageReadSamplerHostImpl(
     case addressing_mode::clamp:
     case addressing_mode::none:
       // Unnormalize these coordinates.
-      // Based on Section 8.2 Normalised coordinats are used to compute pixel
+      // Based on Section 8.2 Normalised coordinates are used to compute pixel
       // coordinates for addressing_mode::clamp/clamp_to_edge and none.
       Coorduvw = UnnormalizeCoordinates(Coords, ImgRange);
       break;

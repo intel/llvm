@@ -16,11 +16,11 @@ namespace sycl {
 inline namespace _V1 {
 namespace detail {
 inline std::vector<std::string> split_string(std::string_view str,
-                                             char delimeter) {
+                                             char delimiter) {
   std::vector<std::string> Result;
   size_t Start = 0;
   size_t End = 0;
-  while ((End = str.find(delimeter, Start)) != std::string::npos) {
+  while ((End = str.find(delimiter, Start)) != std::string::npos) {
     Result.emplace_back(str.substr(Start, End - Start));
     Start = End + 1;
   }
@@ -29,7 +29,7 @@ inline std::vector<std::string> split_string(std::string_view str,
   End = str.find('\0');
   if (Start < End) {
     std::string LastSubStr(str.substr(Start, End - Start));
-    // In case str has a delimeter at the end, the substring will be empty, so
+    // In case str has a delimiter at the end, the substring will be empty, so
     // we shouldn't add it to the final vector
     if (!LastSubStr.empty()) {
       Result.push_back(std::move(LastSubStr));

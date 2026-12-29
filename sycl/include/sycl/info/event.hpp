@@ -17,7 +17,7 @@ namespace sycl {
 inline namespace _V1 {
 namespace info {
 
-// A.6 Event information desctiptors
+// A.6 Event information descriptors
 enum class event_command_status : int32_t {
   submitted = UR_EVENT_STATUS_SUBMITTED,
   running = UR_EVENT_STATUS_RUNNING,

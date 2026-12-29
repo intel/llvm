@@ -445,7 +445,7 @@ public:
   ///
   /// Assumes the host pointer contains the latest data. New operations with
   /// the same memory object that have side effects are blocked until
-  /// releaseHostAccessor(Requirement *Req) is callled.
+  /// releaseHostAccessor(Requirement *Req) is called.
   ///
   /// \param Req is the requirement to be updated.
   /// \return an event which indicates when these nodes are completed
@@ -506,7 +506,7 @@ public:
   static bool areEventsSafeForSchedulerBypass(events_range DepEvents,
                                               context_impl &Context);
 
-  /// Puts exception to the list of asynchronous ecxeptions.
+  /// Puts exception to the list of asynchronous exceptions.
   ///
   /// \param QueuePtr is a pointer referring to the queue to report the
   /// asynchronous exceptions for.

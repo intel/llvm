@@ -2697,7 +2697,7 @@ public:
   ///
   /// \param extSemaphore is an opaque external semaphore object.
   /// \param SignalValue is the value that this semaphore signal, once all
-  ///                    prior opeartions on the queue complete.
+  ///                    prior operations on the queue complete.
   void ext_oneapi_signal_external_semaphore(
       sycl::ext::oneapi::experimental::external_semaphore extSemaphore,
       uint64_t SignalValue);

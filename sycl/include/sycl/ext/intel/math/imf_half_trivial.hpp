@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// Trival half util functions.
+// Trivial half util functions.
 //===----------------------------------------------------------------------===//
 
 #pragma once

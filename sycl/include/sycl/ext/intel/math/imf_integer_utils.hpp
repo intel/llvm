@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// C++ APIs for simple integer util funcitons
+// C++ APIs for simple integer util functions
 //===----------------------------------------------------------------------===//
 
 #pragma once

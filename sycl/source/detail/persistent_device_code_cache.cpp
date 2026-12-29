@@ -149,7 +149,7 @@ std::vector<std::vector<char>>
 getProgramBinaryData(const ur_program_handle_t &NativePrg,
                      devices_range Devices) {
   assert(!Devices.empty() && "At least one device is expected");
-  // We expect all devices to be from the same platform/adpater.
+  // We expect all devices to be from the same platform/adapter.
   adapter_impl &Adapter = Devices.front().getAdapter();
   unsigned int DeviceNum = 0;
   Adapter.call<UrApiKind::urProgramGetInfo>(
@@ -178,7 +178,7 @@ getProgramBinaryData(const ur_program_handle_t &NativePrg,
                                             Pointers.data(), nullptr);
 
   // Select only binaries for the input devices preserving one to one
-  // correpsondence.
+  // correspondence.
   std::vector<std::vector<char>> Result(Devices.size());
   auto ResultIt = Result.begin();
   for (device_impl &Device : Devices) {
@@ -196,7 +196,7 @@ getProgramBinaryData(const ur_program_handle_t &NativePrg,
     ++ResultIt;
   }
 
-  // Return binaries correpsonding to the input devices.
+  // Return binaries corresponding to the input devices.
 
   return Result;
 }
@@ -677,7 +677,7 @@ std::vector<std::vector<char>> PersistentDeviceCodeCache::getItemFromDisc(
           FileNames += FullFileName + ";";
           break;
         } catch (...) {
-          // If read was unsuccessfull try the next item
+          // If read was unsuccessful try the next item
         }
       }
       FileName = Path + "/" + std::to_string(++i);
@@ -727,7 +727,7 @@ PersistentDeviceCodeCache::getCompiledKernelFromDisc(
           FileNames += FullFileName + ";";
           break;
         } catch (...) {
-          // If read was unsuccessfull try the next item
+          // If read was unsuccessful try the next item
         }
       }
       FileName = DirName + "/" + std::to_string(++i);
@@ -764,7 +764,7 @@ PersistentDeviceCodeCache::getDeviceCodeIRFromDisc(const std::string &Key) {
       if (isEvictionEnabled())
         saveCurrentTimeInAFile(FileName + CacheEntryAccessTimeSuffix);
     } catch (...) {
-      // If read was unsuccessfull give up
+      // If read was unsuccessful give up
       trace_KernelCompiler("cache miss: ", Key);
       return {};
     }

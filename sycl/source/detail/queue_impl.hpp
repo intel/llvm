@@ -166,7 +166,7 @@ public:
     // location data is available, then the tracing data will be rich.
 #if XPTI_ENABLE_INSTRUMENTATION
     // Emit a trace event for queue creation; we currently do not get code
-    // location information, so all queueus will have the same UID with a
+    // location information, so all queues will have the same UID with a
     // different instance ID until this gets added.
     constructorNotification();
 #endif
@@ -231,7 +231,7 @@ public:
     // notification.
 #if XPTI_ENABLE_INSTRUMENTATION
     // Emit a trace event for queue creation; we currently do not get code
-    // location information, so all queueus will have the same UID with a
+    // location information, so all queues will have the same UID with a
     // different instance ID until this gets added.
     constructorNotification();
 #endif

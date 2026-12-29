@@ -49,7 +49,7 @@ public:
   /// Constructs a context_impl using a list of SYCL devices.
   ///
   /// Newly created instance will save each SYCL device in the list. This
-  /// requres that all devices in the list are associated with the same
+  /// requires that all devices in the list are associated with the same
   /// SYCL platform.
   /// The constructed context_impl will use the AsyncHandler parameter to
   /// handle exceptions.

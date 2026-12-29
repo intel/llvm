@@ -24,7 +24,7 @@ namespace ext::oneapi::experimental {
 
 // On the device, this is an alias to __builtin_intel_sycl_alloca.
 
-/// Function allocating and returning a pointer to an unitialized region of
+/// Function allocating and returning a pointer to an uninitialized region of
 /// memory capable of hosting `kh.get_specialization_constant<SizeSpecName>()`
 /// elements of type \tp ElementType. The pointer will be a `sycl::private_ptr`
 /// and will or will not be decorated depending on \tp DecorateAddres.
@@ -40,7 +40,7 @@ __SYCL_BUILTIN_ALIAS(__builtin_intel_sycl_alloca)
 
 // On the device, this is an alias to __builtin_intel_sycl_alloca_with_align.
 
-/// Function allocating and returning a pointer to an unitialized region of
+/// Function allocating and returning a pointer to an uninitialized region of
 /// memory capable of hosting `kh.get_specialization_constant<SizeSpecName>()`
 /// elements of type \tp ElementType. The pointer will be a `sycl::private_ptr`
 /// and will or will not be decorated depending on \tp DecorateAddres. The

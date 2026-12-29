@@ -37,12 +37,12 @@ public:
   // allocation will be taken from the size of SYCL memory object.
   // If the memory returned cannot be used right away InteropEvent will
   // point to event that should be waited before using the memory.
-  // InitFromUserData indicates that the returned memory should be intialized
+  // InitFromUserData indicates that the returned memory should be initialized
   // with the data provided by user(if any). Usually it should happen on the
   // first allocation of memory for the memory object.
   // Non null HostPtr requires allocation to be made with USE_HOST_PTR property.
   // Method returns a pointer to host allocation if Context is host one and
-  // cl_mem obect if not.
+  // cl_mem object if not.
   virtual void *allocateMem(context_impl *Context, bool InitFromUserData,
                             void *HostPtr, ur_event_handle_t &InteropEvent) = 0;
 
@@ -77,7 +77,7 @@ protected:
   // Pointer to the record that contains the memory commands. This is managed
   // by the scheduler.
   // fixme replace with std::unique_ptr once it is implemented. Standard
-  // unique_ptr requires knowlege of sizeof(MemObjRecord) at compile time
+  // unique_ptr requires knowledge of sizeof(MemObjRecord) at compile time
   // which is unavailable.
   std::shared_ptr<MemObjRecord> MRecord;
   friend class Scheduler;

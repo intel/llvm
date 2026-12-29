@@ -808,7 +808,7 @@ static bool isOwnCommandSafeForSchedulerBypass(event_impl &Event,
   if (&Event.getContextImpl() != &Context)
     return false;
 
-  // A nullptr here means that the commmand does not produce a UR event or it
+  // A nullptr here means that the command does not produce a UR event or it
   // hasn't been enqueued yet.
   return Event.getHandle() != nullptr;
 }

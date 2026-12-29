@@ -2095,7 +2095,7 @@ public:
     backend CurrentBackend = getBackend();
     auto get_current_architecture = [this]() -> std::optional<architecture> {
       // this helper lambda ignores all runtime-related exceptions from
-      // quering the device architecture. For instance, if device architecture
+      // querying the device architecture. For instance, if device architecture
       // on user's machine is not supported by
       // sycl_ext_oneapi_device_architecture, the runtime exception is
       // omitted, and std::nullopt is returned.

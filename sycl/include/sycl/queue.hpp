@@ -2766,7 +2766,7 @@ public:
   ///
   /// \param extSemaphore is an opaque external semaphore object
   /// \param SignalValue is the value that this semaphore signal, once all
-  ///                    prior opeartions on the queue complete.
+  ///                    prior operations on the queue complete.
   /// \return an event representing the signal operation.
   event ext_oneapi_signal_external_semaphore(
       sycl::ext::oneapi::experimental::external_semaphore extSemaphore,
@@ -2780,7 +2780,7 @@ public:
   ///
   /// \param extSemaphore is an opaque external semaphore object
   /// \param SignalValue is the value that this semaphore signal, once all
-  ///                    prior opeartions on the queue complete.
+  ///                    prior operations on the queue complete.
   /// \param DepEvent is an event that specifies the kernel dependencies.
   /// \return an event representing the signal operation.
   event ext_oneapi_signal_external_semaphore(
@@ -2795,7 +2795,7 @@ public:
   ///
   /// \param extSemaphore is an opaque external semaphore object
   /// \param SignalValue is the value that this semaphore signal, once all
-  ///                    prior opeartions on the queue complete.
+  ///                    prior operations on the queue complete.
   /// \param DepEvents is a vector of events that specifies the kernel
   /// dependencies.
   /// \return an event representing the signal operation.

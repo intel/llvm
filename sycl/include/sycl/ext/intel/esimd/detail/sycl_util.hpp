@@ -21,7 +21,7 @@ inline namespace _V1 {
 namespace ext::intel::esimd::detail {
 
 // Checks that given type is a SYCL accessor type. Sets its static field
-// \c value accordingly. Also, if the check is succesful, sets \c mode and
+// \c value accordingly. Also, if the check is successful, sets \c mode and
 // \c target static fields to the accessor type's access mode and access target
 // respectively. Otherwise they are set to -1.
 template <typename T> struct is_sycl_accessor : public std::false_type {

@@ -162,7 +162,7 @@ import_external_memory(external_mem_descriptor<ResourceType> externalMemDesc,
  *  @param   extMem      External memory object
  *  @param   desc        The image descriptor
  *  @param   syclDevice  The device in which we create our image memory handle
- *  @param   syclContext The conext in which we create our image memory handle
+ *  @param   syclContext The context in which we create our image memory handle
  *  @return  Memory handle to externally allocated memory on the device
  */
 __SYCL_EXPORT

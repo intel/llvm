@@ -95,7 +95,7 @@ public:
   kernel &operator=(kernel &&RHS) = default;
 
 #ifndef __INTEL_PREVIEW_BREAKING_CHANGES
-  // SYCL 2020 declares hidden friend opearators, see 4.5.2. Common reference
+  // SYCL 2020 declares hidden friend operators, see 4.5.2. Common reference
   // semantics.
   bool operator==(const kernel &RHS) const { return impl == RHS.impl; }
 

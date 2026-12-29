@@ -13,7 +13,7 @@
 /// \ingroup sycl_api
 
 /// \defgroup sycl_api_acc Accessors
-/// Specify aquisition and release of buffer and image data structures.
+/// Specify acquisition and release of buffer and image data structures.
 ///
 /// \sa buffer
 /// \sa image

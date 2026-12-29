@@ -89,7 +89,7 @@ properties(PropertyValueTs... props)
 //
 /// Case2: ESIMD memory operation accepts two parameters:
 /// either (accessor + offset) or (USM pointer + offset). The 'alignment'
-/// property specifies the alignment of the memory accesed by those two
+/// property specifies the alignment of the memory accessed by those two
 /// parameters.
 
 using alignment_key = sycl::ext::oneapi::experimental::alignment_key;

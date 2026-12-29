@@ -9,7 +9,7 @@
 #define ENABLE_SYCL_EXT_ONEAPI_INVOKE_SIMD
 // clang-format off
 #ifdef ENABLE_SYCL_EXT_ONEAPI_INVOKE_SIMD
-// Stub implemenation the "Data-Parallel Types" section of the
+// Stub implementation the "Data-Parallel Types" section of the
 // " C++ Extensions for Parallelism Version 2":
 // http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2019/n4808.pdf.
 //
@@ -1406,7 +1406,7 @@ private:
   __simd_storage<_Tp, _Abi> __s_;
 
 #ifdef ENABLE_SYCL_EXT_ONEAPI_INVOKE_SIMD
-  // TODO Temp implemenation to convert between esimd::simd and oneapi::simd.
+  // TODO Temp implementation to convert between esimd::simd and oneapi::simd.
   // Implement free conversion functions instead.
 public:
   // TODO Won't compile for non-VecExt, maybe _StorageType should be added to

@@ -1495,7 +1495,7 @@ T0 reduce_single(simd<T1, SZ> v) {
     return v[0];
   } else {
     static_assert(detail::isPowerOf2(SZ),
-                  "Invaid input for reduce_single - the vector size must "
+                  "Invalid input for reduce_single - the vector size must "
                   "be power of two.");
     constexpr int N = SZ / 2;
     simd<T0, N> tmp = OpType<T0, T1, N>()(v.template select<N, 1>(0),
@@ -1518,7 +1518,7 @@ T0 reduce_pair(simd<T1, N1> v1, simd<T1, N2> v2) {
     return reduce_pair<T0, T0, N1, N, OpType>(tmp1, tmp2);
   } else {
     static_assert(detail::isPowerOf2(N1),
-                  "Invaid input for reduce_pair - N1 must be power of two.");
+                  "Invalid input for reduce_pair - N1 must be power of two.");
     constexpr int N = N1 / 2;
     simd<T0, N> tmp = OpType<T0, T1, N>()(v1.template select<N, 1>(0),
                                           v1.template select<N, 1>(N));
@@ -1567,7 +1567,7 @@ ESIMD_INLINE ESIMD_NODEBUG T0 prod(simd<T1, SZ> v) {
 /// @tparam T0 type of the return value.
 /// @tparam T1 element type of the input vector.
 /// @tparam SZ size of the input vector.
-/// @param v the vector to perfrom reduction on
+/// @param v the vector to perform reduction on
 /// @return result of the reduction
 template <typename T0, typename T1, int SZ>
 ESIMD_INLINE ESIMD_NODEBUG T0 hmax(simd<T1, SZ> v) {
@@ -1580,7 +1580,7 @@ ESIMD_INLINE ESIMD_NODEBUG T0 hmax(simd<T1, SZ> v) {
 /// @tparam T0 type of the return value.
 /// @tparam T1 element type of the input vector.
 /// @tparam SZ size of the input vector.
-/// @param v the vector to perfrom reduction on
+/// @param v the vector to perform reduction on
 /// @return result of the reduction
 template <typename T0, typename T1, int SZ>
 ESIMD_INLINE ESIMD_NODEBUG T0 hmin(simd<T1, SZ> v) {
@@ -1596,7 +1596,7 @@ ESIMD_INLINE ESIMD_NODEBUG T0 hmin(simd<T1, SZ> v) {
 ///   instantion of one of the following types:
 ///   \li \c std::plus, performs addition operation
 ///   \li \c std::multiplies, performs multiplication operation
-/// @param v the vector to perfrom reduction on
+/// @param v the vector to perform reduction on
 /// @param op reduction operation object, used to auto-deduce the
 /// BinaryOperation
 ///   template parameter.

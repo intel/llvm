@@ -63,7 +63,7 @@ static constexpr FmtFlags Scientific = 0x0040;
 static constexpr FmtFlags BaseField = Dec | Hex | Oct;
 
 // Bitmask made of the combination of the floating point value format flags.
-// Thease flags are mutually exclusive, this mask is used to clean float field
+// These flags are mutually exclusive, this mask is used to clean float field
 // before setting the new float flag.
 static constexpr FmtFlags FloatField = Scientific | Fixed;
 

@@ -1681,7 +1681,7 @@ void handler::memcpyFromHostOnlyDeviceGlobal(void *Dest,
     // Unlike memcpy to device_global, we need to keep the context alive in the
     // capture of this operation as we must be able to correctly copy the value
     // to the user-specified pointer. Device is guaranteed to live until SYCL RT
-    // library shutdown (but even if it wasn't, alive conext has to guarantee
+    // library shutdown (but even if it wasn't, alive context has to guarantee
     // alive device).
     Context->memcpyFromHostOnlyDeviceGlobal(
         Dev, Dest, DeviceGlobalPtr, IsDeviceImageScoped, NumBytes, Offset);

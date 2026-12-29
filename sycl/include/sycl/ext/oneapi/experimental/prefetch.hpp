@@ -99,7 +99,7 @@ void prefetch_impl(T *ptr, size_t bytes, Properties properties) {
 template <typename Group, typename T, typename Properties>
 void joint_prefetch_impl(Group g, T *ptr, size_t bytes, Properties properties) {
   // Although calling joint_prefetch is functionally equivalent to calling
-  // prefetch from every work-item in a group, native suppurt may be added to to
+  // prefetch from every work-item in a group, native support may be added to to
   // issue cooperative prefetches more efficiently on some hardware.
   (void)g;
   prefetch_impl(ptr, bytes, properties);

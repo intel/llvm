@@ -69,11 +69,11 @@
 ///
 /// Accessors have different representation on host and on device. On host they
 /// have non-templated base class, that is needed to safely work with any
-/// accessor type. Furhermore on host we need some additional fields in order
+/// accessor type. Furthermore on host we need some additional fields in order
 /// to implement functionality required by Specification, for example during
 /// lifetime of a host accessor other operations with memory object the accessor
 /// refers to should be blocked and when all references to the host accessor are
-/// desctructed, the memory this host accessor refers to should be "written
+/// destructed, the memory this host accessor refers to should be "written
 /// back".
 ///
 /// The scheme of inheritance for host side:
@@ -123,7 +123,7 @@
 //      |   +----------------------+                 |
 //      v                          v                 v
 //  +-----------------+    +--------------+    +-------------+
-//  |     acessor(2)  |    |  accessor(4) |    | accessor(5) |
+//  |     accessor(2)  |    |  accessor(4) |    | accessor(5) |
 //  +-----------------+    +--------------+    +-------------+
 //  | for targets:    |    | for targets: |    | for target: |
 //  |                 |    |              |    |             |
@@ -186,7 +186,7 @@
 //      |   +----------------------+                 |
 //      v                          v                 v
 //  +-----------------+    +--------------+    +-------------+
-//  |     acessor(2)  |    |  accessor(4) |    | accessor(5) |
+//  |     accessor(2)  |    |  accessor(4) |    | accessor(5) |
 //  +-----------------+    +--------------+    +-------------+
 //  | for targets:    |    | for targets: |    | for target: |
 //  |                 |    |              |    |             |
@@ -195,7 +195,7 @@
 //
 /// \file accessor.hpp
 ///
-/// For device side AccessorImplHost/LocalAccessorImplHost are fileds of
+/// For device side AccessorImplHost/LocalAccessorImplHost are fields of
 /// accessor(1) and accessor(3).
 ///
 /// accessor(1) declares accessor as a template class and implements accessor

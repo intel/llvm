@@ -471,7 +471,7 @@ protected:
   std::unordered_multimap<std::string, const RTDeviceBinaryImage *>
       m_ExportedSymbolImages;
 
-  /// Keeps all device images we are refering to during program lifetime. Used
+  /// Keeps all device images we are referring to during program lifetime. Used
   /// for proper cleanup.
   /// Access must be guarded by the m_ImgMapsMutex mutex.
   std::unordered_map<sycl_device_binary, RTDeviceBinaryImageUPtr>

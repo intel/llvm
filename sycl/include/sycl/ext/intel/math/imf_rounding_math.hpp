@@ -43,7 +43,7 @@ template <typename Tp = float> Tp fadd_rz(Tp x, Tp y) {
 }
 
 /// --------------------------------------------------------------------------
-/// Substracts 2 float values
+/// Subtracts 2 float values
 /// Supports rounding down/to-nearest-even/up/towards-zero
 /// --------------------------------------------------------------------------
 extern "C" {
@@ -216,7 +216,7 @@ template <typename Tp = double> Tp dadd_rz(Tp x, Tp y) {
 }
 
 /// --------------------------------------------------------------------------
-/// Substracts 2 double values
+/// Subtracts 2 double values
 /// Supports rounding down/to-nearest-even/up/towards-zero
 /// --------------------------------------------------------------------------
 extern "C" {

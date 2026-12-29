@@ -12,7 +12,7 @@
 // STL containers when used in device code fails to compile on Windows
 // because these functions are not marked with SYCL_EXTERNAL attribute.
 
-// As a workaround, this wrapper defines a custom, empty defination of
+// As a workaround, this wrapper defines a custom, empty definition of
 // _invalid_parameter and _invoke_watson for device code.
 // MSVC picks up these definitions instead of the declarations from MSVC's
 // <corecrt> header.

@@ -233,7 +233,7 @@ public:
   static void putDeviceCodeIRToDisc(const std::string &Key,
                                     const std::vector<char> &IR);
 
-  /* Sends message to std:cerr stream when SYCL_CACHE_TRACE environemnt is set*/
+  /* Sends message to std:cerr stream when SYCL_CACHE_TRACE environment is set*/
   static void trace(std::string_view msg, std::string_view path = {}) {
     if (__builtin_expect(SYCLConfig<SYCL_CACHE_TRACE>::isTraceDiskCache(),
                          false)) {

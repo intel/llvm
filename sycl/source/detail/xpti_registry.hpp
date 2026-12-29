@@ -380,7 +380,7 @@ private:
   // The instance ID for the trace event; if it is called in a loop, then the
   // trace event ID will remain the same, but the instance ID will increment
   uint64_t MInstanceID;
-  // If scoped notifcation is requested, this tracks the request
+  // If scoped notification is requested, this tracks the request
   bool MScopedNotify;
   // The trace type information for scoped notifications
   uint16_t MTraceType;

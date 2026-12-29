@@ -1151,7 +1151,7 @@ void Scheduler::GraphBuilder::cleanupCommand(
   if (SYCLConfig<SYCL_DISABLE_POST_ENQUEUE_CLEANUP>::get()) {
     static bool DeprWarningPrinted = false;
     if (!DeprWarningPrinted) {
-      std::cerr << "WARNING: The enviroment variable "
+      std::cerr << "WARNING: The environment variable "
                    "SYCL_DISABLE_POST_ENQUEUE_CLEANUP is deprecated. Please "
                    "use SYCL_DISABLE_EXECUTION_GRAPH_CLEANUP instead.\n";
       DeprWarningPrinted = true;

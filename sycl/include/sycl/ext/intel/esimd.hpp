@@ -20,7 +20,7 @@
 /// - *lane* -
 ///       (or "vector lane") Individual "lane" of input and output elements
 ///       in a ESIMD vector operation, such that all lanes combined for the
-///       input and output vectors of the operation. Lane is indentified by
+///       input and output vectors of the operation. Lane is identified by
 ///       an ordinal in the [0, N-1) range, where N is the size of the
 ///       input/output vectors.
 /// - *mask* -

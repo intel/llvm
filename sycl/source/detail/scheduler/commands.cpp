@@ -405,7 +405,7 @@ public:
     HostTask.MHostTask.reset();
 
 #ifdef XPTI_ENABLE_INSTRUMENTATION
-    // Host Task is done, clear its submittion location to not interfere with
+    // Host Task is done, clear its submission location to not interfere with
     // following dependent kernels submission.
     AsyncCodeLocationPtr.reset();
 #endif
@@ -939,7 +939,7 @@ void Command::resolveReleaseDependencies(std::set<Command *> &DepList) {
   // We have all the Commands that must be completed before the release
   // command can be enqueued; here we'll find the command that is an Alloca
   // with the same SYCLMemObject address and create a dependency line (edge)
-  // between them in our sematic modeling
+  // between them in our semantic modeling
   for (auto &Item : DepList) {
     if (Item->MTraceEvent && Item->MAddress == MAddress) {
       xpti::utils::StringHelper SH;
@@ -1785,7 +1785,8 @@ void EmptyCommand::addRequirement(Command *DepCmd, AllocaCommandBase *AllocaCmd,
   // nil
   std::vector<Command *> ToCleanUp;
   Command *Cmd = addDep(DepDesc{DepCmd, StoredReq, AllocaCmd}, ToCleanUp);
-  assert(Cmd == nullptr && "Conection command should be null for EmptyCommand");
+  assert(Cmd == nullptr &&
+         "Connection command should be null for EmptyCommand");
   assert(ToCleanUp.empty() && "addDep should add a command for cleanup only if "
                               "there's a connection command");
   (void)Cmd;

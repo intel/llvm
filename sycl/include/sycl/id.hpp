@@ -115,7 +115,7 @@ public:
 // OP is: ==, !=
 #ifndef __SYCL_DISABLE_ID_TO_INT_CONV__
   using detail::array<Dimensions>::operator==;
-  // Needed for clang in C++20 mode as the above operator== would be ambigious
+  // Needed for clang in C++20 mode as the above operator== would be ambiguous
   // between regular/reversed call for "Id == Id" case.
   bool operator==(const id<Dimensions> &rhs) const noexcept {
     return this->detail::array<Dimensions>::operator==(rhs);

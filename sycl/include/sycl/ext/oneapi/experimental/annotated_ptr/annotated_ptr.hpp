@@ -94,7 +94,7 @@ private:
 public:
   annotated_ref(const annotated_ref &) = delete;
 
-  // implicit conversion with annotaion
+  // implicit conversion with annotation
   operator T() const {
 #ifdef __SYCL_DEVICE_ONLY__
     return annotationHelper<
@@ -104,7 +104,7 @@ public:
 #endif
   }
 
-  // assignment operator with annotaion
+  // assignment operator with annotation
   template <class O, typename = std::enable_if_t<!detail::is_ann_ref_v<O>>>
   T operator=(O &&Obj) const {
 #ifdef __SYCL_DEVICE_ONLY__

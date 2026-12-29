@@ -300,7 +300,7 @@ gather(const T *p, simd<OffsetT, N / VS> byte_offsets, simd_mask<N / VS> mask,
   if constexpr (detail::has_cache_hints<PropertyListT>() || VS > 1 ||
                 !detail::isMaskedGatherScatterLLVMAvailable()) {
     static_assert(VS == 1 || sizeof(T) >= 4,
-                  "VS > 1 is supprted only for 4- and 8-byte elements");
+                  "VS > 1 is supported only for 4- and 8-byte elements");
     return detail::gather_impl<T, VS, detail::lsc_data_size::default_size,
                                PropertyListT>(p, byte_offsets, mask, pass_thru);
   } else {
@@ -875,7 +875,7 @@ scatter(T *p, simd<OffsetT, N / VS> byte_offsets, simd<T, N> vals,
                 (!__ESIMD_DNS::isPowerOf2(N, 32) &&
                  !detail::isMaskedGatherScatterLLVMAvailable())) {
     static_assert(VS == 1 || sizeof(T) >= 4,
-                  "VS > 1 is supprted only for 4- and 8-byte elements");
+                  "VS > 1 is supported only for 4- and 8-byte elements");
     return detail::scatter_impl<T, VS, detail::lsc_data_size::default_size,
                                 PropertyListT>(p, byte_offsets, vals, mask);
   } else if constexpr (detail::isMaskedGatherScatterLLVMAvailable()) {
@@ -3601,7 +3601,7 @@ gather_impl(AccessorT acc, simd<OffsetT, N / VS> byte_offsets,
                 "disabled. Use -fsycl-esimd-force-stateless-mem or explicitly "
                 "convert offsets to a 32-bit vector");
   static_assert(VS == 1 || sizeof(T) >= 4,
-                "VS > 1 is supprted only for 4- and 8-byte elements");
+                "VS > 1 is supported only for 4- and 8-byte elements");
   check_lsc_vector_size<VS>();
   check_lsc_data_size<T, DS>();
   check_cache_hints<cache_action::load, PropertyListT>();

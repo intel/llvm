@@ -406,7 +406,7 @@ sycl_device_binary_type getBinaryImageFormat(const unsigned char *ImgData,
     return SYCL_DEVICE_BINARY_TYPE_LLVMIR_BITCODE;
 
   // Check for ELF format, size requirements include data we'll read in case of
-  // succesful match.
+  // successful match.
   if (ImgSize >= 18 && MatchMagicNumber(uint32_t{0x464c457F})) {
     uint16_t ELFHdrType = getELFHeaderType(ImgData, ImgSize);
     if (ELFHdrType == 0xFF04)

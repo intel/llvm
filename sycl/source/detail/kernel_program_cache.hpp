@@ -330,7 +330,7 @@ public:
   ~KernelProgramCache() = default;
   KernelProgramCache(context_impl &Ctx) : MParentContext(Ctx) {}
 
-  // Sends message to std:cerr stream when SYCL_CACHE_TRACE environemnt is
+  // Sends message to std:cerr stream when SYCL_CACHE_TRACE environment is
   // set.
   template <typename MsgType>
   static inline void traceProgram(const MsgType &Msg,
@@ -368,7 +368,7 @@ public:
   static void traceKernelImpl(const char *Msg, std::string_view KernelName,
                               bool IsFastKernelCache);
 
-  // Sends message to std:cerr stream when SYCL_CACHE_TRACE environemnt is
+  // Sends message to std:cerr stream when SYCL_CACHE_TRACE environment is
   // set.
   static void traceKernel(const char *Msg, std::string_view KernelName,
                           bool isFastKernelCache = false) {

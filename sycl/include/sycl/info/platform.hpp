@@ -18,7 +18,7 @@
 namespace sycl {
 inline namespace _V1 {
 namespace info {
-// A.1 Platform information desctiptors
+// A.1 Platform information descriptors
 namespace platform {
 template <ur_platform_info_t UrCode>
 using platform_traits =

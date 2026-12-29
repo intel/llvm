@@ -55,7 +55,7 @@ public:
       : MIsFlushed(true), MState(HES_Complete), MIsDefaultConstructed(true),
         MIsHostEvent(false) {
     // Need to fail in event() constructor  if there are problems with the
-    // ONEAPI_DEVICE_SELECTOR. Deferring may lead to conficts with noexcept
+    // ONEAPI_DEVICE_SELECTOR. Deferring may lead to conflicts with noexcept
     // event methods. This ::get() call uses static vars to read and parse the
     // ODS env var exactly once.
     SYCLConfig<ONEAPI_DEVICE_SELECTOR>::get();

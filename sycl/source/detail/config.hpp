@@ -62,7 +62,7 @@ constexpr const char *getStrOrNullptr(const char *Str) {
   return (Str[0] == '_' && Str[1] == '_') ? nullptr : Str;
 }
 
-// Intializes configs from the configuration file
+// Initializes configs from the configuration file
 void readConfig(bool ForceInitialization = false);
 
 template <ConfigID Config> class SYCLConfigBase;
