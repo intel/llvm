@@ -94,7 +94,11 @@ inline SYCLSanitizerAOTFamily
 getSYCLSanitizerAOTFamilyForGenDevice(StringRef Device) {
   if (Device == "pvc")
     return SYCLSanitizerAOTFamily::AOT_PVC;
-  if (Device == "dg2" || Device.starts_with("acm_g"))
+  // BMG has the same device USM virtual address layout as DG2, and the
+  // sanitizer runtime detects it as a DG2 device, so it shares the DG2 library.
+  // TODO: Add bmg_g31 once it has been validated.
+  if (Device == "dg2" || Device.starts_with("acm_g") || Device == "bmg" ||
+      Device == "bmg_g21")
     return SYCLSanitizerAOTFamily::AOT_DG2;
   return SYCLSanitizerAOTFamily::JIT;
 }
