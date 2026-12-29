@@ -68,8 +68,8 @@ static void checkThrows(sycl::nd_range<Dims> NDR,
 template <int Dims> static void checkNoThrow(sycl::nd_range<Dims> NDR) {
   sycl::unittest::UrMock<> Mock;
   sycl::platform Plt = sycl::platform();
-  mock::getCallbacks().set_before_callback("urEnqueueKernelLaunchWithArgsExp",
-                                           &redefinedEnqueueKernelLaunch);
+  mock::getCallbacks().set_replace_callback("urEnqueueKernelLaunchWithArgsExp",
+                                            &redefinedEnqueueKernelLaunch);
 
   const sycl::device Dev = Plt.get_devices()[0];
   sycl::context Ctx{Dev};
