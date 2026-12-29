@@ -51,9 +51,12 @@ enum LanguageID : uint32_t {
   SYCL_LANG = 0x4000,        // builtin requires SYCL.
   C2Y_LANG = 0x8000,         // builtin requires C2y or later.
   REFLECTION_LANG = 0x10000, // builtin requires use of 'freflection' option.
+  BORLAND_LANG = 0x20000,    // builtin requires Borland mode.
   ALL_LANGUAGES = C_LANG | CXX_LANG | OBJC_LANG, // builtin for all languages.
   ALL_GNU_LANGUAGES = ALL_LANGUAGES | GNU_LANG,  // builtin requires GNU mode.
-  ALL_MS_LANGUAGES = ALL_LANGUAGES | MS_LANG     // builtin requires MS mode.
+  ALL_MS_LANGUAGES = ALL_LANGUAGES | MS_LANG,    // builtin requires MS mode.
+  ALL_BORLAND_LANGUAGES = ALL_LANGUAGES | BORLAND_LANG, // Borland mode.
+  ALL_MS_OR_BORLAND_LANGUAGES = ALL_MS_LANGUAGES | ALL_BORLAND_LANGUAGES
 };
 
 struct HeaderDesc {
