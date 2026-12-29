@@ -1,0 +1,45 @@
+; SPV_EXT_long_vector removes the two-constituent minimum of OpCompositeConstruct
+; for vectors: a single scalar gives a one-component vector, both for
+; OpTypeVector and OpTypeVectorIdEXT.
+
+; REQUIRES: spirv-as
+; RUN: spirv-as --target-env spv1.3 -o %t.spv %s
+; RUN: spirv-val %t.spv
+; RUN: llvm-spirv -r %t.spv -o %t.rev.bc
+; RUN: llvm-dis %t.rev.bc
+; RUN: FileCheck < %t.rev.ll %s
+
+; CHECK-LABEL: define spir_func <1 x i32> @from_scalar(i32 %[[#S:]])
+; CHECK: %[[#R:]] = insertelement <1 x i32> poison, i32 %[[#S]], i32 0
+; CHECK: ret <1 x i32> %[[#R]]
+
+; CHECK-LABEL: define spir_func <1 x i32> @from_scalar_id(i32 %[[#S:]])
+; CHECK: %[[#R:]] = insertelement <1 x i32> poison, i32 %[[#S]], i32 0
+; CHECK: ret <1 x i32> %[[#R]]
+
+               OpCapability Addresses
+               OpCapability Linkage
+               OpCapability Kernel
+               OpCapability LongVectorEXT
+               OpExtension "SPV_EXT_long_vector"
+               OpMemoryModel Physical64 OpenCL
+               OpDecorate %from_scalar LinkageAttributes "from_scalar" Export
+               OpDecorate %from_scalar_id LinkageAttributes "from_scalar_id" Export
+       %uint = OpTypeInt 32 0
+     %uint_1 = OpConstant %uint 1
+     %v1uint = OpTypeVector %uint 1
+  %v1uint_id = OpTypeVectorIdEXT %uint %uint_1
+       %fn_1 = OpTypeFunction %v1uint %uint
+    %fn_1_id = OpTypeFunction %v1uint_id %uint
+%from_scalar = OpFunction %v1uint None %fn_1
+          %s = OpFunctionParameter %uint
+         %e1 = OpLabel
+         %r1 = OpCompositeConstruct %v1uint %s
+               OpReturnValue %r1
+               OpFunctionEnd
+%from_scalar_id = OpFunction %v1uint_id None %fn_1_id
+       %s_id = OpFunctionParameter %uint
+         %e2 = OpLabel
+         %r2 = OpCompositeConstruct %v1uint_id %s_id
+               OpReturnValue %r2
+               OpFunctionEnd

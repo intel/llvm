@@ -19,6 +19,7 @@ def Implicit : DiagGroup<"implicit", [
 def ODR : DiagGroup<"odr">;
 def : DiagGroup<"abi">;
 def : DiagGroup<"gnu-empty-initializer">; // Now a C extension, not GNU.
+def : DiagGroup<"gcc-install-dir-libstdcxx">;
 def AbsoluteValue : DiagGroup<"absolute-value">;
 def MisspelledAssumption : DiagGroup<"misspelled-assumption">;
 def UnknownAssumption : DiagGroup<"unknown-assumption">;
@@ -1973,7 +1974,9 @@ def CTADMaybeUnsupported : DiagGroup<"ctad-maybe-unsupported">;
 
 def IntelFPGA : DiagGroup<"intel-fpga">;
 
-def FortifySource : DiagGroup<"fortify-source", [FormatOverflow, FormatTruncation]>;
+def FortifySource : DiagGroup<"fortify-source",
+                              [FormatOverflow, FormatTruncation],
+                              FortifySourceDocs>;
 
 def OverflowBehaviorAttributeIgnored
     : DiagGroup<"overflow-behavior-attribute-ignored">;

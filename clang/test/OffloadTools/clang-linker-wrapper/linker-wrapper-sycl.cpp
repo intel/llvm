@@ -28,11 +28,13 @@
 // RUN: touch %t.devicelib.bc
 
 // A mixed target group (same triple and arch) needs separate kind-scoped
-// arguments for SYCL post-link and the OpenMP clang backend.
+// arguments for SYCL post-link and the OpenMP clang backend. OpenMP drops the
+// virtual architecture code by default and SYCL keeps it, which is no reason
+// to warn.
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.openmp.o
 // RUN: llvm-offload-binary -o %t.mixed.bin --image=file=%t.openmp.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_50
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.mixed.o -fembed-offload-object=%t.mixed.bin
-// RUN: clang-linker-wrapper --dry-run --linker-path=/usr/bin/ld -o /dev/null %t_nvptx.o %t.mixed.o --device-compiler=sycl:nvptx64=-gSYCL --device-compiler=openmp:nvptx64-nvidia-cuda=-gOMP 2>&1 | FileCheck -check-prefix=CHK-MIXED-KIND %s
+// RUN: clang-linker-wrapper --dry-run --linker-path=/usr/bin/ld -o /dev/null %t_nvptx.o %t.mixed.o --device-compiler=sycl:nvptx64=-gSYCL --device-compiler=openmp:nvptx64-nvidia-cuda=-gOMP 2>&1 | FileCheck -check-prefix=CHK-MIXED-KIND --implicit-check-not=warning: %s
 // CHK-MIXED-KIND: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_50{{.*}} -gSYCL
 // CHK-MIXED-KIND-NOT: -gOMP
 // CHK-MIXED-KIND: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_50{{.*}} -gOMP
@@ -124,37 +126,38 @@
 
 // CHK-SPEC-CONST-MODE-EMULATION: sycl-post-link-library:{{.*}} SpecializationConstantMode: emulation
 
-// Check how --sycl-suppress-undefined-func-warnings maps to
-// PostLinkSettings.SuppressUndefinedFuncWarnings for the in-process library
-// path.
-// RUN: clang-linker-wrapper --sycl-suppress-undefined-func-warnings -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SUPPRESS-UNDEF-TRUE %s
-// RUN: clang-linker-wrapper -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SUPPRESS-UNDEF-FALSE %s
+// Check how --sycl-undefined-symbols= maps to PostLinkSettings.UndefinedSymbols
+// for the in-process library path.
+// RUN: clang-linker-wrapper --sycl-undefined-symbols=ignore -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-UNDEF-IGNORE %s
+// RUN: clang-linker-wrapper --sycl-undefined-symbols=error -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-UNDEF-ERROR %s
+// RUN: clang-linker-wrapper -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-UNDEF-WARN %s
+// RUN: not clang-linker-wrapper --sycl-undefined-symbols=bad -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-UNDEF-BAD %s
 
-// CHK-SUPPRESS-UNDEF-TRUE: sycl-post-link-library:{{.*}} SuppressUndefinedFuncWarnings: true
-// CHK-SUPPRESS-UNDEF-TRUE-SAME: esimd.SuppressUndefinedFuncWarnings: true
-// CHK-SUPPRESS-UNDEF-FALSE: sycl-post-link-library:{{.*}} SuppressUndefinedFuncWarnings: false
-// CHK-SUPPRESS-UNDEF-FALSE-SAME: esimd.SuppressUndefinedFuncWarnings: false
+// CHK-UNDEF-IGNORE: sycl-post-link-library:{{.*}} UndefinedSymbols: ignore,
+// CHK-UNDEF-ERROR: sycl-post-link-library:{{.*}} UndefinedSymbols: error,
+// CHK-UNDEF-WARN: sycl-post-link-library:{{.*}} UndefinedSymbols: warn,
+// CHK-UNDEF-BAD: sycl-undefined-symbols value isn't recognized: bad
 
 // Check how clang-linker-wrapper constructs the settings for SYCLPostLink step for
 // the following fsycl-targets: intel_gpu_pvc, spir64_x86_64, nvptx64-nvidia-cuda, amdgcn-amd-amdhsa, native_cpu.
 
 // RUN: clang-linker-wrapper %t_aot_gpu.o -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-INTEL-GPU %s
-// CHK-SYCL-POST-LINK-SETTINGS-INTEL-GPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+// CHK-SYCL-POST-LINK-SETTINGS-INTEL-GPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, UndefinedSymbols: warn, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
 
 // RUN: clang-linker-wrapper %t_aot_cpu.o -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-INTEL-CPU %s
-// CHK-SYCL-POST-LINK-SETTINGS-INTEL-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+// CHK-SYCL-POST-LINK-SETTINGS-INTEL-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, UndefinedSymbols: warn, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
 
 // RUN: clang-linker-wrapper %t_nvptx.o -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-NVPTX %s
-// CHK-SYCL-POST-LINK-SETTINGS-NVPTX: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+// CHK-SYCL-POST-LINK-SETTINGS-NVPTX: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, UndefinedSymbols: warn, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
 
 // RUN: clang-linker-wrapper %t_amdgcn.o -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-AMDGCN %s
-// CHK-SYCL-POST-LINK-SETTINGS-AMDGCN: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: false, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+// CHK-SYCL-POST-LINK-SETTINGS-AMDGCN: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: false, EmitParamInfo: false, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, UndefinedSymbols: warn, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
 
 // RUN: clang-linker-wrapper %t_native_cpu.o -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null --dry-run 2>&1 | FileCheck -check-prefix=CHK-SYCL-POST-LINK-SETTINGS-NATIVE-CPU %s
-// CHK-SYCL-POST-LINK-SETTINGS-NATIVE-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+// CHK-SYCL-POST-LINK-SETTINGS-NATIVE-CPU: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: emulation, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: true, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, UndefinedSymbols: warn, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: false, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
 
 // RUN: clang-linker-wrapper -no-use-sycl-post-link-tool -sycl-module-split-mode=auto --linker-path=/usr/bin/ld -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SPEC-CONST-MODE-NATIVE %s
-// CHK-SPEC-CONST-MODE-NATIVE: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: native, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, SuppressUndefinedFuncWarnings: false, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.SuppressUndefinedFuncWarnings: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
+// CHK-SPEC-CONST-MODE-NATIVE: sycl-post-link-library:{{.*}} SplitMode: auto, SpecializationConstantMode: native, GenerateModuleWithDefaultSpecConstValues: false, EmitOnlyKernelsAsEntryPoints: true, EmitParamInfo: true, EmitProgramMetadata: false, EmitKernelNames: false, EmitExportedSymbols: true, EmitImportedSymbols: true, UndefinedSymbols: warn, esimd.split_mode: auto, esimd.EmitOnlyKernelsAsEntryPoints: false, esimd.AllowDeviceImageDependencies: false, esimd.LowerESIMD: true, esimd.SplitESIMD: true, esimd.OptLevel: 0, esimd.ForceDisableESIMDOpt: false
 
 /// check for PIC for device wrap compilation when using -shared
 // RUN: clang-linker-wrapper --linker-path=/usr/bin/ld -shared -o /dev/null %t.o --dry-run 2>&1 | FileCheck -check-prefix=CHK-SHARED %s

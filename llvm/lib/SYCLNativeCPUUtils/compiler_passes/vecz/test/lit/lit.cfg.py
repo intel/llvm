@@ -35,3 +35,5 @@ config.test_source_root = os.path.dirname(__file__)
 llvm_config.with_environment(
     "PATH", os.path.abspath(config.llvm_tools_dir), append_path=True
 )
+
+llvm_config.feature_config([("--assertion-mode", {"ON": "asserts"})])

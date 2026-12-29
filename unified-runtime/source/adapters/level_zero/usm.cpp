@@ -957,8 +957,7 @@ umf_result_t L0MemoryProvider::get_cache_line_size(size_t *size) {
   UR_ASSERT(size, UMF_RESULT_ERROR_INVALID_ARGUMENT);
 
   *size = 128;
-  if (Device->Platform->zeDriverExtensionMap.count(
-          ZE_CACHELINE_SIZE_EXT_NAME)) {
+  if (Device->Platform->supportsExtension(ZE_CACHELINE_SIZE_EXT_NAME)) {
     const auto CacheLineSize =
         Device->ZeDeviceCacheLinePropertiesExt->cacheLineSize;
     if (CacheLineSize > 0) {
@@ -1500,11 +1499,8 @@ ur_result_t ZeMemFreeHelper(ur_context_handle_t Context, void *Ptr) {
 }
 
 static bool ShouldUseUSMAllocator() {
-  // Enable allocator by default if it's not explicitly disabled
-  const char *UrRet = std::getenv("UR_L0_DISABLE_USM_ALLOCATOR");
-  const char *PiRet = std::getenv("SYCL_PI_LEVEL_ZERO_DISABLE_USM_ALLOCATOR");
-  const char *Res = UrRet ? UrRet : (PiRet ? PiRet : nullptr);
-  return Res == nullptr;
+  return !getenv_tobool("UR_L0_DISABLE_USM_ALLOCATOR") &&
+         !getenv_tobool("SYCL_PI_LEVEL_ZERO_DISABLE_USM_ALLOCATOR");
 }
 
 const bool UseUSMAllocator = ShouldUseUSMAllocator();

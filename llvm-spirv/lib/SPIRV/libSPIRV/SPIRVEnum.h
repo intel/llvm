@@ -81,6 +81,7 @@ enum SPIRVExtInstSetKind {
   SPIRVEIS_NonSemantic_Shader_DebugInfo_100,
   SPIRVEIS_NonSemantic_Shader_DebugInfo_200,
   SPIRVEIS_NonSemantic_AuxData,
+  SPIRVEIS_NonSemantic_IGCA,
   // Sentinel kind for any "NonSemantic.*" extended instruction set the
   // translator does not recognize.
   SPIRVEIS_NonSemantic_Unknown,
@@ -140,6 +141,7 @@ template <> inline void SPIRVMap<SPIRVExtInstSetKind, std::string>::init() {
   add(SPIRVEIS_NonSemantic_Shader_DebugInfo_200,
       "NonSemantic.Shader.DebugInfo.200");
   add(SPIRVEIS_NonSemantic_AuxData, "NonSemantic.AuxData");
+  add(SPIRVEIS_NonSemantic_IGCA, "NonSemantic.IGCA");
 }
 typedef SPIRVMap<SPIRVExtInstSetKind, std::string> SPIRVBuiltinSetNameMap;
 

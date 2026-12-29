@@ -574,11 +574,15 @@ bool Sema::checkInstantiatedThreadSafetyAttrs(const Decl *D, const Attr *A) {
   return checkThreadSafetyValueDeclIsFunPtr(*this, VD, *A);
 }
 
+template <typename AttrType> static bool isAttrWithoutArgsImpl(const Attr *A) {
+  const auto *TA = dyn_cast<AttrType>(A);
+  return TA && TA->args_size() == 0;
+}
+
+// Note: avoid folding over a lambda that names the pack; GCC 7 rejects it
+// ("parameter packs not expanded with '...'").
 template <typename... AttrTypes> static bool isAttrWithoutArgs(const Attr *A) {
-  return (... || [A] {
-    const auto *TA = dyn_cast<AttrTypes>(A);
-    return TA && TA->args_size() == 0;
-  }());
+  return (... || isAttrWithoutArgsImpl<AttrTypes>(A));
 }
 
 void Sema::CheckFieldCapabilityAttrs(const RecordDecl *Record) {
@@ -9068,7 +9072,7 @@ void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
     NewD->addAttr(
         AliasAttr::CreateImplicit(Context, NDId->getName(), W.getLocation()));
     NewD->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
-    WeakTopLevelDecl.push_back(NewD);
+    addSynthesizedTopLevelDecl(NewD);
     // FIXME: "hideous" code from Sema::LazilyCreateBuiltin
     // to insert Decl at TU scope, sorry.
     DeclContext *SavedContext = CurContext;

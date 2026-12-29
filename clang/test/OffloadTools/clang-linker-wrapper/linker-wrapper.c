@@ -149,6 +149,18 @@ __attribute__((visibility("protected"), used)) int x;
 // RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --save-temps --wrapper-verbose --linker-path=/usr/bin/ld %t.sycl-mix.o \
 // RUN:   -o a.out 2>&1 | FileCheck %s --check-prefix=SYCL-REPLAY
+// RUN: llvm-offload-binary -o %t.sycl-noembed.out \
+// RUN:   --image=file=%t.spirv.bc,kind=sycl,triple=spirv64-unknown-unknown,arch=igca_30r,code=xe-mtl-u,embed-virtual-arch=0
+// RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.sycl-noembed.o -fembed-offload-object=%t.sycl-noembed.out
+// Two images that both ask to drop the virtual architecture code, plus a
+// generic archive member that is ignored.
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t.sycl-noembed.o %t.sycl-noembed.o \
+// RUN:   %t.sycl-generic.a -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SYCL-NO-EMBED
+// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld %t.sycl-noembed.o %t.sycl-u.o -o a.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=SYCL-SOME-NO-EMBED
 // RUN: llvm-offload-binary -o %t.openmp-code.out \
 // RUN:   --image=file=%t.elf.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_70,code=a \
 // RUN:   --image=file=%t.elf.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_70,code=b
@@ -198,6 +210,14 @@ __attribute__((visibility("protected"), used)) int x;
 // the same "arch" but different "code" are linked separately, without --code.
 // OPENMP-CODE-COUNT-2: clang{{.*}} --target=nvptx64-nvidia-cuda -march=sm_70 {{[^ ]*}}.o{{$}}
 // OPENMP-CODE-NOT:     --target=nvptx64-nvidia-cuda
+
+// The virtual architecture code is dropped only if all non-generic device
+// images ask for it. A generic archive member is ignored. Here the SYCL device
+// link runs inside clang-linker-wrapper, so only the warning shows the choice.
+// SYCL-NO-EMBED-NOT: warning:
+// SYCL-NO-EMBED: llvm-link{{.*}} {{[^ ]*}}.bc {{[^ ]*}}.bc -o
+// SYCL-SOME-NO-EMBED: warning: not all device images for 'igca_30r' with code 'xe-mtl-u' were compiled with --no-offload-embed-virtual-arch; keeping the virtual architecture code
+// SYCL-SOME-NO-EMBED: llvm-link{{.*}} {{[^ ]*}}.bc {{[^ ]*}}.bc -o
 
 // The replayed extraction of an image without "code" does not also match one
 // with "code" for the same "arch".

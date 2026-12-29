@@ -13,12 +13,6 @@
 #include <sycl/exception.hpp>
 #include <sycl/vector.hpp>
 
-#if defined(_WIN32) || defined(_WIN64)
-#define ATTRIBUTE_EXT_VEC_TYPE(N) __declspec(ext_vector_type(N))
-#else
-#define ATTRIBUTE_EXT_VEC_TYPE(N) __attribute__((ext_vector_type(N)))
-#endif
-
 namespace sycl {
 inline namespace _V1 {
 namespace ext {
@@ -42,6 +36,7 @@ inline __SYCL_ALWAYS_INLINE std::enable_if_t<
 ldg(const T *ptr) {
 #if defined(__SYCL_DEVICE_ONLY__)
 #if defined(__NVPTX__)
+#define ATTRIBUTE_EXT_VEC_TYPE(N) __attribute__((ext_vector_type(N)))
   if constexpr (std::is_same_v<T, char>) {
     return __nvvm_ldg_c(ptr);
   } else if constexpr (std::is_same_v<T, signed char>) {
@@ -446,6 +441,7 @@ ldg(const T *ptr) {
     ret.w() = rv2[1];
     return ret;
   }
+#undef ATTRIBUTE_EXT_VEC_TYPE
 #else
   return *ptr;
 #endif
@@ -454,8 +450,6 @@ ldg(const T *ptr) {
                   "ldg is not supported on host.");
 #endif
 }
-
-#undef ATTRIBUTE_EXT_VEC_TYPE
 
 } // namespace cuda
 } // namespace experimental

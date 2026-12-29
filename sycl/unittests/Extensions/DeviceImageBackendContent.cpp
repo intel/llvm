@@ -70,16 +70,14 @@ sycl::unittest::MockPropertySet makeAspectRequirement(sycl::aspect Aspect) {
 }
 
 sycl::unittest::MockDeviceImage Imgs[] = {
-    makeImage(SYCL_DEVICE_BINARY_TYPE_SPIRV,
-              __SYCL_DEVICE_BINARY_TARGET_SPIRV64, "BackendContentJITKernel",
-              StoredSPIRV),
+    makeImage(SYCL_DEVICE_BINARY_TYPE_SPIRV, __SYCL_DEVICE_BINARY_TARGET_SPIR64,
+              "BackendContentJITKernel", StoredSPIRV),
     makeImage(SYCL_DEVICE_BINARY_TYPE_NATIVE,
-              __SYCL_DEVICE_BINARY_TARGET_SPIRV64, "BackendContentNativeKernel",
+              __SYCL_DEVICE_BINARY_TARGET_SPIR64, "BackendContentNativeKernel",
               StoredNative),
     makeImage(SYCL_DEVICE_BINARY_TYPE_NONE, __SYCL_DEVICE_BINARY_TARGET_NVPTX64,
               "BackendContentCudaKernel", StoredPTX),
-    makeImage(SYCL_DEVICE_BINARY_TYPE_SPIRV,
-              __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+    makeImage(SYCL_DEVICE_BINARY_TYPE_SPIRV, __SYCL_DEVICE_BINARY_TARGET_SPIR64,
               "BackendContentGpuOnlyKernel", StoredSPIRV,
               makeAspectRequirement(sycl::aspect::gpu))};
 sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};

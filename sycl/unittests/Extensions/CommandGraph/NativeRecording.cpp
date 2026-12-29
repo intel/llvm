@@ -13,6 +13,10 @@
 #include <sycl/ext/oneapi/experimental/reusable_events.hpp>
 
 using NativeRecordingMock::expectFailure;
+using NativeRecordingMock::External;
+using NativeRecordingMock::getUrBarrierGraphExternalFlags;
+using NativeRecordingMock::getUrBarrierOutputEvents;
+using NativeRecordingMock::getUrEventCreateFlags;
 using NativeRecordingMock::getUrWaitLists;
 using NativeRecordingMock::state;
 using NativeRecordingMock::traceCount;
@@ -339,6 +343,112 @@ TEST_F(NativeRecordingTest, ExternalWaitDepReachesUr) {
   Graph.end_recording(Queue);
   EXPECT_EQ(getUrWaitLists("urEnqueueKernelLaunchWithArgsExp"),
             (UrWaitLists{{}, {getSyclObjImpl(BeforeRecording)->getHandle()}}));
+}
+
+TEST_F(NativeRecordingTest, EmptyExternalWaitDoesNotEnqueueBarrier) {
+  auto Graph = makeGraph();
+
+  Graph.begin_recording(Queue);
+  experimental::enqueue_wait_events(Queue, {}, External);
+  Graph.end_recording(Queue);
+
+  EXPECT_EQ(traceCount("urEnqueueEventsWaitWithBarrierExt"), 0u);
+}
+
+TEST_F(NativeRecordingTest, ExternalWaitMaterializesHandle) {
+  auto Graph = makeGraph();
+  auto Event = experimental::make_event(Queue.get_context());
+  auto EventImpl = getSyclObjImpl(Event);
+  ASSERT_EQ(EventImpl->getHandle(), nullptr);
+
+  Graph.begin_recording(Queue);
+  experimental::enqueue_wait_event(Queue, Event, External);
+  Graph.end_recording(Queue);
+
+  ASSERT_NE(EventImpl->getHandle(), nullptr);
+  EXPECT_FALSE(EventImpl->isInterop());
+  EXPECT_EQ(getUrEventCreateFlags(EventImpl->getHandle()),
+            UR_EXP_EVENT_FLAG_UNPOOLED);
+  EXPECT_EQ(getUrWaitLists("urEnqueueEventsWaitWithBarrierExt"),
+            (UrWaitLists{{EventImpl->getHandle()}}));
+}
+
+TEST_F(NativeRecordingTest, ExternalWaitHandleReusedAfterRecording) {
+  auto Graph = makeGraph();
+  auto Event = experimental::make_event(Queue.get_context());
+  auto EventImpl = getSyclObjImpl(Event);
+
+  Graph.begin_recording(Queue);
+  experimental::enqueue_wait_event(Queue, Event, External);
+  Graph.end_recording(Queue);
+  auto Handle = EventImpl->getHandle();
+
+  experimental::enqueue_signal_event(Queue, Event);
+
+  EXPECT_EQ(EventImpl->getHandle(), Handle);
+  EXPECT_EQ(getUrBarrierOutputEvents().back(), Handle);
+}
+
+TEST_F(NativeRecordingTest, ExternalWaitReusesExistingHandle) {
+  auto Graph = makeGraph();
+  auto Event = experimental::make_event(Queue.get_context());
+  experimental::enqueue_signal_event(Queue, Event);
+  auto Handle = getSyclObjImpl(Event)->getHandle();
+  ASSERT_NE(Handle, nullptr);
+  ASSERT_EQ(getUrEventCreateFlags(Handle), 0u);
+
+  Graph.begin_recording(Queue);
+  experimental::enqueue_wait_event(Queue, Event, External);
+  Graph.end_recording(Queue);
+
+  EXPECT_EQ(getSyclObjImpl(Event)->getHandle(), Handle);
+  EXPECT_EQ(getUrWaitLists("urEnqueueEventsWaitWithBarrierExt").back(),
+            (std::vector<ur_event_handle_t>{Handle}));
+}
+
+TEST_F(NativeRecordingTest, ExternalWaitOnMultipleEvents) {
+  auto Graph = makeGraph();
+  auto Signaled = experimental::make_event(Queue.get_context());
+  experimental::enqueue_signal_event(Queue, Signaled);
+  auto SignaledHandle = getSyclObjImpl(Signaled)->getHandle();
+  auto Fresh = experimental::make_event(Queue.get_context());
+
+  Graph.begin_recording(Queue);
+  experimental::enqueue_wait_events(Queue, {Fresh, Signaled}, External);
+  Graph.end_recording(Queue);
+
+  auto FreshHandle = getSyclObjImpl(Fresh)->getHandle();
+  ASSERT_NE(FreshHandle, nullptr);
+  EXPECT_NE(FreshHandle, SignaledHandle);
+  EXPECT_EQ(getUrEventCreateFlags(FreshHandle), UR_EXP_EVENT_FLAG_UNPOOLED);
+  EXPECT_EQ(getSyclObjImpl(Signaled)->getHandle(), SignaledHandle);
+  EXPECT_EQ(getUrEventCreateFlags(SignaledHandle), 0u);
+
+  EXPECT_EQ(getUrWaitLists("urEnqueueEventsWaitWithBarrierExt").back(),
+            (std::vector<ur_event_handle_t>{FreshHandle, SignaledHandle}));
+  EXPECT_EQ(getUrBarrierOutputEvents().back(), std::nullopt);
+  EXPECT_EQ(getUrBarrierGraphExternalFlags(), (std::vector<bool>{false, true}));
+}
+
+TEST_F(NativeRecordingTest, GraphKeepsExternalEventsAlive) {
+  std::weak_ptr<sycl::detail::event_impl> WaitEventImpl;
+  std::optional<ModifiableGraph> Graph{makeGraph()};
+
+  {
+    auto WaitEvent = experimental::make_event(Queue.get_context());
+    WaitEventImpl = getSyclObjImpl(WaitEvent);
+
+    Graph->begin_recording(Queue);
+    experimental::enqueue_wait_event(Queue, WaitEvent, External);
+    Graph->end_recording(Queue);
+  }
+  std::optional<ExecutableGraph> ExecGraph{Graph->finalize()};
+
+  Graph.reset();
+  EXPECT_FALSE(WaitEventImpl.expired());
+
+  ExecGraph.reset();
+  EXPECT_TRUE(WaitEventImpl.expired());
 }
 
 TEST_F(NativeRecordingTest, UnrecordedEventDepStillDropped) {

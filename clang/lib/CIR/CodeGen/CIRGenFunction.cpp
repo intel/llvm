@@ -103,6 +103,7 @@ cir::TypeEvaluationKind CIRGenFunction::getEvaluationKind(QualType type) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::FunctionProto:
     case Type::FunctionNoProto:
     case Type::Enum:
@@ -382,7 +383,9 @@ cir::ReturnOp CIRGenFunction::LexicalScope::emitReturn(mlir::Location loc) {
   assert(fn && "emitReturn from non-function");
 
   if (!fn.getFunctionType().hasVoidReturn()) {
-    // Load the value from the return slot and return it via `cir.return`.
+    // Load the value from the return slot and return it. Like classic
+    // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
+    // returns the stored value directly and drops the slot.
     auto value = cir::LoadOp::create(
         builder, loc, fn.getFunctionType().getReturnType(), *cgf.fnRetAlloca);
     return cir::ReturnOp::create(builder, loc,
@@ -544,8 +547,11 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     // Location of the store to the param storage tracked as beginning of
     // the function body.
     mlir::Location fnBodyBegin = getLoc(bodyBeginLoc);
-    builder.CIRBaseBuilderTy::createStore(fnBodyBegin, paramVal,
-                                          addr.getPointer());
+    cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
+        fnBodyBegin, paramVal, addr.getPointer());
+    if (hasScalarEvaluationKind(paramVar->getType()))
+      decorateOperationWithTBAA(store,
+                                cgm.getTBAAAccessInfo(paramVar->getType()));
 
     if (paramVar->hasAttr<AnnotateAttr>())
       emitVarAnnotations(paramVar, addr.getPointer());
@@ -1100,7 +1106,6 @@ LValue CIRGenFunction::makeNaturalAlignPointeeAddrLValue(mlir::Value val,
   // FIXME(cir): is it safe to assume Op->getResult(0) is valid? Perhaps
   // assert on the result type first.
   LValueBaseInfo baseInfo;
-  assert(!cir::MissingFeatures::opTBAA());
   CharUnits align = cgm.getNaturalTypeAlignment(ty, &baseInfo);
   return makeAddrLValue(Address(val, align), ty, baseInfo);
 }
@@ -1110,7 +1115,6 @@ LValue CIRGenFunction::makeNaturalAlignAddrLValue(mlir::Value val,
   LValueBaseInfo baseInfo;
   CharUnits alignment = cgm.getNaturalTypeAlignment(ty, &baseInfo);
   Address addr(val, convertTypeForMem(ty), alignment);
-  assert(!cir::MissingFeatures::opTBAA());
   return makeAddrLValue(addr, ty, baseInfo);
 }
 
@@ -1341,7 +1345,7 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
       mlir::Value v = addr.getPointer();
       scope.exit({&v});
       return LValue::makeAddr(addr.withPointer(v), lv.getType(),
-                              lv.getBaseInfo());
+                              lv.getBaseInfo(), lv.getTBAAInfo());
     }
     // FIXME: Is it possible to create an ExprWithCleanups that produces a
     // bitfield lvalue or some other non-simple lvalue?
@@ -1367,9 +1371,11 @@ LValue CIRGenFunction::emitLValue(const Expr *e) {
     getCIRGenModule().errorNYI(e->getSourceRange(),
                                "emitLValue: ObjCIvarRefExpr");
     return LValue();
-  case Expr::StmtExprClass:
-    getCIRGenModule().errorNYI(e->getSourceRange(), "emitLValue: StmtExpr");
-    return LValue();
+  case Expr::StmtExprClass: {
+    RValue rv = emitAnyExprToTemp(e);
+    return makeAddrLValue(rv.getAggregateAddress(), e->getType(),
+                          AlignmentSource::Decl);
+  }
   case Expr::UnaryOperatorClass:
     return emitUnaryOpLValue(cast<UnaryOperator>(e));
   case Expr::ArraySubscriptExprClass:
@@ -1780,6 +1786,7 @@ void CIRGenFunction::emitVariablyModifiedType(QualType type) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::Record:
     case Type::Enum:
     case Type::Using:

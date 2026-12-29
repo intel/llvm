@@ -139,3 +139,9 @@ extern __DPCPP_SYCL_EXTERNAL_LIBC float _hypotf(float x, float y);
 }
 #endif
 #endif // __SYCL_DEVICE_ONLY__
+
+// NVPTX and AMDGCN don't link libsycl-cmath, so C99 complex functions must be
+// provided by the headers.
+#if defined(__NVPTX__) || defined(__AMDGCN__)
+#include "__sycl_complex_impl.hpp"
+#endif

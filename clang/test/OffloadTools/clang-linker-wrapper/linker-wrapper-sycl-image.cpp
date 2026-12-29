@@ -15,6 +15,42 @@
 // RUN:   -sycl-post-link-options=-properties --linker-path=/usr/bin/ld \
 // RUN:   %t.o -o %t.out 2>&1 | FileCheck %s
 
+// A device image compiled for an IGCA target (arch=igca_*) gets the
+// [SYCL/igca metadata] property set with isIgcaModule=1. Other device images
+// don't.
+// RUN: llvm-offload-binary -o %t.igca.fat --image=file=%t.device.bc,kind=sycl,triple=spir64-unknown-unknown,arch=igca_20ca
+// RUN: %clang_cc1 %s -triple=x86_64-unknown-linux-gnu -emit-obj -o %t.igca.o -fembed-offload-object=%t.igca.fat
+// RUN: clang-linker-wrapper --print-wrapped-module --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc \
+// RUN:   --linker-path=/usr/bin/ld %t.igca.o -o %t.igca.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=IGCA
+// IGCA-DAG: @[[IGCA_PROP:prop[.0-9]*]] = internal unnamed_addr constant [13 x i8] c"isIgcaModule\00"
+// IGCA-DAG: @[[IGCA_PROPS:__sycl_offload_prop_sets_arr[.0-9]*]] = internal constant [1 x %_pi_device_binary_property_struct] [%_pi_device_binary_property_struct { ptr @[[IGCA_PROP]], ptr null, i32 1, i64 1 }]
+// IGCA-DAG: @[[IGCA_SET:SYCL_PropSetName[.0-9]*]] = internal unnamed_addr constant [19 x i8] c"SYCL/igca metadata\00"
+// IGCA-DAG: %_pi_device_binary_property_set_struct { ptr @[[IGCA_SET]], ptr @[[IGCA_PROPS]],
+// The --emit-fatbin-only container carries the same property set into the
+// host compilation.
+// RUN: clang-linker-wrapper --emit-fatbin-only --no-sycl-rdc \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc \
+// RUN:   --linker-path=/usr/bin/ld %t.igca.o -o %t.igca.syclfb
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host \
+// RUN:   -foffload-include-binary %t.igca.syclfb -emit-llvm %s -o - \
+// RUN:   | FileCheck %s --check-prefix=IGCA
+// So does a SYCLBIN, which stores the properties as text.
+// RUN: clang-linker-wrapper -syclbin=executable \
+// RUN:   --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc \
+// RUN:   --linker-path=/usr/bin/ld %t.igca.o -o %t.igca.syclbin
+// RUN: FileCheck %s --check-prefix=IGCA-SYCLBIN --input-file=%t.igca.syclbin
+// IGCA-SYCLBIN: [SYCL/igca metadata]
+// IGCA-SYCLBIN-NEXT: isIgcaModule=1|1
+// RUN: clang-linker-wrapper --print-wrapped-module --host-triple=x86_64-unknown-linux-gnu \
+// RUN:   --bitcode-library=spir64-unknown-unknown=%t.devicelib.bc \
+// RUN:   --linker-path=/usr/bin/ld %t.o -o %t.out 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-IGCA --implicit-check-not="SYCL/igca metadata"
+// NO-IGCA: @.sycl_offloading.descriptor
+
 // With --emit-fatbin-only, the output is an offload container holding the
 // finalized SPIR-V with its runtime metadata. The host compilation wraps it
 // into the same descriptor-based registration.

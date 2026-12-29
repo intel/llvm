@@ -50,7 +50,7 @@ makeImageWithCompileTarget(const std::string &KernelName,
   std::vector<MockOffloadEntry> Entries = makeEmptyKernels({KernelName});
 
   return MockDeviceImage{SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                          /*CompileOptions=*/"",
                          /*LinkOptions=*/"",
                          std::move(Bin),

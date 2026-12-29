@@ -16,11 +16,14 @@
 
 #include "SymPropReader.h"
 #include "clang/Basic/Version.h"
+#include "clang/Driver/OffloadBundler.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
+#include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
 #include "llvm/Frontend/Offloading/Utility.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
@@ -36,6 +39,7 @@
 #ifndef NDEBUG
 #include "llvm/IR/Verifier.h"
 #endif // NDEBUG
+#include "llvm/Object/Archive.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/SYCLLowerIR/SYCLUtils.h"
@@ -197,6 +201,12 @@ static cl::list<BinaryImageFormat>
 static cl::list<std::string> Targets("target", cl::ZeroOrMore,
                                      cl::desc("offload target triple"),
                                      cl::cat(ClangOffloadWrapperCategory));
+
+/// Sets the offload target architecture (device) for the preceding -target.
+/// This is only used for -kind=host.
+static cl::list<std::string> Archs("arch", cl::ZeroOrMore,
+                                   cl::desc("offload target architecture"),
+                                   cl::cat(ClangOffloadWrapperCategory));
 
 /// Sets compile options for device binary image.
 static cl::list<std::string>
@@ -364,6 +374,7 @@ private:
 
   /// Records all added device binary images per offload kind.
   llvm::DenseMap<OldOffloadKind, std::unique_ptr<SameKindPack>> Packs;
+  clang::OffloadBundlerConfig BundlerConfig;
   /// Records all created memory buffers for safe auto-gc
   llvm::SmallVector<std::unique_ptr<MemoryBuffer>, 4> AutoGcBufs;
 
@@ -1356,10 +1367,89 @@ public:
     }
   }
 
+  /// Define the __sycl_registerlib_<unique_identifier> functions referenced by
+  /// the host objects, unless they have no final device images and all their
+  /// SYCL device code is for targets that aren't being wrapped.
+  /// \p Tgts are the targets that the SYCL device code being wrapped was
+  /// unbundled with.
+  Error defineRegisterLibFuncs(MemoryBufferRef Buf,
+                               ArrayRef<clang::OffloadTargetInfo> Tgts) {
+    if (identify_magic(Buf.getBuffer()) == file_magic::archive) {
+      Expected<std::unique_ptr<Archive>> ArOrErr = Archive::create(Buf);
+      if (!ArOrErr)
+        return ArOrErr.takeError();
+      Error Err = Error::success();
+      for (const Archive::Child &Child : (*ArOrErr)->children(Err)) {
+        Expected<MemoryBufferRef> ChildBuf = Child.getMemoryBufferRef();
+        if (!ChildBuf)
+          return ChildBuf.takeError();
+        if (Error E = defineRegisterLibFuncs(*ChildBuf, Tgts))
+          return E;
+      }
+      return Err;
+    }
+    // Skip inputs that aren't object files. LTO doesn't need to be handled:
+    // the references are only needed for static libraries, which don't work
+    // with LTO in the old offloading model, so the host compilation skips
+    // emitting them and there is nothing to define, see
+    // https://github.com/intel/llvm/issues/24022.
+    Expected<std::unique_ptr<ObjectFile>> ObjOrErr =
+        ObjectFile::createObjectFile(Buf);
+    if (errorToBool(ObjOrErr.takeError()))
+      return Error::success();
+    auto BundlesOrErr = offloading::getSYCLBundleTargets(**ObjOrErr);
+    if (!BundlesOrErr)
+      return BundlesOrErr.takeError();
+    // Skip objects with no final device images whose SYCL device code is all
+    // for targets that aren't being wrapped. The device link for their target,
+    // such as with -fsycl-link, defines their functions, and defining them here
+    // would stop the linker from pulling them out of a static library. Final
+    // device images (_image bundles) come from the early device link of AOT
+    // targets with -fno-sycl-rdc. They are already wrapped and are linked as
+    // is, so nothing else defines their functions. Use the same check as the
+    // unbundler, e.g. device code for intel_gpu_dg2 isn't linked for
+    // intel_gpu_bmg_g21.
+    if (!BundlesOrErr->empty() &&
+        llvm::none_of(*BundlesOrErr, [&](StringRef Bundle) {
+          if (Bundle.split('-').first.ends_with("_image"))
+            return true;
+          std::string ID = ("sycl-" + Bundle).str();
+          clang::OffloadTargetInfo CodeObject(ID, BundlerConfig);
+          return llvm::any_of(Tgts, [&](const clang::OffloadTargetInfo &Tgt) {
+            return clang::isCodeObjectCompatible(CodeObject, Tgt);
+          });
+        }))
+      return Error::success();
+    auto NamesOrErr = offloading::getSYCLRegisterLibRefs(**ObjOrErr);
+    if (!NamesOrErr)
+      return NamesOrErr.takeError();
+    for (const std::string &Name : *NamesOrErr)
+      offloading::defineSYCLRegisterLibFunc(M, Name);
+    return Error::success();
+  }
+
   Expected<const Module *> wrap() {
     for (auto &X : Packs) {
       OldOffloadKind Kind = X.first;
       SameKindPack *Pack = X.second.get();
+      if (Kind == OldOffloadKind::Host) {
+        // A host file is passed once per target, but only needs to be scanned
+        // once, for all of its targets.
+        MapVector<StringRef, SmallVector<std::string, 1>> FileTgtIDs;
+        for (const auto &Img : *Pack)
+          FileTgtIDs[Img->File].push_back("sycl-" + Img->Tgt);
+        for (const auto &[File, TgtIDs] : FileTgtIDs) {
+          auto BufOrErr = MemoryBuffer::getFile(File);
+          if (!BufOrErr)
+            return createFileError(File, BufOrErr.getError());
+          SmallVector<clang::OffloadTargetInfo, 1> Tgts;
+          for (const std::string &TgtID : TgtIDs)
+            Tgts.emplace_back(TgtID, BundlerConfig);
+          if (Error E = defineRegisterLibFuncs(**BufOrErr, Tgts))
+            return std::move(E);
+        }
+        continue;
+      }
       Expected<GlobalVariable *> DescOrErr = createBinDesc(Kind, *Pack);
       if (!DescOrErr)
         return DescOrErr.takeError();
@@ -1653,7 +1743,12 @@ public:
   ListArgsSequencer(size_t Sz, Tys &... Args)
       : Prevs(Args.end()...), Iters(Args.begin()...) {
     // make OptListIDs big enough to hold IDs of all options coming from the
-    // command line and initialize all IDs to default class -1
+    // command line and initialize all IDs to default class -1. With response
+    // files, the positions are in the expanded command line, so they can be
+    // past Sz.
+    ((Sz = std::max<size_t>(
+          Sz, Args.empty() ? 0 : Args.getPosition(Args.size() - 1) + 1)),
+     ...);
     OptListIDs.reset(new std::vector<int>(Sz, -1));
     // map command line positions where sequenced options occur to appropriate
     // class IDs
@@ -1821,6 +1916,7 @@ int main(int argc, const char **argv) {
   BinaryWrapper Wr(Target, argv[0], SymPropBCFiles);
   OldOffloadKind Knd = OldOffloadKind::Unknown;
   llvm::StringRef Tgt = "";
+  llvm::StringRef Arch = "";
   BinaryImageFormat Fmt = BinaryImageFormat::none;
   llvm::StringRef CompileOpts = "";
   llvm::StringRef LinkOpts = "";
@@ -1831,9 +1927,9 @@ int main(int argc, const char **argv) {
   ListArgsSequencer<decltype(Inputs), decltype(Kinds), decltype(Formats),
                     decltype(Targets), decltype(CompileOptions),
                     decltype(LinkOptions), decltype(Entries),
-                    decltype(Properties)>
+                    decltype(Properties), decltype(Archs)>
       ArgSeq((size_t)argc, Inputs, Kinds, Formats, Targets, CompileOptions,
-             LinkOptions, Entries, Properties);
+             LinkOptions, Entries, Properties, Archs);
   int ID = -1;
 
   do {
@@ -1849,7 +1945,7 @@ int main(int argc, const char **argv) {
         return 1;
       }
       if (CurInputGroup.size() != 0) {
-        if (BatchMode) {
+        if (BatchMode && Knd != OldOffloadKind::Host) {
           // transform the batch job (a table of filenames) into a series of
           // 'Wr.addImage' operations for each record in the table
           assert(CurInputGroup.size() == 1 && "1 input in batch mode expected");
@@ -1875,8 +1971,12 @@ int main(int argc, const char **argv) {
             return 1;
           }
           StringRef File = CurInputGroup[0];
-          Wr.addImage(Knd, File, Tgt, Fmt, CompileOpts, LinkOpts, EntriesFile,
-                      PropsFile);
+          // Host objects name their bundled device code <triple>[-<arch>].
+          std::string ImgTgt = Tgt.str();
+          if (Knd == OldOffloadKind::Host && !Arch.empty())
+            ImgTgt += ("-" + Arch).str();
+          Wr.addImage(Knd, File, ImgTgt, Fmt, CompileOpts, LinkOpts,
+                      EntriesFile, PropsFile);
         }
         CurInputGroup.clear();
       }
@@ -1895,6 +1995,7 @@ int main(int argc, const char **argv) {
       break;
     case 3: // Targets
       Tgt = *(ArgSeq.template get<3>());
+      Arch = "";
       break;
     case 4: // CompileOptions
       CompileOpts = *(ArgSeq.template get<4>());
@@ -1907,6 +2008,9 @@ int main(int argc, const char **argv) {
       break;
     case 7: // Properties
       PropsFile = *(ArgSeq.template get<7>());
+      break;
+    case 8: // Archs
+      Arch = *(ArgSeq.template get<8>());
       break;
     default:
       llvm_unreachable("bad option class ID");

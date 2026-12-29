@@ -79,10 +79,10 @@ static sycl::unittest::MockDeviceImage generateDefaultImage() {
   std::vector<MockOffloadEntry> Entries =
       makeEmptyKernels({"BuildOptsTestKernel"});
 
-  MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_SPIRV,       // Format
-                      __SYCL_DEVICE_BINARY_TARGET_SPIRV64, // DeviceTargetSpec
-                      "-compile-img",                      // Compile options
-                      "-link-img",                         // Link options
+  MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_SPIRV,      // Format
+                      __SYCL_DEVICE_BINARY_TARGET_SPIR64, // DeviceTargetSpec
+                      "-compile-img",                     // Compile options
+                      "-link-img",                        // Link options
                       std::move(Bin),
                       std::move(Entries),
                       std::move(PropSet)};

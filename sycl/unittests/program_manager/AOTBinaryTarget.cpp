@@ -82,17 +82,17 @@ TEST(AOTBinaryTarget, IsAOTBinaryTarget) {
 
   // The two native-AOT targets.
   EXPECT_TRUE(detail::ProgramManager::isAOTBinaryTarget(
-      __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN));
+      __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN));
   EXPECT_TRUE(detail::ProgramManager::isAOTBinaryTarget(
-      __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64));
+      __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64));
 
   // JIT SPIR-V and every non-native-AOT target must be excluded, otherwise the
   // kernel_bundle partition would route SPIR-V through the AOT dynamic-link
   // path and break urProgramLinkExp.
   EXPECT_FALSE(detail::ProgramManager::isAOTBinaryTarget(
-      __SYCL_DEVICE_BINARY_TARGET_SPIRV64));
+      __SYCL_DEVICE_BINARY_TARGET_SPIR64));
   EXPECT_FALSE(detail::ProgramManager::isAOTBinaryTarget(
-      __SYCL_DEVICE_BINARY_TARGET_SPIRV32));
+      __SYCL_DEVICE_BINARY_TARGET_SPIR32));
   EXPECT_FALSE(detail::ProgramManager::isAOTBinaryTarget(
       __SYCL_DEVICE_BINARY_TARGET_NVPTX64));
   EXPECT_FALSE(detail::ProgramManager::isAOTBinaryTarget(
@@ -105,7 +105,7 @@ TEST(AOTBinaryTarget, IsAOTBinaryTarget) {
 
 TEST(AOTBinaryTarget, GetBinImageStateNonAOT) {
   // A JIT SPIR-V image is always in the input state regardless of symbols.
-  ImageHolder JIT{__SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+  ImageHolder JIT{__SYCL_DEVICE_BINARY_TARGET_SPIR64,
                   SYCL_DEVICE_BINARY_TYPE_SPIRV, /*ImportedSymbols=*/{"Dep"}};
   EXPECT_EQ(detail::ProgramManager::getBinImageState(&JIT.image()),
             bundle_state::input);
@@ -113,7 +113,7 @@ TEST(AOTBinaryTarget, GetBinImageStateNonAOT) {
 
 TEST(AOTBinaryTarget, GetBinImageStateAOTNoImports) {
   // A native-AOT image with no imported symbols is already executable.
-  ImageHolder AOT{__SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+  ImageHolder AOT{__SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                   SYCL_DEVICE_BINARY_TYPE_NATIVE, /*ImportedSymbols=*/{}};
   EXPECT_EQ(detail::ProgramManager::getBinImageState(&AOT.image()),
             bundle_state::executable);
@@ -123,7 +123,7 @@ TEST(AOTBinaryTarget, GetBinImageStateAOTWithImports) {
   // A native-AOT image carrying imported symbols still needs a link, so it is
   // classified as object. This is the exact case the SYCLBIN selector fix
   // relies on: an AOT-only object SYCLBIN loaded as bundle_state::object.
-  ImageHolder AOT{__SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+  ImageHolder AOT{__SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
                   SYCL_DEVICE_BINARY_TYPE_NATIVE, /*ImportedSymbols=*/{"Dep"}};
   EXPECT_EQ(detail::ProgramManager::getBinImageState(&AOT.image()),
             bundle_state::object);

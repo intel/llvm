@@ -928,3 +928,41 @@ TEST_F(CommandGraphTest, AsyncAllocKindExceptionCheck) {
   addAsyncAlloc<OperationPath::Explicit, usm::alloc::shared>(Graph, Queue, 1024,
                                                              Ptr4);
 }
+
+// SYCL 2020 only supports uniform work-groups, so adding a kernel node with an
+// nd_range whose global size is not evenly divisible by its local size must
+// throw errc::nd_range, both when recording a queue and with the explicit API.
+TEST_F(CommandGraphTest, NonUniformWorkGroupsException) {
+  auto CheckNDRangeError = [](auto &&Fn) {
+    try {
+      Fn();
+      FAIL() << "Expected errc::nd_range exception";
+    } catch (const sycl::exception &e) {
+      ASSERT_EQ(e.code(), make_error_code(sycl::errc::nd_range));
+    }
+  };
+
+  // Record & Replay
+  Graph.begin_recording(Queue);
+  ASSERT_NO_FATAL_FAILURE(CheckNDRangeError([&] {
+    Queue.submit([&](handler &CGH) {
+      CGH.parallel_for<TestKernel>(nd_range<1>{33, 8}, [](nd_item<1>) {});
+    });
+  }));
+  ASSERT_NO_FATAL_FAILURE(CheckNDRangeError([&] {
+    Queue.parallel_for<TestKernel>(nd_range<2>{{16, 17}, {4, 4}},
+                                   [](nd_item<2>) {});
+  }));
+  Graph.end_recording(Queue);
+
+  // Explicit API
+  ASSERT_NO_FATAL_FAILURE(CheckNDRangeError([&] {
+    Graph.add([&](handler &CGH) {
+      CGH.parallel_for<TestKernel>(nd_range<3>{{1, 1, 1}, {1, 1, 16}},
+                                   [](nd_item<3>) {});
+    });
+  }));
+
+  // No node must have been added to the graph.
+  ASSERT_EQ(Graph.get_nodes().size(), 0u);
+}

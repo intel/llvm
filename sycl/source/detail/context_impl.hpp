@@ -270,6 +270,7 @@ public:
   void deregisterNativeGraph(ur_exp_graph_handle_t UrGraphHandle);
 
   bool supportsReusableEvents();
+  bool supportsGraphExternalEvents();
   bool supportsEventProfiling();
   bool supportsIPCEvents();
 
@@ -309,6 +310,8 @@ private:
   mutable PropertySupport MSupportBufferLocationByDevices;
   std::optional<bool> MReusableEventsSupport;
   std::mutex MReusableEventsSupportMutex;
+  std::optional<bool> MGraphExternalEventsSupport;
+  std::mutex MGraphExternalEventsSupportMutex;
   std::optional<bool> MEventProfilingSupport;
   std::mutex MEventProfilingSupportMutex;
   std::optional<bool> MIPCEventSupport;

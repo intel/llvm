@@ -14,6 +14,7 @@
 #include <sycl/bit_cast.hpp>
 #include <sycl/detail/common.hpp>
 #include <sycl/detail/fwd/accessor.hpp>
+#include <sycl/detail/fwd/bfloat16.hpp>
 #include <sycl/detail/fwd/half.hpp>
 #include <sycl/detail/fwd/multi_ptr.hpp>
 #include <sycl/detail/generic_type_traits.hpp>
@@ -25,9 +26,6 @@ namespace sycl {
 enum class rounding_mode { automatic = 0, rte = 1, rtz = 2, rtp = 3, rtn = 4 };
 
 inline namespace _V1 {
-namespace ext::oneapi {
-class bfloat16;
-}
 
 struct elem {
   static constexpr int x = 0;

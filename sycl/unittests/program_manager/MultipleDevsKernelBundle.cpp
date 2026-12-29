@@ -68,10 +68,10 @@ static sycl::unittest::MockDeviceImage Imgs[3] = {
         {"MultipleDevsKernelBundleTestKernel"}),
     generateImage({"MultipleDevsCacheTestKernel"},
                   SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     generateImage({"MultipleDevsCacheTestKernel"},
                   SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                  __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64)};
+                  __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64)};
 static sycl::unittest::MockDeviceImageArray<3> ImgArray{Imgs};
 
 struct MockDeviceData {

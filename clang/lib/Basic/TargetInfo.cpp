@@ -16,6 +16,7 @@
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/Basic/LangOptions.h"
+#include "clang/Basic/OffloadArch.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
@@ -583,6 +584,14 @@ void TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
   // Check if it's CUDA device compilation; ensure layout consistency with host.
   if (Opts.CUDA && Opts.CUDAIsDevice && Aux && !HasMicrosoftRecordLayout)
     HasMicrosoftRecordLayout = Aux->getCXXABI().isMicrosoft();
+
+  // In CUDA and HIP, the host registers kernels and device variables with
+  // their device names, so the host and the device must mangle them in the
+  // same way. Device targets can map the same language address space to
+  // different numbers, e.g. AMDGPU and SPIR-V, so both sides mangle them by
+  // name.
+  if (Opts.CUDA)
+    UseAddrSpaceMapMangling = false;
 }
 
 bool TargetInfo::initFeatureMap(
@@ -598,6 +607,10 @@ bool TargetInfo::initFeatureMap(
       setFeatureEnabled(Features, Name.substr(1), Name[0] == '+');
   }
   return true;
+}
+
+OffloadArch TargetInfo::getOffloadArch() const {
+  return OffloadArch::getUnused();
 }
 
 ParsedTargetAttr TargetInfo::parseTargetAttr(StringRef Features) const {

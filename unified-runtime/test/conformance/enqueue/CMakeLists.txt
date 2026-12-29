@@ -10,6 +10,7 @@ add_conformance_kernels_test(enqueue
     urEnqueueEventsWaitWithBarrier.cpp
     urEnqueueKernelLaunchWithArgsExp.cpp
     urEnqueueKernelLaunchAndMemcpyInOrder.cpp
+    urEnqueueKernelLaunchEventlessMemcpy.cpp
     urEnqueueMemBufferCopyRect.cpp
     urEnqueueMemBufferCopy.cpp
     urEnqueueMemBufferFill.cpp

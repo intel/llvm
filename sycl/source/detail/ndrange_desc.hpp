@@ -9,11 +9,13 @@
 #pragma once
 
 #include <sycl/detail/nd_range_view.hpp>
+#include <sycl/exception.hpp>
 #include <sycl/nd_range.hpp>
 #include <sycl/range.hpp>
 
 #include <array>
 #include <cassert>
+#include <string>
 
 namespace sycl {
 inline namespace _V1 {
@@ -148,6 +150,46 @@ private:
     init(&GlobalS, &LocalS, &Offset);
   }
 };
+
+[[noreturn]] inline void throwNonUniformWorkGroups(const NDRDescT &NDRDesc) {
+  auto ToString = [&](const std::array<size_t, 3> &Sizes) {
+    std::string Str = "{";
+    for (size_t I = 0; I < NDRDesc.Dims; ++I) {
+      if (I)
+        Str += ", ";
+      Str += std::to_string(Sizes[I]);
+    }
+    return Str + "}";
+  };
+  bool LocalExceedsGlobal = false;
+  for (size_t I = 0; I < NDRDesc.Dims; ++I)
+    LocalExceedsGlobal =
+        LocalExceedsGlobal || NDRDesc.LocalSize[I] > NDRDesc.GlobalSize[I];
+  const std::string LocalSize = ToString(NDRDesc.LocalSize);
+  const std::string GlobalSize = ToString(NDRDesc.GlobalSize);
+  std::string Message =
+      LocalExceedsGlobal
+          ? "Local work-group size " + LocalSize +
+                " is greater than global range size " + GlobalSize + ". "
+          : "Global work size " + GlobalSize +
+                " is not evenly divisible by local work-group size " +
+                LocalSize + ". ";
+  throw sycl::exception(
+      make_error_code(errc::nd_range),
+      Message.append("SYCL 2020 requires uniform work-groups: global size "
+                     "must be evenly divisible by local size in every "
+                     "dimension"));
+}
+
+/// SYCL 2020 only supports uniform work-groups. Validate the nd-range before
+/// submission, so the error does not depend on the backend rejecting the
+/// launch (some backends silently accept non-uniform work-groups).
+inline void checkUniformWorkGroups(const NDRDescT &NDRDesc) {
+  for (size_t I = 0; I < NDRDesc.Dims; ++I)
+    if (NDRDesc.LocalSize[I] != 0 &&
+        NDRDesc.GlobalSize[I] % NDRDesc.LocalSize[I] != 0)
+      throwNonUniformWorkGroups(NDRDesc);
+}
 
 } // namespace detail
 } // namespace _V1

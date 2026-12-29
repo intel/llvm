@@ -17,7 +17,7 @@
 // archive.
 // RUN: rm -f %t.a
 // RUN: llvm-ar cr %t.a %t2.o
-// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_pvc,intel_gpu_dg2,intel_gpu_bmg_g21 -Wno-sycl-target -Wno-unused-command-line-argument %t1.o %t.a -o %t.a.out
+// RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_pvc,intel_gpu_dg2,intel_gpu_bmg_g21 -Wno-sycl-target -Wno-unused-command-line-argument %t1.o %t.a -o %t.a.out 2>&1 | FileCheck %s
 // RUN: %{run} %t.a.out
 
 #include <iostream>
@@ -51,3 +51,6 @@ int main() {
 #ifdef SOURCE2
 SYCL_EXTERNAL int get_value() { return 42; }
 #endif // SOURCE2
+
+// Verify we do not warn on every compile on Windows.
+// CHECK-NOT: LNK4088

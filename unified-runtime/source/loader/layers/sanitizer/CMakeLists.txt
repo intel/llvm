@@ -91,6 +91,16 @@ if(UR_ENABLE_SYMBOLIZER)
         )
     endif()
 
+    # symbolizer.cpp includes LLVM headers, so it must match LLVM's RTTI
+    # setting. Otherwise unoptimized builds emit typeinfo for inline LLVM
+    # classes that references typeinfo missing from LLVMSupport, e.g.
+    # "undefined reference to `typeinfo for llvm::ErrorInfoBase'".
+    if(NOT UR_STANDALONE_BUILD AND NOT LLVM_ENABLE_RTTI AND NOT MSVC)
+        set_property(SOURCE
+            ${CMAKE_CURRENT_SOURCE_DIR}/sanitizer_common/linux/symbolizer.cpp
+            APPEND_STRING PROPERTY COMPILE_FLAGS " -fno-rtti ")
+    endif()
+
     # In an in-tree build, if LLVM is built with libc++, symbolizer.cpp has to
     # be built against libc++ as well and libc++ linked in.
     if(NOT UR_STANDALONE_BUILD AND LLVM_LIBCXX_USED)

@@ -1,4 +1,4 @@
-set(LLVM_LINK_COMPONENTS BitWriter BitReader Core FrontendOffloading Object Support TransformUtils TargetParser)
+set(LLVM_LINK_COMPONENTS BinaryFormat BitWriter BitReader Core FrontendOffloading Object Support TransformUtils TargetParser)
 
 add_clang_tool(clang-offload-wrapper
   ClangOffloadWrapper.cpp
@@ -10,6 +10,7 @@ add_clang_tool(clang-offload-wrapper
 
 set(CLANG_OFFLOAD_WRAPPER_LIB_DEPS
   clangBasic
+  clangDriver
   LLVMSupport
   )
 

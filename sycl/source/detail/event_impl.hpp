@@ -121,6 +121,14 @@ public:
   /// exists.
   void materializeIPCEvent();
 
+  /// Lazily creates the backend UR event first used as an external event.
+  /// Materialized external events avoid the UR event pool to prevent
+  /// lingering side effects.
+  ///
+  /// \param Queue provides the device the UR event is created on
+  /// \return the backend UR handle of the event
+  ur_event_handle_t materializeGraphExternalEvent(queue_impl &Queue);
+
   /// Returns an event UR handle and applies additional logic
   /// related to reusable events.
   ///
@@ -387,6 +395,11 @@ public:
 
   void setProfilingEnabled(bool Value) { MIsProfilingEnabled = Value; }
 
+  void setCreatedWithProfiling(bool Value) {
+    MCreatedWithProfiling = Value;
+    MIsProfilingEnabled = Value;
+  }
+
   void setLowPower(bool Value) { MLowPower = Value; }
 
   // Sets a command-buffer command when this event represents an enqueue to a
@@ -431,8 +444,10 @@ public:
     // handle was materialized by get(), or an event imported via
     // ipc::event::open) also own a UR handle without a queue/command, but they
     // are not interop events and must remain usable with enqueue_signal_event.
+    // The same holds for an event whose handle is first used as a graph
+    // external event.
     return MEvent && MQueue.expired() && !MIsEnqueued && !MCommand &&
-           !MIPCEnabled && !MOpenedFromIpc;
+           !MIPCEnabled && !MOpenedFromIpc && !MGraphExternalMaterialized;
   }
 
   // Initializes the host profiling info for the event.
@@ -458,6 +473,8 @@ protected:
   Command *MCommand = nullptr;
   std::weak_ptr<queue_impl> MQueue;
   bool MIsProfilingEnabled = false;
+  // The event was created with the enable_profiling property; never changes.
+  bool MCreatedWithProfiling = false;
   bool MLowPower = false;
 
   std::weak_ptr<queue_impl> MWorkerQueue;
@@ -491,6 +508,9 @@ protected:
   /// Exported IPC handle data for a producer IPC event.
   void *MIPCHandleData = nullptr;
   size_t MIPCHandleDataSize = 0;
+
+  /// True when a reusable event's first usage is an external event.
+  bool MGraphExternalMaterialized = false;
 
 public:
   bool isIPCEnabled() const noexcept { return MIPCEnabled; }
@@ -547,8 +567,8 @@ protected:
   // when needed.
   void initContextIfNeeded();
 
-  // Creates a backend UR event on \p Device with this event's profiling/IPC
-  // flags. The context must already be bound.
+  // Creates a backend UR event on \p Device with this event's profiling, IPC
+  // and unpooled flags. The context must already be bound.
   ur_event_handle_t createDeviceUrEvent(device_impl &Device);
   // Event class represents 3 different kinds of operations:
   // | type  | has UR event | MContext | MIsHostTask | MIsDefaultConstructed |

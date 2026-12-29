@@ -71,21 +71,21 @@ generateDefaultImage(std::initializer_list<std::string> KernelNames,
 // Image 7: exe. KernelE
 sycl::unittest::MockDeviceImage Imgs[] = {
     generateDefaultImage({"KernelA", "KernelB"}, SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     generateDefaultImage({"KernelA"}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64),
     generateDefaultImage({"KernelC"}, SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     generateDefaultImage({"KernelC"}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN),
     generateDefaultImage({"KernelD"}, SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     generateDefaultImage({"KernelE"}, SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     generateDefaultImage({"KernelE"}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64),
     generateDefaultImage({"KernelE"}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64)};
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64)};
 
 sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};
 std::vector<unsigned char> UsedImageIndices;

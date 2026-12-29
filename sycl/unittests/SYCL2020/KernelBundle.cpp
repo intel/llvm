@@ -53,15 +53,15 @@ generateDefaultImage(std::initializer_list<std::string> KernelNames,
 static sycl::unittest::MockDeviceImage Imgs[] = {
     generateDefaultImage({"KernelBundleTestKernel"},
                          SYCL_DEVICE_BINARY_TYPE_SPIRV,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64),
     generateDefaultImage({"TestKernelExeOnly"}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64),
     // A device image without entires
     generateDefaultImage({}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64_X86_64),
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64_X86_64),
     generateDefaultImage(
         {"TestKernelWithAspects"}, SYCL_DEVICE_BINARY_TYPE_NATIVE,
-        __SYCL_DEVICE_BINARY_TARGET_SPIRV64, {sycl::aspect::gpu})};
+        __SYCL_DEVICE_BINARY_TARGET_SPIR64, {sycl::aspect::gpu})};
 static sycl::unittest::MockDeviceImageArray<std::size(Imgs)> ImgArray{Imgs};
 
 static ur_result_t redefinedDeviceGetInfoCPU(void *pParams) {

@@ -1274,6 +1274,10 @@ void setUpLiveVarsAlloca(compiler::utils::BarrierWithLiveVars &barrier,
   barrier.setSize0(sizeX);
   Value *const live_var_size = B.CreateMul(sizeX, B.CreateMul(sizeY, sizeZ));
   barrier.setTotalSize(live_var_size);
+  // Work-group collectives loop over the total size even with no live vars.
+  if (!barrier.hasLiveVars()) {
+    return;
+  }
   AllocaInst *live_var_mem_space;
   auto &m = *B.GetInsertBlock()->getModule();
   auto *const size_ty = compiler::utils::getSizeType(m);
@@ -1499,7 +1503,7 @@ Function *compiler::utils::WorkItemLoopsPass::makeWrapperFunction(
                        {entryIR.CreateTrunc(numSubgroups, i32Ty)});
   }
 
-  if (barrierMain.hasLiveVars()) {
+  {
     // The size in the first dimension is divided by the vectorization factor.
     // When vector-predicated, this result is rounded up: (LIM + VF - 1) / VF.
     // This catches cases where we need two loop iterations, e.g., VF=4 and
@@ -1519,7 +1523,7 @@ Function *compiler::utils::WorkItemLoopsPass::makeWrapperFunction(
 
   // Amazingly, it's possible for the tail kernel to have live vars in its
   // barriers, even when the main kernel does not.
-  if (emitTail && barrierTail->hasLiveVars()) {
+  if (emitTail) {
     Value *size0 = peel;
     if (tailInfo->IsVectorPredicated) {
       // If the tail is predicated, it will only have a single (vectorized) item

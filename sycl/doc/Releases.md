@@ -31,12 +31,15 @@ Release branches are prefixed with `sycl-rel-`.
 This release will be made from the sycl-rel-7_3 branch approximately at the
 beginning of Q1 2027.
 
-### **[Latest]** `7.2.0` release
+### **[Latest]** `7.2.X` releases
 
 This release is made from the
 [`sycl-rel-7_2`](https://github.com/intel/llvm/tree/sycl-rel-7_2) branch and we
 have the following tags published:
-- [`v7.2.0`](https://github.com/intel/llvm/releases/tag/v7.2.0)
+- [`v7.2.1`](https://github.com/intel/llvm/releases/tag/v7.2.1) -
+  7.2.1 bugfix release
+- [`v7.2.0`](https://github.com/intel/llvm/releases/tag/v7.2.0) -
+  7.2.0 release
 
 ### `7.1.X` releases
 

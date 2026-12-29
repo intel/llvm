@@ -84,10 +84,10 @@ generateEAMTestKernelImage(std::string _cmplOptions, std::string _lnkOptions) {
   std::vector<MockOffloadEntry> Entries =
       makeEmptyKernels({sycl::detail::KernelInfo<T>::getName()});
 
-  MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_SPIRV,       // Format
-                      __SYCL_DEVICE_BINARY_TARGET_SPIRV64, // DeviceTargetSpec
-                      _cmplOptions,                        // Compile options
-                      _lnkOptions,                         // Link options
+  MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_SPIRV,      // Format
+                      __SYCL_DEVICE_BINARY_TARGET_SPIR64, // DeviceTargetSpec
+                      _cmplOptions,                       // Compile options
+                      _lnkOptions,                        // Link options
                       std::move(Bin),
                       std::move(Entries),
                       std::move(PropSet)};

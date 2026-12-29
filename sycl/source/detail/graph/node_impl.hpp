@@ -433,7 +433,9 @@ public:
                             "the node was originally created with.");
     }
 
-    NDRDesc = sycl::detail::NDRDescT{ExecutionRange};
+    sycl::detail::NDRDescT NewNDRDesc{ExecutionRange};
+    sycl::detail::checkUniformWorkGroups(NewNDRDesc);
+    NDRDesc = NewNDRDesc;
   }
 
   template <int Dimensions> void updateRange(range<Dimensions> ExecutionRange) {

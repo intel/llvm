@@ -285,7 +285,7 @@ public:
                   MockPropertySet PropertySet)
       : MockDeviceImage(
             SYCL_DEVICE_BINARY_VERSION, SYCL_DEVICE_BINARY_OFFLOAD_KIND_SYCL,
-            SYCL_DEVICE_BINARY_TYPE_SPIRV, __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+            SYCL_DEVICE_BINARY_TYPE_SPIRV, __SYCL_DEVICE_BINARY_TARGET_SPIR64,
             "", "", std::vector<unsigned char>{1, 2, 3, 4, 5},
             internal::LifetimeExtender(std::move(OffloadEntries)),
             std::move(PropertySet)) {}
@@ -563,10 +563,10 @@ generateDefaultImage(std::initializer_list<std::string> KernelNames) {
 
   std::vector<MockOffloadEntry> Entries = makeEmptyKernels(KernelNames);
 
-  MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_SPIRV,       // Format
-                      __SYCL_DEVICE_BINARY_TARGET_SPIRV64, // DeviceTargetSpec
-                      "",                                  // Compile options
-                      "",                                  // Link options
+  MockDeviceImage Img{SYCL_DEVICE_BINARY_TYPE_SPIRV,      // Format
+                      __SYCL_DEVICE_BINARY_TARGET_SPIR64, // DeviceTargetSpec
+                      "",                                 // Compile options
+                      "",                                 // Link options
                       std::move(Bin),
                       std::move(Entries),
                       std::move(PropSet)};

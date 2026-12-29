@@ -109,9 +109,7 @@ inline uptr MemToShadow_CPU(uptr addr) {
 
 inline uptr GetLocalWindowSize(
     [[maybe_unused]] __SYCL_GLOBAL__ const AsanRuntimeData *launch_info) {
-#if defined(__LIBDEVICE_PVC__)
-  return 128 * 1024;
-#elif defined(__LIBDEVICE_DG2__)
+#if defined(__LIBDEVICE_DG2__)
   return 64 * 1024;
 #else
   return launch_info->LocalWindowSize;

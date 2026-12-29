@@ -35,7 +35,7 @@ sycl::unittest::MockDeviceImage makeImage(const std::string &KernelName,
   std::vector<unsigned char> Bin{0x01, 0x02, 0x03, 0x04};
   std::vector<MockOffloadEntry> Entries = makeEmptyKernels({KernelName});
   return MockDeviceImage{Format,
-                         __SYCL_DEVICE_BINARY_TARGET_SPIRV64,
+                         __SYCL_DEVICE_BINARY_TARGET_SPIR64,
                          /*CompileOptions=*/"",
                          /*LinkOptions=*/"",
                          std::move(Bin),

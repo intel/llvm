@@ -73,10 +73,10 @@ generateImage(std::initializer_list<std::string> KernelNames,
       sycl::unittest::makeEmptyKernels(KernelNames);
 
   sycl::unittest::MockDeviceImage Img{
-      SYCL_DEVICE_BINARY_TYPE_SPIRV,       // Format
-      __SYCL_DEVICE_BINARY_TARGET_SPIRV64, // DeviceTargetSpec
-      "",                                  // Compile options
-      "",                                  // Link options
+      SYCL_DEVICE_BINARY_TYPE_SPIRV,      // Format
+      __SYCL_DEVICE_BINARY_TARGET_SPIR64, // DeviceTargetSpec
+      "",                                 // Compile options
+      "",                                 // Link options
       std::move(Bin),
       std::move(Entries),
       std::move(PropSet)};

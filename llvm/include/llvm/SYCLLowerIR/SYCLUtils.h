@@ -102,27 +102,22 @@ Value *stripCasts(Value *V);
 /// neither of:
 /// - bit cast
 /// - address space cast
-/// - GEP instruction with all zero indices
-const Value *stripCastsAndZeroGEPs(const Value *V);
-Value *stripCastsAndZeroGEPs(Value *V);
+/// - isZeroOffsetAddress
+const Value *stripCastsAndZeroOffsetAddress(const Value *V);
+Value *stripCastsAndZeroOffsetAddress(Value *V);
 
 /// Collects uses of given value "looking through" casts. I.e. if a use is a
 /// cast (chain), then uses of the result of the cast (chain) are collected.
 void collectUsesLookThroughCasts(const Value *V,
                                  SmallPtrSetImpl<const Use *> &Uses);
 
-/// Collects uses of given pointer-typed value "looking through" casts and GEPs
-/// with all zero indices - those pointer transformation instructions which
-/// don't change pointed-to value. E.g. if a use is a cast (chain), then uses of
-/// the result of the cast (chain) are collected.
-void collectUsesLookThroughCastsAndZeroGEPs(const Value *V,
-                                            SmallPtrSetImpl<const Use *> &Uses);
-
-void collectUsesLookThroughCasts(const Value *V,
-                                 SmallPtrSetImpl<const Use *> &Uses);
-
-void collectUsesLookThroughCastsAndZeroGEPs(const Value *V,
-                                            SmallPtrSetImpl<const Use *> &Uses);
+/// Collects uses of given pointer-typed value "looking through" casts and
+/// zero-offset addresses (see isZeroOffsetAddress) - those pointer
+/// transformation instructions which don't change pointed-to value. E.g. if a
+/// use is a cast (chain), then uses of the result of the cast (chain) are
+/// collected.
+void collectUsesLookThroughCastsAndZeroOffsetAddress(
+    const Value *V, SmallPtrSetImpl<const Use *> &Uses);
 
 bool collectPossibleStoredVals(
     Value *Addr, SmallPtrSetImpl<Value *> &Vals,

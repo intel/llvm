@@ -5,6 +5,7 @@ add_llvm_utility(veczc
  ${CMAKE_CURRENT_SOURCE_DIR}/source/veczc.cpp
 )
 target_compile_options(veczc PRIVATE ${VECZ_COMPILE_OPTIONS})
+target_compile_options(veczc PRIVATE -Wno-global-constructors)
 target_compile_definitions(veczc PRIVATE ${VECZ_COMPILE_DEFINITIONS})
 target_include_directories(veczc PRIVATE
  ${CMAKE_CURRENT_SOURCE_DIR}/include>

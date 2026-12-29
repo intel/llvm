@@ -322,8 +322,8 @@ sycl_device_binaries jit_compiler::createDeviceBinaries(
     switch (DevImgInfo.BinaryInfo.Format) {
     case ::jit_compiler::BinaryFormat::SPIRV:
       BinaryTarget = DevImgInfo.BinaryInfo.AddressBits == 64
-                         ? __SYCL_DEVICE_BINARY_TARGET_SPIRV64
-                         : __SYCL_DEVICE_BINARY_TARGET_SPIRV32;
+                         ? __SYCL_DEVICE_BINARY_TARGET_SPIR64
+                         : __SYCL_DEVICE_BINARY_TARGET_SPIR32;
       Format = SYCL_DEVICE_BINARY_TYPE_SPIRV;
       break;
     case ::jit_compiler::BinaryFormat::PTX:

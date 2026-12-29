@@ -155,8 +155,6 @@ NVPTXTargetInfo::NVPTXTargetInfo(const llvm::Triple &Triple,
   MaxAtomicInlineWidth = HostTarget->getMaxAtomicInlineWidth();
 
   // Properties intentionally not copied from host:
-  // - LargeArrayMinWidth, LargeArrayAlign: Not visible across the
-  //   host/device boundary.
   // - SuitableAlign: Not visible across the host/device boundary, and may
   //   correctly be different on host/device, e.g. if host has wider vector
   //   types than device.
@@ -226,6 +224,12 @@ void NVPTXTargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
 
   // FIXME: Needed for compiling SYCL to PTX.
   TLSSupported = TLSSupported || Opts.SYCLIsDevice;
+}
+
+void NVPTXTargetInfo::setAuxTarget(const TargetInfo *Aux) {
+  // Host and device must agree on the alignment of arrays.
+  LargeArrayMinWidth = Aux->getLargeArrayMinWidth();
+  LargeArrayAlign = Aux->getLargeArrayAlign();
 }
 
 llvm::SmallVector<Builtin::InfosShard>

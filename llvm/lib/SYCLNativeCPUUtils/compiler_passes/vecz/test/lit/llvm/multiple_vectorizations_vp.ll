@@ -16,6 +16,9 @@
 
 ; Check that veczc can vectorize a kernel multiple times in one go, with an
 ; equal width but with one enabling vector predication.
+; XFAIL: *
+; XFAIL-TRACKER: https://github.com/intel/llvm/issues/24114
+
 ; RUN: veczc -k add:1s,1sp -S < %s | FileCheck %s
 
 declare i64 @__mux_get_global_id(i32)

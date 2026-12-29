@@ -311,6 +311,11 @@ public:
     return SPIRVTargetTriple;
   }
 
+  void setIGCATarget(std::string Target) noexcept {
+    IGCATarget = std::move(Target);
+  }
+  llvm::StringRef getIGCATarget() const noexcept { return IGCATarget; }
+
   void setFnVarCategory(uint32_t Category) noexcept {
     FnVarCategory = Category;
   }
@@ -453,6 +458,10 @@ private:
 
   // Override target triple during reverse-translation.
   std::string SPIRVTargetTriple = "";
+
+  // IGCA target (e.g. "igca_20c") to emit as a NonSemantic.IGCA
+  // TargetArchitecture instruction.
+  std::string IGCATarget = "";
 };
 
 } // namespace SPIRV

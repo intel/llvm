@@ -23,7 +23,10 @@ int main() {
   auto SpanRed2 = sycl::reduction(sycl::span<int, 8>{SpanMem, 8},
                                   PlusWithoutIdentity<int>{});
 
+  // The single and the multiple work-group kernels both call the function, so
+  // the second call fails to match the already invalid function.
   // expected-error-re@sycl/reduction.hpp:* {{call to deleted constructor of 'sycl::reducer<int, std::plus<int>, 0{{.*}}>'}}
+  // expected-error-re@sycl/reduction.hpp:* {{no matching function for call to object of type 'const (lambda at {{.*}})'}}
   Q.parallel_for(sycl::range<1>{1024}, ScalarRed1,
                  [=](sycl::item<1>, auto Reducer) {});
 
@@ -40,6 +43,7 @@ int main() {
                  [=](sycl::nd_item<1>, auto Reducer) {});
 
   // expected-error-re@sycl/reduction.hpp:* {{call to deleted constructor of 'sycl::reducer<int, std::plus<int>, 1{{.*}}>'}}
+  // expected-error-re@sycl/reduction.hpp:* {{no matching function for call to object of type 'const (lambda at {{.*}})'}}
   Q.parallel_for(sycl::range<1>{1024}, SpanRed1,
                  [=](sycl::item<1>, auto Reducer) {});
 

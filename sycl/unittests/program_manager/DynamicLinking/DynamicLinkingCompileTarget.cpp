@@ -86,7 +86,7 @@ generateImage(std::initializer_list<std::string> KernelNames,
 
   return sycl::unittest::MockDeviceImage{
       SYCL_DEVICE_BINARY_TYPE_NATIVE,
-      __SYCL_DEVICE_BINARY_TARGET_SPIRV64_GEN,
+      __SYCL_DEVICE_BINARY_TARGET_SPIR64_GEN,
       "", // Compile options
       "", // Link options
       std::vector<unsigned char>{Magic},

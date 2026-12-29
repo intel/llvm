@@ -295,11 +295,8 @@ ur_result_t ur_platform_handle_t_::initialize() {
     zeDriverExtensionMap[extension.name] = extension.version;
   }
 
-  const auto StableGraphExtension =
-      zeDriverExtensionMap.find(ZE_RECORD_REPLAY_GRAPH_EXT_NAME);
-  const bool ZeStableGraphExtensionSupported =
-      StableGraphExtension != zeDriverExtensionMap.end() &&
-      StableGraphExtension->second >= ZE_RECORD_REPLAY_GRAPH_EXT_VERSION_1_0;
+  const bool ZeStableGraphExtensionSupported = supportsExtension(
+      ZE_RECORD_REPLAY_GRAPH_EXT_NAME, ZE_RECORD_REPLAY_GRAPH_EXT_VERSION_1_0);
 
   // Fallback for drivers that have not yet adopted the stable record & replay
   // graph extension and still expose only the experimental variant. The
@@ -308,12 +305,9 @@ ur_result_t ur_platform_handle_t_::initialize() {
   // when the function pointers are populated below.
   constexpr char ZeRecordReplayGraphExpName[] =
       "ZE_experimental_record_replay_graph";
-  const auto ExpGraphExtension =
-      zeDriverExtensionMap.find(ZeRecordReplayGraphExpName);
   const bool ZeExpGraphExtensionSupported =
       !ZeStableGraphExtensionSupported &&
-      ExpGraphExtension != zeDriverExtensionMap.end() &&
-      ExpGraphExtension->second >= ZE_MAKE_VERSION(1, 0);
+      supportsExtension(ZeRecordReplayGraphExpName, ZE_MAKE_VERSION(1, 0));
 
   const bool ZeGraphExtensionSupported =
       ZeStableGraphExtensionSupported || ZeExpGraphExtensionSupported;
@@ -831,10 +825,8 @@ ur_result_t ur_platform_handle_t_::initialize() {
   ZeQueuePriorityExt.Supported =
       ZeQueuePriorityExt.zeDeviceGetPriorityLevels != nullptr;
 
-  const auto MemGetHandleForAddressRangeExtension = zeDriverExtensionMap.find(
-      UR_ZE_INTEL_MEM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP_NAME);
-  if (MemGetHandleForAddressRangeExtension != zeDriverExtensionMap.end() &&
-      MemGetHandleForAddressRangeExtension->second >= ZE_MAKE_VERSION(1, 0)) {
+  if (supportsExtension(UR_ZE_INTEL_MEM_GET_HANDLE_FOR_ADDRESS_RANGE_EXP_NAME,
+                        ZE_MAKE_VERSION(1, 0))) {
     ZE_CALL_NOCHECK(
         zeDriverGetExtensionFunctionAddress,
         (ZeDriver, "zeIntelMemGetHandleForAddressRange",

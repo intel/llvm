@@ -22,6 +22,7 @@
 #pragma once
 
 #include <sycl/access/access.hpp>   // for DecoratedType, address_space
+#include <sycl/detail/fwd/bfloat16.hpp> // for ext::oneapi::bfloat16
 #include <sycl/detail/fwd/half.hpp> // for half_impl::BIsRepresentationT
 #include <sycl/detail/fwd/multi_ptr.hpp>
 #include <sycl/detail/type_traits/integer_traits.hpp> // for fixed_width_signed/unsigned
@@ -33,9 +34,6 @@
 namespace sycl {
 inline namespace _V1 {
 template <typename DataT, int NumElements> class __SYCL_EBO vec;
-namespace ext::oneapi {
-class bfloat16;
-}
 
 namespace detail {
 
