@@ -14,9 +14,6 @@
 #include "CodeGenFunction.h"
 #include "CodeGenModule.h"
 #include "clang/Basic/DiagnosticFrontend.h"
-#include "clang/Basic/FileManager.h"
-#include "clang/Basic/SourceManager.h"
-#include "clang/Lex/PreprocessorOptions.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Frontend/Offloading/OffloadWrapper.h"
 #include "llvm/Frontend/Offloading/SYCLOffloadWrapper.h"
@@ -139,35 +136,9 @@ llvm::Function *CodeGenModule::embedSYCLDeviceBinary() {
   return RegistrationFunc;
 }
 
-/// Return true if the device compilation found no SYCL kernels in this
-/// translation unit. It only writes the integration header if there are
-/// kernels, or device globals or host pipes to register, and leaves it empty
-/// otherwise. The header is already open as it is included, so this is cheap.
-static bool hasNoSYCLKernels(CodeGenModule &CGM) {
-  // Kernels declared with sycl_kernel_entry_point don't use the integration
-  // header.
-  if (!CGM.getContext().SYCLKernels.empty())
-    return false;
-  StringRef IntHeader = CGM.getPreprocessorOpts().IncludeHeader;
-  if (IntHeader.empty())
-    return false;
-  auto File =
-      CGM.getContext().getSourceManager().getFileManager().getOptionalFileRef(
-          IntHeader);
-  return File && File->getSize() == 0;
-}
-
 /// Return true if any of the offload objects may contain SYCL device code that
 /// needs a __sycl_registerlib_<unique_identifier> reference.
 static bool mayHaveSYCLDeviceCode(CodeGenModule &CGM) {
-  // Currently we assume device code without kernels doesn't need a
-  // __sycl_registerlib_<unique_identifier> reference and the device code will
-  // be pulled in by the device link when kernels reference it.
-  // FIXME: This assumption fails with no-kernel fat objects inside static
-  // archives and with -fsycl-link, see
-  // https://github.com/intel/llvm/issues/24299.
-  if (hasNoSYCLKernels(CGM))
-    return false;
   return llvm::any_of(CGM.getCodeGenOpts().OffloadObjects, [&](StringRef File) {
     auto BufferOrErr = CGM.getFileSystem()->getBufferForFile(File);
     // If the file can't be opened, assume it has device code. The file is

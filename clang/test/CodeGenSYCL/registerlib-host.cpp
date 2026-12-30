@@ -16,15 +16,6 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=OLD
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=OLD
 
-// Nor if the device compilation left the integration header empty, as then
-// there are no kernels.
-// RUN: rm -f %t.empty-header.h && touch %t.empty-header.h
-// RUN: echo '// kernels' > %t.header.h
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -include-internal-header %t.empty-header.h -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s --check-prefix=OLD
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -include-internal-header %t.empty-header.h -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s --check-prefix=OLD
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -include-internal-header %t.header.h -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=uid42 -include-internal-header %t.empty-header.h -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
-
 // With LTO, the reference is only emitted with the new offloading model, as
 // clang-offload-wrapper never sees the old one's host bitcode to define it, see
 // https://github.com/intel/llvm/issues/24022.

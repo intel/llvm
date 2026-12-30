@@ -2,11 +2,12 @@
 // and Linux.
 
 // RUN: rm -rf %t.dir; mkdir -p %t.dir
+// RUN: %clangxx -fsycl %fPIC -I %S/Inputs -c %S/Inputs/d.cpp -o %t.dir/d%obj_ext
 // RUN: %clangxx -fsycl %fPIC %shared_lib -fsycl-allow-device-image-dependencies -I %S/Inputs \
 // RUN:    %S/Inputs/a.cpp                                                              \
 // RUN:    %S/Inputs/b.cpp                                                              \
 // RUN:    %S/Inputs/c.cpp                                                              \
-// RUN:    %S/Inputs/d.cpp                                                              \
+// RUN:    %t.dir/d%obj_ext                                                             \
 // RUN:    %S/Inputs/wrapper.cpp                                                        \
 // RUN:    -o %if windows %{%t.dir/device_single.dll%} %else %{%t.dir/libdevice_single.so%}
 
@@ -18,6 +19,10 @@
 // RUN:   %{-L%t.dir -ldevice_single -Wl,-rpath=%t.dir%}
 
 // RUN: %{run} %t.dir/%{t:stem}.out
+
+// Link d's fat object into a non-SYCL executable too.
+// RUN: %if !windows %{%{run-aux}%} %clangxx %if windows %{-fms-runtime-lib=dll%} -I%S/Inputs %s %t.dir/d%obj_ext -o %t.dir/%{t:stem}.host.out %sycl_options %if windows %{%t.dir/device_single.lib%} %else %{-L%t.dir -ldevice_single -Wl,-rpath=%t.dir%}
+// RUN: %{run} %t.dir/%{t:stem}.host.out
 
 // XFAIL: target-native_cpu
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/20142
