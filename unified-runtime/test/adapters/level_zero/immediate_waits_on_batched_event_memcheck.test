@@ -1,6 +1,6 @@
 RUN: %with-v2 %valgrind --tool=memcheck --error-exitcode=1 --error-limit=no ./immediate_waits_on_batched_event-test --gtest_filter='*EventOutlivesReleasedBatchedQueue*'
 REQUIRES: v2
-REQUIRES: valgrind
+REQUIRES: valgrind-recent
 UNSUPPORTED: system-windows
 
 COM: The use-after-free of a released batched queue is only visible to a memory checker.

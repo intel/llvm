@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 import lit.formats
 import re
+import subprocess
 import sys
 from os import path
 
@@ -112,3 +113,18 @@ if config.has_cfi_sanitize:
 if config.valgrind is not None:
     config.available_features.add("valgrind")
     config.substitutions.append((f"%valgrind", config.valgrind))
+
+    # Older valgrind is too slow or noisy with the L0 driver on some CI runners.
+    VALGRIND_MIN_VERSION = (3, 26)
+    try:
+        valgrind_version = subprocess.run(
+            [config.valgrind, "--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            universal_newlines=True,
+        ).stdout
+        match = re.search(r"valgrind-(\d+)\.(\d+)", valgrind_version)
+        if match and (int(match[1]), int(match[2])) >= VALGRIND_MIN_VERSION:
+            config.available_features.add("valgrind-recent")
+    except OSError:
+        pass
