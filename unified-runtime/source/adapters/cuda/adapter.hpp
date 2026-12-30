@@ -24,6 +24,7 @@ struct ur_adapter_handle_t_ : ur::cuda::handle_base {
   struct cuda_tracing_context_t_ *TracingCtx = nullptr;
   logger::Logger &logger;
   std::unique_ptr<ur_platform_handle_t_> Platform;
+  bool HoldsUmfRef = false;
   ur_adapter_handle_t_();
   ~ur_adapter_handle_t_();
   ur_adapter_handle_t_(const ur_adapter_handle_t_ &) = delete;

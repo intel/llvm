@@ -14,6 +14,8 @@
 
 #include <memory>
 
+#include <umf.h>
+
 namespace ur::cuda {
 ur_adapter_handle_t adapter;
 } // namespace ur::cuda
@@ -50,11 +52,21 @@ ur_adapter_handle_t_::ur_adapter_handle_t_()
 
   TracingCtx = createCUDATracingContext();
   enableCUDATracing(TracingCtx);
+
+  // SYCL may skip adapter release at process exit. Keep UMF alive while the
+  // devices still own pools.
+  HoldsUmfRef = umfInit() == UMF_RESULT_SUCCESS;
 }
 
 ur_adapter_handle_t_::~ur_adapter_handle_t_() {
   disableCUDATracing(TracingCtx);
   freeCUDATracingContext(TracingCtx);
+
+  if (HoldsUmfRef) {
+    // Destroy the devices' UMF pools before dropping the reference.
+    Platform.reset();
+    umfTearDown();
+  }
 }
 
 UR_APIEXPORT ur_result_t UR_APICALL
