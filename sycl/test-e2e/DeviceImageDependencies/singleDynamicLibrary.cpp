@@ -21,7 +21,7 @@
 // RUN: %{run} %t.dir/%{t:stem}.out
 
 // Link d's fat object into a non-SYCL executable too.
-// RUN: %if !windows %{%{run-aux}%} %clangxx %if windows %{-fms-runtime-lib=dll%} -I%S/Inputs %s %t.dir/d%obj_ext -o %t.dir/%{t:stem}.host.out %sycl_options %if windows %{%t.dir/device_single.lib%} %else %{-L%t.dir -ldevice_single -Wl,-rpath=%t.dir%}
+// RUN: %if !windows %{%{run-aux}%} %clangxx %if windows %{-fms-runtime-lib=dll%} %if preview-mode %{-Wno-unused-command-line-argument%} -I%S/Inputs %s %t.dir/d%obj_ext -o %t.dir/%{t:stem}.host.out %if windows %{%sycl_options %t.dir/device_single.lib%} %else %{-L%t.dir -ldevice_single -Wl,-rpath=%t.dir%}
 // RUN: %{run} %t.dir/%{t:stem}.host.out
 
 // XFAIL: target-native_cpu
