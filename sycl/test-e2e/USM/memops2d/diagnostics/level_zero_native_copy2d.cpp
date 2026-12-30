@@ -390,6 +390,16 @@ int main(int Argc, char **Argv) {
   ze_copy_region_t DstRegion = SrcRegion;
   uint8_t ZeroPattern = 0;
 
+  // Dst is device-only memory on a discrete GPU, so it must be read back to
+  // host-visible memory for verification. Each variant below appends this
+  // readback copy to the SAME list it already used (right after its own
+  // write commands), then does one more host-sync of that list, instead of
+  // creating an unrelated list with no wait-event dependency: Level Zero
+  // does not guarantee a brand-new list's unsynchronized read observes
+  // writes completed on a different list just because the host separately
+  // waited on those writes elsewhere.
+  std::vector<uint8_t> ResultsHost(Elems);
+
   if (Variant == "immediate_event" || Variant == "immediate_host_sync") {
     ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
     QueueDesc.ordinal = Ordinal;
@@ -432,6 +442,11 @@ int main(int Argc, char **Argv) {
       checkZe(zeCommandListHostSynchronize(List, UINT64_MAX),
               "zeCommandListHostSynchronize");
     }
+    checkZe(zeCommandListAppendMemoryCopy(List, ResultsHost.data(), Dst, Elems,
+                                          nullptr, 0, nullptr),
+            "zeCommandListAppendMemoryCopy (readback)");
+    checkZe(zeCommandListHostSynchronize(List, UINT64_MAX),
+            "zeCommandListHostSynchronize (readback)");
     zeCommandListDestroy(List);
   } else if (Variant == "regular") {
     ze_command_list_handle_t List;
@@ -444,6 +459,9 @@ int main(int Argc, char **Argv) {
                                                 Src, &SrcRegion, Width, 0,
                                                 nullptr, 0, nullptr),
             "zeCommandListAppendMemoryCopyRegion");
+    checkZe(zeCommandListAppendMemoryCopy(List, ResultsHost.data(), Dst, Elems,
+                                          nullptr, 0, nullptr),
+            "zeCommandListAppendMemoryCopy (readback)");
     checkZe(zeCommandListClose(List), "zeCommandListClose");
 
     ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
@@ -520,6 +538,12 @@ int main(int Argc, char **Argv) {
     checkZe(zeEventHostSynchronize(FinalEvent, UINT64_MAX),
             "zeEventHostSynchronize (row_by_row)");
 
+    checkZe(zeCommandListAppendMemoryCopy(List, ResultsHost.data(), Dst, Elems,
+                                          nullptr, 0, nullptr),
+            "zeCommandListAppendMemoryCopy (readback)");
+    checkZe(zeCommandListHostSynchronize(List, UINT64_MAX),
+            "zeCommandListHostSynchronize (readback)");
+
     zeEventDestroy(FinalEvent);
     for (ze_event_handle_t Event : RowEvents)
       zeEventDestroy(Event);
@@ -588,6 +612,12 @@ int main(int Argc, char **Argv) {
             "zeCommandListAppendSignalEvent (row_by_row_4lists)");
     checkZe(zeEventHostSynchronize(FinalEvent, UINT64_MAX),
             "zeEventHostSynchronize (row_by_row_4lists)");
+
+    checkZe(zeCommandListAppendMemoryCopy(FinalList, ResultsHost.data(), Dst,
+                                          Elems, nullptr, 0, nullptr),
+            "zeCommandListAppendMemoryCopy (readback)");
+    checkZe(zeCommandListHostSynchronize(FinalList, UINT64_MAX),
+            "zeCommandListHostSynchronize (readback)");
 
     zeEventDestroy(FinalEvent);
     for (ze_event_handle_t Event : RowEvents)
@@ -658,6 +688,12 @@ int main(int Argc, char **Argv) {
     checkZe(zeEventHostSynchronize(FinalEvent, UINT64_MAX),
             "zeEventHostSynchronize (row_by_row_4lists_counter)");
 
+    checkZe(zeCommandListAppendMemoryCopy(FinalList, ResultsHost.data(), Dst,
+                                          Elems, nullptr, 0, nullptr),
+            "zeCommandListAppendMemoryCopy (readback)");
+    checkZe(zeCommandListHostSynchronize(FinalList, UINT64_MAX),
+            "zeCommandListHostSynchronize (readback)");
+
     zeEventDestroy(FinalEvent);
     for (ze_event_handle_t Event : RowEvents)
       zeEventDestroy(Event);
@@ -668,24 +704,6 @@ int main(int Argc, char **Argv) {
     std::fprintf(stderr, "[MEMOPS2D] l0native error: unknown variant %s\n",
                  Variant.c_str());
     return 2;
-  }
-
-  // Dst is device-only memory on a discrete GPU; copy it back to a host
-  // buffer for verification using a plain linear (non-region) copy.
-  std::vector<uint8_t> ResultsHost(Elems);
-  {
-    ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
-    QueueDesc.ordinal = Ordinal;
-    QueueDesc.mode = ZE_COMMAND_QUEUE_MODE_DEFAULT;
-    ze_command_list_handle_t List;
-    checkZe(zeCommandListCreateImmediate(Context, Device, &QueueDesc, &List),
-            "zeCommandListCreateImmediate (readback)");
-    checkZe(zeCommandListAppendMemoryCopy(List, ResultsHost.data(), Dst, Elems,
-                                          nullptr, 0, nullptr),
-            "zeCommandListAppendMemoryCopy (readback)");
-    checkZe(zeCommandListHostSynchronize(List, UINT64_MAX),
-            "zeCommandListHostSynchronize (readback)");
-    zeCommandListDestroy(List);
   }
 
   int Result = verify(ResultsHost);
