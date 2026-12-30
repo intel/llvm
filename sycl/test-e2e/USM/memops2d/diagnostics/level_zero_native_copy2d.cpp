@@ -29,6 +29,18 @@
 // list (21 % 4). row_by_row_4lists mimics this exact multi-list structure;
 // row_by_row (single list) is kept as a simpler control.
 //
+// CONFIRMED a third detail: unified-runtime's v2/queue_create.cpp
+// (eventFlagsFromQueueFlags) always requests EVENT_FLAGS_COUNTER for every
+// queue unless profiling is requested, and v2/event_provider_counter.cpp
+// creates those as Level Zero "counter-based events" via
+// zeEventCounterBasedCreate (flags IMMEDIATE | NON_IMMEDIATE |
+// HOST_VISIBLE, signal scope HOST) - NOT the classic zeEventPoolCreate +
+// zeEventCreate pair row_by_row/row_by_row_4lists use. Counter-based
+// events are a distinct, newer driver code path designed specifically for
+// cross-command-list synchronization, so row_by_row_4lists_counter
+// reproduces the 4-list topology with this event kind instead, to check
+// whether any corruption is specific to it.
+//
 // Picks a GPU device directly via the Level Zero API (zeDeviceGetProperties),
 // not via ONEAPI_DEVICE_SELECTOR, since there's no SYCL runtime here; prints
 // the selected device's name so CI logs can confirm it's the expected card.
@@ -45,6 +57,9 @@
 //   row_by_row_4lists    - same, but copies round-robined across 4
 //   immediate command lists and the coalescing wait/signal on the next list
 //   in rotation, matching ur_queue_immediate_out_of_order_t exactly
+//   row_by_row_4lists_counter - same 4-list topology, but using
+//   zeEventCounterBasedCreate events instead of a classic event pool,
+//   matching the real adapter's default event kind exactly
 //
 // Exit codes (matching the SYCL diagnostics' bash-loop classification):
 //   0  - copy verified correct
@@ -182,7 +197,30 @@
 // RUN:     echo "variant=row_by_row_4lists mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
 // RUN:   exit 0'
-// Surface any corruption the 5 variants above recorded, now that they've
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=row_by_row_4lists_counter" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
+// RUN:   for i in $(seq 1 100); do \
+// RUN:     %{run-unfiltered-devices} %t.out row_by_row_4lists_counter > %t.row_by_row_4lists_counter$i.log 2>&1; \
+// RUN:     rc=$?; \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.row_by_row_4lists_counter$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.row_by_row_4lists_counter$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.row_by_row_4lists_counter$i.log; then \
+// RUN:       mismatches=$((mismatches + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=row_by_row_4lists_counter iteration=$i result=mismatch"; \
+// RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=row_by_row_4lists_counter iteration=$i result=other_failure"; \
+// RUN:     fi; \
+// RUN:   done; \
+// RUN:   echo "[MEMOPS2D] variant=row_by_row_4lists_counter iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=row_by_row_4lists_counter mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0'
+// Surface any corruption the 6 variants above recorded, now that they've
 // all had a chance to run regardless of each other's outcome.
 // RUN: bash -c '[ ! -s %t.diag_failures ] && exit 0; echo "[MEMOPS2D] diagnostic variant(s) detected corruption:"; cat %t.diag_failures; exit 1'
 
@@ -298,7 +336,7 @@ int main(int Argc, char **Argv) {
     std::fprintf(stderr,
                  "[MEMOPS2D] l0native usage: %s "
                  "<immediate_event|immediate_host_sync|regular|row_by_row|row_"
-                 "by_row_4lists>\n",
+                 "by_row_4lists|row_by_row_4lists_counter>\n",
                  Argv[0]);
     return 2;
   }
@@ -556,6 +594,74 @@ int main(int Argc, char **Argv) {
       zeEventDestroy(Event);
     zeEventDestroy(FillEvent);
     zeEventPoolDestroy(Pool);
+    for (uint32_t L = 0; L < NumLists; ++L)
+      zeCommandListDestroy(Lists[L]);
+  } else if (Variant == "row_by_row_4lists_counter") {
+    // Same 4-list topology as row_by_row_4lists, but using counter-based
+    // events (zeEventCounterBasedCreate) instead of a classic event pool.
+    // Confirmed in unified-runtime's v2/queue_create.cpp
+    // (eventFlagsFromQueueFlags() always sets EVENT_FLAGS_COUNTER unless
+    // the queue requests profiling) and v2/event_provider_counter.cpp
+    // (createZeFlags(): ZE_EVENT_COUNTER_BASED_FLAG_HOST_VISIBLE |
+    // ZE_EVENT_COUNTER_BASED_FLAG_NON_IMMEDIATE, plus _IMMEDIATE for
+    // QUEUE_IMMEDIATE) that this - not plain pool events - is what the real
+    // adapter actually uses for every event in this path by default.
+    // Counter-based events are a newer, different driver code path, so a
+    // reproduction using classic events could miss a bug specific to
+    // counter-based events synchronizing across multiple command lists.
+    constexpr uint32_t NumLists = 4;
+    ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
+    QueueDesc.ordinal = Ordinal;
+    QueueDesc.mode = ZE_COMMAND_QUEUE_MODE_DEFAULT;
+    ze_command_list_handle_t Lists[NumLists];
+    for (uint32_t L = 0; L < NumLists; ++L)
+      checkZe(
+          zeCommandListCreateImmediate(Context, Device, &QueueDesc, &Lists[L]),
+          "zeCommandListCreateImmediate (row_by_row_4lists_counter)");
+
+    auto MakeCounterEvent = [&]() {
+      ze_event_counter_based_desc_t EventDesc{
+          ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC};
+      EventDesc.flags = ZE_EVENT_COUNTER_BASED_FLAG_IMMEDIATE |
+                        ZE_EVENT_COUNTER_BASED_FLAG_NON_IMMEDIATE |
+                        ZE_EVENT_COUNTER_BASED_FLAG_HOST_VISIBLE;
+      EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+      ze_event_handle_t Event;
+      checkZe(zeEventCounterBasedCreate(Context, Device, &EventDesc, &Event),
+              "zeEventCounterBasedCreate (row_by_row_4lists_counter)");
+      return Event;
+    };
+
+    ze_event_handle_t FillEvent = MakeCounterEvent();
+    checkZe(zeCommandListAppendMemoryFill(Lists[0], Dst, &ZeroPattern, 1, Elems,
+                                          FillEvent, 0, nullptr),
+            "zeCommandListAppendMemoryFill");
+
+    std::vector<ze_event_handle_t> RowEvents(Height);
+    for (size_t Row = 0; Row < Height; ++Row) {
+      RowEvents[Row] = MakeCounterEvent();
+      void *RowDst = static_cast<uint8_t *>(Dst) + Row * Width;
+      const void *RowSrc = static_cast<const uint8_t *>(Src) + Row * Width;
+      ze_command_list_handle_t RowList = Lists[Row % NumLists];
+      checkZe(zeCommandListAppendMemoryCopy(RowList, RowDst, RowSrc, Width,
+                                            RowEvents[Row], 1, &FillEvent),
+              "zeCommandListAppendMemoryCopy (row)");
+    }
+
+    ze_event_handle_t FinalEvent = MakeCounterEvent();
+    ze_command_list_handle_t FinalList = Lists[Height % NumLists];
+    checkZe(zeCommandListAppendWaitOnEvents(
+                FinalList, static_cast<uint32_t>(Height), RowEvents.data()),
+            "zeCommandListAppendWaitOnEvents (row_by_row_4lists_counter)");
+    checkZe(zeCommandListAppendSignalEvent(FinalList, FinalEvent),
+            "zeCommandListAppendSignalEvent (row_by_row_4lists_counter)");
+    checkZe(zeEventHostSynchronize(FinalEvent, UINT64_MAX),
+            "zeEventHostSynchronize (row_by_row_4lists_counter)");
+
+    zeEventDestroy(FinalEvent);
+    for (ze_event_handle_t Event : RowEvents)
+      zeEventDestroy(Event);
+    zeEventDestroy(FillEvent);
     for (uint32_t L = 0; L < NumLists; ++L)
       zeCommandListDestroy(Lists[L]);
   } else {
