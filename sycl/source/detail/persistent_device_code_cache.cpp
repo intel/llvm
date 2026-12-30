@@ -306,7 +306,10 @@ void PersistentDeviceCodeCache::evictItemsFromCache(
       // If the file is empty or corrupted, treat the entry as the oldest one
       // so that it is evicted first.
       uint64_t AccessTime = 0;
-      FileStream >> AccessTime;
+      // On overflow the extraction stores UINT64_MAX and sets the fail bit, so
+      // reset the value explicitly.
+      if (!(FileStream >> AccessTime))
+        AccessTime = 0;
       FilesWithAccessTime.push_back({AccessTime, File});
     }
   };
