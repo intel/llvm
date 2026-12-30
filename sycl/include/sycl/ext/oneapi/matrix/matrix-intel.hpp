@@ -13,6 +13,7 @@
 
 #include <sycl/__spirv/spirv_types.hpp>       // for MatrixLayout, MatrixUse
 #include <sycl/access/access.hpp>             // for address_space, decorated
+#include <sycl/bit_cast.hpp>                  // for bit_cast
 #include <sycl/builtins.hpp>                  // for fabs
 #include <sycl/detail/defines_elementary.hpp> // for __SYCL_ALWAYS_INLINE
 #include <sycl/exception.hpp>
@@ -79,9 +80,11 @@ struct joint_matrix;
 
 namespace detail {
 // Differentiating between the "element type" and the "storage element type"
+// component_type is one matrix component, the type an access chain points to.
 template <typename T> struct jm_type_interpretation_helper_trait {
   using element_type = T;
   using storage_element_type = T;
+  using component_type = T;
 };
 
 template <>
@@ -89,9 +92,42 @@ struct jm_type_interpretation_helper_trait<
     sycl::ext::oneapi::experimental::matrix::precision::tf32> {
   using element_type = sycl::ext::oneapi::experimental::matrix::precision::tf32;
   using storage_element_type = float;
+  using component_type = float;
+};
+
+template <size_t N>
+struct jm_type_interpretation_helper_trait<
+    sycl::ext::oneapi::experimental::fp4_e2m1_x<N>> {
+  using element_type = sycl::ext::oneapi::experimental::fp4_e2m1_x<N>;
+  using storage_element_type = sycl::ext::oneapi::experimental::fp4_e2m1_x<N>;
+#ifdef __SYCL_DEVICE_ONLY__
+  // Device only: host compilers such as GCC have no _BitInt in C++.
+  using component_type = unsigned _BitInt(4);
+#endif
 };
 
 using namespace sycl::ext::oneapi::experimental::matrix;
+
+#if defined(__SYCL_DEVICE_ONLY__)
+// Not always inline: inlining at -O0 folds &Mat.spvm into &Mat, which would
+// type the access chain base as the joint_matrix wrapper.
+template <typename T, typename Group, typename Tm, use Use, std::size_t Rows,
+          std::size_t Cols, layout Layout>
+T jm_get_component(joint_matrix<Group, Tm, Use, Rows, Cols, Layout> &Mat,
+                   std::size_t I) {
+  return *__spirv_AccessChain<T, Tm, Rows, Cols,
+                              spv_matrix_use_traits<Use>::value,
+                              spv_scope_traits<Group>::value>(&Mat.spvm, I);
+}
+template <typename T, typename Group, typename Tm, use Use, std::size_t Rows,
+          std::size_t Cols, layout Layout>
+void jm_set_component(joint_matrix<Group, Tm, Use, Rows, Cols, Layout> &Mat,
+                      std::size_t I, T V) {
+  *__spirv_AccessChain<T, Tm, Rows, Cols, spv_matrix_use_traits<Use>::value,
+                       spv_scope_traits<Group>::value>(&Mat.spvm, I) = V;
+}
+#endif // defined(__SYCL_DEVICE_ONLY__)
+
 // Begin wi_element definition
 
 template <typename T, size_t NumRows, size_t NumCols,
@@ -475,6 +511,82 @@ public:
 #endif // __SYCL_DEVICE_ONLY__
 };
 
+// An fp4_e2m1_x<2> element is the pair of 4-bit components idx (low 4 bits)
+// and idx + 1, so callers step idx by 2.
+template <size_t N, size_t NumRows, size_t NumCols,
+          sycl::ext::oneapi::experimental::matrix::use Use,
+          sycl::ext::oneapi::experimental::matrix::layout Layout,
+          typename Group>
+class wi_element<sycl::ext::oneapi::experimental::fp4_e2m1_x<N>, NumRows,
+                 NumCols, Use, Layout, Group> {
+  using fp4 = sycl::ext::oneapi::experimental::fp4_e2m1_x<N>;
+  sycl::ext::oneapi::experimental::matrix::joint_matrix<
+      Group, fp4, Use, NumRows, NumCols, Layout> &M;
+  std::size_t idx;
+
+#ifdef __SYCL_DEVICE_ONLY__
+  using component_type =
+      typename oneapi::detail::jm_type_interpretation_helper_trait<
+          fp4>::component_type;
+  // The pointer to a 4-bit component is loaded from and stored to where it is
+  // taken: it cannot leave the function, which -O0 would otherwise allow.
+  component_type get_component(std::size_t i) {
+    return *__spirv_AccessChain<component_type, fp4, NumRows, NumCols,
+                                spv_matrix_use_traits<Use>::value,
+                                spv_scope_traits<Group>::value>(&M.spvm, i);
+  }
+  void set_component(std::size_t i, component_type V) {
+    *__spirv_AccessChain<component_type, fp4, NumRows, NumCols,
+                         spv_matrix_use_traits<Use>::value,
+                         spv_scope_traits<Group>::value>(&M.spvm, i) = V;
+  }
+#endif // __SYCL_DEVICE_ONLY__
+
+public:
+  using storage_element_type = fp4;
+  wi_element(sycl::ext::oneapi::experimental::matrix::joint_matrix<
+                 Group, fp4, Use, NumRows, NumCols, Layout> &Mat,
+             std::size_t i)
+      : M(Mat), idx(i) {}
+
+  inline __SYCL_ALWAYS_INLINE std::tuple<size_t, size_t> get_coord() {
+#if defined(__SYCL_DEVICE_ONLY__)
+    __ocl_vec_t<uint32_t, 2> coord =
+        __spirv_JointMatrixGetElementCoordINTEL(M.spvm, idx);
+    return std::make_tuple(size_t(coord[0]), size_t(coord[1]));
+#else
+    throw exception(make_error_code(errc::runtime),
+                    "joint matrix is not supported on host.");
+#endif // __SYCL_DEVICE_ONLY__
+  }
+
+  operator fp4() {
+#ifdef __SYCL_DEVICE_ONLY__
+    const uint8_t Packed = uint8_t(get_component(idx)) |
+                           uint8_t(uint8_t(get_component(idx + 1)) << 4);
+    return sycl::bit_cast<fp4>(Packed);
+#else
+    throw exception(make_error_code(errc::runtime),
+                    "joint matrix is not supported on host.");
+#endif // __SYCL_DEVICE_ONLY__
+  }
+
+  template <typename T2> wi_element &operator=(const T2 &rhs) {
+#ifdef __SYCL_DEVICE_ONLY__
+    const uint8_t Packed = sycl::bit_cast<uint8_t>(static_cast<fp4>(rhs));
+    set_component(idx, component_type(Packed & 0xF));
+    set_component(idx + 1, component_type(Packed >> 4));
+    return *this;
+#else
+    (void)rhs;
+    throw exception(make_error_code(errc::runtime),
+                    "joint matrix is not supported on host.");
+#endif // __SYCL_DEVICE_ONLY__
+  }
+
+  wi_element &operator=(wi_element &rhs) { return *this = fp4(rhs); }
+};
+
 // End wi_element definition
 
 // Begin wi_data definition
@@ -643,7 +755,8 @@ inline __SYCL_ALWAYS_INLINE void joint_matrix_apply(
       typename oneapi::detail::jm_type_interpretation_helper_trait<
           T>::storage_element_type;
   auto wi_data_c = sycl::ext::oneapi::detail::get_wi_data(sg, jm);
-  for (int i = 0; i < wi_data_c.length(); i++) {
+  constexpr int Step = sycl::detail::is_fp4_e2m1<T>::value ? 2 : 1;
+  for (int i = 0; i < wi_data_c.length(); i += Step) {
     storage_element_type element = wi_data_c[i];
     auto [row, col] = wi_data_c[i].get_coord();
     lambda(element, row, col);
