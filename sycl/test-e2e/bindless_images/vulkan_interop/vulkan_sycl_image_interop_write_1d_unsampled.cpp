@@ -11,9 +11,6 @@
 // XFAIL: windows && run-mode
 // XFAIL-TRACKER: GSD-12373
 
-// UNSUPPORTED: cuda-ge-13
-// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/21808
-
 // RUN: %{build} %link-vulkan -o %t.out %if target-spir %{ -Wno-ignored-attributes %}
 
 /*
@@ -213,7 +210,7 @@ int runTest(
     vkSem = createExportableSemaphore(vkCtx);
 
   // Initial clear/upload
-  if (!uploadAndVerify<T>(vkCtx, imgRes, vkSem, channels)) {
+  if (!uploadAndVerify<T>(vkCtx, imgRes, VK_NULL_HANDLE, channels)) {
     std::cerr << "Vulkan Upload Failed!" << std::endl;
     return 1;
   }
@@ -454,8 +451,7 @@ int main(int argc, char **argv) {
   }
 
   std::cout << "Running UNSAMPLED 1D Write Test | Type: " << type
-            << " | Size: " << width << "x"
-            << " | Channels: " << channels
+            << " | Size: " << width << "x" << " | Channels: " << channels
             << " | Tiling: " << (useLinear ? "LINEAR" : "OPTIMAL")
             << " | Semaphores: " << (useSemaphores ? "ON" : "OFF") << std::endl;
 
