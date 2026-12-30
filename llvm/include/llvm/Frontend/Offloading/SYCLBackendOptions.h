@@ -86,7 +86,7 @@ inline bool isSYCLPVCDevice(StringRef Device,
 }
 
 /// AOT device family that selects a device sanitizer library variant.
-enum class SYCLSanitizerAOTFamily { JIT, AOT_CPU, AOT_DG2, AOT_PVC };
+enum class SYCLSanitizerAOTFamily { JIT, AOT_CPU, AOT_DG2, AOT_PVC, AOT_CRI };
 
 /// Sanitizer family for \p Device, a device name resolved from
 /// -fsycl-targets=intel_gpu_*.
@@ -96,6 +96,8 @@ getSYCLSanitizerAOTFamilyForGenDevice(StringRef Device) {
     return SYCLSanitizerAOTFamily::AOT_PVC;
   if (Device == "dg2" || Device.starts_with("acm_g"))
     return SYCLSanitizerAOTFamily::AOT_DG2;
+  if (Device == "cri")
+    return SYCLSanitizerAOTFamily::AOT_CRI;
   return SYCLSanitizerAOTFamily::JIT;
 }
 
@@ -109,6 +111,8 @@ getSYCLSanitizerAOTFamilyForOclocDevices(StringRef Devices) {
     return SYCLSanitizerAOTFamily::AOT_PVC;
   if (Devices == "dg2")
     return SYCLSanitizerAOTFamily::AOT_DG2;
+  if (Devices == "cri")
+    return SYCLSanitizerAOTFamily::AOT_CRI;
   return SYCLSanitizerAOTFamily::JIT;
 }
 
@@ -142,6 +146,10 @@ inline StringRef getSYCLDeviceSanitizerLib(StringRef Kind,
     return L->DG2;
   case SYCLSanitizerAOTFamily::AOT_PVC:
     return L->PVC;
+  case SYCLSanitizerAOTFamily::AOT_CRI:
+    // CRI has the same shadow memory layout as PVC, so it shares the PVC asan
+    // library.
+    return Kind == "address" ? L->PVC : L->JIT;
   }
   llvm_unreachable("unhandled SYCLSanitizerAOTFamily");
 }

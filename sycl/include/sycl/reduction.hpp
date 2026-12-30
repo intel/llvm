@@ -2771,7 +2771,8 @@ void reduction_parallel_for(handler &CGH, range<Dims> Range,
   }();
 
   constexpr auto StrategyToUse = [&]() {
-    if constexpr (NumArgs != 2 ||
+    // Can't use outlined NumArgs due to a bug in gcc 8.4.
+    if constexpr (sizeof...(RestT) != 2 ||
                   Strategy != reduction::strategy::auto_select) {
       return Strategy;
     } else {
