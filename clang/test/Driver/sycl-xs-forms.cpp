@@ -1,20 +1,21 @@
 /// -Xs<arg> implies a leading '-', so "-Xsdevice pvc" and -Xs "-device pvc"
 /// mean the same. Check that the driver finds the -device in every form.
 
-/// The device selects the sanitizer library.
+/// The PVC device selects the default register allocation mode. The default
+/// depends on the host target, so use a fixed one.
 // RUN: %clangxx -### -fsycl --no-offload-new-driver -fsycl-targets=spir64_gen \
-// RUN:   -Xarch_device -fsanitize=address -Xs "-device pvc" %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=ASAN
+// RUN:   --target=x86_64-unknown-linux-gnu -Xs "-device pvc" %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=PVC
 // RUN: %clangxx -### -fsycl --no-offload-new-driver -fsycl-targets=spir64_gen \
-// RUN:   -Xarch_device -fsanitize=address "-Xsdevice pvc" %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=ASAN
+// RUN:   --target=x86_64-unknown-linux-gnu "-Xsdevice pvc" %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=PVC
 // RUN: %clangxx -### -fsycl --no-offload-new-driver -fsycl-targets=spir64_gen \
-// RUN:   -Xarch_device -fsanitize=address -Xs -device -Xs pvc %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=ASAN
+// RUN:   --target=x86_64-unknown-linux-gnu -Xs -device -Xs pvc %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=PVC
 // RUN: %clangxx -### -fsycl --no-offload-new-driver -fsycl-targets=spir64_gen \
-// RUN:   -Xarch_device -fsanitize=address -Xsdevice -Xs pvc %s 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=ASAN
-// ASAN: libsycl-asan-pvc.bc
+// RUN:   --target=x86_64-unknown-linux-gnu -Xsdevice -Xs pvc %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=PVC
+// PVC: ocloc{{.*}} "-device_options" "pvc" "-ze-intel-enable-auto-large-GRF-mode"
 
 /// A -device conflicts with an intel_gpu_* target.
 // RUN: not %clangxx -### -fsycl --no-offload-new-driver \
