@@ -126,6 +126,10 @@ struct ShadowMemoryGPU : public ShadowMemory {
 
   std::unordered_map<uptr, ur_physical_mem_handle_t> VirtualMemMaps;
 
+  // Granularity of VirtualMemMaps. Queried in Setup(), as it can't be queried
+  // on teardown if the Level Zero loader is already torn down.
+  size_t PageSize = 0;
+
   uptr LocalShadowOffset = 0;
 
   uptr PrivateShadowOffset = 0;
