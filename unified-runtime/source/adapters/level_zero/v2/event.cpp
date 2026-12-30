@@ -127,11 +127,11 @@ ur_event_handle_t_::ur_event_handle_t_(ur_context_handle_t hContext,
                                        v2::event_flags_t flags)
     : ur_event_handle_t_(hContext, std::move(hZeEvent), flags, nullptr) {}
 
-void ur_event_handle_t_::setBatch(ur_event_generation_t batch_generation) {
+void ur_event_handle_t_::setBatch(std::shared_ptr<batch_owner> owner,
+                                  ur_event_generation_t batch_generation) {
+  this->batchOwner = std::move(owner);
   this->batchGeneration = batch_generation;
 }
-
-void ur_event_handle_t_::clearBatch() { batchGeneration = std::nullopt; }
 
 void ur_event_handle_t_::setCommandType(ur_command_t newCommandType) {
   this->commandType = newCommandType;
@@ -140,8 +140,14 @@ void ur_event_handle_t_::setCommandType(ur_command_t newCommandType) {
 // Enqueue batch execution if the event is created by the batched queue as part
 // of its current batch
 void ur_event_handle_t_::onWaitListUse() {
-  if (batchGeneration) {
-    UR_CALL_THROWS(hQueue->onEventWaitListUse(batchGeneration.value()));
+  if (!batchOwner) {
+    return;
+  }
+
+  // Held for the whole callback so that the queue cannot be destroyed under it
+  std::lock_guard<ur_mutex> lock(batchOwner->mutex);
+  if (batchOwner->submitBatch) {
+    UR_CALL_THROWS(batchOwner->submitBatch(batchGeneration.value()));
   }
 }
 
@@ -157,6 +163,7 @@ void ur_event_handle_t_::reset() {
   }
 
   batchGeneration = std::nullopt;
+  batchOwner.reset();
 }
 
 ze_event_handle_t ur_event_handle_t_::getZeEvent() const {
