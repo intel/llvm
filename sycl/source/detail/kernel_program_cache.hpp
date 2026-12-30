@@ -483,9 +483,8 @@ public:
     // if no insertion took place, then some other thread has already inserted
     // smth in the cache
     traceKernel("Kernel inserted.", KernelName, true);
-    MFastKernelCache.try_emplace(
-        std::string(KernelName),
-        FastKernelSubcacheWrapper(KernelSubcache, getURContext()));
+    MFastKernelCache.try_emplace(std::string(KernelName), KernelSubcache,
+                                 getURContext());
 
     FastKernelSubcacheWriteLockT SubcacheLock{KernelSubcache.Mutex};
     ur_context_handle_t Context = getURContext();

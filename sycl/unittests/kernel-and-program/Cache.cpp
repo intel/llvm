@@ -398,6 +398,13 @@ typedef KernelAndProgramCacheTest KernelAndProgramFastCacheTest;
 
 class MockKernelProgramCache : public detail::KernelProgramCache {
 public:
+  static std::unordered_map<
+      ur_program_handle_t,
+      std::vector<std::pair<std::string, ur_device_handle_t>>> &
+  getProgramToFastKernelCacheKeyMap(detail::KernelProgramCache &Cache) {
+    return Cache.MProgramToFastKernelCacheKeyMap;
+  }
+
   static detail::KernelProgramCache::FastKernelCacheT &
   getFastCache(detail::KernelProgramCache &cache) {
     return (reinterpret_cast<MockKernelProgramCache &>(cache)).get();
@@ -407,6 +414,77 @@ public:
     return this->MFastKernelCache;
   }
 };
+
+// Check that alternating devices preserves cached kernels without adding
+// duplicate program-to-key mappings.
+TEST_F(KernelAndProgramFastCacheTest, AlternatingDevicesPreserveFastCache) {
+  constexpr size_t devCnt = 2;
+  constexpr size_t submitMult = 5;
+
+  // Create devCnt distinct mock devices.
+  mock::getCallbacks().set_after_callback("urDeviceGet", [](void *pParams) {
+    auto params = *static_cast<ur_device_get_params_t *>(pParams);
+    if (*params.ppNumDevices) {
+      **params.ppNumDevices = devCnt;
+    } else if (*params.pNumEntries >= devCnt && *params.pphDevices) {
+      for (size_t It = 0; It < devCnt; ++It)
+        (*params.pphDevices)[It] = reinterpret_cast<ur_device_handle_t>(It + 1);
+    }
+    return UR_RESULT_SUCCESS;
+  });
+  auto Devices = Plt.get_devices();
+  ASSERT_EQ(Devices.size(), devCnt);
+  context Ctx{Plt};
+  detail::context_impl &CtxImpl = *detail::getSyclObjImpl(Ctx);
+  globalCtx.reset(new TestCtx{CtxImpl.getHandleRef()});
+
+  std::array<queue, devCnt> Queues;
+  for (size_t It = 0; It < devCnt; ++It)
+    Queues[It] = queue{Ctx, Devices[It]};
+
+  // Submit identical task to the same context through different devices and
+  // queues.
+  auto Submit = [&](size_t Id) {
+    Id %= devCnt;
+    Queues[Id].single_task<CacheTestKernel>([] {});
+  };
+  for (size_t It = 0; It < devCnt; ++It)
+    Submit(It);
+
+  auto &Cache = CtxImpl.getKernelProgramCache();
+  constexpr std::string_view KernelName = "CacheTestKernel";
+
+  auto &FastCache = MockKernelProgramCache::getFastCache(Cache);
+  auto CacheIt = FastCache.find(std::string(KernelName));
+  ASSERT_NE(CacheIt, FastCache.end());
+  auto &Subcache = CacheIt->second.get();
+  std::array<ur_device_handle_t, devCnt> DevHandles;
+  for (size_t It = 0; It < devCnt; ++It)
+    DevHandles[It] = detail::getSyclObjImpl(Devices[It])->getHandleRef();
+
+  std::array<detail::FastKernelCacheValPtr, devCnt> Kernels;
+  for (size_t It = 0; It < devCnt; ++It)
+    Kernels[It] =
+        Cache.tryToGetKernelFast(KernelName, DevHandles[It], Subcache);
+
+  for (size_t It = 0; It < devCnt; ++It)
+    EXPECT_TRUE(Kernels[It]);
+
+  for (size_t It = 0; It < devCnt * submitMult; ++It)
+    Submit(It);
+
+  // Repeated submissions should hit the fast cache. A miss calls saveKernel,
+  // where the old temporary wrapper destructor cleared this context's entries.
+  for (size_t It = 0; It < devCnt; ++It)
+    EXPECT_EQ(
+        Cache.tryToGetKernelFast(KernelName, DevHandles[It], Subcache).get(),
+        Kernels[It].get());
+
+  // Each program cache entry should map to one kernel name and device.
+  for (const auto &ProgramKeys :
+       MockKernelProgramCache::getProgramToFastKernelCacheKeyMap(Cache))
+    EXPECT_EQ(ProgramKeys.second.size(), 1U);
+}
 
 // Check that kernels built without options are cached.
 TEST_F(KernelAndProgramFastCacheTest, DISABLED_KernelPositive) {
