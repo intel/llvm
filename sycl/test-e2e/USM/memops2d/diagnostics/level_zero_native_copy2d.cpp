@@ -30,14 +30,23 @@
 // needed here. Each variant always exits 0 itself (recording any
 // corruption into %t.diag_failures instead), so one variant's findings
 // can't stop the others from running; a single RUN line at the end
-// surfaces the accumulated result.
+// surfaces the accumulated result. Skipped runs (no GPU/driver) are
+// counted separately from real passes so a silent skip can't be
+// mistaken for a clean repro attempt; %t.native_summary.log always gets
+// at least the device line and one summary line per variant, so there's
+// a non-empty log to inspect even when every iteration passes (CI
+// prunes empty logs before upload, which would otherwise hide a fully
+// clean run).
 // RUN: bash -c ' \
-// RUN:   echo "[MEMOPS2D] diagnostics-start variant=immediate_event"; \
-// RUN:   passed=0; mismatches=0; other_failures=0; \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=immediate_event" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
 // RUN:   for i in $(seq 1 100); do \
 // RUN:     %{run-unfiltered-devices} %t.out immediate_event > %t.immediate_event$i.log 2>&1; \
 // RUN:     rc=$?; \
-// RUN:     if grep -q "did not match" %t.immediate_event$i.log; then \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.immediate_event$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.immediate_event$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.immediate_event$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
 // RUN:       echo "[MEMOPS2D] variant=immediate_event iteration=$i result=mismatch"; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
@@ -46,18 +55,21 @@
 // RUN:       echo "[MEMOPS2D] variant=immediate_event iteration=$i result=other_failure"; \
 // RUN:     fi; \
 // RUN:   done; \
-// RUN:   echo "[MEMOPS2D] variant=immediate_event iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures"; \
+// RUN:   echo "[MEMOPS2D] variant=immediate_event iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
 // RUN:     echo "variant=immediate_event mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
 // RUN:   exit 0'
 // RUN: bash -c ' \
-// RUN:   echo "[MEMOPS2D] diagnostics-start variant=immediate_host_sync"; \
-// RUN:   passed=0; mismatches=0; other_failures=0; \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=immediate_host_sync" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
 // RUN:   for i in $(seq 1 100); do \
 // RUN:     %{run-unfiltered-devices} %t.out immediate_host_sync > %t.immediate_host_sync$i.log 2>&1; \
 // RUN:     rc=$?; \
-// RUN:     if grep -q "did not match" %t.immediate_host_sync$i.log; then \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.immediate_host_sync$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.immediate_host_sync$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.immediate_host_sync$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
 // RUN:       echo "[MEMOPS2D] variant=immediate_host_sync iteration=$i result=mismatch"; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
@@ -66,18 +78,21 @@
 // RUN:       echo "[MEMOPS2D] variant=immediate_host_sync iteration=$i result=other_failure"; \
 // RUN:     fi; \
 // RUN:   done; \
-// RUN:   echo "[MEMOPS2D] variant=immediate_host_sync iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures"; \
+// RUN:   echo "[MEMOPS2D] variant=immediate_host_sync iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
 // RUN:     echo "variant=immediate_host_sync mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
 // RUN:   exit 0'
 // RUN: bash -c ' \
-// RUN:   echo "[MEMOPS2D] diagnostics-start variant=regular"; \
-// RUN:   passed=0; mismatches=0; other_failures=0; \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=regular" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
 // RUN:   for i in $(seq 1 100); do \
 // RUN:     %{run-unfiltered-devices} %t.out regular > %t.regular$i.log 2>&1; \
 // RUN:     rc=$?; \
-// RUN:     if grep -q "did not match" %t.regular$i.log; then \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.regular$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.regular$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.regular$i.log; then \
 // RUN:       mismatches=$((mismatches + 1)); \
 // RUN:       echo "[MEMOPS2D] variant=regular iteration=$i result=mismatch"; \
 // RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
@@ -86,7 +101,7 @@
 // RUN:       echo "[MEMOPS2D] variant=regular iteration=$i result=other_failure"; \
 // RUN:     fi; \
 // RUN:   done; \
-// RUN:   echo "[MEMOPS2D] variant=regular iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures"; \
+// RUN:   echo "[MEMOPS2D] variant=regular iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
 // RUN:     echo "variant=regular mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
