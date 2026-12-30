@@ -29,8 +29,13 @@ MsanInterceptor::~MsanInterceptor() {
   // We must release these objects before releasing adapters, since
   // they may use the adapter in their destructor
   for (const auto &[_, DeviceInfo] : m_DeviceMap) {
+    // If the application links the Level Zero loader directly, the loader is
+    // torn down before us and the adapter returns UNINITIALIZED. The process is
+    // exiting, so leave the shadow memory to the driver and the OS.
     [[maybe_unused]] ur_result_t Result = DeviceInfo->Shadow->Destory();
-    assert(Result == UR_RESULT_SUCCESS && "Failed to destroy shadow memory");
+    assert((Result == UR_RESULT_SUCCESS ||
+            Result == UR_RESULT_ERROR_UNINITIALIZED) &&
+           "Failed to destroy shadow memory");
     DeviceInfo->Shadow = nullptr;
   }
 

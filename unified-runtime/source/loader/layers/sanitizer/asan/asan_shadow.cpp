@@ -93,6 +93,7 @@ ur_result_t ShadowMemoryCPU::EnqueuePoisonShadow(ur_queue_handle_t, uptr Ptr,
 
 ur_result_t ShadowMemoryGPU::Setup() {
   LocalWindowSize = RoundUpToPowerOfTwo(GetDeviceLocalMemorySize(Device));
+  PageSize = GetVirtualMemGranularity(Context, Device);
 
   // Currently, Level-Zero doesn't create independent VAs for each contexts, if
   // we reserve shadow memory for each contexts, this will cause out-of-resource
@@ -114,8 +115,7 @@ ur_result_t ShadowMemoryGPU::Setup() {
 
   // Set shadow memory for null pointer
   // For GPU, wu use up to 1 page of shadow memory
-  const size_t NullptrRedzoneSize = GetVirtualMemGranularity(Context, Device)
-                                    << ASAN_SHADOW_SCALE;
+  const size_t NullptrRedzoneSize = PageSize << ASAN_SHADOW_SCALE;
   ManagedQueue Queue(Context, Device);
   Result = EnqueuePoisonShadow(Queue, 0, NullptrRedzoneSize,
                                &kNullPointerRedzoneMagic);
@@ -146,21 +146,16 @@ ur_result_t ShadowMemoryGPU::Destory() {
     LocalShadowOffset = 0;
   }
 
-  {
-    const size_t PageSize = GetVirtualMemGranularity(Context, Device);
-    for (auto [MappedPtr, PhysicalMem] : VirtualMemMaps) {
-      UR_CALL(getContext()->urDdiTable.VirtualMem.pfnUnmap(
-          Context, (void *)MappedPtr, PageSize));
-      UR_CALL(getContext()->urDdiTable.PhysicalMem.pfnRelease(PhysicalMem));
-    }
+  for (auto [MappedPtr, PhysicalMem] : VirtualMemMaps) {
+    UR_CALL(getContext()->urDdiTable.VirtualMem.pfnUnmap(
+        Context, (void *)MappedPtr, PageSize));
+    UR_CALL(getContext()->urDdiTable.PhysicalMem.pfnRelease(PhysicalMem));
+  }
+
+  if (ShadowBegin != 0) {
     UR_CALL(getContext()->urDdiTable.VirtualMem.pfnFree(
         Context, (const void *)ShadowBegin, GetShadowSize()));
-
-    if (ShadowBegin != 0) {
-      UR_CALL(getContext()->urDdiTable.VirtualMem.pfnFree(
-          Context, (const void *)ShadowBegin, GetShadowSize()));
-      ShadowBegin = ShadowEnd = 0;
-    }
+    ShadowBegin = ShadowEnd = 0;
   }
 
   return UR_RESULT_SUCCESS;
@@ -184,8 +179,6 @@ ur_result_t ShadowMemoryGPU::EnqueuePoisonShadow(ur_queue_handle_t Queue,
 
   // Make sure the shadow memory is mapped to physical memory
   {
-    static const size_t PageSize = GetVirtualMemGranularity(Context, Device);
-
     ur_physical_mem_properties_t Desc{UR_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES,
                                       nullptr, 0};
 
