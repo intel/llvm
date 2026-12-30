@@ -234,21 +234,28 @@ ur_result_t MsanShadowMemoryGPU::Reserve(size_t Size, const void *StartAddress,
                                          uptr &Begin, bool MayFail) {
   // See CheckHostRange()
   assert(Size % MSAN_HOST_WINDOW_SIZE == 0);
+  // The reservation may only be aligned to 64 KiB, but shadow pages have to
+  // lie inside it, so reserve one more page and align the start up.
+  const size_t PageSize = GetShadowPageSize(Context, Device);
+  const size_t ReservedSize = Size + PageSize;
+  uptr ReservedBegin = 0;
   auto Result = getContext()->urDdiTable.VirtualMem.pfnReserve(
-      Context, StartAddress, Size, (void **)&Begin);
+      Context, StartAddress, ReservedSize, (void **)&ReservedBegin);
   if (Result != UR_RESULT_SUCCESS) {
     if (MayFail) {
       UR_LOG_L(getContext()->logger, DEBUG,
-               "Shadow memory reserved failed with size {}: {}", (void *)Size,
-               Result);
+               "Shadow memory reserved failed with size {}: {}",
+               (void *)ReservedSize, Result);
     } else {
       UR_LOG_L(getContext()->logger, ERR,
-               "Shadow memory reserved failed with size {}: {}", (void *)Size,
-               Result);
+               "Shadow memory reserved failed with size {}: {}",
+               (void *)ReservedSize, Result);
     }
     Begin = 0;
     return Result;
   }
+  VirtualMemReservations.emplace_back(ReservedBegin, ReservedSize);
+  Begin = RoundUpTo(ReservedBegin, PageSize);
   Reservations.emplace_back(Begin, Begin + Size);
   UR_LOG_L(getContext()->logger, INFO, "ShadowMemory(Reserved): {} - {}",
            (void *)Begin, (void *)(Begin + Size));
@@ -300,13 +307,14 @@ ur_result_t MsanShadowMemoryGPU::FreeShadow() {
     Result = getContext()->urDdiTable.USM.pfnFree(Context, (void *)Anchor);
     Anchor = 0;
   }
-  for (const auto &[Begin, End] : Reservations) {
+  for (const auto &[Begin, Size] : VirtualMemReservations) {
     auto URes = getContext()->urDdiTable.VirtualMem.pfnFree(
-        Context, (const void *)Begin, End - Begin);
+        Context, (const void *)Begin, Size);
     if (Result == UR_RESULT_SUCCESS) {
       Result = URes;
     }
   }
+  VirtualMemReservations.clear();
   Reservations.clear();
   ShadowBegin = ShadowEnd = 0;
   GlobalShadow = {};
@@ -347,7 +355,7 @@ ur_result_t MsanShadowMemoryGPU::EnqueueVirtualMemMap(
     uptr VirtualBegin, uptr VirtualEnd,
     std::vector<ur_event_handle_t> &EventWaitList,
     ur_event_handle_t *OutEvent) {
-  const size_t PageSize = GetVirtualMemGranularity(Context, Device);
+  const size_t PageSize = GetShadowPageSize(Context, Device);
   // Make sure [Ptr, Ptr + Size] is mapped to physical memory
   for (auto MappedPtr = RoundDownTo(VirtualBegin, PageSize);
        MappedPtr <= VirtualEnd; MappedPtr += PageSize) {
@@ -456,7 +464,7 @@ MsanShadowMemoryGPU::ReleaseShadow(std::shared_ptr<MsanAllocInfo> AI) {
   uptr ShadowEnd = MemToShadow(AI->AllocBegin + AI->AllocSize - 1);
   assert(ShadowBegin <= ShadowEnd);
 
-  static const size_t PageSize = GetVirtualMemGranularity(Context, Device);
+  static const size_t PageSize = GetShadowPageSize(Context, Device);
 
   for (auto MappedPtr = RoundDownTo(ShadowBegin, PageSize);
        MappedPtr <= ShadowEnd; MappedPtr += PageSize) {

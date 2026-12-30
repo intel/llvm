@@ -372,17 +372,21 @@ ur_result_t GetProgramMetadataNames(ur_program_handle_t Program,
 }
 
 size_t GetVirtualMemGranularity(ur_context_handle_t Context,
-                                ur_device_handle_t Device) {
+                                ur_device_handle_t Device,
+                                size_t AllocationSize) {
   size_t Size;
-  const size_t allocationSize =
-      1; // probably we want to use actual allocation size
   [[maybe_unused]] auto Result =
       getContext()->urDdiTable.VirtualMem.pfnGranularityGetInfo(
-          Context, Device, allocationSize,
+          Context, Device, AllocationSize,
           UR_VIRTUAL_MEM_GRANULARITY_INFO_RECOMMENDED, sizeof(Size), &Size,
           nullptr);
   assert(Result == UR_RESULT_SUCCESS);
   return Size;
+}
+
+size_t GetShadowPageSize(ur_context_handle_t Context,
+                         ur_device_handle_t Device) {
+  return GetVirtualMemGranularity(Context, Device, 2 * 1024 * 1024);
 }
 
 void PrintUrBuildLogIfError(ur_result_t Result, ur_program_handle_t Program,

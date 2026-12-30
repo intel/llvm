@@ -126,6 +126,11 @@ struct ShadowMemoryGPU : public ShadowMemory {
 
   std::unordered_map<uptr, ur_physical_mem_handle_t> VirtualMemMaps;
 
+  /// The whole virtual memory reservation, which contains
+  /// [ShadowBegin, ShadowEnd)
+  uptr ReservedBegin = 0;
+  size_t ReservedSize = 0;
+
   uptr LocalShadowOffset = 0;
 
   uptr PrivateShadowOffset = 0;

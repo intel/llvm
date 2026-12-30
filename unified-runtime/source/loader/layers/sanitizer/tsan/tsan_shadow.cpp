@@ -97,15 +97,20 @@ ur_result_t ShadowMemoryGPU::Setup() {
   // should be beyond the SVM range, so that GFX driver will automatically
   // switch to reservation on the GPU heap.
   const void *StartAddress = (void *)GetStartAddress();
+  // The reservation may only be aligned to 64 KiB, but shadow pages have to
+  // lie inside it, so reserve one more page and align the start up.
+  const size_t PageSize = GetShadowPageSize(Context, Device);
+  ReservedSize = ShadowSize + PageSize;
   // TODO: Protect Bad Zone
   auto Result = getContext()->urDdiTable.VirtualMem.pfnReserve(
-      Context, StartAddress, ShadowSize, (void **)&ShadowBegin);
+      Context, StartAddress, ReservedSize, (void **)&ReservedBegin);
   if (Result != UR_RESULT_SUCCESS) {
     UR_LOG_L(getContext()->logger, ERR,
              "Shadow memory reserved failed with size {}: {}",
-             (void *)ShadowSize, Result);
+             (void *)ReservedSize, Result);
     return Result;
   }
+  ShadowBegin = RoundUpTo(ReservedBegin, PageSize);
   ShadowEnd = ShadowBegin + ShadowSize;
   return UR_RESULT_SUCCESS;
 }
@@ -121,16 +126,16 @@ ur_result_t ShadowMemoryGPU::Destroy() {
     LocalShadowOffset = 0;
   }
 
-  const size_t PageSize = GetVirtualMemGranularity(Context, Device);
+  const size_t PageSize = GetShadowPageSize(Context, Device);
   for (auto [MappedPtr, PhysicalMem] : VirtualMemMaps) {
     UR_CALL(getContext()->urDdiTable.VirtualMem.pfnUnmap(
         Context, (void *)MappedPtr, PageSize));
     UR_CALL(getContext()->urDdiTable.PhysicalMem.pfnRelease(PhysicalMem));
   }
   UR_CALL(getContext()->urDdiTable.VirtualMem.pfnFree(
-      Context, (const void *)ShadowBegin, GetShadowSize()));
+      Context, (const void *)ReservedBegin, ReservedSize));
   UR_CALL(getContext()->urDdiTable.Context.pfnRelease(Context));
-  ShadowEnd = ShadowBegin = 0;
+  ReservedBegin = ShadowEnd = ShadowBegin = 0;
   return UR_RESULT_SUCCESS;
 }
 
@@ -147,7 +152,7 @@ ur_result_t ShadowMemoryGPU::CleanShadow(ur_queue_handle_t Queue, uptr Ptr,
   uptr End = Begin + Size / kShadowCell * kShadowCnt * kShadowSize - 1;
 
   {
-    static const size_t PageSize = GetVirtualMemGranularity(Context, Device);
+    static const size_t PageSize = GetShadowPageSize(Context, Device);
 
     ur_physical_mem_properties_t Desc{UR_STRUCTURE_TYPE_PHYSICAL_MEM_PROPERTIES,
                                       nullptr, 0};
