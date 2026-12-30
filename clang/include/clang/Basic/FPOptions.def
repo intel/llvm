@@ -27,9 +27,8 @@ FP_OPTION(AllowApproxFunc, bool, 1, AllowReciprocal)
 FP_OPTION(FPEvalMethod, LangOptions::FPEvalMethodKind, 2, AllowApproxFunc)
 FP_OPTION(Float16ExcessPrecision, LangOptions::ExcessPrecisionKind, 2, FPEvalMethod)
 FP_OPTION(BFloat16ExcessPrecision, LangOptions::ExcessPrecisionKind, 2, Float16ExcessPrecision)
-FP_OPTION(FPAccuracy, LangOptions::FPAccuracyKind, 3, BFloat16ExcessPrecision)
-FP_OPTION(MathErrno, bool, 1, FPAccuracy)
+FP_OPTION(MathErrno, bool, 1, BFloat16ExcessPrecision)
 FP_OPTION(ComplexRange, LangOptions::ComplexRangeKind, 3, MathErrno)
-FP_OPTION(OffloadFP32PrecDi, bool, 1, ComplexRange)
-FP_OPTION(OffloadFP32PrecSqrt, bool, 1, OffloadFP32PrecDi)
+// Maximum ULP error, encoded as described in FPOptions.
+FP_OPTION(FPAccuracy, unsigned, 6, ComplexRange)
 #undef FP_OPTION
