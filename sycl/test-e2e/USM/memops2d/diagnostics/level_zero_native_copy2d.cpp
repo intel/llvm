@@ -1,20 +1,50 @@
 // #23392 diagnostic: reproduce the 2D copy corruption using raw Level Zero
-// (zeCommandListAppendMemoryCopyRegion) directly, with no SYCL and no UR
-// in the call path at all, to check whether the bug is reproducible below
-// the SYCL/UR layer entirely. Does not assume SYCL's L0v2 adapter maps
-// ext_oneapi_copy2d onto this exact API - that still needs to be verified
-// against a UR trace before interpreting a PASS here as "the bug is only
-// in SYCL/UR", and a FAIL here as "the bug is identical to the SYCL one".
+// directly, with no SYCL and no UR in the call path at all, to check
+// whether the bug is reproducible below the SYCL/UR layer entirely.
+//
+// CONFIRMED (by reading unified-runtime's source, not assumed): on L0v2,
+// unified-runtime/source/adapters/level_zero/v2/context.cpp hardcodes
+// UR_CONTEXT_INFO_USM_MEMCPY2D_SUPPORT=false (no env var override, unlike
+// v1's UR_L0_USE_NATIVE_USM_MEMCPY2D), so
+// sycl/source/detail/memory_manager.cpp::copy_2d_usm() ALWAYS takes its
+// row-by-row fallback for ext_oneapi_copy2d on USM pointers: Height
+// separate non-blocking urEnqueueUSMMemcpy (1D) calls, one per row, each
+// with its own event, followed by one urEnqueueEventsWait that coalesces
+// all of them into a single completion event.
+// zeCommandListAppendMemoryCopyRegion (what the
+// immediate_event/immediate_host_sync/regular variants below use) is NEVER
+// reached this way - it's dead code for this specific SYCL API on L0v2. The
+// row_by_row variant mimics this path, but on a single list.
+//
+// CONFIRMED a second, likely more important detail: the default SYCL queue
+// is out-of-order (our test and the original copy2d_common.hpp both use a
+// plain `queue Q` with no in_order property), and
+// ur_queue_immediate_out_of_order_t spreads EVERY enqueue - including each
+// row's urEnqueueUSMMemcpy and the final urEnqueueEventsWait - across 4
+// immediate command lists in round-robin
+// (queue_immediate_out_of_order.hpp: numCommandLists = 4,
+// getNextCommandListId() just does commandListIndex++ % 4 unless a
+// graph-capture dependency forces otherwise). For Height=21 rows, that's
+// rows 0,1,2,3,0,1,...,0 on lists 0-3, then the coalescing wait+signal on
+// list (21 % 4). row_by_row_4lists mimics this exact multi-list structure;
+// row_by_row (single list) is kept as a simpler control.
 //
 // Picks a GPU device directly via the Level Zero API (zeDeviceGetProperties),
 // not via ONEAPI_DEVICE_SELECTOR, since there's no SYCL runtime here; prints
 // the selected device's name so CI logs can confirm it's the expected card.
 //
 // Usage: %t.out <variant>, where <variant> is one of:
-//   immediate_event      - immediate command list, zeEventHostSynchronize
-//   immediate_host_sync  - immediate command list, zeCommandListHostSynchronize
-//   regular              - regular command list + queue,
+//   immediate_event      - immediate command list, region copy,
+//   zeEventHostSynchronize
+//   immediate_host_sync  - immediate command list, region copy,
+//   zeCommandListHostSynchronize
+//   regular              - regular command list + queue, region copy,
 //   zeCommandQueueSynchronize
+//   row_by_row           - one immediate command list, Height separate 1D
+//   copies + one coalescing multi-event wait/signal
+//   row_by_row_4lists    - same, but copies round-robined across 4
+//   immediate command lists and the coalescing wait/signal on the next list
+//   in rotation, matching ur_queue_immediate_out_of_order_t exactly
 //
 // Exit codes (matching the SYCL diagnostics' bash-loop classification):
 //   0  - copy verified correct
@@ -106,7 +136,53 @@
 // RUN:     echo "variant=regular mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
 // RUN:   exit 0'
-// Surface any corruption the 3 variants above recorded, now that they've
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=row_by_row" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
+// RUN:   for i in $(seq 1 100); do \
+// RUN:     %{run-unfiltered-devices} %t.out row_by_row > %t.row_by_row$i.log 2>&1; \
+// RUN:     rc=$?; \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.row_by_row$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.row_by_row$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.row_by_row$i.log; then \
+// RUN:       mismatches=$((mismatches + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=row_by_row iteration=$i result=mismatch"; \
+// RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=row_by_row iteration=$i result=other_failure"; \
+// RUN:     fi; \
+// RUN:   done; \
+// RUN:   echo "[MEMOPS2D] variant=row_by_row iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=row_by_row mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0'
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=row_by_row_4lists" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
+// RUN:   for i in $(seq 1 100); do \
+// RUN:     %{run-unfiltered-devices} %t.out row_by_row_4lists > %t.row_by_row_4lists$i.log 2>&1; \
+// RUN:     rc=$?; \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.row_by_row_4lists$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.row_by_row_4lists$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.row_by_row_4lists$i.log; then \
+// RUN:       mismatches=$((mismatches + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=row_by_row_4lists iteration=$i result=mismatch"; \
+// RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=row_by_row_4lists iteration=$i result=other_failure"; \
+// RUN:     fi; \
+// RUN:   done; \
+// RUN:   echo "[MEMOPS2D] variant=row_by_row_4lists iterations=100 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=row_by_row_4lists mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0'
+// Surface any corruption the 5 variants above recorded, now that they've
 // all had a chance to run regardless of each other's outcome.
 // RUN: bash -c '[ ! -s %t.diag_failures ] && exit 0; echo "[MEMOPS2D] diagnostic variant(s) detected corruption:"; cat %t.diag_failures; exit 1'
 
@@ -221,7 +297,8 @@ int main(int Argc, char **Argv) {
   if (Argc != 2) {
     std::fprintf(stderr,
                  "[MEMOPS2D] l0native usage: %s "
-                 "<immediate_event|immediate_host_sync|regular>\n",
+                 "<immediate_event|immediate_host_sync|regular|row_by_row|row_"
+                 "by_row_4lists>\n",
                  Argv[0]);
     return 2;
   }
@@ -343,6 +420,144 @@ int main(int Argc, char **Argv) {
             "zeCommandQueueSynchronize");
     zeCommandQueueDestroy(Queue);
     zeCommandListDestroy(List);
+  } else if (Variant == "row_by_row") {
+    // Mirrors the ACTUAL default SYCL/UR L0v2 path for ext_oneapi_copy2d on
+    // USM pointers (unified-runtime's v2/context.cpp hardcodes
+    // UR_CONTEXT_INFO_USM_MEMCPY2D_SUPPORT=false, so
+    // memory_manager.cpp::copy_2d_usm always takes its row-by-row fallback,
+    // never the region-copy path the other variants above use): Height
+    // separate 1D zeCommandListAppendMemoryCopy calls (one per row, each
+    // with its own signal event), then a single
+    // zeCommandListAppendWaitOnEvents + zeCommandListAppendSignalEvent to
+    // coalesce all of them into one completion event - the same sequence as
+    // ur_command_list_manager::appendUSMMemcpy (per row) followed by
+    // ur_command_list_manager::appendEventsWait.
+    ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
+    QueueDesc.ordinal = Ordinal;
+    QueueDesc.mode = ZE_COMMAND_QUEUE_MODE_DEFAULT;
+    ze_command_list_handle_t List;
+    checkZe(zeCommandListCreateImmediate(Context, Device, &QueueDesc, &List),
+            "zeCommandListCreateImmediate (row_by_row)");
+
+    checkZe(zeCommandListAppendMemoryFill(List, Dst, &ZeroPattern, 1, Elems,
+                                          nullptr, 0, nullptr),
+            "zeCommandListAppendMemoryFill");
+
+    ze_event_pool_desc_t PoolDesc{ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+    PoolDesc.count = static_cast<uint32_t>(Height) + 1;
+    PoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
+    ze_event_pool_handle_t Pool;
+    checkZe(zeEventPoolCreate(Context, &PoolDesc, 1, &Device, &Pool),
+            "zeEventPoolCreate (row_by_row)");
+
+    std::vector<ze_event_handle_t> RowEvents(Height);
+    for (size_t Row = 0; Row < Height; ++Row) {
+      ze_event_desc_t EventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
+      EventDesc.index = static_cast<uint32_t>(Row);
+      EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+      EventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+      checkZe(zeEventCreate(Pool, &EventDesc, &RowEvents[Row]),
+              "zeEventCreate (row event)");
+
+      void *RowDst = static_cast<uint8_t *>(Dst) + Row * Width;
+      const void *RowSrc = static_cast<const uint8_t *>(Src) + Row * Width;
+      checkZe(zeCommandListAppendMemoryCopy(List, RowDst, RowSrc, Width,
+                                            RowEvents[Row], 0, nullptr),
+              "zeCommandListAppendMemoryCopy (row)");
+    }
+
+    ze_event_desc_t FinalEventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
+    FinalEventDesc.index = static_cast<uint32_t>(Height);
+    FinalEventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+    FinalEventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+    ze_event_handle_t FinalEvent;
+    checkZe(zeEventCreate(Pool, &FinalEventDesc, &FinalEvent),
+            "zeEventCreate (final event)");
+
+    checkZe(zeCommandListAppendWaitOnEvents(List, static_cast<uint32_t>(Height),
+                                            RowEvents.data()),
+            "zeCommandListAppendWaitOnEvents");
+    checkZe(zeCommandListAppendSignalEvent(List, FinalEvent),
+            "zeCommandListAppendSignalEvent");
+    checkZe(zeEventHostSynchronize(FinalEvent, UINT64_MAX),
+            "zeEventHostSynchronize (row_by_row)");
+
+    zeEventDestroy(FinalEvent);
+    for (ze_event_handle_t Event : RowEvents)
+      zeEventDestroy(Event);
+    zeEventPoolDestroy(Pool);
+    zeCommandListDestroy(List);
+  } else if (Variant == "row_by_row_4lists") {
+    // Same per-row copy + coalescing wait/signal as row_by_row, but
+    // distributed across 4 immediate command lists exactly like
+    // ur_queue_immediate_out_of_order_t does for the default (out-of-order)
+    // SYCL queue: queue_immediate_out_of_order.hpp's getNextCommandListId()
+    // just round-robins commandListIndex++ % numCommandLists (4) for every
+    // enqueue, with no attempt to keep a 2D copy's rows on one list. The
+    // fill goes on list 0; row R goes on list R % 4; the coalescing
+    // wait+signal goes on list Height % 4 - so it waits on events signaled
+    // across up to 4 different lists, same as the real adapter.
+    constexpr uint32_t NumLists = 4;
+    ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
+    QueueDesc.ordinal = Ordinal;
+    QueueDesc.mode = ZE_COMMAND_QUEUE_MODE_DEFAULT;
+    ze_command_list_handle_t Lists[NumLists];
+    for (uint32_t L = 0; L < NumLists; ++L)
+      checkZe(
+          zeCommandListCreateImmediate(Context, Device, &QueueDesc, &Lists[L]),
+          "zeCommandListCreateImmediate (row_by_row_4lists)");
+
+    ze_event_pool_desc_t PoolDesc{ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+    PoolDesc.count = static_cast<uint32_t>(Height) + 2; // fill + rows + final
+    PoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
+    ze_event_pool_handle_t Pool;
+    checkZe(zeEventPoolCreate(Context, &PoolDesc, 1, &Device, &Pool),
+            "zeEventPoolCreate (row_by_row_4lists)");
+
+    auto MakeEvent = [&](uint32_t Index) {
+      ze_event_desc_t EventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
+      EventDesc.index = Index;
+      EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+      EventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+      ze_event_handle_t Event;
+      checkZe(zeEventCreate(Pool, &EventDesc, &Event),
+              "zeEventCreate (row_by_row_4lists)");
+      return Event;
+    };
+
+    ze_event_handle_t FillEvent = MakeEvent(0);
+    checkZe(zeCommandListAppendMemoryFill(Lists[0], Dst, &ZeroPattern, 1, Elems,
+                                          FillEvent, 0, nullptr),
+            "zeCommandListAppendMemoryFill");
+
+    std::vector<ze_event_handle_t> RowEvents(Height);
+    for (size_t Row = 0; Row < Height; ++Row) {
+      RowEvents[Row] = MakeEvent(static_cast<uint32_t>(Row) + 1);
+      void *RowDst = static_cast<uint8_t *>(Dst) + Row * Width;
+      const void *RowSrc = static_cast<const uint8_t *>(Src) + Row * Width;
+      ze_command_list_handle_t RowList = Lists[Row % NumLists];
+      checkZe(zeCommandListAppendMemoryCopy(RowList, RowDst, RowSrc, Width,
+                                            RowEvents[Row], 1, &FillEvent),
+              "zeCommandListAppendMemoryCopy (row)");
+    }
+
+    ze_event_handle_t FinalEvent = MakeEvent(static_cast<uint32_t>(Height) + 1);
+    ze_command_list_handle_t FinalList = Lists[Height % NumLists];
+    checkZe(zeCommandListAppendWaitOnEvents(
+                FinalList, static_cast<uint32_t>(Height), RowEvents.data()),
+            "zeCommandListAppendWaitOnEvents (row_by_row_4lists)");
+    checkZe(zeCommandListAppendSignalEvent(FinalList, FinalEvent),
+            "zeCommandListAppendSignalEvent (row_by_row_4lists)");
+    checkZe(zeEventHostSynchronize(FinalEvent, UINT64_MAX),
+            "zeEventHostSynchronize (row_by_row_4lists)");
+
+    zeEventDestroy(FinalEvent);
+    for (ze_event_handle_t Event : RowEvents)
+      zeEventDestroy(Event);
+    zeEventDestroy(FillEvent);
+    zeEventPoolDestroy(Pool);
+    for (uint32_t L = 0; L < NumLists; ++L)
+      zeCommandListDestroy(Lists[L]);
   } else {
     std::fprintf(stderr, "[MEMOPS2D] l0native error: unknown variant %s\n",
                  Variant.c_str());
