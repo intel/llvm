@@ -154,6 +154,7 @@ class ComputeBench(Suite):
         benches = []
         device_arch = getattr(options, "device_architecture", "")
         is_pvc = "pvc" in device_arch
+        supports_native_recording = not is_pvc and options.ur_adapter == "level_zero_v2"
 
         # hand-picked value so that total execution time of the benchmark is
         # similar on all architectures
@@ -218,7 +219,7 @@ class ComputeBench(Suite):
             if (
                 runtime in SYCL_RUNTIMES
                 and with_graphs
-                and (options.ur_adapter != "level_zero_v2" or is_pvc)
+                and not supports_native_recording
             ):
                 # SYCL uses native recording here, unsupported on PVC and the old adapter.
                 continue
@@ -255,15 +256,14 @@ class ComputeBench(Suite):
             # SYCL only supports graph mode, UR & L0 support both emulated
             # and non-emulated graph APIs.
             if runtime in SYCL_RUNTIMES:
-                # Only in-order SYCL queues use native recording.
-                if is_pvc and in_order_queue:
+                if in_order_queue and not supports_native_recording:
                     continue
                 emulate_graphs = [0]
             else:  # level-zero and unified-runtime
                 # SubmitGraph with L0 / UR graph segfaults on PVC
                 # UR currently only supports EmulateGraphs=0 with in-order queue and Level-Zero V2 Adapter
-                skip_ur_native_graph = runtime == RUNTIMES.UR and (
-                    in_order_queue == 0 or options.ur_adapter != "level_zero_v2"
+                skip_ur_native_graph = runtime == RUNTIMES.UR and not (
+                    in_order_queue and supports_native_recording
                 )
                 emulate_graphs = [1] if is_pvc or skip_ur_native_graph else [0, 1]
             for emulate_graph in emulate_graphs:
