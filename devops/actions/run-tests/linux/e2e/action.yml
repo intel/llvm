@@ -136,7 +136,12 @@ runs:
     uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
     with:
       name: ${{ steps.memops2d_artifact.outputs.name }}
-      path: build-e2e/USM/memops2d/Output/*.log
+      # lit mirrors the source tree under Output/, so the diagnostics/
+      # subdir's logs land in their own Output/ dir one level down -
+      # a single-level glob here would silently miss them.
+      path: |
+        build-e2e/USM/memops2d/Output/*.log
+        build-e2e/USM/memops2d/diagnostics/Output/*.log
       if-no-files-found: ignore
       retention-days: ${{ inputs.retention-days }}
       compression-level: 9
