@@ -68,7 +68,7 @@
 //   2  - infrastructure error (no GPU, a Level Zero call failed, bad usage)
 //
 // REQUIRES: level_zero_dev_kit
-// RUN: %clangxx -std=c++17 %s %level_zero_options -o %t.out
+// RUN: %clangxx -std=c++17 -Wno-unused-command-line-argument %s %level_zero_options -o %t.out
 // This program selects its own GPU via the Level Zero API and skips
 // cleanly (prints skipped=... and exits 0) if none is found, so unlike
 // the SYCL diagnostics there's no separate adapter-availability probe
@@ -452,12 +452,29 @@ int main(int Argc, char **Argv) {
     ze_command_list_handle_t List;
     checkZe(zeCommandListCreate(Context, Device, &ListDesc, &List),
             "zeCommandListCreate");
+
+    ze_event_pool_desc_t PoolDesc{ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+    PoolDesc.count = 1;
+    PoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
+    ze_event_pool_handle_t Pool;
+    checkZe(zeEventPoolCreate(Context, &PoolDesc, 1, &Device, &Pool),
+            "zeEventPoolCreate (regular)");
+    ze_event_desc_t FillEventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
+    FillEventDesc.index = 0;
+    FillEventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+    FillEventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+    ze_event_handle_t FillEvent;
+    checkZe(zeEventCreate(Pool, &FillEventDesc, &FillEvent),
+            "zeEventCreate (regular)");
+
+    // Explicit fill->copy dependency rather than relying on this closed
+    // list's own recorded order, for consistency with the other variants.
     checkZe(zeCommandListAppendMemoryFill(List, Dst, &ZeroPattern, 1, Elems,
-                                          nullptr, 0, nullptr),
+                                          FillEvent, 0, nullptr),
             "zeCommandListAppendMemoryFill");
     checkZe(zeCommandListAppendMemoryCopyRegion(List, Dst, &DstRegion, Width, 0,
                                                 Src, &SrcRegion, Width, 0,
-                                                nullptr, 0, nullptr),
+                                                nullptr, 1, &FillEvent),
             "zeCommandListAppendMemoryCopyRegion");
     checkZe(zeCommandListAppendMemoryCopy(List, ResultsHost.data(), Dst, Elems,
                                           nullptr, 0, nullptr),
@@ -475,6 +492,8 @@ int main(int Argc, char **Argv) {
     checkZe(zeCommandQueueSynchronize(Queue, UINT64_MAX),
             "zeCommandQueueSynchronize");
     zeCommandQueueDestroy(Queue);
+    zeEventDestroy(FillEvent);
+    zeEventPoolDestroy(Pool);
     zeCommandListDestroy(List);
   } else if (Variant == "row_by_row") {
     // Mirrors the ACTUAL default SYCL/UR L0v2 path for ext_oneapi_copy2d on
@@ -495,40 +514,45 @@ int main(int Argc, char **Argv) {
     checkZe(zeCommandListCreateImmediate(Context, Device, &QueueDesc, &List),
             "zeCommandListCreateImmediate (row_by_row)");
 
-    checkZe(zeCommandListAppendMemoryFill(List, Dst, &ZeroPattern, 1, Elems,
-                                          nullptr, 0, nullptr),
-            "zeCommandListAppendMemoryFill");
-
     ze_event_pool_desc_t PoolDesc{ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
-    PoolDesc.count = static_cast<uint32_t>(Height) + 1;
+    PoolDesc.count = static_cast<uint32_t>(Height) + 2; // fill + rows + final
     PoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
     ze_event_pool_handle_t Pool;
     checkZe(zeEventPoolCreate(Context, &PoolDesc, 1, &Device, &Pool),
             "zeEventPoolCreate (row_by_row)");
 
-    std::vector<ze_event_handle_t> RowEvents(Height);
-    for (size_t Row = 0; Row < Height; ++Row) {
+    auto MakeRowByRowEvent = [&](uint32_t Index) {
       ze_event_desc_t EventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
-      EventDesc.index = static_cast<uint32_t>(Row);
+      EventDesc.index = Index;
       EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
       EventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
-      checkZe(zeEventCreate(Pool, &EventDesc, &RowEvents[Row]),
-              "zeEventCreate (row event)");
+      ze_event_handle_t Event;
+      checkZe(zeEventCreate(Pool, &EventDesc, &Event),
+              "zeEventCreate (row_by_row)");
+      return Event;
+    };
+
+    // Explicit fill->row dependency (not just implicit same-list order):
+    // matches row_by_row_4lists, which already does this and is the only
+    // other row-copy-based variant that passes cleanly on real hardware.
+    ze_event_handle_t FillEvent = MakeRowByRowEvent(0);
+    checkZe(zeCommandListAppendMemoryFill(List, Dst, &ZeroPattern, 1, Elems,
+                                          FillEvent, 0, nullptr),
+            "zeCommandListAppendMemoryFill");
+
+    std::vector<ze_event_handle_t> RowEvents(Height);
+    for (size_t Row = 0; Row < Height; ++Row) {
+      RowEvents[Row] = MakeRowByRowEvent(static_cast<uint32_t>(Row) + 1);
 
       void *RowDst = static_cast<uint8_t *>(Dst) + Row * Width;
       const void *RowSrc = static_cast<const uint8_t *>(Src) + Row * Width;
       checkZe(zeCommandListAppendMemoryCopy(List, RowDst, RowSrc, Width,
-                                            RowEvents[Row], 0, nullptr),
+                                            RowEvents[Row], 1, &FillEvent),
               "zeCommandListAppendMemoryCopy (row)");
     }
 
-    ze_event_desc_t FinalEventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
-    FinalEventDesc.index = static_cast<uint32_t>(Height);
-    FinalEventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
-    FinalEventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
-    ze_event_handle_t FinalEvent;
-    checkZe(zeEventCreate(Pool, &FinalEventDesc, &FinalEvent),
-            "zeEventCreate (final event)");
+    ze_event_handle_t FinalEvent =
+        MakeRowByRowEvent(static_cast<uint32_t>(Height) + 1);
 
     checkZe(zeCommandListAppendWaitOnEvents(List, static_cast<uint32_t>(Height),
                                             RowEvents.data()),
@@ -547,6 +571,7 @@ int main(int Argc, char **Argv) {
     zeEventDestroy(FinalEvent);
     for (ze_event_handle_t Event : RowEvents)
       zeEventDestroy(Event);
+    zeEventDestroy(FillEvent);
     zeEventPoolDestroy(Pool);
     zeCommandListDestroy(List);
   } else if (Variant == "row_by_row_4lists") {

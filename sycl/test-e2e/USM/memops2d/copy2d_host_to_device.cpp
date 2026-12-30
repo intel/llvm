@@ -66,7 +66,7 @@
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
 // RUN:     echo "variant=batched mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
-// RUN:   exit 0' %}
+// RUN:   exit 0'
 // Isolate the copy-offload-hint variable from the submission-mode
 // variable: keep immediate command lists (the default), but force the
 // driver to disable copy engine offload globally, independent of any
@@ -98,7 +98,7 @@
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
 // RUN:     echo "variant=offload_disabled mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
-// RUN:   exit 0' %}
+// RUN:   exit 0'
 // Experiment C (#23392): diagnostic native Level Zero host-synchronize
 // instead of SYCL event::wait(), to check whether the bug is in the actual
 // data transfer or in how UR/SYCL report its completion.
@@ -129,7 +129,7 @@
 // RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
 // RUN:     echo "variant=native_wait mismatches=$mismatches exit0_mismatches=$exit0_mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
-// RUN:   exit 0' %}
+// RUN:   exit 0'
 // Default (immediate command list) path; repeated for intermittent
 // failures. A real failure here aborts the test, as before.
 // RUN: %{run} %t.out
