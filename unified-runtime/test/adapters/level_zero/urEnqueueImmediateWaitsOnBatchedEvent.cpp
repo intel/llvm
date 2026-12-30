@@ -5,10 +5,12 @@
 
 // RUN: %maybe-v2 ./immediate_waits_on_batched_event-test
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <thread>
 #include <uur/fixtures.h>
 
 using namespace std::chrono_literals;
@@ -130,4 +132,53 @@ TEST_P(urLevelZeroImmediateWaitsOnBatchedEventTest,
   ASSERT_SUCCESS(urQueueFinish(QueueC));
   ASSERT_SUCCESS(urEventRelease(EventC));
   ASSERT_SUCCESS(urEventRelease(EventE));
+}
+
+// Releasing a batched queue on one thread while another thread uses its event
+// in a wait list must not race. This is only reliably reported by a race
+// detector (valgrind --tool=helgrind) or a memory checker.
+TEST_P(urLevelZeroImmediateWaitsOnBatchedEventTest,
+       ConcurrentReleaseOfBatchedQueueAndEventUse) {
+  constexpr uint32_t Pattern = 42;
+  constexpr int Iterations = 20;
+
+  ur_queue_properties_t BatchedProps = {UR_STRUCTURE_TYPE_QUEUE_PROPERTIES,
+                                        nullptr,
+                                        UR_QUEUE_FLAG_SUBMISSION_BATCHED};
+
+  for (int I = 0; I < Iterations; ++I) {
+    ur_queue_handle_t Queue = nullptr;
+    ASSERT_SUCCESS(urQueueCreate(context, device, &BatchedProps, &Queue));
+
+    ur_event_handle_t EventE = nullptr;
+    ASSERT_SUCCESS(urEnqueueUSMFill(Queue, A, sizeof(Pattern), &Pattern,
+                                    sizeof(Pattern), 0, nullptr, &EventE));
+    ASSERT_SUCCESS(urQueueFinish(Queue));
+
+    std::atomic<bool> Go{false};
+    ur_event_handle_t EventC = nullptr;
+    ur_result_t ReleaseResult = UR_RESULT_SUCCESS;
+    ur_result_t UseResult = UR_RESULT_SUCCESS;
+
+    std::thread Releaser([&] {
+      while (!Go.load())
+        std::this_thread::yield();
+      ReleaseResult = urQueueRelease(Queue);
+    });
+    std::thread User([&] {
+      while (!Go.load())
+        std::this_thread::yield();
+      UseResult = urEnqueueUSMFill(QueueC, B, sizeof(Pattern), &Pattern,
+                                   sizeof(Pattern), 1, &EventE, &EventC);
+    });
+    Go.store(true);
+    Releaser.join();
+    User.join();
+
+    ASSERT_SUCCESS(ReleaseResult);
+    ASSERT_SUCCESS(UseResult);
+    ASSERT_SUCCESS(urQueueFinish(QueueC));
+    ASSERT_SUCCESS(urEventRelease(EventC));
+    ASSERT_SUCCESS(urEventRelease(EventE));
+  }
 }

@@ -1,0 +1,7 @@
+RUN: %with-v2 %valgrind --tool=helgrind --error-exitcode=1 --suppressions=%S/immediate_waits_on_batched_event_helgrind.supp ./immediate_waits_on_batched_event-test --gtest_filter='*ConcurrentReleaseOfBatchedQueueAndEventUse*'
+REQUIRES: v2
+REQUIRES: valgrind
+UNSUPPORTED: system-windows
+
+COM: Releasing a batched queue while its event is used on another thread is only visible to a race detector.
+COM: The suppression hides a lock order report from inside the Intel GPU driver.
