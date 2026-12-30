@@ -16,6 +16,19 @@
 // reached this way - it's dead code for this specific SYCL API on L0v2. The
 // row_by_row variant mimics this path, but on a single list.
 //
+// FIRST REAL-HARDWARE RESULTS (Arc A750): "regular" and "row_by_row" both
+// initially showed 100%/98%-of-iterations DETERMINISTIC corruption - the
+// readback always read back the pre-copy zero-fill pattern, byte for byte
+// identical every time. Giving row_by_row's row copies an explicit
+// fill->row event dependency (instead of relying on implicit same-list
+// ordering, matching row_by_row_4lists, which already did this) fixed it
+// to 100% pass. "regular" (non-immediate list + explicit queue
+// submission) still fails 100% even with the same explicit fill->copy
+// dependency added, so it now also appends an explicit
+// zeCommandListAppendBarrier between the write and the readback, to test
+// whether a full barrier (rather than a specific event wait-list) is
+// needed for the write to become visible there.
+//
 // CONFIRMED a second, likely more important detail: the default SYCL queue
 // is out-of-order (our test and the original copy2d_common.hpp both use a
 // plain `queue Q` with no in_order property), and
@@ -476,6 +489,11 @@ int main(int Argc, char **Argv) {
                                                 Src, &SrcRegion, Width, 0,
                                                 nullptr, 1, &FillEvent),
             "zeCommandListAppendMemoryCopyRegion");
+    // Explicit full barrier before the readback: event wait-lists alone
+    // did not change the (still 100% wrong) result, so try the heaviest
+    // available Level Zero synchronization/visibility primitive next.
+    checkZe(zeCommandListAppendBarrier(List, nullptr, 0, nullptr),
+            "zeCommandListAppendBarrier (regular)");
     checkZe(zeCommandListAppendMemoryCopy(List, ResultsHost.data(), Dst, Elems,
                                           nullptr, 0, nullptr),
             "zeCommandListAppendMemoryCopy (readback)");
