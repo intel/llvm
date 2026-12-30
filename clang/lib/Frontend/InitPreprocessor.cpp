@@ -14,6 +14,7 @@
 #include "clang/Basic/DiagnosticLex.h"
 #include "clang/Basic/HLSLRuntime.h"
 #include "clang/Basic/MacroBuilder.h"
+#include "clang/Basic/OffloadArch.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/SyncScope.h"
 #include "clang/Basic/TargetInfo.h"
@@ -26,6 +27,7 @@
 #include "clang/Serialization/ASTReader.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 using namespace clang;
 
 static bool MacroBodyEndsInBackslash(StringRef MacroBody) {
@@ -1600,6 +1602,34 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
     if (TI.getTriple().isSPIR() || TI.getTriple().isSPIRV())
       Builder.defineMacro("__IMAGE_SUPPORT__");
   }
+
+  // Define IGCA macros when compiling device code for an Intel IGCA target.
+  // Only SYCL is receiving IGCA target support so far.
+  OffloadArch Arch = TI.getOffloadArch();
+  if (Arch.isIntelGPUVirtualArch() && LangOpts.SYCLIsDevice) {
+    llvm::IntelGPU::IGCATarget IGCA = Arch.igcaTarget();
+
+    const auto TT = Twine(IGCA.getTarget());
+    Builder.defineMacro("__OFFLOAD_ARCH_IGCA__", TT);
+    if (IGCA.isAnyCompute())
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_COMPUTE__", TT);
+    if (IGCA.isAnyRender())
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER__", TT);
+
+    if (IGCA.isComputeExact())
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_COMPUTE_EXACT__", TT);
+    if (IGCA.isRenderExact())
+      Builder.defineMacro("__OFFLOAD_ARCH_IGCA_RENDER_EXACT__", TT);
+  }
+  // DPC++ specific: Define a "generic" macro during device compilation (only
+  // SYCL supported so far) if no IGCA target was given.
+  // Checks for spir(v)-*-unknown to exclude e.g. AMDHSA SPIRV targets, which
+  // shouldn't get this macro.
+  const llvm::Triple &T = TI.getTriple();
+  if (Arch.isUnused() && LangOpts.SYCLIsDevice && T.isSPIROrSPIRV() &&
+      T.getOS() == llvm::Triple::UnknownOS &&
+      T.getSubArch() != llvm::Triple::SPIRSubArch_x86_64)
+    Builder.defineMacro("__OFFLOAD_ARCH_INTEL_GENERIC__", "1");
 
   if (TI.hasInt128Type() && LangOpts.CPlusPlus && LangOpts.GNUMode) {
     // For each extended integer type, g++ defines a macro mapping the

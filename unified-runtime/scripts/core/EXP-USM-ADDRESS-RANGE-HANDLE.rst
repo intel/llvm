@@ -99,7 +99,7 @@ Usage
         return; // not supported
     }
 
-    void *ptr = nullptr;
+    void \*ptr = nullptr;
     ${x}USMDeviceAlloc(hContext, hDevice, nullptr, nullptr, bytes, &ptr);
 
     ${x}_exp_address_range_export_t exported{};
@@ -112,7 +112,7 @@ Usage
 
     // Register only the requested bytes. The I/O virtual address is the
     // device address of ptr.
-    ibv_mr *mr = ibv_reg_dmabuf_mr(pd, exported.offset, bytes,
+    ibv_mr \*mr = ibv_reg_dmabuf_mr(pd, exported.offset, bytes,
                                    reinterpret_cast<uint64_t>(ptr),
                                    exported.handle.fd, access);
     close(exported.handle.fd); // the registration holds its own reference
@@ -130,7 +130,7 @@ obtained by calling ${x}USMGetHandleForAddressRangeExp again with
 .. parsed-literal::
 
     for (size_t done = 0; done < len;) {
-        auto *p = static_cast<std::byte *>(va) + done;
+        auto \*p = static_cast<std::byte \*>(va) + done;
         ${x}_exp_address_range_export_t exported{};
         ${x}_result_t result = ${x}USMGetHandleForAddressRangeExp(
             hContext, p, len - done,
