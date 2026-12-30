@@ -53,20 +53,20 @@ namespace blocked {
 // CHECK-GLOBAL-LABEL: @_ZN7blocked10test_naiveERN4sycl3_V19sub_groupEiPU3AS1i(
 // CHECK-GLOBAL-NEXT:  entry:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7:[0-9]+]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8:[0-9]+]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(1) [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA12:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8:[0-9]+]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12:![0-9]+]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7blocked10test_naiveERN4sycl3_V19sub_groupEiPU3AS3i(
 // CHECK-LOCAL-NEXT:  entry:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7:[0-9]+]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8:[0-9]+]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(3) [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA12:![0-9]+]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8:[0-9]+]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12:![0-9]+]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
 //
@@ -77,21 +77,21 @@ SYCL_EXTERNAL void test_naive(sycl::sub_group &sg, int v, plain_ptr<int> p) {
 
 // CHECK-GLOBAL-LABEL: @_ZN7blocked14test_optimizedERN4sycl3_V19sub_groupEiPU3AS1i(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
-// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
+// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP]])
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(1) [[P]] to i64
-// CHECK-GLOBAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP0]], 15
-// CHECK-GLOBAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-GLOBAL:       if.then.i.i:
+// CHECK-GLOBAL-NEXT:    [[REM:%.*]] = and i64 [[TMP0]], 15
+// CHECK-GLOBAL-NEXT:    [[CMP26:%.*]] = icmp eq i64 [[REM]], 0
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP26]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-GLOBAL:       if.then:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESR_RKSP_SQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       if.end.i.i:
+// CHECK-GLOBAL:       if.end:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS1jj(ptr addrspace(1) noundef [[P]], i32 noundef [[V]]) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESR_RKSP_SQ_SS__EXIT]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T1_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT2_EEvE4typeESR_RKSP_SQ_SS_.exit:
@@ -99,21 +99,21 @@ SYCL_EXTERNAL void test_naive(sycl::sub_group &sg, int v, plain_ptr<int> p) {
 //
 // CHECK-LOCAL-LABEL: @_ZN7blocked14test_optimizedERN4sycl3_V19sub_groupEiPU3AS3i(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
-// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
+// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP]])
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(3) [[P]] to i64
-// CHECK-LOCAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP0]], 15
-// CHECK-LOCAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-LOCAL:       if.then.i.i:
+// CHECK-LOCAL-NEXT:    [[REM:%.*]] = and i64 [[TMP0]], 15
+// CHECK-LOCAL-NEXT:    [[CMP26:%.*]] = icmp eq i64 [[REM]], 0
+// CHECK-LOCAL-NEXT:    br i1 [[CMP26]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-LOCAL:       if.then:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESR_RKSP_SQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       if.end.i.i:
+// CHECK-LOCAL:       if.end:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS3jj(ptr addrspace(3) noundef [[P]], i32 noundef [[V]]) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESR_RKSP_SQ_SS__EXIT]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T1_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT2_EEvE4typeESR_RKSP_SQ_SS_.exit:
@@ -127,21 +127,21 @@ SYCL_EXTERNAL void test_optimized(sycl::sub_group &sg, int v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7blocked27test_contiguous_auto_detectERN4sycl3_V19sub_groupEiPU3AS1i(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
-// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
+// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP]])
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(1) [[P]] to i64
-// CHECK-GLOBAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP0]], 15
-// CHECK-GLOBAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-GLOBAL:       if.then.i.i:
+// CHECK-GLOBAL-NEXT:    [[REM:%.*]] = and i64 [[TMP0]], 15
+// CHECK-GLOBAL-NEXT:    [[CMP26:%.*]] = icmp eq i64 [[REM]], 0
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP26]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-GLOBAL:       if.then:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESP_RKSN_SO_SQ__EXIT:%.*]]
-// CHECK-GLOBAL:       if.end.i.i:
+// CHECK-GLOBAL:       if.end:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS1jj(ptr addrspace(1) noundef [[P]], i32 noundef [[V]]) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESP_RKSN_SO_SQ__EXIT]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T1_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT2_EEvE4typeESP_RKSN_SO_SQ_.exit:
@@ -149,21 +149,21 @@ SYCL_EXTERNAL void test_optimized(sycl::sub_group &sg, int v,
 //
 // CHECK-LOCAL-LABEL: @_ZN7blocked27test_contiguous_auto_detectERN4sycl3_V19sub_groupEiPU3AS3i(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
-// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
+// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP]])
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = ptrtoint ptr addrspace(3) [[P]] to i64
-// CHECK-LOCAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP0]], 15
-// CHECK-LOCAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-LOCAL:       if.then.i.i:
+// CHECK-LOCAL-NEXT:    [[REM:%.*]] = and i64 [[TMP0]], 15
+// CHECK-LOCAL-NEXT:    [[CMP26:%.*]] = icmp eq i64 [[REM]], 0
+// CHECK-LOCAL-NEXT:    br i1 [[CMP26]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-LOCAL:       if.then:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESP_RKSN_SO_SQ__EXIT:%.*]]
-// CHECK-LOCAL:       if.end.i.i:
+// CHECK-LOCAL:       if.end:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS3jj(ptr addrspace(3) noundef [[P]], i32 noundef [[V]]) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEIPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T1_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT2_EEVE4TYPEESP_RKSN_SO_SQ__EXIT]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T1_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT2_EEvE4typeESP_RKSN_SO_SQ_.exit:
@@ -186,10 +186,10 @@ using accessor_iter_t = accessor<int, 1, access_mode::write, target::device,
 // CHECK-GLOBAL-NEXT:    [[AGG_TMP1_SROA_2_0_COPYLOAD:%.*]] = load i64, ptr addrspace(4) [[AGG_TMP1_SROA_2_0_ITER_SROA_IDX]], align 8, !tbaa [[TBAA16:![0-9]+]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[AGG_TMP1_SROA_0_0_COPYLOAD]], i64 [[AGG_TMP1_SROA_2_0_COPYLOAD]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[CONV5_I_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ADD_PTR_I_I_I_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP0]], i64 [[CONV5_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(4) [[ADD_PTR_I_I_I_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[CONV5:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ADD_PTR_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP0]], i64 [[CONV5]]
+// CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(4) [[ADD_PTR_I_I]], align 4, !tbaa [[TBAA12]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
 //
@@ -200,10 +200,10 @@ using accessor_iter_t = accessor<int, 1, access_mode::write, target::device,
 // CHECK-LOCAL-NEXT:    [[AGG_TMP1_SROA_2_0_COPYLOAD:%.*]] = load i64, ptr addrspace(4) [[AGG_TMP1_SROA_2_0_ITER_SROA_IDX]], align 8, !tbaa [[TBAA16:![0-9]+]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[AGG_TMP1_SROA_0_0_COPYLOAD]], i64 [[AGG_TMP1_SROA_2_0_COPYLOAD]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[CONV5_I_I_I:%.*]] = sext i32 [[CALL_I_I_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ADD_PTR_I_I_I_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP0]], i64 [[CONV5_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(4) [[ADD_PTR_I_I_I_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[CONV5:%.*]] = sext i32 [[CALL_I_I_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ADD_PTR_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP0]], i64 [[CONV5]]
+// CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr addrspace(4) [[ADD_PTR_I_I]], align 4, !tbaa [[TBAA12]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
 //
@@ -215,46 +215,46 @@ SYCL_EXTERNAL void test_accessor_iter(sycl::sub_group &sg, int v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7blocked34test_accessor_iter_force_optimizedERN4sycl3_V19sub_groupEiRNS1_6detail17accessor_iteratorIiLi1EEE(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span", align 8
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP3_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.7", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span", align 8
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP38:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.7", align 1
 // CHECK-GLOBAL-NEXT:    [[AGG_TMP14:%.*]] = alloca %"class.sycl::_V1::detail::accessor_iterator", align 8
 // CHECK-GLOBAL-NEXT:    [[V_ADDR:%.*]] = alloca i32, align 4
 // CHECK-GLOBAL-NEXT:    [[V_ADDR_ASCAST:%.*]] = addrspacecast ptr [[V_ADDR]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    store i32 [[V:%.*]], ptr [[V_ADDR]], align 4, !tbaa [[TBAA12]]
 // CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP14]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP38]])
 // CHECK-GLOBAL-NEXT:    call void @llvm.memcpy.p0.p4.i64(ptr noundef nonnull align 8 dereferenceable(80) [[AGG_TMP14]], ptr addrspace(4) noundef align 8 dereferenceable(80) [[ITER:%.*]], i64 80, i1 false)
-// CHECK-GLOBAL-NEXT:    store ptr addrspace(4) [[V_ADDR_ASCAST]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA18:![0-9]+]]
-// CHECK-GLOBAL-NEXT:    call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKiLm1ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSD_INS3_21contiguous_memory_keyEJEEENSD_INS3_14full_group_keyEJEEENSD_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span") align 8 [[AGG_TMP1_I]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP14]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.7") align 1 [[AGG_TMP3_I]]) #[[ATTR7]]
+// CHECK-GLOBAL-NEXT:    store ptr addrspace(4) [[V_ADDR_ASCAST]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA18:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKiLm1ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSD_INS3_21contiguous_memory_keyEJEEENSD_INS3_14full_group_keyEJEEENSD_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span") align 8 [[AGG_TMP17]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP14]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.7") align 1 [[AGG_TMP38]]) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP14]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP38]])
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7blocked34test_accessor_iter_force_optimizedERN4sycl3_V19sub_groupEiRNS1_6detail17accessor_iteratorIiLi1EEE(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-LOCAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span", align 8
-// CHECK-LOCAL-NEXT:    [[AGG_TMP3_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.7", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span", align 8
+// CHECK-LOCAL-NEXT:    [[AGG_TMP38:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.7", align 1
 // CHECK-LOCAL-NEXT:    [[AGG_TMP14:%.*]] = alloca %"class.sycl::_V1::detail::accessor_iterator", align 8
 // CHECK-LOCAL-NEXT:    [[V_ADDR:%.*]] = alloca i32, align 4
 // CHECK-LOCAL-NEXT:    [[V_ADDR_ASCAST:%.*]] = addrspacecast ptr [[V_ADDR]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    store i32 [[V:%.*]], ptr [[V_ADDR]], align 4, !tbaa [[TBAA12]]
 // CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP14]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP38]])
 // CHECK-LOCAL-NEXT:    call void @llvm.memcpy.p0.p4.i64(ptr noundef nonnull align 8 dereferenceable(80) [[AGG_TMP14]], ptr addrspace(4) noundef align 8 dereferenceable(80) [[ITER:%.*]], i64 80, i1 false)
-// CHECK-LOCAL-NEXT:    store ptr addrspace(4) [[V_ADDR_ASCAST]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA18:![0-9]+]]
-// CHECK-LOCAL-NEXT:    call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKiLm1ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSD_INS3_21contiguous_memory_keyEJEEENSD_INS3_14full_group_keyEJEEENSD_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span") align 8 [[AGG_TMP1_I]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP14]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.7") align 1 [[AGG_TMP3_I]]) #[[ATTR7]]
+// CHECK-LOCAL-NEXT:    store ptr addrspace(4) [[V_ADDR_ASCAST]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA18:![0-9]+]]
+// CHECK-LOCAL-NEXT:    call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKiLm1ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSD_INS3_21contiguous_memory_keyEJEEENSD_INS3_14full_group_keyEJEEENSD_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span") align 8 [[AGG_TMP17]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP14]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.7") align 1 [[AGG_TMP38]]) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP14]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP38]])
 // CHECK-LOCAL-NEXT:    ret void
 //
 SYCL_EXTERNAL void test_accessor_iter_force_optimized(sycl::sub_group &sg,
@@ -266,113 +266,113 @@ SYCL_EXTERNAL void test_accessor_iter_force_optimized(sycl::sub_group &sg,
 
 // CHECK-GLOBAL-LABEL: @_ZN7blocked16test_four_shortsERN4sycl3_V19sub_groupENS1_4spanIsLm4EEEPU3AS1s(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[VALUES_I_I:%.*]] = alloca [4 x i16], align 2
+// CHECK-GLOBAL-NEXT:    [[VALUES:%.*]] = alloca [4 x i16], align 2
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20:![0-9]+]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
-// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-GLOBAL-NEXT:    [[CMP_I:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
+// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I]])
 // CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = ptrtoint ptr addrspace(1) [[P]] to i64
-// CHECK-GLOBAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP2]], 15
-// CHECK-GLOBAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-GLOBAL:       if.then.i.i:
+// CHECK-GLOBAL-NEXT:    [[REM_I:%.*]] = and i64 [[TMP2]], 15
+// CHECK-GLOBAL-NEXT:    [[CMP_I25:%.*]] = icmp eq i64 [[REM_I]], 0
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I25]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-GLOBAL:       if.then:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[IF_THEN_I_I]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I29_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 4
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I29_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPESLM4EPU3AS1SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS4_9NAIVE_KEYEJEEENSB_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEEST_NS0_4SPANISR_XT1_EEESS_SU__EXIT_I_I:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 2, !tbaa [[TBAA22:![0-9]+]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = shl i32 [[CALL_I_I_I_I_I_I]], 2
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = or disjoint i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i16 [[TMP3]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP24:![0-9]+]]
-// CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_9naive_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_.exit.i.i:
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND33:%.*]]
+// CHECK-GLOBAL:       for.cond33:
+// CHECK-GLOBAL-NEXT:    [[I_031:%.*]] = phi i32 [ 0, [[IF_THEN]] ], [ [[INC37:%.*]], [[FOR_BODY38:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP32:%.*]] = icmp samesign ult i32 [[I_031]], 4
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP32]], label [[FOR_BODY38]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPESLM4EPU3AS1SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS4_9NAIVE_KEYEJEEENSB_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEEST_NS0_4SPANISR_XT1_EEESS_SU__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body38:
+// CHECK-GLOBAL-NEXT:    [[CONV35:%.*]] = zext nneg i32 [[I_031]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV35]]
+// CHECK-GLOBAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I]], align 2, !tbaa [[TBAA22:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL_I:%.*]] = shl i32 [[CALL_I_I_I]], 2
+// CHECK-GLOBAL-NEXT:    [[ADD_I:%.*]] = or disjoint i32 [[MUL_I]], [[I_031]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX36:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i16 [[TMP3]], ptr addrspace(1) [[ARRAYIDX36]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[INC37]] = add nuw nsw i32 [[I_031]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND33]], !llvm.loop [[LOOP24:![0-9]+]]
+// CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_9naive_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPESLM4EPU3AS1SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       if.end.i.i:
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES_I_I]])
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I:%.*]] = phi i32 [ 0, [[IF_END_I_I]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I]], 4
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[FOR_COND_CLEANUP_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.cleanup.i.i:
-// CHECK-GLOBAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES_I_I]], align 2, !tbaa [[TBAA26:![0-9]+]]
+// CHECK-GLOBAL:       if.end:
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES]])
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[IF_END]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 4
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[FOR_COND_CLEANUP:%.*]]
+// CHECK-GLOBAL:       for.cond.cleanup:
+// CHECK-GLOBAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES]], align 2, !tbaa [[TBAA26:![0-9]+]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS1mm(ptr addrspace(1) noundef [[P]], i64 noundef [[TMP4]]) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES_I_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES]])
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPESLM4EPU3AS1SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT]]
-// CHECK-GLOBAL:       for.body.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I:%.*]] = zext nneg i32 [[I_0_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I30_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I30_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES_I_I]], i64 [[CONV_I_I]]
-// CHECK-GLOBAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I]] = add nuw nsw i32 [[I_0_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP27:![0-9]+]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I39:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I39]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP27:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEsLm4EPU3AS1sNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7blocked16test_four_shortsERN4sycl3_V19sub_groupENS1_4spanIsLm4EEEPU3AS3s(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[VALUES_I_I:%.*]] = alloca [4 x i16], align 2
+// CHECK-LOCAL-NEXT:    [[VALUES:%.*]] = alloca [4 x i16], align 2
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20:![0-9]+]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
-// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-LOCAL-NEXT:    [[CMP_I:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
+// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I]])
 // CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = ptrtoint ptr addrspace(3) [[P]] to i64
-// CHECK-LOCAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP2]], 15
-// CHECK-LOCAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-LOCAL:       if.then.i.i:
+// CHECK-LOCAL-NEXT:    [[REM_I:%.*]] = and i64 [[TMP2]], 15
+// CHECK-LOCAL-NEXT:    [[CMP_I25:%.*]] = icmp eq i64 [[REM_I]], 0
+// CHECK-LOCAL-NEXT:    br i1 [[CMP_I25]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-LOCAL:       if.then:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[IF_THEN_I_I]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I29_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 4
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I29_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPESLM4EPU3AS3SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS4_9NAIVE_KEYEJEEENSB_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEEST_NS0_4SPANISR_XT1_EEESS_SU__EXIT_I_I:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 2, !tbaa [[TBAA22:![0-9]+]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = shl i32 [[CALL_I_I_I_I_I_I]], 2
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = or disjoint i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i16 [[TMP3]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP24:![0-9]+]]
-// CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_9naive_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_.exit.i.i:
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND33:%.*]]
+// CHECK-LOCAL:       for.cond33:
+// CHECK-LOCAL-NEXT:    [[I_031:%.*]] = phi i32 [ 0, [[IF_THEN]] ], [ [[INC37:%.*]], [[FOR_BODY38:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP32:%.*]] = icmp samesign ult i32 [[I_031]], 4
+// CHECK-LOCAL-NEXT:    br i1 [[CMP32]], label [[FOR_BODY38]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPESLM4EPU3AS3SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS4_9NAIVE_KEYEJEEENSB_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEEST_NS0_4SPANISR_XT1_EEESS_SU__EXIT:%.*]]
+// CHECK-LOCAL:       for.body38:
+// CHECK-LOCAL-NEXT:    [[CONV35:%.*]] = zext nneg i32 [[I_031]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV35]]
+// CHECK-LOCAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I]], align 2, !tbaa [[TBAA22:![0-9]+]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL_I:%.*]] = shl i32 [[CALL_I_I_I]], 2
+// CHECK-LOCAL-NEXT:    [[ADD_I:%.*]] = or disjoint i32 [[MUL_I]], [[I_031]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX36:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i16 [[TMP3]], ptr addrspace(3) [[ARRAYIDX36]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[INC37]] = add nuw nsw i32 [[I_031]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND33]], !llvm.loop [[LOOP24:![0-9]+]]
+// CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_9naive_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeEST_NS0_4spanISR_XT1_EEESS_SU_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPESLM4EPU3AS3SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       if.end.i.i:
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES_I_I]])
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I:%.*]] = phi i32 [ 0, [[IF_END_I_I]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I]], 4
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[FOR_COND_CLEANUP_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.cleanup.i.i:
-// CHECK-LOCAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES_I_I]], align 2, !tbaa [[TBAA26:![0-9]+]]
+// CHECK-LOCAL:       if.end:
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES]])
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[IF_END]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 4
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[FOR_COND_CLEANUP:%.*]]
+// CHECK-LOCAL:       for.cond.cleanup:
+// CHECK-LOCAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES]], align 2, !tbaa [[TBAA26:![0-9]+]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS3mm(ptr addrspace(3) noundef [[P]], i64 noundef [[TMP4]]) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES_I_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES]])
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPESLM4EPU3AS3SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT]]
-// CHECK-LOCAL:       for.body.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I:%.*]] = zext nneg i32 [[I_0_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I30_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I30_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES_I_I]], i64 [[CONV_I_I]]
-// CHECK-LOCAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I]] = add nuw nsw i32 [[I_0_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP27:![0-9]+]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I39:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I39]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP27:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEsLm4EPU3AS3sNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    ret void
 //
@@ -385,113 +385,113 @@ SYCL_EXTERNAL void test_four_shorts(sycl::sub_group &sg, span<short, 4> v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7blocked22test_four_const_shortsERN4sycl3_V19sub_groupENS1_4spanIKsLm4EEEPU3AS1s(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[VALUES_I_I:%.*]] = alloca [4 x i16], align 2
+// CHECK-GLOBAL-NEXT:    [[VALUES:%.*]] = alloca [4 x i16], align 2
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
-// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-GLOBAL-NEXT:    [[CMP24:%.*]] = icmp ne ptr addrspace(1) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(1))
+// CHECK-GLOBAL-NEXT:    tail call void @llvm.assume(i1 [[CMP24]])
 // CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = ptrtoint ptr addrspace(1) [[P]] to i64
-// CHECK-GLOBAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP2]], 15
-// CHECK-GLOBAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-GLOBAL:       if.then.i.i:
+// CHECK-GLOBAL-NEXT:    [[REM:%.*]] = and i64 [[TMP2]], 15
+// CHECK-GLOBAL-NEXT:    [[CMP27:%.*]] = icmp eq i64 [[REM]], 0
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP27]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-GLOBAL:       if.then:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[IF_THEN_I_I]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I29_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 4
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I29_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPEKSLM4EPU3AS1SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INS4_9NAIVE_KEYEJEEENSC_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESU_NS0_4SPANISS_XT1_EEEST_SV__EXIT_I_I:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = shl i32 [[CALL_I_I_I_I_I_I]], 2
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = or disjoint i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i16 [[TMP3]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP28:![0-9]+]]
-// CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKsLm4EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_9naive_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESU_NS0_4spanISS_XT1_EEEST_SV_.exit.i.i:
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND36:%.*]]
+// CHECK-GLOBAL:       for.cond36:
+// CHECK-GLOBAL-NEXT:    [[I_034:%.*]] = phi i32 [ 0, [[IF_THEN]] ], [ [[INC40:%.*]], [[FOR_BODY41:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP35:%.*]] = icmp samesign ult i32 [[I_034]], 4
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP35]], label [[FOR_BODY41]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPEKSLM4EPU3AS1SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INS4_9NAIVE_KEYEJEEENSC_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESU_NS0_4SPANISS_XT1_EEEST_SV__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body41:
+// CHECK-GLOBAL-NEXT:    [[CONV38:%.*]] = zext nneg i32 [[I_034]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV38]]
+// CHECK-GLOBAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL_I:%.*]] = shl i32 [[CALL_I_I_I]], 2
+// CHECK-GLOBAL-NEXT:    [[ADD_I:%.*]] = or disjoint i32 [[MUL_I]], [[I_034]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX39:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(1) [[P]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i16 [[TMP3]], ptr addrspace(1) [[ARRAYIDX39]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[INC40]] = add nuw nsw i32 [[I_034]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND36]], !llvm.loop [[LOOP28:![0-9]+]]
+// CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKsLm4EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_9naive_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESU_NS0_4spanISS_XT1_EEEST_SV_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEKSLM4EPU3AS1SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESS_NS0_4SPANISQ_XT1_EEESR_ST__EXIT:%.*]]
-// CHECK-GLOBAL:       if.end.i.i:
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES_I_I]])
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I:%.*]] = phi i32 [ 0, [[IF_END_I_I]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I]], 4
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[FOR_COND_CLEANUP_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.cleanup.i.i:
-// CHECK-GLOBAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES_I_I]], align 2, !tbaa [[TBAA26]]
+// CHECK-GLOBAL:       if.end:
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES]])
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[IF_END]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 4
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[FOR_COND_CLEANUP:%.*]]
+// CHECK-GLOBAL:       for.cond.cleanup:
+// CHECK-GLOBAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES]], align 2, !tbaa [[TBAA26]]
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS1mm(ptr addrspace(1) noundef [[P]], i64 noundef [[TMP4]]) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES_I_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES]])
 // CHECK-GLOBAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEKSLM4EPU3AS1SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESS_NS0_4SPANISQ_XT1_EEESR_ST__EXIT]]
-// CHECK-GLOBAL:       for.body.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I:%.*]] = zext nneg i32 [[I_0_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I30_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I30_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES_I_I]], i64 [[CONV_I_I]]
-// CHECK-GLOBAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I]] = add nuw nsw i32 [[I_0_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP29:![0-9]+]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX43:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX43]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX]], align 2, !tbaa [[TBAA22]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP29:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEKsLm4EPU3AS1sNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INSA_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESS_NS0_4spanISQ_XT1_EEESR_ST_.exit:
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7blocked22test_four_const_shortsERN4sycl3_V19sub_groupENS1_4spanIKsLm4EEEPU3AS3s(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[VALUES_I_I:%.*]] = alloca [4 x i16], align 2
+// CHECK-LOCAL-NEXT:    [[VALUES:%.*]] = alloca [4 x i16], align 2
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
-// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP_I_I_I]])
+// CHECK-LOCAL-NEXT:    [[CMP24:%.*]] = icmp ne ptr addrspace(3) [[P:%.*]], addrspacecast (ptr addrspace(4) null to ptr addrspace(3))
+// CHECK-LOCAL-NEXT:    tail call void @llvm.assume(i1 [[CMP24]])
 // CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = ptrtoint ptr addrspace(3) [[P]] to i64
-// CHECK-LOCAL-NEXT:    [[REM_I_I_I:%.*]] = and i64 [[TMP2]], 15
-// CHECK-LOCAL-NEXT:    [[CMP_I25_I_I:%.*]] = icmp eq i64 [[REM_I_I_I]], 0
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I25_I_I]], label [[IF_END_I_I:%.*]], label [[IF_THEN_I_I:%.*]]
-// CHECK-LOCAL:       if.then.i.i:
+// CHECK-LOCAL-NEXT:    [[REM:%.*]] = and i64 [[TMP2]], 15
+// CHECK-LOCAL-NEXT:    [[CMP27:%.*]] = icmp eq i64 [[REM]], 0
+// CHECK-LOCAL-NEXT:    br i1 [[CMP27]], label [[IF_END:%.*]], label [[IF_THEN:%.*]]
+// CHECK-LOCAL:       if.then:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[IF_THEN_I_I]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I29_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 4
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I29_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPEKSLM4EPU3AS3SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INS4_9NAIVE_KEYEJEEENSC_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESU_NS0_4SPANISS_XT1_EEEST_SV__EXIT_I_I:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = shl i32 [[CALL_I_I_I_I_I_I]], 2
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = or disjoint i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i16 [[TMP3]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP28:![0-9]+]]
-// CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKsLm4EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_9naive_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESU_NS0_4spanISS_XT1_EEEST_SV_.exit.i.i:
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND36:%.*]]
+// CHECK-LOCAL:       for.cond36:
+// CHECK-LOCAL-NEXT:    [[I_034:%.*]] = phi i32 [ 0, [[IF_THEN]] ], [ [[INC40:%.*]], [[FOR_BODY41:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP35:%.*]] = icmp samesign ult i32 [[I_034]], 4
+// CHECK-LOCAL-NEXT:    br i1 [[CMP35]], label [[FOR_BODY41]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL6DETAIL16GROUP_STORE_IMPLINS0_9SUB_GROUPEKSLM4EPU3AS3SNS3_10PROPERTIESINS4_20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INS4_9NAIVE_KEYEJEEENSC_INS4_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESU_NS0_4SPANISS_XT1_EEEST_SV__EXIT:%.*]]
+// CHECK-LOCAL:       for.body41:
+// CHECK-LOCAL-NEXT:    [[CONV38:%.*]] = zext nneg i32 [[I_034]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV38]]
+// CHECK-LOCAL-NEXT:    [[TMP3:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL_I:%.*]] = shl i32 [[CALL_I_I_I]], 2
+// CHECK-LOCAL-NEXT:    [[ADD_I:%.*]] = or disjoint i32 [[MUL_I]], [[I_034]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX39:%.*]] = getelementptr inbounds [2 x i8], ptr addrspace(3) [[P]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i16 [[TMP3]], ptr addrspace(3) [[ARRAYIDX39]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[INC40]] = add nuw nsw i32 [[I_034]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND36]], !llvm.loop [[LOOP28:![0-9]+]]
+// CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEKsLm4EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_9naive_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESU_NS0_4spanISS_XT1_EEEST_SV_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEKSLM4EPU3AS3SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESS_NS0_4SPANISQ_XT1_EEESR_ST__EXIT:%.*]]
-// CHECK-LOCAL:       if.end.i.i:
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES_I_I]])
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I:%.*]] = phi i32 [ 0, [[IF_END_I_I]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I]], 4
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[FOR_COND_CLEANUP_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.cleanup.i.i:
-// CHECK-LOCAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES_I_I]], align 2, !tbaa [[TBAA26]]
+// CHECK-LOCAL:       if.end:
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[VALUES]])
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[IF_END]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 4
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[FOR_COND_CLEANUP:%.*]]
+// CHECK-LOCAL:       for.cond.cleanup:
+// CHECK-LOCAL-NEXT:    [[TMP4:%.*]] = load i64, ptr [[VALUES]], align 2, !tbaa [[TBAA26]]
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z31__spirv_SubgroupBlockWriteINTELPU3AS3mm(ptr addrspace(3) noundef [[P]], i64 noundef [[TMP4]]) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES_I_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[VALUES]])
 // CHECK-LOCAL-NEXT:    br label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEKSLM4EPU3AS3SNS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSC_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESS_NS0_4SPANISQ_XT1_EEESR_ST__EXIT]]
-// CHECK-LOCAL:       for.body.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I:%.*]] = zext nneg i32 [[I_0_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I30_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX_I30_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES_I_I]], i64 [[CONV_I_I]]
-// CHECK-LOCAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA22]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I]] = add nuw nsw i32 [[I_0_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP29:![0-9]+]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX43:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP5:%.*]] = load i16, ptr addrspace(4) [[ARRAYIDX43]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [2 x i8], ptr [[VALUES]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    store i16 [[TMP5]], ptr [[ARRAYIDX]], align 2, !tbaa [[TBAA22]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP29:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEKsLm4EPU3AS3sNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INSA_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESS_NS0_4spanISQ_XT1_EEESR_ST_.exit:
 // CHECK-LOCAL-NEXT:    ret void
 //
@@ -507,23 +507,23 @@ SYCL_EXTERNAL void test_four_const_shorts(sycl::sub_group &sg,
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 3
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I_I_I_I_I]], 3
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP30:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 3
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I]], 3
+// CHECK-GLOBAL-NEXT:    [[ADD:%.*]] = add i32 [[MUL]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP30:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm3EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -533,23 +533,23 @@ SYCL_EXTERNAL void test_four_const_shorts(sycl::sub_group &sg,
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 3
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I_I_I_I_I]], 3
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP30:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 3
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I]], 3
+// CHECK-LOCAL-NEXT:    [[ADD:%.*]] = add i32 [[MUL]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP30:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm3EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -565,23 +565,23 @@ SYCL_EXTERNAL void test_non_power_of_two(sycl::sub_group &sg, span<int, 3> v,
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 4
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM4EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = shl i32 [[CALL_I_I_I_I_I_I]], 2
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = or disjoint i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP31:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 4
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM4EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL:%.*]] = shl i32 [[CALL_I_I]], 2
+// CHECK-GLOBAL-NEXT:    [[ADD:%.*]] = or disjoint i32 [[MUL]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP31:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm4EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -591,23 +591,23 @@ SYCL_EXTERNAL void test_non_power_of_two(sycl::sub_group &sg, span<int, 3> v,
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 4
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM4EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = shl i32 [[CALL_I_I_I_I_I_I]], 2
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = or disjoint i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP31:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 4
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM4EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL:%.*]] = shl i32 [[CALL_I_I]], 2
+// CHECK-LOCAL-NEXT:    [[ADD:%.*]] = or disjoint i32 [[MUL]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP31:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm4EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -624,23 +624,23 @@ SYCL_EXTERNAL void test_four_ints(sycl::sub_group &sg, span<int, 4> v,
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 7
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM7EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I_I_I_I_I]], 7
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP32:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 7
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM7EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I]], 7
+// CHECK-GLOBAL-NEXT:    [[ADD:%.*]] = add i32 [[MUL]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP32:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm7EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -650,23 +650,23 @@ SYCL_EXTERNAL void test_four_ints(sycl::sub_group &sg, span<int, 4> v,
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 7
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM7EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I_I_I_I_I]], 7
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[MUL_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP32:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 7
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM7EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI0EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I]], 7
+// CHECK-LOCAL-NEXT:    [[ADD:%.*]] = add i32 [[MUL]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP32:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm7EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi0EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -684,24 +684,24 @@ namespace striped {
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I]], 2
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS9_9NAIVE_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESP_NS0_4SPANISN_XT1_EEESO_SQ__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I:%.*]] = zext nneg i32 [[I_0_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I_I_I]], [[I_0_I_I]]
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I]], [[MUL_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I:%.*]] = sext i32 [[ADD_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I]] = add nuw nsw i32 [[I_0_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP33:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 2
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS9_9NAIVE_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESP_NS0_4SPANISN_XT1_EEESO_SQ__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[ADD_I:%.*]] = add i32 [[CALL_I_I_I]], [[MUL_I]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP33:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm2EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS9_9naive_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESP_NS0_4spanISN_XT1_EEESO_SQ_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -711,24 +711,24 @@ namespace striped {
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I]], 2
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS9_9NAIVE_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESP_NS0_4SPANISN_XT1_EEESO_SQ__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I:%.*]] = zext nneg i32 [[I_0_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I_I_I]], [[I_0_I_I]]
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I]], [[MUL_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I:%.*]] = sext i32 [[ADD_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I]] = add nuw nsw i32 [[I_0_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP33:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 2
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS9_9NAIVE_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESP_NS0_4SPANISN_XT1_EEESO_SQ__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[ADD_I:%.*]] = add i32 [[CALL_I_I_I]], [[MUL_I]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP33:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm2EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS9_9naive_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESP_NS0_4spanISN_XT1_EEESO_SQ_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -741,34 +741,34 @@ SYCL_EXTERNAL void test_naive(sycl::sub_group &sg, span<int, 2> v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7striped14test_optimizedERN4sycl3_V19sub_groupENS1_4spanIiLm2EEEPU3AS1i(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA13]]
-// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS1iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP1_I]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA13]]
+// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS1iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP17]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7striped14test_optimizedERN4sycl3_V19sub_groupENS1_4spanIiLm2EEEPU3AS3i(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-LOCAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
-// CHECK-LOCAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
+// CHECK-LOCAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA13]]
-// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS3iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP1_I]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA13]]
+// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS3iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP17]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-LOCAL-NEXT:    ret void
 //
 SYCL_EXTERNAL void test_optimized(sycl::sub_group &sg, span<int, 2> v,
@@ -779,34 +779,34 @@ SYCL_EXTERNAL void test_optimized(sycl::sub_group &sg, span<int, 2> v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7striped27test_contiguous_auto_detectERN4sycl3_V19sub_groupENS1_4spanIiLm2EEEPU3AS1i(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.30", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.30", align 1
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA13]]
-// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS1iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESP_NS0_4spanISN_XT1_EEESO_SQ_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP1_I]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.30") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA13]]
+// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS1iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESP_NS0_4spanISN_XT1_EEESO_SQ_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP17]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.30") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7striped27test_contiguous_auto_detectERN4sycl3_V19sub_groupENS1_4spanIiLm2EEEPU3AS3i(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-LOCAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
-// CHECK-LOCAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.30", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
+// CHECK-LOCAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.30", align 1
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA13]]
-// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS3iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESP_NS0_4spanISN_XT1_EEESO_SQ_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP1_I]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.30") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA13]]
+// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2EPU3AS3iNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESP_NS0_4spanISN_XT1_EEESO_SQ_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP17]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.30") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-LOCAL-NEXT:    ret void
 //
 SYCL_EXTERNAL void test_contiguous_auto_detect(sycl::sub_group &sg,
@@ -829,24 +829,24 @@ using accessor_iter_t = accessor<int, 1, access_mode::write, target::device,
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[AGG_TMP2_SROA_0_0_COPYLOAD]], i64 [[AGG_TMP2_SROA_2_0_COPYLOAD]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 2
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2ENS0_6DETAIL17ACCESSOR_ITERATORIILI1EEENS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESQ_NS0_4SPANISO_XT1_EEESP_SR__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP3:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[CONV5_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ADD_PTR_I_I_I_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP2]], i64 [[CONV5_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP3]], ptr addrspace(4) [[ADD_PTR_I_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP40:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 2
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2ENS0_6DETAIL17ACCESSOR_ITERATORIILI1EEENS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESQ_NS0_4SPANISO_XT1_EEESP_SR__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP3:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[ADD_I:%.*]] = add i32 [[CALL_I_I_I]], [[MUL_I]]
+// CHECK-GLOBAL-NEXT:    [[CONV5:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-GLOBAL-NEXT:    [[ADD_PTR_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP2]], i64 [[CONV5]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP3]], ptr addrspace(4) [[ADD_PTR_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP40:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm2ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSC_INS3_14full_group_keyEJEEENSC_INSA_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESQ_NS0_4spanISO_XT1_EEESP_SR_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -860,24 +860,24 @@ using accessor_iter_t = accessor<int, 1, access_mode::write, target::device,
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[AGG_TMP2_SROA_0_0_COPYLOAD]], i64 [[AGG_TMP2_SROA_2_0_COPYLOAD]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 2
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2ENS0_6DETAIL17ACCESSOR_ITERATORIILI1EEENS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESQ_NS0_4SPANISO_XT1_EEESP_SR__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP3:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[CONV5_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ADD_PTR_I_I_I_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP2]], i64 [[CONV5_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP3]], ptr addrspace(4) [[ADD_PTR_I_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP40:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 2
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM2ENS0_6DETAIL17ACCESSOR_ITERATORIILI1EEENS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSC_INS3_14FULL_GROUP_KEYEJEEENSC_INSA_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESQ_NS0_4SPANISO_XT1_EEESP_SR__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP3:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL_I:%.*]] = mul nuw nsw i32 [[CALL_I_I2_I]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[ADD_I:%.*]] = add i32 [[CALL_I_I_I]], [[MUL_I]]
+// CHECK-LOCAL-NEXT:    [[CONV5:%.*]] = sext i32 [[ADD_I]] to i64
+// CHECK-LOCAL-NEXT:    [[ADD_PTR_I_I:%.*]] = getelementptr [4 x i8], ptr addrspace(4) [[TMP2]], i64 [[CONV5]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP3]], ptr addrspace(4) [[ADD_PTR_I_I]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP40:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm2ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSC_INS3_14full_group_keyEJEEENSC_INSA_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESQ_NS0_4spanISO_XT1_EEESP_SR_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -890,42 +890,42 @@ SYCL_EXTERNAL void test_accessor_iter(sycl::sub_group &sg, span<int, 2> v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7striped34test_accessor_iter_force_optimizedERN4sycl3_V19sub_groupENS1_4spanIiLm2EEERNS1_6detail17accessor_iteratorIiLi1EEE(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP3_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP8:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP19:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP310:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-GLOBAL-NEXT:    [[AGG_TMP26:%.*]] = alloca %"class.sycl::_V1::detail::accessor_iterator", align 8
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP26]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP8]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP19]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP310]])
 // CHECK-GLOBAL-NEXT:    call void @llvm.memcpy.p0.p4.i64(ptr noundef nonnull align 8 dereferenceable(80) [[AGG_TMP26]], ptr addrspace(4) noundef align 8 dereferenceable(80) [[ITER:%.*]], i64 80, i1 false)
-// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA13]]
-// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESS_NS0_4spanISQ_XT1_EEESR_ST_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP1_I]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP26]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP3_I]]) #[[ATTR7]]
+// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP19]], align 8, !tbaa [[TBAA13]]
+// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESS_NS0_4spanISQ_XT1_EEESR_ST_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP8]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP19]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP26]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP310]]) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP26]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP8]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP19]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP310]])
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7striped34test_accessor_iter_force_optimizedERN4sycl3_V19sub_groupENS1_4spanIiLm2EEERNS1_6detail17accessor_iteratorIiLi1EEE(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-LOCAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
-// CHECK-LOCAL-NEXT:    [[AGG_TMP3_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP8:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP19:%.*]] = alloca %"class.sycl::_V1::span.22", align 8
+// CHECK-LOCAL-NEXT:    [[AGG_TMP310:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-LOCAL-NEXT:    [[AGG_TMP26:%.*]] = alloca %"class.sycl::_V1::detail::accessor_iterator", align 8
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP26]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP8]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP19]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP310]])
 // CHECK-LOCAL-NEXT:    call void @llvm.memcpy.p0.p4.i64(ptr noundef nonnull align 8 dereferenceable(80) [[AGG_TMP26]], ptr addrspace(4) noundef align 8 dereferenceable(80) [[ITER:%.*]], i64 80, i1 false)
-// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA13]]
-// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESS_NS0_4spanISQ_XT1_EEESR_ST_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP1_I]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP26]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP3_I]]) #[[ATTR7]]
+// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP19]], align 8, !tbaa [[TBAA13]]
+// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEiLm2ENS0_6detail17accessor_iteratorIiLi1EEENS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSC_INS3_21contiguous_memory_keyEJEEENSC_INS3_14full_group_keyEJEEENSC_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESS_NS0_4spanISQ_XT1_EEESR_ST_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP8]], ptr noundef nonnull byval(%"class.sycl::_V1::span.22") align 8 [[AGG_TMP19]], ptr noundef nonnull byval(%"class.sycl::_V1::detail::accessor_iterator") align 8 [[AGG_TMP26]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP310]]) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP26]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP3_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP8]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP19]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP310]])
 // CHECK-LOCAL-NEXT:    ret void
 //
 SYCL_EXTERNAL void test_accessor_iter_force_optimized(sycl::sub_group &sg,
@@ -937,34 +937,34 @@ SYCL_EXTERNAL void test_accessor_iter_force_optimized(sycl::sub_group &sg,
 
 // CHECK-GLOBAL-LABEL: @_ZN7striped16test_four_shortsERN4sycl3_V19sub_groupENS1_4spanIsLm4EEEPU3AS1s(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.17", align 8
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.17", align 8
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA20]]
-// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.17") align 8 [[AGG_TMP1_I]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA20]]
+// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.17") align 8 [[AGG_TMP17]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7striped16test_four_shortsERN4sycl3_V19sub_groupENS1_4spanIsLm4EEEPU3AS3s(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-LOCAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.17", align 8
-// CHECK-LOCAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.17", align 8
+// CHECK-LOCAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA20]]
-// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.17") align 8 [[AGG_TMP1_I]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA20]]
+// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm4EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.17") align 8 [[AGG_TMP17]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-LOCAL-NEXT:    ret void
 //
 SYCL_EXTERNAL void test_four_shorts(sycl::sub_group &sg, span<short, 4> v,
@@ -976,34 +976,34 @@ SYCL_EXTERNAL void test_four_shorts(sycl::sub_group &sg, span<short, 4> v,
 
 // CHECK-GLOBAL-LABEL: @_ZN7striped19test_sixteen_shortsERN4sycl3_V19sub_groupENS1_4spanIsLm16EEEPU3AS1s(
 // CHECK-GLOBAL-NEXT:  entry:
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.32", align 8
-// CHECK-GLOBAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.32", align 8
+// CHECK-GLOBAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA20]]
-// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm16EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.32") align 8 [[AGG_TMP1_I]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-GLOBAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA20]]
+// CHECK-GLOBAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm16EPU3AS1sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.32") align 8 [[AGG_TMP17]], ptr addrspace(1) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-GLOBAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-GLOBAL-NEXT:    ret void
 //
 // CHECK-LOCAL-LABEL: @_ZN7striped19test_sixteen_shortsERN4sycl3_V19sub_groupENS1_4spanIsLm16EEEPU3AS3s(
 // CHECK-LOCAL-NEXT:  entry:
-// CHECK-LOCAL-NEXT:    [[AGG_TMP_I:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
-// CHECK-LOCAL-NEXT:    [[AGG_TMP1_I:%.*]] = alloca %"class.sycl::_V1::span.32", align 8
-// CHECK-LOCAL-NEXT:    [[AGG_TMP2_I:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP6:%.*]] = alloca %"struct.sycl::_V1::sub_group", align 1
+// CHECK-LOCAL-NEXT:    [[AGG_TMP17:%.*]] = alloca %"class.sycl::_V1::span.32", align 8
+// CHECK-LOCAL-NEXT:    [[AGG_TMP28:%.*]] = alloca %"class.sycl::_V1::ext::oneapi::experimental::properties.28", align 1
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA20]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP2_I]])
-// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP1_I]], align 8, !tbaa [[TBAA20]]
-// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm16EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP_I]], ptr noundef nonnull byval(%"class.sycl::_V1::span.32") align 8 [[AGG_TMP1_I]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP2_I]]) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP1_I]])
-// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP2_I]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[AGG_TMP28]])
+// CHECK-LOCAL-NEXT:    store i64 [[TMP0]], ptr [[AGG_TMP17]], align 8, !tbaa [[TBAA20]]
+// CHECK-LOCAL-NEXT:    tail call spir_func void @_ZN4sycl3_V13ext6oneapi12experimental6detail16group_store_implINS0_9sub_groupEsLm16EPU3AS3sNS3_10propertiesINS4_20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS4_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_(ptr noundef nonnull byval(%"struct.sycl::_V1::sub_group") align 1 [[AGG_TMP6]], ptr noundef nonnull byval(%"class.sycl::_V1::span.32") align 8 [[AGG_TMP17]], ptr addrspace(3) noundef [[P:%.*]], ptr noundef nonnull byval(%"class.sycl::_V1::ext::oneapi::experimental::properties.28") align 1 [[AGG_TMP28]]) #[[ATTR7]]
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP6]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP17]])
+// CHECK-LOCAL-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[AGG_TMP28]])
 // CHECK-LOCAL-NEXT:    ret void
 //
 SYCL_EXTERNAL void test_sixteen_shorts(sycl::sub_group &sg, span<short, 16> v,
@@ -1016,24 +1016,24 @@ SYCL_EXTERNAL void test_sixteen_shorts(sycl::sub_group &sg, span<short, 16> v,
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 3
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP54:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 3
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I2:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I2]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[ADD:%.*]] = add i32 [[CALL_I_I]], [[MUL]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP54:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm3EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -1043,24 +1043,24 @@ SYCL_EXTERNAL void test_sixteen_shorts(sycl::sub_group &sg, span<short, 16> v,
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 3
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP54:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 3
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM3EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I2:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I2]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[ADD:%.*]] = add i32 [[CALL_I_I]], [[MUL]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP54:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm3EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -1076,24 +1076,24 @@ SYCL_EXTERNAL void test_non_power_of_two(sycl::sub_group &sg, span<int, 3> v,
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 16
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM16EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP55:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 16
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM16EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I_I2:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I2]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[ADD:%.*]] = add i32 [[CALL_I_I]], [[MUL]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP55:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm16EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -1103,24 +1103,24 @@ SYCL_EXTERNAL void test_non_power_of_two(sycl::sub_group &sg, span<int, 3> v,
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 16
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM16EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP55:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 16
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM16EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX13]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[CALL_I_I2:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I_I2]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[ADD:%.*]] = add i32 [[CALL_I_I]], [[MUL]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP55:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm16EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
@@ -1137,24 +1137,24 @@ SYCL_EXTERNAL void test_sixteen_ints(sycl::sub_group &sg, span<int, 16> v,
 // CHECK-GLOBAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-GLOBAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-GLOBAL:       for.cond.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-GLOBAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 11
-// CHECK-GLOBAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM11EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-GLOBAL:       for.body.i.i.i:
-// CHECK-GLOBAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-GLOBAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-GLOBAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-GLOBAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-GLOBAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-GLOBAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP56:![0-9]+]]
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-GLOBAL:       for.cond:
+// CHECK-GLOBAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-GLOBAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 11
+// CHECK-GLOBAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM11EPU3AS1INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-GLOBAL:       for.body:
+// CHECK-GLOBAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-GLOBAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX14]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[CALL_I3:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-GLOBAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I3]], [[I_0]]
+// CHECK-GLOBAL-NEXT:    [[ADD:%.*]] = add i32 [[CALL_I]], [[MUL]]
+// CHECK-GLOBAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-GLOBAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(1) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-GLOBAL-NEXT:    store i32 [[TMP2]], ptr addrspace(1) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-GLOBAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-GLOBAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP56:![0-9]+]]
 // CHECK-GLOBAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm11EPU3AS1iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-GLOBAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-GLOBAL-NEXT:    ret void
@@ -1164,24 +1164,24 @@ SYCL_EXTERNAL void test_sixteen_ints(sycl::sub_group &sg, span<int, 16> v,
 // CHECK-LOCAL-NEXT:    [[TMP0:%.*]] = load i64, ptr [[V:%.*]], align 8, !tbaa [[TBAA13]]
 // CHECK-LOCAL-NEXT:    [[TMP1:%.*]] = inttoptr i64 [[TMP0]] to ptr addrspace(4)
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
-// CHECK-LOCAL:       for.cond.i.i.i:
-// CHECK-LOCAL-NEXT:    [[I_0_I_I_I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I_I:%.*]], [[FOR_BODY_I_I_I:%.*]] ]
-// CHECK-LOCAL-NEXT:    [[CMP_I_I_I:%.*]] = icmp samesign ult i32 [[I_0_I_I_I]], 11
-// CHECK-LOCAL-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM11EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
-// CHECK-LOCAL:       for.body.i.i.i:
-// CHECK-LOCAL-NEXT:    [[CONV_I_I_I:%.*]] = zext nneg i32 [[I_0_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX_I_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[CALL_I_I2_I_I_I_I:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
-// CHECK-LOCAL-NEXT:    [[MUL_I_I_I_I:%.*]] = mul i32 [[CALL_I_I2_I_I_I_I]], [[I_0_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[ADD_I_I_I_I:%.*]] = add i32 [[CALL_I_I_I_I_I_I]], [[MUL_I_I_I_I]]
-// CHECK-LOCAL-NEXT:    [[IDXPROM_I_I_I:%.*]] = sext i32 [[ADD_I_I_I_I]] to i64
-// CHECK-LOCAL-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM_I_I_I]]
-// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX_I_I_I]], align 4, !tbaa [[TBAA12]]
-// CHECK-LOCAL-NEXT:    [[INC_I_I_I]] = add nuw nsw i32 [[I_0_I_I_I]], 1
-// CHECK-LOCAL-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP56:![0-9]+]]
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND:%.*]]
+// CHECK-LOCAL:       for.cond:
+// CHECK-LOCAL-NEXT:    [[I_0:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[INC:%.*]], [[FOR_BODY:%.*]] ]
+// CHECK-LOCAL-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[I_0]], 11
+// CHECK-LOCAL-NEXT:    br i1 [[CMP]], label [[FOR_BODY]], label [[_ZN4SYCL3_V13EXT6ONEAPI12EXPERIMENTAL11GROUP_STOREINS0_9SUB_GROUPEILM11EPU3AS3INS3_10PROPERTIESINS3_6DETAIL20PROPERTIES_TYPE_LISTIJNS3_14PROPERTY_VALUEINS3_18DATA_PLACEMENT_KEYEJST17INTEGRAL_CONSTANTIILI1EEEEENSB_INS3_21CONTIGUOUS_MEMORY_KEYEJEEENSB_INS3_14FULL_GROUP_KEYEJEEENSB_INS9_25NATIVE_LOCAL_BLOCK_IO_KEYEJEEEEEEEEEENST9ENABLE_IFIXAAAASR6DETAILE18VERIFY_STORE_TYPESIT0_T2_ESR6DETAILE18IS_GENERIC_GROUP_VIT_E18IS_PROPERTY_LIST_VIT3_EEVE4TYPEESR_NS0_4SPANISP_XT1_EEESQ_SS__EXIT:%.*]]
+// CHECK-LOCAL:       for.body:
+// CHECK-LOCAL-NEXT:    [[CONV:%.*]] = zext nneg i32 [[I_0]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[TMP1]], i64 [[CONV]]
+// CHECK-LOCAL-NEXT:    [[TMP2:%.*]] = load i32, ptr addrspace(4) [[ARRAYIDX14]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[CALL_I:%.*]] = tail call spir_func noundef i32 @_Z40__spirv_BuiltInSubgroupLocalInvocationIdv() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[CALL_I3:%.*]] = tail call spir_func noundef i32 @_Z27__spirv_BuiltInSubgroupSizev() #[[ATTR8]]
+// CHECK-LOCAL-NEXT:    [[MUL:%.*]] = mul i32 [[CALL_I3]], [[I_0]]
+// CHECK-LOCAL-NEXT:    [[ADD:%.*]] = add i32 [[CALL_I]], [[MUL]]
+// CHECK-LOCAL-NEXT:    [[IDXPROM:%.*]] = sext i32 [[ADD]] to i64
+// CHECK-LOCAL-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr addrspace(3) [[P:%.*]], i64 [[IDXPROM]]
+// CHECK-LOCAL-NEXT:    store i32 [[TMP2]], ptr addrspace(3) [[ARRAYIDX]], align 4, !tbaa [[TBAA12]]
+// CHECK-LOCAL-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
+// CHECK-LOCAL-NEXT:    br label [[FOR_COND]], !llvm.loop [[LOOP56:![0-9]+]]
 // CHECK-LOCAL:       _ZN4sycl3_V13ext6oneapi12experimental11group_storeINS0_9sub_groupEiLm11EPU3AS3iNS3_10propertiesINS3_6detail20properties_type_listIJNS3_14property_valueINS3_18data_placement_keyEJSt17integral_constantIiLi1EEEEENSB_INS3_21contiguous_memory_keyEJEEENSB_INS3_14full_group_keyEJEEENSB_INS9_25native_local_block_io_keyEJEEEEEEEEEENSt9enable_ifIXaaaasr6detailE18verify_store_typesIT0_T2_Esr6detailE18is_generic_group_vIT_E18is_property_list_vIT3_EEvE4typeESR_NS0_4spanISP_XT1_EEESQ_SS_.exit:
 // CHECK-LOCAL-NEXT:    tail call spir_func void @_Z22__spirv_ControlBarrieriii(i32 noundef 3, i32 noundef 3, i32 noundef 912) #[[ATTR7]]
 // CHECK-LOCAL-NEXT:    ret void
