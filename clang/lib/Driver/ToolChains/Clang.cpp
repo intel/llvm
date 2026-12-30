@@ -12630,7 +12630,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
           if (!DeviceArgs.hasFlag(OPT_offloadlib, OPT_no_offloadlib, true))
             continue;
           for (const auto &Lib : TC->getDeviceLibs(DeviceArgs, Arch, Kind))
-            BCLibList.push_back((Twine(TargetTriple.str()) + "=" + Lib.Path).str());
+            BCLibList.push_back(
+                (Twine(TargetTriple.str()) + "=" + Lib.Path).str());
           break;
         }
       }
