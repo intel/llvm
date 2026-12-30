@@ -3844,3 +3844,14 @@ void tools::constructLLVMLinkCommand(Compilation &C, const Tool &T,
                                          LlvmLink, LlvmLinkArgs, JobInputs,
                                          Output));
 }
+
+void tools::addXsArgValues(const ArgList &Args, ArgStringList &CmdArgs) {
+  for (const Arg *A :
+       Args.filtered(options::OPT_Xs, options::OPT_Xs_separate)) {
+    A->claim();
+    if (A->getOption().matches(options::OPT_Xs))
+      CmdArgs.push_back(Args.MakeArgString(Twine("-") + A->getValue()));
+    else
+      CmdArgs.push_back(A->getValue());
+  }
+}

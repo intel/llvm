@@ -368,6 +368,12 @@ void constructLLVMLinkCommand(Compilation &C, const Tool &T,
                               const llvm::opt::ArgList &Args,
                               const char *OutputFilename = nullptr);
 
+/// Adds the values of all -Xs options to \p CmdArgs and claims the options.
+/// -Xs<arg> implies a leading '-' that is not part of its value, so -Xsfoo and
+/// -Xs -foo both add "-foo". Values are not split at spaces.
+void addXsArgValues(const llvm::opt::ArgList &Args,
+                    llvm::opt::ArgStringList &CmdArgs);
+
 } // end namespace tools
 } // end namespace driver
 } // end namespace clang
