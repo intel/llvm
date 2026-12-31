@@ -155,6 +155,15 @@ entry:
   ret void
 }
 
+; The test library implements sincos with the signature of the intrinsic.
+; CHECK-LABEL: @test_sincos_output_pointers
+; CHECK-NEXT: call void @__test_altmath_sincosf_high(float %x, ptr %sin, ptr addrspace(4) %cos)
+; CHECK-NEXT: ret void
+define void @test_sincos_output_pointers(float %x, ptr %sin, ptr addrspace(4) %cos) {
+  call void @llvm.fpbuiltin.sincos.f32.p0.p4(float %x, ptr %sin, ptr addrspace(4) %cos) #1
+  ret void
+}
+
 declare half @llvm.fpbuiltin.fdiv.f16(half, half)
 declare half @llvm.fpbuiltin.sin.f16(half)
 declare half @llvm.fpbuiltin.cos.f16(half)
@@ -164,6 +173,7 @@ declare float @llvm.fpbuiltin.fdiv.f32(float, float)
 declare float @llvm.fpbuiltin.sin.f32(float)
 declare float @llvm.fpbuiltin.cos.f32(float)
 declare float @llvm.fpbuiltin.tan.f32(float)
+declare void @llvm.fpbuiltin.sincos.f32.p0.p4(float, ptr, ptr addrspace(4))
 declare float @llvm.fpbuiltin.sqrt.f32(float)
 declare float @llvm.fpbuiltin.rsqrt.f32(float)
 declare double @llvm.fpbuiltin.fdiv.f64(double, double)
