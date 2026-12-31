@@ -71,7 +71,11 @@ as normal with the packager and placed within the given section.
 
 Example usage of the external `llvm-offload-binary` call:
 
-`llvm-offload-binary --image=file=<name>,triple=<triple>,kind=<kind>`
+`llvm-offload-binary --image=file=<name>,triple=<triple>,arch=<arch>,kind=<kind>`
+
+An image for an IGCA target, e.g. `igca_30r`, also has one `code=<device>` entry
+for each Intel GPU to compile it for ahead of time.  See
+[Intel GPUs with --offload-arch](#intel-gpus-with---offload-arch).
 
 ## Clang Linker Wrapper
 
@@ -110,6 +114,11 @@ post-link processed and converted to SPIR-V before being passed to `ocloc` to
 generate the final device binary. Backend and linker options are passed as
 `--device-linker=sycl:spir64_gen-unknown-unknown[/<arch>]=--ocloc-options=<arg>`
 and applied to `ocloc`. Unprefixed options are ignored.
+
+The triple alone does not always determine whether an image is compiled ahead
+of time. A `spir64` image for an IGCA target with `code` entries is also passed
+to `ocloc`; without `code` entries it stays SPIR-V. Images are linked together
+only if they have the same IGCA target and the same `code` entries.
 
 Binaries generated during the offload compilation will be 'bundled' together
 to create a conglomerate fat binary.  Depending on the type of binary, the
@@ -241,6 +250,7 @@ interfaces are needed to pass along this information.
 |--------|---------------|----------------|------------------------------------------------------------------|
 | CPU    | spir64_x86_64 | opencl-aot     | `--device-linker=sycl:spir64_x86_64-unknown-unknown=--opencl-aot-options=<arg>` |
 | GPU    | spir64_gen    | ocloc          | `--device-linker=sycl:spir64_gen-unknown-unknown[/<arch>]=--ocloc-options=<arg>` |
+| GPU (`--offload-arch`) | spir64, with an IGCA target and `code` entries | ocloc | `--device-linker=sycl:spir64-unknown-unknown=--ocloc-options=<arg>` |
 
 *Table: Ahead of Time Info*
 
@@ -326,6 +336,10 @@ step performed by `sycl-post-link` and the SPIR-V translation step done by
 tokens. With multiple AOT architectures, the `/arch` key routes options to the
 corresponding OCLOC invocation; the driver also supplies its `-device` setting.
 
+This section applies to `-fsycl-targets=intel_gpu_<arch>`. Intel GPUs given with
+`--offload-arch` use the `spir64` triple instead, see
+[Intel GPUs with --offload-arch](#intel-gpus-with---offload-arch).
+
 *Example:*
 
 > -fsycl -fsycl-targets=intel_gpu_pvc,intel_gpu_skl
@@ -349,52 +363,100 @@ For SYCL offloading to Intel GPUs, Intel CPUs, NVidia and AMD GPUs, specify the 
   ``--offload-arch=gfx90a`` to target an AMD Instinct MI250X, or 
   ``--offload-arch=sm_80,gfx90a`` to target both.
 
-For Intel Graphics AOT target, valid values for ``--offload-arch`` are mapped to
-valid device names accepted by OCLOC (the Intel GPU AOT compiler) via the ``-device`` option.
-
-SYCL offloading with ``--offload-arch`` for Intel CPUs and Intel GPUs is currently enabled only with ``--offload-new-driver`` option.
+`--offload-arch` requires the new offloading model and enables it implicitly for
+SYCL.
 
 ```
 Example:
 
-$ clang++ -fsycl -offload-arch=bdw --offload-new-driver -c foo.cpp // SYCL AOT for Intel GPU.
-$ clang++ -fsycl -offload-arch=broadwell --offload-new-driver -c foo.cpp // SYCL AOT for Intel CPU.
+$ clang++ -fsycl --offload-arch=xe-pvc -c foo.cpp    // SYCL AOT for Intel GPU.
+$ clang++ -fsycl --offload-arch=broadwell -c foo.cpp // SYCL AOT for Intel CPU.
 ```
 
-The following table shows a mapping of the accepted values for `--offload-arch` to enable SYCL offloading to Intel GPUs and the corresponding `-device` value passed to OCLOC.
+#### Intel GPUs with --offload-arch
 
-| Intel GPU device | ``--offload-arch`` accepted value | OCLOC -device value |
-|------------------|-------------------------|------------------------|
-| Intel(R) microarchitecture code name Broadwell Intel graphics architecture | bdw | bdw |
-| Intel(R) microarchitecture code name Skylake Intel graphics architecture | skl | skl |
-| Kaby Lake Intel graphics architecture | kbl | kbl                   |
-| Coffee Lake Intel graphics architecture | cfl | cfl                 |
-| Apollo Lake Intel graphics architecture | apl | apl                 |
-| Broxton Intel graphics architecture | bxt  | apl                    |
-| Gemini Lake Intel graphics architecture | glk | glk                 |
-| Whiskey Lake Intel graphics architecture | whl | whl                |
-| Amber Lake Intel graphics architecture | aml | aml                  |
-| Comet Lake Intel graphics architecture | cml | cml                  |
-| Ice Lake Intel graphics architecture | icl, icllp | icllp           |
-| Elkhart Lake Intel graphics architecture | ehl | ehl                |
-| Jasper Lake Intel graphics architecture | jsl | jsl                 |
-| Tiger Lake Intel graphics architecture | tgl, tgllp | tgllp         |
-| Rocket Lake Intel graphics architecture | rkl | rkl                 |
-| Alder Lake S Intel graphics architecture | adl_s | adl_s            |
-| Raptor Lake Intel graphics architecture | rpl_s | adl_s             |
-| Alder Lake P Intel graphics architecture | adl_p | adl_p            |
-| Alder Lake N Intel graphics architecture | adl_n | adl_n            |
-| DG1 Intel graphics architecture | dg1      | dg1                    |
-| Alchemist G10 Intel graphics architecture | acm_g10, dg2_g10 | acm_g10 |
-| Alchemist G11 Intel graphics architecture | acm_g11, dg2_g11 | acm_g11 |
-| Alchemist G12 Intel graphics architecture | acm_g12, dg2_g12 | acm_g12 |
-| Ponte Vecchio Intel graphics architecture | pvc | pvc               |
-| Ponte Vecchio VG Intel graphics architecture | pvc_vg | pvc_vg      |
-| Meteor Lake U/S or Arrow Lake U/S Intel graphics architecture | mtl_u, mtl_s, arl_u | mtl_s |
-| Meteor Lake H Intel graphics architecture | mtl_h | mtl_h           |
-| Arrow Lake H Intel graphics architecture | arl_h | arl_h            |
-| Battlemage G21 Intel graphics architecture | bmg_g21 | bmg_g21      |
-| Lunar Lake Intel graphics architecture | lnl_m | lnl_m              |
+Device code for an Intel GPU, e.g. `xe-mtl-u`, is compiled for
+`spir64-unknown-unknown` once per IGCA target. An IGCA target, e.g. `igca_30r`,
+is shared by a family of Intel GPUs. At link time, `ocloc` compiles the result
+ahead of time for each of the given GPUs.
+
+For example, `--offload-arch=xe-mtl-u,xe-mtl-h` compiles the device code once,
+and the driver packages it as a single image:
+
+```
+--image=file=<name>,triple=spir64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-h,code=xe-mtl-u
+```
+
+After the device link, `sycl-post-link` and `llvm-spirv` steps, the
+`clang-linker-wrapper` calls `ocloc` with the GPUs from the `code` entries,
+without their `xe-` or `xe_` prefix, e.g. `-device mtl-h,mtl-u`.
+
+An IGCA target can also be given directly, e.g. `--offload-arch=igca_30r`. The
+image then has no `code` entries and stays SPIR-V, which is compiled at run time.
+
+The following table lists the accepted `--offload-arch` values for Intel GPUs, the
+IGCA target that the device code is compiled for, and the corresponding `-device`
+value passed to `ocloc`.
+
+| Intel GPU device | `--offload-arch` accepted value | IGCA target | OCLOC -device value |
+|------------------|---------------------------------|-------------|---------------------|
+| Tiger Lake Intel graphics architecture | xe-tgl, xe-tgllp | igca_10r | tgl, tgllp |
+| Rocket Lake Intel graphics architecture | xe-rkl | igca_10r | rkl |
+| Alder Lake S or Raptor Lake S Intel graphics architecture | xe-adl-s, xe-rpl-s | igca_10r | adl-s, rpl-s |
+| Alder Lake P or Raptor Lake P Intel graphics architecture | xe-adl-p, xe-rpl-p | igca_10r | adl-p, rpl-p |
+| Alder Lake N Intel graphics architecture | xe-adl-n | igca_10r | adl-n |
+| DG1 Intel graphics architecture | xe-dg1 | igca_10r | dg1 |
+| Alchemist (all) Intel graphics architecture | xe-dg2 | igca_15ra | dg2 |
+| Alchemist G10 Intel graphics architecture | xe-acm-g10, xe-dg2-g10, xe-ats-m150 | igca_15ra | acm-g10, dg2-g10, ats-m150 |
+| Alchemist G11 Intel graphics architecture | xe-acm-g11, xe-dg2-g11, xe-ats-m75 | igca_15ra | acm-g11, dg2-g11, ats-m75 |
+| Alchemist G12 Intel graphics architecture | xe-acm-g12, xe-dg2-g12 | igca_15ra | acm-g12, dg2-g12 |
+| Ponte Vecchio Intel graphics architecture | xe-pvc | igca_20ca | pvc |
+| Ponte Vecchio VG Intel graphics architecture | xe-pvc-vg | igca_20ca | pvc-vg |
+| Meteor Lake (all) Intel graphics architecture | xe-mtl | igca_30r | mtl |
+| Meteor Lake U or Arrow Lake U/S Intel graphics architecture | xe-mtl-u, xe-arl-u, xe-arl-s | igca_30r | mtl-u, arl-u, arl-s |
+| Meteor Lake H Intel graphics architecture | xe-mtl-h | igca_30r | mtl-h |
+| Arrow Lake H Intel graphics architecture | xe-arl-h | igca_35ra | arl-h |
+| Battlemage (all) Intel graphics architecture | xe-bmg | igca_40r | bmg |
+| Battlemage G21 Intel graphics architecture | xe-bmg-g21 | igca_40r | bmg-g21 |
+| Battlemage G31 Intel graphics architecture | xe-bmg-g31 | igca_40r | bmg-g31 |
+| Lunar Lake Intel graphics architecture | xe-lnl-m | igca_40r | lnl-m |
+| Panther Lake (all) Intel graphics architecture | xe-ptl | igca_50r | ptl |
+| Panther Lake H Intel graphics architecture | xe-ptl-h | igca_50r | ptl-h |
+| Panther Lake U Intel graphics architecture | xe-ptl-u | igca_50r | ptl-u |
+| Wildcat Lake Intel graphics architecture | xe-wcl | igca_50r | wcl |
+| Nova Lake S/HX/UL Intel graphics architecture | xe-nvl-s, xe-nvl-hx, xe-nvl-ul | igca_60r | nvl-s, nvl-hx, nvl-ul |
+| Nova Lake U/H Intel graphics architecture | xe-nvl-u, xe-nvl-h | igca_60r | nvl-u, nvl-h |
+| Nova Lake P Intel graphics architecture | xe-nvl-p | igca_60r | nvl-p |
+| Crescent Island Intel graphics architecture | xe-cri | igca_60 | cri |
+
+For the current list, see
+`llvm/include/llvm/TargetParser/IntelGPUTargetParser.def`, which defines the
+accepted names and their IGCA targets. A GPU can also be given by its device
+version number, e.g. `xe_12.60.7` for `xe-pvc`.
+
+The following are diagnosed as errors:
+
+* old Intel GPU names, e.g. `pvc`. Use `xe-pvc` instead, or
+  `-fsycl-targets=intel_gpu_<name>` for a GPU with no `xe-` name, e.g. `skl`;
+* an Intel GPU or IGCA target with a triple other than `spir64-unknown-unknown`;
+* an Intel GPU or IGCA target when building or linking SYCLBIN files, see
+  [SYCLBINDesign.md](SYCLBINDesign.md);
+* `-device` in the backend or linker options for an Intel GPU, because `ocloc`
+  gets its device list from the `code` entries.
+
+User options for these images are given for the `spir64` target, e.g.
+`-Xsycl-target-backend=spir64 <opts>`.
+
+An image with `code` entries is handled as follows:
+
+* The SPIR-V is kept in the `ocloc` output, so that other GPUs can compile it at
+  run time. `--no-offload-embed-virtual-arch` drops it, by passing `-exclude_ir`
+  to `ocloc`. If only some of the images linked together were compiled with that
+  option, the `clang-linker-wrapper` warns and keeps the SPIR-V.
+* Specialization constants stay native, as for JIT.
+* The bfloat16 device library is linked by the `clang-linker-wrapper`: the native
+  library if every GPU in the `code` entries supports it, the fallback library
+  otherwise. For JIT, the SYCL runtime selects the library instead.
 
 #### nvptx64-nvidia-cuda support
 For SYCL offloading to NVidia GPUs using ``--offload-arch`` option, the following table

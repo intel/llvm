@@ -16,6 +16,17 @@
 
 - Fixed `-fsycl-link` with static archive inputs in the old offload model.
   intel/llvm#23421
+- `--offload-arch` with an Intel GPU, e.g. `xe-pvc`, now compiles SYCL device
+  code once for the GPU's IGCA target on `spir64-unknown-unknown`, then ahead
+  of time for the GPU with `ocloc`. An Intel GPU or IGCA target in
+  `--offload-arch` is an error with any other target, e.g.
+  `--offload-targets=spirv64-unknown-unknown`. Options for these device
+  compiles are given for `spir64`, e.g. `-Xsycl-target-backend=spir64`. Old
+  Intel GPU names, e.g. `pvc` or `skl`, are now an error in `--offload-arch`;
+  use the Intel GPU name, e.g. `--offload-arch=xe-pvc`, or
+  `-fsycl-targets=intel_gpu_<name>`. SYCLBIN does not support IGCA targets
+  yet, so an Intel GPU or IGCA target in `--offload-arch` is an error with
+  `-fsyclbin` or when `-fsycl-link` links SYCLBIN files. intel/llvm#24186
 - The SYCL link-time undefined symbol warning, controlled by
   `-W[no-]sycl-undefined-func-in-image`, also reports undefined global
   variables, and lists the kernels that use each undefined symbol:
@@ -27,6 +38,12 @@
   `-fsycl-targets=intel_gpu_dg2`) now fails to link with an undefined reference
   to `__sycl_registerlib_<id>` if no SYCL device link is run for that target.
   intel/llvm#24051
+- The SYCL link-time undefined symbol warning, controlled by
+  `-W[no-]sycl-undefined-func-in-image`, also reports undefined global
+  variables, and lists the kernels that use each undefined symbol:
+  "Undefined function <name> used by <kernels>". Applications that compile
+  without `-Wno-sycl-undefined-func-in-image` can get new warnings for
+  undefined global variables. intel/llvm#24137
 
 ### Component A
 

@@ -488,6 +488,10 @@ def err_drv_sycl_thinlto_split_off: Error<
   "'%0' is not supported when '%1' is set with '-fsycl'">;
 def err_drv_sycl_offload_arch_new_driver: Error<
   "'--offload-arch' is not supported for SYCL with '--no-offload-new-driver'">;
+def err_drv_sycl_offload_arch_old_gpu_name : Error<
+  "'%0' is not supported with '--offload-arch'; use '%1' instead">;
+def err_drv_sycl_device_with_offload_arch : Error<
+  "'-device' is not supported with '--offload-arch=%0'">;
 def err_drv_not_supported_new_model : Error<
   "'%0' is not supported with the new offloading model; use '%1' instead">;
 def err_drv_sycl_offload_arch_missing_value : Error<

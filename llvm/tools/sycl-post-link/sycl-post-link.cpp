@@ -255,6 +255,13 @@ cl::opt<module_split::UndefinedSymbolPolicy> UndefinedSymbols{
                           "Report them as errors")),
     cl::init(module_split::UndefinedSymbolPolicy::Warn), cl::cat(PostLinkCat)};
 
+cl::opt<std::string> IGCASlices{
+    "igca-slices",
+    cl::desc("File with the slices of the entry points of IGCA targets. Entry "
+             "points of different slices are put into different device "
+             "images, in any split mode."),
+    cl::value_desc("filename"), cl::cat(PostLinkCat)};
+
 enum class IdQueriesRangeMode { IDQR_INT = 0, IDQR_UINT = 1, IDQR_SIZE_T = 2 };
 
 cl::opt<IdQueriesRangeMode> IdQueriesRange{
@@ -449,11 +456,15 @@ processInputModule(std::unique_ptr<Module> M, const StringRef OutputPrefix) {
           (SplitMode == module_split::SPLIT_AUTO)) &&
          "invalid split mode for IR-only output");
 
+  std::optional<module_split::EntryPointSlices> Slices;
+  if (!IGCASlices.empty())
+    Slices = ExitOnErr(module_split::readEntryPointSlices(IGCASlices));
+
   std::unique_ptr<module_split::ModuleSplitterBase> Splitter =
       module_split::getDeviceCodeSplitter(
           std::make_unique<module_split::ModuleDesc>(std::move(M)), SplitMode,
           IROutputOnly, EmitOnlyKernelsAsEntryPoints,
-          AllowDeviceImageDependencies);
+          AllowDeviceImageDependencies, Slices ? &*Slices : nullptr);
   bool SplitOccurred = Splitter->remainingSplits() > 1;
   Modified |= SplitOccurred;
 
