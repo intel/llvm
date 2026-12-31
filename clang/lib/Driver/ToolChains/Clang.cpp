@@ -12618,11 +12618,23 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
                 (Twine(TargetTriple.str()) + "=" + AddLib.Path).str());
       }
 
-      if (TargetTriple.isNVPTX())
+      if (TargetTriple.isNVPTX()) {
         if (const char *LibSpirvFile = SYCLInstallation.findLibspirvPath(
                 TargetTriple, Args, *TC->getAuxTriple()))
           BCLibList.push_back(
               (Twine(TargetTriple.str()) + "=" + LibSpirvFile).str());
+
+        for (const BoundArch &Arch :
+             D.getOffloadArchs(C, C.getArgs(), Kind, *TC)) {
+          const ArgList &DeviceArgs = C.getArgsForToolChain(TC, Arch, Kind);
+          if (!DeviceArgs.hasFlag(OPT_offloadlib, OPT_no_offloadlib, true))
+            continue;
+          for (const auto &Lib : TC->getDeviceLibs(DeviceArgs, Arch, Kind))
+            BCLibList.push_back(
+                (Twine(TargetTriple.str()) + "=" + Lib.Path).str());
+          break;
+        }
+      }
     }
 
     if (BCLibList.size())
