@@ -1029,9 +1029,16 @@ public:
       });
     };
     if constexpr (is_usm) {
-      // Don't dispatch based on initializeToIdentity() as that would lead
-      // to two different instantiations of Func.
-      DoIt(MRedOut);
+      // An update of a variable in device USM needs no temporary: the atomics
+      // of Func's kernels combine into the variable itself. This instantiates
+      // Func a second time, but saves a buffer and a kernel per reduction.
+      // Host and shared allocations need not support device atomics.
+      if (!initializeToIdentity() &&
+          get_pointer_type(MRedOut, CGH.getQueue().get_context()) ==
+              usm::alloc::device)
+        Func(MRedOut);
+      else
+        DoIt(MRedOut);
     } else {
       if (initializeToIdentity())
         DoIt(MRedOut);
@@ -1205,6 +1212,8 @@ template <typename KernelName, strategy S, class... Ts> struct AuxKrn;
 // Tag structs to help creating unique kernels for multi-reduction cases.
 struct KernelOneWGTag {};
 struct KernelMultipleWGTag {};
+// Tag struct for kernels that combine into the user's USM variable directly.
+struct KernelUserVarTag {};
 
 /// A helper to pass undefined (sycl::detail::auto_name) names unmodified. We
 /// must do that to avoid name collisions.
@@ -1232,11 +1241,18 @@ struct NDRangeReduction<reduction::strategy::local_atomic_and_atomic_cross_wg> {
         reduction::MainKrn, KernelName,
         reduction::strategy::local_atomic_and_atomic_cross_wg>;
     Redu.template withInitializedMem<Name>(CGH, [&](auto Out) {
+      using KName = std::conditional_t<
+          std::is_pointer_v<decltype(Out)>,
+          __sycl_reduction_kernel<
+              reduction::MainKrn, KernelName,
+              reduction::strategy::local_atomic_and_atomic_cross_wg,
+              KernelUserVarTag>,
+          Name>;
       size_t NElements = Reduction::num_elements;
       local_accessor<typename Reduction::result_type, 1> GroupSum{NElements,
                                                                   CGH};
 
-      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<1> NDId) {
+      CGH.parallel_for<KName>(NDRange, Properties, [=](nd_item<1> NDId) {
         // Call user's functions. Reducer.MValue gets initialized there.
         typename Reduction::reducer_type Reducer;
         KernelFunc(NDId, Reducer);
@@ -1595,9 +1611,16 @@ struct NDRangeReduction<reduction::strategy::group_reduce_and_atomic_cross_wg> {
         reduction::MainKrn, KernelName,
         reduction::strategy::group_reduce_and_atomic_cross_wg>;
     Redu.template withInitializedMem<Name>(CGH, [&](auto Out) {
+      using KName = std::conditional_t<
+          std::is_pointer_v<decltype(Out)>,
+          __sycl_reduction_kernel<
+              reduction::MainKrn, KernelName,
+              reduction::strategy::group_reduce_and_atomic_cross_wg,
+              KernelUserVarTag>,
+          Name>;
       size_t NElements = Reduction::num_elements;
 
-      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
+      CGH.parallel_for<KName>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
         // Call user's function. Reducer.MValue gets initialized there.
         typename Reduction::reducer_type Reducer;
         KernelFunc(NDIt, Reducer);
@@ -1628,6 +1651,13 @@ struct NDRangeReduction<
         reduction::MainKrn, KernelName,
         reduction::strategy::local_mem_tree_and_atomic_cross_wg>;
     Redu.template withInitializedMem<Name>(CGH, [&](auto Out) {
+      using KName = std::conditional_t<
+          std::is_pointer_v<decltype(Out)>,
+          __sycl_reduction_kernel<
+              reduction::MainKrn, KernelName,
+              reduction::strategy::local_mem_tree_and_atomic_cross_wg,
+              KernelUserVarTag>,
+          Name>;
       size_t NElements = Reduction::num_elements;
       size_t WGSize = NDRange.get_local_range().size();
 
@@ -1635,7 +1665,7 @@ struct NDRangeReduction<
       // element.
       local_accessor<element_type, 1> LocalReds{WGSize, CGH};
 
-      CGH.parallel_for<Name>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
+      CGH.parallel_for<KName>(NDRange, Properties, [=](nd_item<Dims> NDIt) {
         // Call user's functions. Reducer.MValue gets initialized there.
         reducer_type Reducer;
         KernelFunc(NDIt, Reducer);
