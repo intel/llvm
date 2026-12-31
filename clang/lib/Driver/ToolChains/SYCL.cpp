@@ -441,25 +441,36 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
 
 static std::string getDeviceArg(const ArgStringList &CmdArgs) {
   bool DeviceSeen = false;
-  std::string DeviceArg;
   for (StringRef Arg : CmdArgs) {
-    // -device <arg> comes in as a single arg, split up all potential space
-    // separated values.
+    // -device <arg> can come in as a single arg or as two args. Split up all
+    // potential space separated values.
     SmallVector<StringRef> SplitArgs;
     Arg.split(SplitArgs, ' ');
     for (StringRef SplitArg : SplitArgs) {
-      if (DeviceSeen) {
-        DeviceArg = SplitArg.str();
-        break;
-      }
+      if (DeviceSeen)
+        return SplitArg.str();
       if (SplitArg == "-device")
         DeviceSeen = true;
     }
-    if (DeviceSeen)
-      break;
   }
 
-  return DeviceArg;
+  return "";
+}
+
+/// Returns true if \p CmdArgs has a -device option: "-device pvc",
+/// "-device=pvc", or "-device" and "pvc" given as two separate values.
+/// Other options that start with -device, e.g. -device_options, are not
+/// matched.
+static bool hasDeviceOption(const ArgStringList &CmdArgs) {
+  for (StringRef Arg : CmdArgs) {
+    SmallVector<StringRef> SplitArgs;
+    Arg.split(SplitArgs, ' ');
+    if (llvm::any_of(SplitArgs, [](StringRef SplitArg) {
+          return SplitArg == "-device" || SplitArg.starts_with("-device=");
+        }))
+      return true;
+  }
+  return false;
 }
 
 static bool checkPVCDevice(std::string SingleArg, std::string &DevArg) {
@@ -540,7 +551,7 @@ static void addSYCLDeviceSanitizerLibs(
 
     if (SYCLTargetStr.starts_with("spir64_gen")) {
       ArgStringList TargArgs;
-      Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
+      addXsArgValues(Args, TargArgs);
       Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
       llvm::opt::Arg *A = nullptr;
       if ((A = Args.getLastArg(options::OPT_Xsycl_backend_EQ)) &&
@@ -1724,7 +1735,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // pvc:default on Windows and and pvc:auto otherwise when -device pvc is
     // provided by the user.
     ArgStringList TargArgs;
-    Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
+    addXsArgValues(Args, TargArgs);
     Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
     // For -Xsycl-target-backend=<triple> the triple value is used to push
     // specific options to the matching device compilation using that triple.
@@ -1760,7 +1771,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     StringRef DepInfo = JA.getOffloadingArch().ArchName;
     if (!DepInfo.empty()) {
       ArgStringList TargArgs;
-      Args.AddAllArgValues(TargArgs, options::OPT_Xs, options::OPT_Xs_separate);
+      addXsArgValues(Args, TargArgs);
       Args.AddAllArgValues(TargArgs, options::OPT_Xsycl_backend);
       // For -Xsycl-target-backend=<triple> we need to scrutinize the triple
       for (auto *A : Args) {
@@ -1769,9 +1780,7 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
         if (StringRef(A->getValue()).starts_with("intel_gpu"))
           TargArgs.push_back(A->getValue(1));
       }
-      if (llvm::find_if(TargArgs, [&](auto Cur) {
-            return !strncmp(Cur, "-device", sizeof("-device") - 1);
-          }) != TargArgs.end()) {
+      if (hasDeviceOption(TargArgs)) {
         SmallString<64> Target("intel_gpu_");
         Target += DepInfo;
         getDriver().Diag(diag::err_drv_unsupported_opt_for_target)

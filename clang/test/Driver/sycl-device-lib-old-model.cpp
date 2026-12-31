@@ -101,6 +101,13 @@
 // RUN: -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
 // RUN: %clangxx -fsycl -fsycl-targets=spir64_gen -Xs "-device 12.60.7" --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
 // RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
+/// -Xs<arg> implies a leading '-', and the device can be a separate value.
+// RUN: %clangxx -fsycl -fsycl-targets=spir64_gen "-Xsdevice pvc" --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
+// RUN: %clangxx -fsycl -fsycl-targets=spir64_gen -Xs -device -Xs pvc --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
+// RUN: %clangxx -fsycl -fsycl-targets=spir64_gen -Xsdevice -Xs pvc --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
+// RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
 /// CRI shares the PVC library.
 // RUN: %clangxx -fsycl -fsycl-targets=intel_gpu_cri --no-offload-new-driver %s -ccc-install-dir %{clang_install_dir} -resource-dir=%{resource_dir} \
 // RUN: -Xarch_device -fsanitize=address -### 2>&1 | FileCheck %s -check-prefix=SYCL_DEVICE_LIB_ASAN_PVC
