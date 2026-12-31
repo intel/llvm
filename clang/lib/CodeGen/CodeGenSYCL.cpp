@@ -136,7 +136,8 @@ llvm::Function *CodeGenModule::embedSYCLDeviceBinary() {
   return RegistrationFunc;
 }
 
-/// Return true if any of the offload objects may contain SYCL device code.
+/// Return true if any of the offload objects may contain SYCL device code that
+/// needs a __sycl_registerlib_<unique_identifier> reference.
 static bool mayHaveSYCLDeviceCode(CodeGenModule &CGM) {
   return llvm::any_of(CGM.getCodeGenOpts().OffloadObjects, [&](StringRef File) {
     auto BufferOrErr = CGM.getFileSystem()->getBufferForFile(File);
@@ -178,10 +179,11 @@ llvm::Function *CodeGenModule::createSYCLRegisterLibFunc() {
     // https://github.com/intel/llvm/issues/24022.
     if (CodeGenOpts.PrepareForLTO)
       return nullptr;
-    // With -fno-sycl-rdc, an object without device code may be linked without
-    // a device link, so nothing would define the function, see
+    // An object without device code to register may be linked without a
+    // device link, so nothing would define the function. This is the case for
+    // an object with no device code, see
     // https://github.com/intel/llvm/issues/23528.
-    if (!LangOpts.GPURelocatableDeviceCode && !mayHaveSYCLDeviceCode(*this))
+    if (!mayHaveSYCLDeviceCode(*this))
       return nullptr;
   }
   std::string RegisterFuncName =

@@ -8,21 +8,19 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
 
-// With -fno-sycl-rdc, the old offloading model only emits it if the device
-// bitcode has symbols, as an object without device code may be linked without a
-// device link. With -fsycl-rdc, a device link is always needed, so it is
-// emitted even without device code.
+// The old offloading model only emits it if the device bitcode has symbols, as
+// an object without device code may be linked without a device link.
 // RUN: echo 'define void @f() { ret void }' | llvm-as -o %t.old.dev.bc
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.dev.bc %s -o - | FileCheck %s
 // RUN: echo 'target datalayout = "e"' | llvm-as -o %t.old.empty.bc
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=OLD
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fno-gpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=NOREG
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -fgpu-rdc -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.old.empty.bc %s -o - | FileCheck %s --check-prefix=NOREG
 
 // With LTO, the reference is only emitted with the new offloading model, as
 // clang-offload-wrapper never sees the old one's host bitcode to define it, see
 // https://github.com/intel/llvm/issues/24022.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --offload-new-driver -flto=full -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -flto=thin -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s --check-prefix=OLD
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsycl-is-host --no-offload-new-driver -flto=thin -fsycl-unique-prefix=uid42 -emit-llvm -fembed-offload-object=%t.o %s -o - | FileCheck %s --check-prefix=NOREG
 
 // Nor when the module embeds its device binary (-fno-sycl-rdc), as it then
 // registers the binary itself.
@@ -36,7 +34,7 @@
 // CHECK-NEXT: call void @__sycl_registerlib_uid42()
 // CHECK-NEXT: ret void
 
-// OLD-NOT: __sycl_registerlib_
+// NOREG-NOT: __sycl_registerlib_
 
 // EMBED: @.sycl_offloading.binary
 

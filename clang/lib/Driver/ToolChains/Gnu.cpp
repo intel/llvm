@@ -504,11 +504,6 @@ void tools::gnutools::Linker::ConstructJob(Compilation &C, const JobAction &JA,
           Args.MakeArgString(ToolChain.GetFilePath("crt_pad_segment.o")));
   }
 
-  // Performing link for dependency file information, undefined symbols are OK.
-  // True link time errors for symbols will be captured at host link.
-  if (JA.getType() == types::TY_Host_Dependencies_Image)
-    CmdArgs.push_back("--unresolved-symbols=ignore-all");
-
   Args.addAllArgs(CmdArgs, {options::OPT_L});
 
   ToolChain.AddFilePathLibArgs(Args, CmdArgs);
@@ -544,6 +539,13 @@ void tools::gnutools::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     AddLinkerInputs(ToolChain, UpdatedInputs, Args, CmdArgs, JA);
   } else
     AddLinkerInputs(ToolChain, Inputs, Args, CmdArgs, JA);
+
+  // Performing link for dependency file information, undefined symbols are OK.
+  // True link time errors for symbols will be captured at host link. Add it
+  // after the user's linker options so that it overrides options such as
+  // -Wl,--no-undefined or -Wl,-z,defs, as the last one wins.
+  if (JA.getType() == types::TY_Host_Dependencies_Image)
+    CmdArgs.push_back("--unresolved-symbols=ignore-all");
 
   ToolChain.addOffloadRTLibs(C.getActiveOffloadKinds(), Args, CmdArgs);
 
