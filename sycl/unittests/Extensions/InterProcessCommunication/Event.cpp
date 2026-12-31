@@ -359,4 +359,23 @@ TEST_F(IPCEventTests, OpenNoAspectThrows) {
   EXPECT_EQ(urIPCOpenEventHandleExp_counter, 0);
 }
 
+// An imported event has no profiling and its backend event cannot be replaced
+// since other processes reference it, so signaling it on a profiling queue
+// throws errc::invalid.
+TEST_F(IPCEventTests, SignalImportedEventOnProfilingQueueThrows) {
+  sycl::queue ProfilingQueue{Ctxt, Ctxt.get_devices()[0],
+                             sycl::property::queue::enable_profiling{}};
+  sycl::ext::oneapi::experimental::ipc::handle_data_t HandleData{
+      DummyHandleData, DummyHandleData + DummyHandleDataSize};
+  sycl::event Imported = ipcevt::open(HandleData, Ctxt);
+
+  bool caught = false;
+  try {
+    syclexp::enqueue_signal_event(ProfilingQueue, Imported);
+  } catch (const sycl::exception &E) {
+    caught = true;
+    EXPECT_EQ(E.code(), sycl::make_error_code(sycl::errc::invalid));
+  }
+  EXPECT_TRUE(caught);
+}
 } // namespace
