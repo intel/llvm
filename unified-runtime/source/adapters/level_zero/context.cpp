@@ -811,8 +811,6 @@ ur_result_t ur_context_handle_t_::getAvailableCommandList(
   // the command lists, and later are then added to the command queue.
   // Each command list is paired with an associated fence to track when the
   // command list is available for reuse.
-  ur_result_t ur_result = UR_RESULT_ERROR_OUT_OF_RESOURCES;
-
   // Initally, we need to check if a command list has already been created
   // on this device that is available for use. If so, then reuse that
   // Level-Zero Command List and Fence for this PI call.
@@ -922,9 +920,9 @@ ur_result_t ur_context_handle_t_::getAvailableCommandList(
 
   // If there are no available command lists nor signalled command lists,
   // then we must create another command list.
-  ur_result = Queue->createCommandList(UseCopyEngine, CommandList);
+  UR_CALL(Queue->createCommandList(UseCopyEngine, CommandList));
   CommandList->second.ZeFenceInUse = true;
-  return ur_result;
+  return UR_RESULT_SUCCESS;
 }
 
 } // namespace ur::level_zero::v1
