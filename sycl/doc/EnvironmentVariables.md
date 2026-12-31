@@ -34,6 +34,8 @@ compiler and runtime.
 
 `(*) Note: Any means this environment variable is effective when set to any non-null value.`
 
+<a name="oneapi-device-selector"></a>
+
 ### `ONEAPI_DEVICE_SELECTOR`
 
 With no environment variables set to say otherwise, all platforms and devices presently on the machine are available. The default choice will be one of these devices, usually preferring a Level Zero GPU device, if available. The `ONEAPI_DEVICE_SELECTOR` can be used to limit that choice of devices, and to expose GPU sub-devices or sub-sub-devices as individual devices.
@@ -108,12 +110,16 @@ Notes:
 [ze-env]: https://spec.oneapi.io/level-zero/latest/core/PROG.html#environment-variables
 
 
+<a name="sycl-device-allowlist"></a>
+
 ### `SYCL_DEVICE_ALLOWLIST`
 
 A list of devices and their driver version following the pattern:
 `BackendName:XXX,DeviceType:YYY,DeviceVendorId:0xXYZW,DriverVersion:{{X.Y.Z.W}}`.
 Also may contain `PlatformVersion`, `DeviceName` and `PlatformName`. There is no
 fixed order of properties in the pattern.
+
+<a name="sycl-launch-blocking"></a>
 
 ### `SYCL_LAUNCH_BLOCKING`
 
@@ -134,6 +140,8 @@ native host tasks) and any command recorded into a graph instead of executed.
 A command whose dependencies are not yet satisfied is enqueued later, by the
 runtime thread that satisfies them, so it is that enqueue that blocks and not
 the submission that returned earlier.
+
+<a name="sycl-reduction-preferred-workgroup-size"></a>
 
 ## `SYCL_REDUCTION_PREFERRED_WORKGROUP_SIZE`
 
@@ -240,6 +248,8 @@ variables in production code.</span>
 
 `(*) Note: Any means this environment variable is effective when set to any non-null value.`
 
+<a name="sycl-print-execution-graph-options"></a>
+
 ### `SYCL_PRINT_EXECUTION_GRAPH` Options
 
 `SYCL_PRINT_EXECUTION_GRAPH` can accept one or more comma separated values from the table below
@@ -254,6 +264,8 @@ variables in production code.</span>
 | after_addHostAcc | print graph after addHostAccessor method |
 | always | print graph before and after each of the above methods |
 
+<a name="sycl-ur-trace-options"></a>
+
 ### `SYCL_UR_TRACE` Options
 
 `SYCL_UR_TRACE` accepts a bit-mask, so individual tracing types can be enabled.
@@ -266,6 +278,8 @@ Supported tracing levels are in the table below
 | 1 | Enable basic tracing, which is tracing of UR adapters/devices discovery. This sets `UR_LOG_LOADER` and, unless they are already set, the UR adapter loggers (`UR_LOG_OPENCL`, `UR_LOG_CUDA`, `UR_LOG_HIP`, `UR_LOG_LEVEL_ZERO`, `UR_LOG_NATIVE_CPU`, `UR_LOG_OFFLOAD`) to `level:info;output:stdout` |
 | 2 | Enable tracing of the UR calls |
 | -1 | Enable all levels of tracing |
+
+<a name="sycl-cache-trace-options"></a>
 
 ### `SYCL_CACHE_TRACE` Options
 
