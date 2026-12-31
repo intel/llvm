@@ -1374,6 +1374,7 @@ StringRef TargetLibraryInfoImpl::selectFPBuiltinImplementation(
   // No match found
   if (I->IntrinID != Builtin->getIntrinsicID() ||
       I->BaseFPType != Builtin->getBaseTypeID() ||
+      I->VectorizationFactor != Builtin->getElementCount() ||
       I->Accuracy > Builtin->getRequiredAccuracy().value())
     return StringRef(); // TODO: Report fatal error?
   return I->FnImplName;
