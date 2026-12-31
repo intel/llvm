@@ -182,3 +182,25 @@ int testChainedGridCopy(queue &Q, T ExpectedVal1, T ExpectedVal2) {
   free<DstAllocKind>(USMMemDst4, Q);
   return Failures;
 }
+
+// #23392 diagnostic: like testChainedGridCopy, but preceded by WarmupCount
+// simple whole-buffer 2D copies (testVariableSize, Test 1's shape) on the
+// SAME queue first. The original Test 7 only reproduced the corruption as
+// the 7th of 7 subtests in the real test file, preceded by 6 other
+// allocate/copy/free cycles on that queue; testChainedGridCopy alone (run
+// as the ONLY operation on a fresh queue) passed cleanly at 500
+// iterations. This isolates whether some amount of prior queue/allocator
+// history - not just Test 7's own internal complexity - is needed to
+// trigger the corruption, without requiring the exact Tests 1-6 shapes.
+template <typename T, Alloc SrcAllocKind, Alloc DstAllocKind,
+          OperationPath PathKind>
+int testChainedGridCopyWithWarmup(queue &Q, size_t WarmupCount, T ExpectedVal1,
+                                  T ExpectedVal2) {
+  int Failures = 0;
+  for (size_t I = 0; I < WarmupCount; ++I)
+    Failures += testVariableSize<T, SrcAllocKind, DstAllocKind, PathKind>(
+        Q, RECT_WIDTH, RECT_HEIGHT, ExpectedVal1);
+  Failures += testChainedGridCopy<T, SrcAllocKind, DstAllocKind, PathKind>(
+      Q, ExpectedVal1, ExpectedVal2);
+  return Failures;
+}

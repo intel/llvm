@@ -123,6 +123,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out immediate_event > %t.immediate_event$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.immediate_event$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.immediate_event$i.log > %t.immediate_event$i.log.filtered; mv %t.immediate_event$i.log.filtered %t.immediate_event$i.log; \
 // RUN:     if grep -q "skipped=" %t.immediate_event$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.immediate_event$i.log; then \
@@ -146,6 +147,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out immediate_host_sync > %t.immediate_host_sync$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.immediate_host_sync$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.immediate_host_sync$i.log > %t.immediate_host_sync$i.log.filtered; mv %t.immediate_host_sync$i.log.filtered %t.immediate_host_sync$i.log; \
 // RUN:     if grep -q "skipped=" %t.immediate_host_sync$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.immediate_host_sync$i.log; then \
@@ -169,6 +171,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out regular > %t.regular$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.regular$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.regular$i.log > %t.regular$i.log.filtered; mv %t.regular$i.log.filtered %t.regular$i.log; \
 // RUN:     if grep -q "skipped=" %t.regular$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.regular$i.log; then \
@@ -192,6 +195,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out row_by_row > %t.row_by_row$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.row_by_row$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.row_by_row$i.log > %t.row_by_row$i.log.filtered; mv %t.row_by_row$i.log.filtered %t.row_by_row$i.log; \
 // RUN:     if grep -q "skipped=" %t.row_by_row$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.row_by_row$i.log; then \
@@ -215,6 +219,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out row_by_row_4lists > %t.row_by_row_4lists$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.row_by_row_4lists$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.row_by_row_4lists$i.log > %t.row_by_row_4lists$i.log.filtered; mv %t.row_by_row_4lists$i.log.filtered %t.row_by_row_4lists$i.log; \
 // RUN:     if grep -q "skipped=" %t.row_by_row_4lists$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.row_by_row_4lists$i.log; then \
@@ -238,6 +243,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out row_by_row_4lists_counter > %t.row_by_row_4lists_counter$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.row_by_row_4lists_counter$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.row_by_row_4lists_counter$i.log > %t.row_by_row_4lists_counter$i.log.filtered; mv %t.row_by_row_4lists_counter$i.log.filtered %t.row_by_row_4lists_counter$i.log; \
 // RUN:     if grep -q "skipped=" %t.row_by_row_4lists_counter$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.row_by_row_4lists_counter$i.log; then \
@@ -261,6 +267,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out test7_chain > %t.test7_chain$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.test7_chain$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.test7_chain$i.log > %t.test7_chain$i.log.filtered; mv %t.test7_chain$i.log.filtered %t.test7_chain$i.log; \
 // RUN:     if grep -q "skipped=" %t.test7_chain$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.test7_chain$i.log; then \
@@ -284,6 +291,7 @@
 // RUN:     %{run-unfiltered-devices} %t.out test7_chain_counter > %t.test7_chain_counter$i.log 2>&1; \
 // RUN:     rc=$?; \
 // RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.test7_chain_counter$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     grep -v "^\[MEMOPS2D\] l0native device=" %t.test7_chain_counter$i.log > %t.test7_chain_counter$i.log.filtered; mv %t.test7_chain_counter$i.log.filtered %t.test7_chain_counter$i.log; \
 // RUN:     if grep -q "skipped=" %t.test7_chain_counter$i.log; then \
 // RUN:       skipped=$((skipped + 1)); \
 // RUN:     elif grep -q "did not match" %t.test7_chain_counter$i.log; then \
@@ -831,7 +839,17 @@ int main(int Argc, char **Argv) {
     // test7_chain_counter uses zeEventCounterBasedCreate (the adapter's
     // real default) throughout instead - exactly like
     // row_by_row_4lists/row_by_row_4lists_counter's relationship, just
-    // scaled up to the full 4-copy chain (~92 events instead of ~23).
+    // scaled up to the full 4-copy chain. Counter-based events are
+    // allocated from a REUSABLE FREELIST (matching
+    // event_provider_counter.cpp's provider_counter::allocate(), which
+    // only creates a new zeEventCounterBasedCreate event when its
+    // freelist is empty, and pushes released events back onto it
+    // instead of destroying them) - the first implementation created a
+    // fresh event per enqueue (~92 total) and reliably hit
+    // ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY before any copy even ran;
+    // with reuse, at most ~26 counter-based events are ever created
+    // (4 fills, kept alive for the whole test, + one group's worth of
+    // 21 row events + 1 merge event, recycled across all 4 groups).
     bool UseCounterEvents = (Variant == "test7_chain_counter");
 
     constexpr size_t GridRectWidth = 30;  // Test 7's RECT_WIDTH
@@ -866,7 +884,7 @@ int main(int Argc, char **Argv) {
     for (uint32_t L = 0; L < NumLists; ++L)
       checkZe(
           zeCommandListCreateImmediate(Context, Device, &QueueDesc, &Lists[L]),
-          "zeCommandListCreateImmediate (test7_chain)");
+          "zeCommandListCreateImmediate (test7_chain/test7_chain_counter)");
 
     // Shared, continuously-advancing round-robin counter across the
     // WHOLE chain (4 fills + all 4 copy groups' rows + merges) - never
@@ -884,41 +902,67 @@ int main(int Argc, char **Argv) {
       checkZe(zeEventPoolCreate(Context, &PoolDesc, 1, &Device, &Pool),
               "zeEventPoolCreate (test7_chain)");
     }
+    // Reusable freelist for counter-based events only (classic events
+    // keep their existing simple fixed-size-pool behavior, which never
+    // hit resource exhaustion). AllCounterEvents tracks every handle
+    // ever created so they can all be destroyed at the end, regardless
+    // of which ones happen to be in the freelist vs. still checked out.
+    std::vector<ze_event_handle_t> CounterFreelist;
+    std::vector<ze_event_handle_t> AllCounterEvents;
     auto MakeEvent = [&]() {
-      ze_event_handle_t Event;
       if (UseCounterEvents) {
+        if (!CounterFreelist.empty()) {
+          ze_event_handle_t Event = CounterFreelist.back();
+          CounterFreelist.pop_back();
+          return Event;
+        }
         ze_event_counter_based_desc_t EventDesc{
             ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC};
         EventDesc.flags = ZE_EVENT_COUNTER_BASED_FLAG_IMMEDIATE |
                           ZE_EVENT_COUNTER_BASED_FLAG_NON_IMMEDIATE |
                           ZE_EVENT_COUNTER_BASED_FLAG_HOST_VISIBLE;
         EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+        ze_event_handle_t Event;
         checkZe(zeEventCounterBasedCreate(Context, Device, &EventDesc, &Event),
-                "zeEventCounterBasedCreate (test7_chain)");
-      } else {
-        ze_event_desc_t EventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
-        EventDesc.index = NextEventIndex++;
-        EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
-        EventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
-        checkZe(zeEventCreate(Pool, &EventDesc, &Event),
-                "zeEventCreate (test7_chain)");
+                "zeEventCounterBasedCreate (test7_chain_counter)");
+        AllCounterEvents.push_back(Event);
+        return Event;
       }
+      ze_event_desc_t EventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
+      EventDesc.index = NextEventIndex++;
+      EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+      EventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+      ze_event_handle_t Event;
+      checkZe(zeEventCreate(Pool, &EventDesc, &Event),
+              "zeEventCreate (test7_chain)");
       return Event;
+    };
+    // Releases an event: classic events are destroyed immediately (as
+    // before); counter-based events go back onto the freelist for reuse
+    // instead, matching the real adapter.
+    auto ReleaseEvent = [&](ze_event_handle_t Event) {
+      if (UseCounterEvents)
+        CounterFreelist.push_back(Event);
+      else
+        zeEventDestroy(Event);
     };
 
     // 4 destination zero-fills - each a real device enqueue, consuming a
-    // round-robin slot (unlike the host-side source fill above).
+    // round-robin slot (unlike the host-side source fill above). Kept
+    // alive (never released) for the whole test, like the real adapter's
+    // DstNMemsetEvent objects.
     ze_event_handle_t FillEvents[4];
     for (int D = 0; D < 4; ++D) {
       FillEvents[D] = MakeEvent();
-      checkZe(zeCommandListAppendMemoryFill(PickList(), GridDst[D],
-                                            &ZeroPattern, 1, GridDstElems,
-                                            FillEvents[D], 0, nullptr),
-              "zeCommandListAppendMemoryFill (test7_chain)");
+      checkZe(
+          zeCommandListAppendMemoryFill(PickList(), GridDst[D], &ZeroPattern, 1,
+                                        GridDstElems, FillEvents[D], 0,
+                                        nullptr),
+          "zeCommandListAppendMemoryFill (test7_chain/test7_chain_counter)");
     }
     for (int D = 0; D < 4; ++D)
       checkZe(zeEventHostSynchronize(FillEvents[D], UINT64_MAX),
-              "zeEventHostSynchronize (test7_chain fill)");
+              "zeEventHostSynchronize (test7_chain/test7_chain_counter fill)");
 
     // Geometry for the 4 chained copies, read directly from
     // copy2d_common.hpp's Test 7 (not guessed): shared SrcPitch =
@@ -966,8 +1010,8 @@ int main(int Argc, char **Argv) {
       checkZe(zeEventHostSynchronize(GroupFinalEvent, UINT64_MAX),
               "zeEventHostSynchronize (test7_chain group)");
       for (ze_event_handle_t Event : RowEvents)
-        zeEventDestroy(Event);
-      zeEventDestroy(GroupFinalEvent);
+        ReleaseEvent(Event);
+      ReleaseEvent(GroupFinalEvent);
     }
 
     std::vector<uint8_t> GridResults(GridSrcElems);
@@ -1001,8 +1045,14 @@ int main(int Argc, char **Argv) {
       std::printf("[MEMOPS2D] l0native total mismatches: %zu / %zu\n",
                   Mismatches, GridSrcElems);
 
-    for (int D = 0; D < 4; ++D)
-      zeEventDestroy(FillEvents[D]);
+    for (int D = 0; D < 4; ++D) {
+      if (UseCounterEvents)
+        AllCounterEvents.push_back(FillEvents[D]);
+      else
+        zeEventDestroy(FillEvents[D]);
+    }
+    for (ze_event_handle_t Event : AllCounterEvents)
+      zeEventDestroy(Event);
     if (Pool)
       zeEventPoolDestroy(Pool);
     for (uint32_t L = 0; L < NumLists; ++L)
