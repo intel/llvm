@@ -30,18 +30,33 @@ using namespace llvm::PatternMatch;
 
 #define DEBUG_TYPE "fpbuiltin-fn-selection"
 
+// Returns T for the type <1 x T> and any other type unchanged.
+static Type *unwrapSingleElementVector(Type *Ty) {
+  auto *VecTy = dyn_cast<FixedVectorType>(Ty);
+  return VecTy && VecTy->getNumElements() == 1 ? VecTy->getElementType() : Ty;
+}
+
 static bool replaceWithAltMathFunction(FPBuiltinIntrinsic &BuiltinCall,
                                        const StringRef ImplName) {
   Module *M = BuiltinCall.getModule();
 
   Function *OldFunc = BuiltinCall.getCalledFunction();
 
+  // The scalar implementation is selected for <1 x T>, so the function has to
+  // be declared and called with scalar types.
+  FunctionType *OldFTy = OldFunc->getFunctionType();
+  SmallVector<Type *> ParamTys(
+      map_range(OldFTy->params(), unwrapSingleElementVector));
+  FunctionType *ImplFTy =
+      FunctionType::get(unwrapSingleElementVector(OldFTy->getReturnType()),
+                        ParamTys, OldFTy->isVarArg());
+
   // Check if the alt math library function is already declared in this module,
   // otherwise insert it.
   Function *ImplFunc = M->getFunction(ImplName);
   if (!ImplFunc) {
-    ImplFunc = Function::Create(OldFunc->getFunctionType(),
-                                Function::ExternalLinkage, ImplName, *M);
+    ImplFunc =
+        Function::Create(ImplFTy, Function::ExternalLinkage, ImplName, *M);
     // TODO: Copy non-builtin attributes ImplFunc->copyAttributesFrom(OldFunc);
   }
 
@@ -49,19 +64,26 @@ static bool replaceWithAltMathFunction(FPBuiltinIntrinsic &BuiltinCall,
   // to the corresponding function from the alternate math library.
   IRBuilder<> IRBuilder(&BuiltinCall);
   SmallVector<Value *> Args(BuiltinCall.args());
+  for (auto [Arg, ParamTy] : zip_equal(Args, ParamTys))
+    if (Arg->getType() != ParamTy)
+      Arg = IRBuilder.CreateExtractElement(Arg, uint64_t(0));
   // Preserve the operand bundles.
   SmallVector<OperandBundleDef, 1> OpBundles;
   BuiltinCall.getOperandBundlesAsDefs(OpBundles);
-  CallInst *Replacement = IRBuilder.CreateCall(ImplFunc, Args, OpBundles);
-  assert(OldFunc->getFunctionType() == ImplFunc->getFunctionType() &&
+  CallInst *ImplCall = IRBuilder.CreateCall(ImplFunc, Args, OpBundles);
+  assert(ImplFTy == ImplFunc->getFunctionType() &&
          "Expecting function types to be identical");
-  BuiltinCall.replaceAllUsesWith(Replacement);
   // TODO: fpbuiltin.sincos won't be reported as an FPMathOperator
   //       Do we need to do anything about that?
-  if (isa<FPMathOperator>(Replacement)) {
+  if (isa<FPMathOperator>(ImplCall)) {
     // Preserve fast math flags for FP math.
-    Replacement->copyFastMathFlags(&BuiltinCall);
+    ImplCall->copyFastMathFlags(&BuiltinCall);
   }
+  Value *Replacement = ImplCall;
+  if (BuiltinCall.getType() != ImplCall->getType())
+    Replacement = IRBuilder.CreateInsertElement(
+        PoisonValue::get(BuiltinCall.getType()), ImplCall, uint64_t(0));
+  BuiltinCall.replaceAllUsesWith(Replacement);
 
   LLVM_DEBUG(dbgs() << DEBUG_TYPE << ": Replaced call to `"
                     << OldFunc->getName() << "` with call to `" << ImplName
