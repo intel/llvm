@@ -36,6 +36,9 @@ struct AltMathDesc {
   ElementCount VectorizationFactor;
   StringRef FnImplName;
   float Accuracy;
+  /// The implementation returns its two results as a pair, while the builtin
+  /// writes them through its pointer arguments.
+  bool ReturnsPair = false;
 };
 
 struct VecDescData {
@@ -109,14 +112,17 @@ public:
       NoSuitableReplacement,
       ReplaceWithLLVMIR,
       ReplaceWithAltMathFunction,
+      ReplaceWithAltMathFunctionReturningPair,
       ReplaceWithApproxNVPTXCallsOrFallback
     };
 
     FPBuiltinReplacement(Kind K, const StringRef &ImplName = StringRef())
         : RepKind(K), AltMathFunctionImplName(ImplName) {
-      // Check that ImplName is non-empty only if K is
-      // ReplaceWithAltMathFunction.
-      assert((K != Kind::ReplaceWithAltMathFunction || !ImplName.empty()) &&
+      // Check that ImplName is non-empty if K is ReplaceWithAltMathFunction or
+      // ReplaceWithAltMathFunctionReturningPair.
+      assert(((K != Kind::ReplaceWithAltMathFunction &&
+               K != Kind::ReplaceWithAltMathFunctionReturningPair) ||
+              !ImplName.empty()) &&
              "Expected non-empty function name");
     }
     FPBuiltinReplacement(const FPBuiltinReplacement &O)
@@ -134,9 +140,9 @@ public:
     }
 
   private:
-    /// In case of RepKind = Kind::ReplaceWithAltMathFunction
-    /// AltMathFunctionImplName also contains the name of the alternate math
-    /// function implementation.
+    /// In case of RepKind = Kind::ReplaceWithAltMathFunction or
+    /// Kind::ReplaceWithAltMathFunctionReturningPair AltMathFunctionImplName
+    /// also contains the name of the alternate math function implementation.
     Kind RepKind;
     StringRef AltMathFunctionImplName;
   };
@@ -272,18 +278,14 @@ public:
   void addAltMathFunctionsFromLib(enum AltMathLibrary AltLib);
 
   // Select an alternate math library implementation that meets the criteria
-  // described by an FPBuiltinIntrinsic call.
-  StringRef
+  // described by an FPBuiltinIntrinsic call. Returns null if there is none.
+  const AltMathDesc *
   selectFPBuiltinImplementation(const FPBuiltinIntrinsic *Builtin) const;
 
   /// Returns the replacement choice for the given FPBuiltinIntrinsic call.
   FPBuiltinReplacement
   selectFnForFPBuiltinCalls(const FPBuiltinIntrinsic &BuiltinCall,
                             const TargetTransformInfo &TTI) const;
-
-  /// Select an alternate math library implementation that meets the criteria
-  /// described by an FPBuiltinIntrinsic call.
-  StringRef selectFPBuiltinImplementation(FPBuiltinIntrinsic *Builtin) const;
 
   /// Add a set of scalar -> vector mappings, queryable via
   /// getVectorizedFunction and getScalarizedFunction.
@@ -491,9 +493,6 @@ public:
   }
   bool isFunctionVectorizable(StringRef F) const {
     return Impl->isFunctionVectorizable(F);
-  }
-  StringRef selectFPBuiltinImplementation(FPBuiltinIntrinsic *Builtin) const {
-    return Impl->selectFPBuiltinImplementation(Builtin);
   }
   StringRef getVectorizedFunction(StringRef F, const ElementCount &VF,
                                   bool Masked = false) const {

@@ -1308,45 +1308,45 @@ declare <16 x half> @llvm.fpbuiltin.atan2.v16f16(<16 x half>, <16 x half>)
 declare <32 x half> @llvm.fpbuiltin.atan2.v32f16(<32 x half>, <32 x half>)
 
 ; CHECK-LABEL: @svml_sincos
-; CHECK: call void @__svml_sincosf1_ha(
-; CHECK: call void @__svml_sincosf1(
-; CHECK: call void @__svml_sincosf1_ep(
-; CHECK: call void @__svml_sincosf4_ha(
-; CHECK: call void @__svml_sincosf4(
-; CHECK: call void @__svml_sincosf4_ep(
-; CHECK: call void @__svml_sincosf8_ha(
-; CHECK: call void @__svml_sincosf8(
-; CHECK: call void @__svml_sincosf8_ep(
-; CHECK: call void @__svml_sincosf16_ha(
-; CHECK: call void @__svml_sincosf16(
-; CHECK: call void @__svml_sincosf16_ep(
-; CHECK: call void @__svml_sincos1_ha(
-; CHECK: call void @__svml_sincos1(
-; CHECK: call void @__svml_sincos1_ep(
-; CHECK: call void @__svml_sincos2_ha(
-; CHECK: call void @__svml_sincos2(
-; CHECK: call void @__svml_sincos2_ep(
-; CHECK: call void @__svml_sincos4_ha(
-; CHECK: call void @__svml_sincos4(
-; CHECK: call void @__svml_sincos4_ep(
-; CHECK: call void @__svml_sincos8_ha(
-; CHECK: call void @__svml_sincos8(
-; CHECK: call void @__svml_sincos8_ep(
-; CHECK: call void @__svml_sincoss1_ha(
-; CHECK: call void @__svml_sincoss1(
-; CHECK: call void @__svml_sincoss1_ep(
-; CHECK: call void @__svml_sincoss4_ha(
-; CHECK: call void @__svml_sincoss4(
-; CHECK: call void @__svml_sincoss4_ep(
-; CHECK: call void @__svml_sincoss8_ha(
-; CHECK: call void @__svml_sincoss8(
-; CHECK: call void @__svml_sincoss8_ep(
-; CHECK: call void @__svml_sincoss16_ha(
-; CHECK: call void @__svml_sincoss16(
-; CHECK: call void @__svml_sincoss16_ep(
-; CHECK: call void @__svml_sincoss32_ha(
-; CHECK: call void @__svml_sincoss32(
-; CHECK: call void @__svml_sincoss32_ep(
+; CHECK: call { float, float } @__svml_sincosf1_ha(float %f)
+; CHECK: call { float, float } @__svml_sincosf1(float %f)
+; CHECK: call { float, float } @__svml_sincosf1_ep(float %f)
+; CHECK: call { <4 x float>, <4 x float> } @__svml_sincosf4_ha(<4 x float> %v4f)
+; CHECK: call { <4 x float>, <4 x float> } @__svml_sincosf4(<4 x float> %v4f)
+; CHECK: call { <4 x float>, <4 x float> } @__svml_sincosf4_ep(<4 x float> %v4f)
+; CHECK: call { <8 x float>, <8 x float> } @__svml_sincosf8_ha(<8 x float> %v8f)
+; CHECK: call { <8 x float>, <8 x float> } @__svml_sincosf8(<8 x float> %v8f)
+; CHECK: call { <8 x float>, <8 x float> } @__svml_sincosf8_ep(<8 x float> %v8f)
+; CHECK: call { <16 x float>, <16 x float> } @__svml_sincosf16_ha(<16 x float> %v16f)
+; CHECK: call { <16 x float>, <16 x float> } @__svml_sincosf16(<16 x float> %v16f)
+; CHECK: call { <16 x float>, <16 x float> } @__svml_sincosf16_ep(<16 x float> %v16f)
+; CHECK: call { double, double } @__svml_sincos1_ha(double %d)
+; CHECK: call { double, double } @__svml_sincos1(double %d)
+; CHECK: call { double, double } @__svml_sincos1_ep(double %d)
+; CHECK: call { <2 x double>, <2 x double> } @__svml_sincos2_ha(<2 x double> %v2d)
+; CHECK: call { <2 x double>, <2 x double> } @__svml_sincos2(<2 x double> %v2d)
+; CHECK: call { <2 x double>, <2 x double> } @__svml_sincos2_ep(<2 x double> %v2d)
+; CHECK: call { <4 x double>, <4 x double> } @__svml_sincos4_ha(<4 x double> %v4d)
+; CHECK: call { <4 x double>, <4 x double> } @__svml_sincos4(<4 x double> %v4d)
+; CHECK: call { <4 x double>, <4 x double> } @__svml_sincos4_ep(<4 x double> %v4d)
+; CHECK: call { <8 x double>, <8 x double> } @__svml_sincos8_ha(<8 x double> %v8d)
+; CHECK: call { <8 x double>, <8 x double> } @__svml_sincos8(<8 x double> %v8d)
+; CHECK: call { <8 x double>, <8 x double> } @__svml_sincos8_ep(<8 x double> %v8d)
+; CHECK: call { half, half } @__svml_sincoss1_ha(half %h)
+; CHECK: call { half, half } @__svml_sincoss1(half %h)
+; CHECK: call { half, half } @__svml_sincoss1_ep(half %h)
+; CHECK: call { <4 x half>, <4 x half> } @__svml_sincoss4_ha(<4 x half> %v4h)
+; CHECK: call { <4 x half>, <4 x half> } @__svml_sincoss4(<4 x half> %v4h)
+; CHECK: call { <4 x half>, <4 x half> } @__svml_sincoss4_ep(<4 x half> %v4h)
+; CHECK: call { <8 x half>, <8 x half> } @__svml_sincoss8_ha(<8 x half> %v8h)
+; CHECK: call { <8 x half>, <8 x half> } @__svml_sincoss8(<8 x half> %v8h)
+; CHECK: call { <8 x half>, <8 x half> } @__svml_sincoss8_ep(<8 x half> %v8h)
+; CHECK: call { <16 x half>, <16 x half> } @__svml_sincoss16_ha(<16 x half> %v16h)
+; CHECK: call { <16 x half>, <16 x half> } @__svml_sincoss16(<16 x half> %v16h)
+; CHECK: call { <16 x half>, <16 x half> } @__svml_sincoss16_ep(<16 x half> %v16h)
+; CHECK: call { <32 x half>, <32 x half> } @__svml_sincoss32_ha(<32 x half> %v32h)
+; CHECK: call { <32 x half>, <32 x half> } @__svml_sincoss32(<32 x half> %v32h)
+; CHECK: call { <32 x half>, <32 x half> } @__svml_sincoss32_ep(<32 x half> %v32h)
 define void @svml_sincos(float %f, <4 x float> %v4f, <8 x float> %v8f, <16 x float> %v16f,
                          double %d, <2 x double> %v2d, <4 x double> %v4d, <8 x double> %v8d,
                          half %h, <4 x half> %v4h, <8 x half> %v8h, <16 x half> %v16h, <32 x half> %v32h,

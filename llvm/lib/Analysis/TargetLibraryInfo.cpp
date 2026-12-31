@@ -1359,24 +1359,24 @@ void TargetLibraryInfoImpl::addAltMathFunctionsFromLib(
 
 /// Select an alternate math library implementation that meets the criteria
 /// described by an FPBuiltinIntrinsic call.
-StringRef TargetLibraryInfoImpl::selectFPBuiltinImplementation(
+const AltMathDesc *TargetLibraryInfoImpl::selectFPBuiltinImplementation(
     const FPBuiltinIntrinsic *Builtin) const {
   // TODO: Handle the case of no specified accuracy.
   if (Builtin->getRequiredAccuracy() == std::nullopt)
-    return StringRef();
+    return nullptr;
   AltMathDesc RequiredDesc = {
       Builtin->getIntrinsicID(), Builtin->getBaseTypeID(),
       Builtin->getElementCount(), "", Builtin->getRequiredAccuracy().value()};
   std::vector<AltMathDesc>::const_iterator I =
       llvm::lower_bound(AltMathFuncDescs, RequiredDesc, compareAltMathDescs);
   if (I == AltMathFuncDescs.end())
-    return StringRef(); // TODO: Report fatal error?
+    return nullptr; // TODO: Report fatal error?
   // No match found
   if (I->IntrinID != Builtin->getIntrinsicID() ||
       I->BaseFPType != Builtin->getBaseTypeID() ||
       I->Accuracy > Builtin->getRequiredAccuracy().value())
-    return StringRef(); // TODO: Report fatal error?
-  return I->FnImplName;
+    return nullptr; // TODO: Report fatal error?
+  return &*I;
 }
 
 FPBuiltinReplacement TargetLibraryInfoImpl::selectFnForFPBuiltinCalls(
@@ -1426,17 +1426,19 @@ FPBuiltinReplacement TargetLibraryInfoImpl::selectFnForFPBuiltinCalls(
   }
 
   /// Call TLI to select a function implementation to call
-  const StringRef OutAltMathFunctionImplName =
-      selectFPBuiltinImplementation(&BuiltinCall);
-  if (OutAltMathFunctionImplName.empty()) {
+  const AltMathDesc *Impl = selectFPBuiltinImplementation(&BuiltinCall);
+  if (!Impl) {
     // Operations that require correct rounding by default can always be
     // replaced with the LLVM IR equivalent representation.
     if (DefaultOpIsCorrectlyRounded(BuiltinCall))
       return FPBuiltinReplacement(FPBuiltinReplacement::ReplaceWithLLVMIR);
     return FPBuiltinReplacement(FPBuiltinReplacement::NoSuitableReplacement);
   }
-  return FPBuiltinReplacement(FPBuiltinReplacement::ReplaceWithAltMathFunction,
-                              OutAltMathFunctionImplName);
+  return FPBuiltinReplacement(
+      Impl->ReturnsPair
+          ? FPBuiltinReplacement::ReplaceWithAltMathFunctionReturningPair
+          : FPBuiltinReplacement::ReplaceWithAltMathFunction,
+      Impl->FnImplName);
 }
 
 static bool compareByScalarFnName(const VecDesc &LHS, const VecDesc &RHS) {

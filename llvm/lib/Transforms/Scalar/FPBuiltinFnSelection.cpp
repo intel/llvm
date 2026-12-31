@@ -69,6 +69,37 @@ static bool replaceWithAltMathFunction(FPBuiltinIntrinsic &BuiltinCall,
   return true;
 }
 
+// Replaces a call to llvm.fpbuiltin.sincos with a call to a function that
+// returns the sine and the cosine, and stores them through the pointer
+// arguments of the intrinsic.
+static bool
+replaceWithAltMathFunctionReturningPair(FPBuiltinIntrinsic &BuiltinCall,
+                                        const StringRef ImplName) {
+  IRBuilder<> IRBuilder(&BuiltinCall);
+  Value *Arg = BuiltinCall.getArgOperand(0);
+  // The scalar implementation is selected for <1 x T>.
+  if (Arg->getType()->isVectorTy() && BuiltinCall.getElementCount().isScalar())
+    Arg = IRBuilder.CreateExtractElement(Arg, uint64_t(0));
+  Type *Ty = Arg->getType();
+  FunctionCallee ImplFunc = BuiltinCall.getModule()->getOrInsertFunction(
+      ImplName, StructType::get(Ty, Ty), Ty);
+
+  // Preserve the operand bundles.
+  SmallVector<OperandBundleDef, 1> OpBundles;
+  BuiltinCall.getOperandBundlesAsDefs(OpBundles);
+  CallInst *Results = IRBuilder.CreateCall(ImplFunc, Arg, OpBundles);
+  Value *Sin = IRBuilder.CreateExtractValue(Results, 0);
+  Value *Cos = IRBuilder.CreateExtractValue(Results, 1);
+  // The intrinsic does not guarantee an alignment for the pointers.
+  IRBuilder.CreateAlignedStore(Sin, BuiltinCall.getArgOperand(1), Align(1));
+  IRBuilder.CreateAlignedStore(Cos, BuiltinCall.getArgOperand(2), Align(1));
+
+  LLVM_DEBUG(dbgs() << DEBUG_TYPE << ": Replaced call to `"
+                    << BuiltinCall.getCalledFunction()->getName()
+                    << "` with call to `" << ImplName << "`.\n");
+  return true;
+}
+
 static bool replaceWithLLVMIR(FPBuiltinIntrinsic &BuiltinCall) {
   // Replace the call to the fpbuiltin intrinsic with a call
   // to the corresponding function from the alternate math library.
@@ -237,6 +268,11 @@ static bool selectFnForFPBuiltinCalls(const TargetLibraryInfo &TLI,
                       << "\n");
     return replaceWithAltMathFunction(BuiltinCall,
                                       Replacement.altMathFunctionImplName());
+  case FPBuiltinReplacement::ReplaceWithAltMathFunctionReturningPair:
+    LLVM_DEBUG(dbgs() << "Selected " << Replacement.altMathFunctionImplName()
+                      << "\n");
+    return replaceWithAltMathFunctionReturningPair(
+        BuiltinCall, Replacement.altMathFunctionImplName());
   }
 }
 
