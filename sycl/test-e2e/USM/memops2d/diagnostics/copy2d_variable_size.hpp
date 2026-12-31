@@ -73,3 +73,112 @@ int testPitchedCopy(queue &Q, size_t SrcAllocElems, size_t SrcOffset,
   free<DstAllocKind>(USMMemDst, Q);
   return Failures;
 }
+
+// #23392 diagnostic: reproduces copy2d_common.hpp's "Test 7" (2D copy from
+// a 2x2 grid of rectangles) EXACTLY, including its 4 CHAINED,
+// cross-dependent doCopy2D calls (copy N's DepEvents include copy N-1's
+// OutEvent, not just its own fill/memset), in isolation - i.e. as the
+// ONLY operation on a fresh queue, unlike the real test file where it's
+// preceded by 6 other subtests on the same queue. copy2d_char_pitched_*
+// only reproduced the FIRST of these 4 copies alone; this reproduces all
+// 4 with their exact dependency chain, to test whether Test 7's own
+// internal complexity (rather than queue history from Tests 1-6) is
+// what's needed to trigger the corruption. Code structure copied
+// verbatim from copy2d_common.hpp's Test 7 block, just extracted into a
+// standalone, reusable function - not modifying that file.
+template <typename T, Alloc SrcAllocKind, Alloc DstAllocKind,
+          OperationPath PathKind>
+int testChainedGridCopy(queue &Q, T ExpectedVal1, T ExpectedVal2) {
+  constexpr size_t SRC_ELEMS = 4 * RECT_WIDTH * RECT_HEIGHT;
+  constexpr size_t DST_ELEMS = SRC_ELEMS / 4;
+
+  T *USMMemSrc = allocate<T, SrcAllocKind>(SRC_ELEMS, Q);
+  T *USMMemDst1 = allocate<T, DstAllocKind>(DST_ELEMS, Q);
+  T *USMMemDst2 = allocate<T, DstAllocKind>(DST_ELEMS, Q);
+  T *USMMemDst3 = allocate<T, DstAllocKind>(DST_ELEMS, Q);
+  T *USMMemDst4 = allocate<T, DstAllocKind>(DST_ELEMS, Q);
+  event SrcFillEvent =
+      fill_with<SrcAllocKind>(Q, USMMemSrc, SRC_ELEMS, [=](size_t I) {
+        return ((I / RECT_WIDTH) + (I / (2 * DST_ELEMS))) % 2 ? ExpectedVal2
+                                                              : ExpectedVal1;
+      });
+  event Dst1MemsetEvent =
+      memset<DstAllocKind>(Q, USMMemDst1, 0, DST_ELEMS * sizeof(T));
+  event Dst2MemsetEvent =
+      memset<DstAllocKind>(Q, USMMemDst2, 0, DST_ELEMS * sizeof(T));
+  event Dst3MemsetEvent =
+      memset<DstAllocKind>(Q, USMMemDst3, 0, DST_ELEMS * sizeof(T));
+  event Dst4MemsetEvent =
+      memset<DstAllocKind>(Q, USMMemDst4, 0, DST_ELEMS * sizeof(T));
+  // Top left rectangle.
+  event FirstCopyEvent =
+      doCopy2D<T, PathKind>(Q, USMMemSrc, 2 * RECT_WIDTH, USMMemDst1,
+                            RECT_WIDTH, RECT_WIDTH, RECT_HEIGHT,
+                            {SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent,
+                             Dst3MemsetEvent, Dst4MemsetEvent});
+  // Bottom right rectangle.
+  event SecondCopyEvent = doCopy2D<T, PathKind>(
+      Q, USMMemSrc + 2 * DST_ELEMS + RECT_WIDTH, 2 * RECT_WIDTH, USMMemDst2,
+      RECT_WIDTH, RECT_WIDTH, RECT_HEIGHT,
+      {FirstCopyEvent, SrcFillEvent, Dst1MemsetEvent, Dst2MemsetEvent,
+       Dst3MemsetEvent, Dst4MemsetEvent});
+  // Bottom left rectangle.
+  event ThirdCopyEvent = doCopy2D<T, PathKind>(
+      Q, USMMemSrc + 2 * DST_ELEMS, 2 * RECT_WIDTH, USMMemDst3, RECT_WIDTH,
+      RECT_WIDTH, RECT_HEIGHT,
+      {FirstCopyEvent, SecondCopyEvent, SrcFillEvent, Dst1MemsetEvent,
+       Dst2MemsetEvent, Dst3MemsetEvent, Dst4MemsetEvent});
+  // Top right rectangle.
+  event FourthCopyEvent = doCopy2D<T, PathKind>(
+      Q, USMMemSrc + RECT_WIDTH, 2 * RECT_WIDTH, USMMemDst4, RECT_WIDTH,
+      RECT_WIDTH, RECT_HEIGHT,
+      {FirstCopyEvent, SecondCopyEvent, ThirdCopyEvent, SrcFillEvent,
+       Dst1MemsetEvent, Dst2MemsetEvent, Dst3MemsetEvent, Dst4MemsetEvent});
+  diagnosticWait(Q, FourthCopyEvent);
+
+  std::vector<T> Results;
+  Results.resize(SRC_ELEMS);
+  copy_to_host<DstAllocKind>(Q, USMMemDst1, Results.data(), DST_ELEMS);
+  copy_to_host<DstAllocKind>(Q, USMMemDst2, Results.data() + DST_ELEMS,
+                             DST_ELEMS);
+  copy_to_host<DstAllocKind>(Q, USMMemDst3, Results.data() + 2 * DST_ELEMS,
+                             DST_ELEMS);
+  copy_to_host<DstAllocKind>(Q, USMMemDst4, Results.data() + 3 * DST_ELEMS,
+                             DST_ELEMS);
+  Q.wait();
+
+  // Custom reporting (not the shared reportMismatches) so each mismatch
+  // identifies WHICH of the 4 destination buffers it belongs to - a flat
+  // index into the concatenated 2520-element Results vector alone isn't
+  // enough to tell which of the 4 independent copies/buffers was
+  // affected.
+  int Failures = 0;
+  size_t Mismatches = 0;
+  for (size_t I = 0; I < SRC_ELEMS; ++I) {
+    T ExpectedVal = I >= 2 * DST_ELEMS ? ExpectedVal2 : ExpectedVal1;
+    if (Results[I] == ExpectedVal)
+      continue;
+    size_t BufferIdx = I / DST_ELEMS + 1; // 1..4, matches USMMemDst1..4
+    size_t LocalIdx = I % DST_ELEMS;
+    if (Mismatches < 30)
+      std::cout << "ChainedGridCopy (" << allocTypeToString(SrcAllocKind)
+                << " to " << allocTypeToString(DstAllocKind) << ", "
+                << operationPathToString(PathKind) << ")\nValue at " << I
+                << " (USMMemDst" << BufferIdx << "[" << LocalIdx
+                << "]) did not match the expected value; " << Results[I]
+                << " != " << ExpectedVal << std::endl;
+    ++Mismatches;
+  }
+  if (Mismatches) {
+    std::cout << "ChainedGridCopy total mismatches: " << Mismatches << " / "
+              << SRC_ELEMS << std::endl;
+    Failures = 1;
+  }
+
+  free<SrcAllocKind>(USMMemSrc, Q);
+  free<DstAllocKind>(USMMemDst1, Q);
+  free<DstAllocKind>(USMMemDst2, Q);
+  free<DstAllocKind>(USMMemDst3, Q);
+  free<DstAllocKind>(USMMemDst4, Q);
+  return Failures;
+}

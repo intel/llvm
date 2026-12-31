@@ -54,6 +54,22 @@
 // reproduces the 4-list topology with this event kind instead, to check
 // whether any corruption is specific to it.
 //
+// FIRST REAL-HARDWARE RESULTS (Arc A750): once regular/row_by_row's
+// synchronization bugs were fixed (explicit event dependencies, plus a
+// barrier for regular), ALL single-2D-copy variants above pass 100%
+// cleanly - the 4-list round-robin + counter-based-events topology,
+// tested in isolation with just ONE 2D copy, does not reproduce the
+// corruption on its own. But the ORIGINAL failing SYCL test's Test 7 is
+// not one isolated 2D copy - it's 4 CHAINED, cross-dependent 2D copies
+// (copy_common.hpp's "2D copy from 2x2 grid of rectangles"), and an
+// isolated single-copy reproduction of just Test 7's geometry
+// (copy2d_char_pitched_host_to_device.cpp) also passed cleanly, while
+// the real, full 4-copy Test 7 (as the 7th of 7 subtests in the
+// original file) failed. test7_chain/test7_chain_counter reproduce
+// Test 7's FULL 4-copy chained structure instead, to isolate whether
+// that internal complexity - not just queue history from Tests 1-6 - is
+// what's needed.
+//
 // Picks a GPU device directly via the Level Zero API (zeDeviceGetProperties),
 // not via ONEAPI_DEVICE_SELECTOR, since there's no SYCL runtime here; prints
 // the selected device's name so CI logs can confirm it's the expected card.
@@ -73,6 +89,11 @@
 //   row_by_row_4lists_counter - same 4-list topology, but using
 //   zeEventCounterBasedCreate events instead of a classic event pool,
 //   matching the real adapter's default event kind exactly
+//   test7_chain         - the FULL copy2d_common.hpp "Test 7": 4 chained
+//   2D copies (each a row-by-row fallback) sharing one continuously
+//   advancing round-robin counter across 4 immediate lists, classic
+//   pool events
+//   test7_chain_counter - same, but with counter-based events throughout
 //
 // Exit codes (matching the SYCL diagnostics' bash-loop classification):
 //   0  - copy verified correct
@@ -233,7 +254,53 @@
 // RUN:     echo "variant=row_by_row_4lists_counter mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
 // RUN:   fi; \
 // RUN:   exit 0'
-// Surface any corruption the 6 variants above recorded, now that they've
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=test7_chain" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
+// RUN:   for i in $(seq 1 500); do \
+// RUN:     %{run-unfiltered-devices} %t.out test7_chain > %t.test7_chain$i.log 2>&1; \
+// RUN:     rc=$?; \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.test7_chain$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.test7_chain$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.test7_chain$i.log; then \
+// RUN:       mismatches=$((mismatches + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=test7_chain iteration=$i result=mismatch"; \
+// RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=test7_chain iteration=$i result=other_failure"; \
+// RUN:     fi; \
+// RUN:   done; \
+// RUN:   echo "[MEMOPS2D] variant=test7_chain iterations=500 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=test7_chain mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0'
+// RUN: bash -c ' \
+// RUN:   echo "[MEMOPS2D] diagnostics-start variant=test7_chain_counter" | tee -a %t.native_summary.log; \
+// RUN:   passed=0; mismatches=0; other_failures=0; skipped=0; \
+// RUN:   for i in $(seq 1 500); do \
+// RUN:     %{run-unfiltered-devices} %t.out test7_chain_counter > %t.test7_chain_counter$i.log 2>&1; \
+// RUN:     rc=$?; \
+// RUN:     if [ $i -eq 1 ]; then grep "^\[MEMOPS2D\] l0native device=" %t.test7_chain_counter$i.log >> %t.native_summary.log || true; fi; \
+// RUN:     if grep -q "skipped=" %t.test7_chain_counter$i.log; then \
+// RUN:       skipped=$((skipped + 1)); \
+// RUN:     elif grep -q "did not match" %t.test7_chain_counter$i.log; then \
+// RUN:       mismatches=$((mismatches + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=test7_chain_counter iteration=$i result=mismatch"; \
+// RUN:     elif [ $rc -eq 0 ]; then passed=$((passed + 1)); \
+// RUN:     else \
+// RUN:       other_failures=$((other_failures + 1)); \
+// RUN:       echo "[MEMOPS2D] variant=test7_chain_counter iteration=$i result=other_failure"; \
+// RUN:     fi; \
+// RUN:   done; \
+// RUN:   echo "[MEMOPS2D] variant=test7_chain_counter iterations=500 passed=$passed mismatches=$mismatches other_failures=$other_failures skipped=$skipped" | tee -a %t.native_summary.log; \
+// RUN:   if [ "$mismatches" -ne 0 ] || [ "$other_failures" -ne 0 ]; then \
+// RUN:     echo "variant=test7_chain_counter mismatches=$mismatches other_failures=$other_failures" >> %t.diag_failures; \
+// RUN:   fi; \
+// RUN:   exit 0'
+// Surface any corruption the 8 variants above recorded, now that they've
 // all had a chance to run regardless of each other's outcome.
 // RUN: bash -c '[ ! -s %t.diag_failures ] && exit 0; echo "[MEMOPS2D] diagnostic variant(s) detected corruption:"; cat %t.diag_failures; exit 1'
 
@@ -349,7 +416,8 @@ int main(int Argc, char **Argv) {
     std::fprintf(stderr,
                  "[MEMOPS2D] l0native usage: %s "
                  "<immediate_event|immediate_host_sync|regular|row_by_row|row_"
-                 "by_row_4lists|row_by_row_4lists_counter>\n",
+                 "by_row_4lists|row_by_row_4lists_counter|test7_chain|test7_"
+                 "chain_counter>\n",
                  Argv[0]);
     return 2;
   }
@@ -743,6 +811,212 @@ int main(int Argc, char **Argv) {
     zeEventDestroy(FillEvent);
     for (uint32_t L = 0; L < NumLists; ++L)
       zeCommandListDestroy(Lists[L]);
+  } else if (Variant == "test7_chain" || Variant == "test7_chain_counter") {
+    // Reproduces copy2d_common.hpp's "Test 7" FULL structure natively (no
+    // SYCL/UR): 4 CHAINED 2D copies (each itself a row-by-row fallback of
+    // 21 1D copies + 1 coalescing wait/signal) across 4 immediate command
+    // lists sharing ONE continuously-advancing round-robin counter (never
+    // reset between the 4 copy groups, matching
+    // ur_queue_immediate_out_of_order_t's single per-queue
+    // commandListIndex used for every enqueue in the whole test, not just
+    // within one copy). Mirrors the Expanded OperationPath specifically
+    // (the one the real corruption log showed: "no shortcut and no
+    // depends_on"): each copy's row-copies carry NO wait-list of their
+    // own, because doCopy2D<Expanded> does a host-side
+    // diagnosticWaitAll() before submitting - so this native version does
+    // a real zeEventHostSynchronize on every event a copy group would
+    // have depended on, immediately before that group's rows are
+    // appended, instead of threading them through as GPU wait-lists.
+    // test7_chain uses classic zeEventPoolCreate/zeEventCreate events;
+    // test7_chain_counter uses zeEventCounterBasedCreate (the adapter's
+    // real default) throughout instead - exactly like
+    // row_by_row_4lists/row_by_row_4lists_counter's relationship, just
+    // scaled up to the full 4-copy chain (~92 events instead of ~23).
+    bool UseCounterEvents = (Variant == "test7_chain_counter");
+
+    constexpr size_t GridRectWidth = 30;  // Test 7's RECT_WIDTH
+    constexpr size_t GridRectHeight = 21; // Test 7's RECT_HEIGHT
+    constexpr size_t GridSrcElems = 4 * GridRectWidth * GridRectHeight;
+    constexpr size_t GridDstElems = GridSrcElems / 4;
+    constexpr uint8_t Val1 = 'f', Val2 = 'd';
+
+    // Host-allocate and fill the source directly: matches
+    // copy2d_common.hpp's fill_with() for a Host allocation, which does a
+    // plain host loop with NO device enqueue (so, unlike the 4 dest
+    // fills below, this consumes no round-robin slot in the real
+    // adapter either).
+    void *GridSrc = nullptr;
+    checkZe(zeMemAllocHost(Context, &HostDesc, GridSrcElems, 1, &GridSrc),
+            "zeMemAllocHost (test7_chain src)");
+    for (size_t I = 0; I < GridSrcElems; ++I)
+      static_cast<uint8_t *>(GridSrc)[I] =
+          ((I / GridRectWidth) + (I / (2 * GridDstElems))) % 2 ? Val2 : Val1;
+
+    void *GridDst[4];
+    for (int D = 0; D < 4; ++D)
+      checkZe(zeMemAllocDevice(Context, &DeviceDesc, GridDstElems, 1, Device,
+                               &GridDst[D]),
+              "zeMemAllocDevice (test7_chain dst)");
+
+    constexpr uint32_t NumLists = 4;
+    ze_command_queue_desc_t QueueDesc{ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC};
+    QueueDesc.ordinal = Ordinal;
+    QueueDesc.mode = ZE_COMMAND_QUEUE_MODE_DEFAULT;
+    ze_command_list_handle_t Lists[NumLists];
+    for (uint32_t L = 0; L < NumLists; ++L)
+      checkZe(
+          zeCommandListCreateImmediate(Context, Device, &QueueDesc, &Lists[L]),
+          "zeCommandListCreateImmediate (test7_chain)");
+
+    // Shared, continuously-advancing round-robin counter across the
+    // WHOLE chain (4 fills + all 4 copy groups' rows + merges) - never
+    // reset between groups.
+    uint32_t NextList = 0;
+    auto PickList = [&]() { return Lists[(NextList++) % NumLists]; };
+
+    ze_event_pool_handle_t Pool = nullptr;
+    uint32_t NextEventIndex = 0;
+    if (!UseCounterEvents) {
+      ze_event_pool_desc_t PoolDesc{ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+      // 4 fills + 4 groups * (21 rows + 1 final merge) = 4 + 88 = 92.
+      PoolDesc.count = static_cast<uint32_t>(4 + 4 * (GridRectHeight + 1));
+      PoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE;
+      checkZe(zeEventPoolCreate(Context, &PoolDesc, 1, &Device, &Pool),
+              "zeEventPoolCreate (test7_chain)");
+    }
+    auto MakeEvent = [&]() {
+      ze_event_handle_t Event;
+      if (UseCounterEvents) {
+        ze_event_counter_based_desc_t EventDesc{
+            ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_DESC};
+        EventDesc.flags = ZE_EVENT_COUNTER_BASED_FLAG_IMMEDIATE |
+                          ZE_EVENT_COUNTER_BASED_FLAG_NON_IMMEDIATE |
+                          ZE_EVENT_COUNTER_BASED_FLAG_HOST_VISIBLE;
+        EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+        checkZe(zeEventCounterBasedCreate(Context, Device, &EventDesc, &Event),
+                "zeEventCounterBasedCreate (test7_chain)");
+      } else {
+        ze_event_desc_t EventDesc{ZE_STRUCTURE_TYPE_EVENT_DESC};
+        EventDesc.index = NextEventIndex++;
+        EventDesc.signal = ZE_EVENT_SCOPE_FLAG_HOST;
+        EventDesc.wait = ZE_EVENT_SCOPE_FLAG_HOST;
+        checkZe(zeEventCreate(Pool, &EventDesc, &Event),
+                "zeEventCreate (test7_chain)");
+      }
+      return Event;
+    };
+
+    // 4 destination zero-fills - each a real device enqueue, consuming a
+    // round-robin slot (unlike the host-side source fill above).
+    ze_event_handle_t FillEvents[4];
+    for (int D = 0; D < 4; ++D) {
+      FillEvents[D] = MakeEvent();
+      checkZe(zeCommandListAppendMemoryFill(PickList(), GridDst[D],
+                                            &ZeroPattern, 1, GridDstElems,
+                                            FillEvents[D], 0, nullptr),
+              "zeCommandListAppendMemoryFill (test7_chain)");
+    }
+    for (int D = 0; D < 4; ++D)
+      checkZe(zeEventHostSynchronize(FillEvents[D], UINT64_MAX),
+              "zeEventHostSynchronize (test7_chain fill)");
+
+    // Geometry for the 4 chained copies, read directly from
+    // copy2d_common.hpp's Test 7 (not guessed): shared SrcPitch =
+    // 2*GridRectWidth; SrcOffset 0 (top-left) / 2*GridDstElems+
+    // GridRectWidth (bottom-right) / 2*GridDstElems (bottom-left) /
+    // GridRectWidth (top-right).
+    struct CopyGroup {
+      void *Dst;
+      size_t SrcOffset;
+    };
+    CopyGroup Groups[4] = {
+        {GridDst[0], 0},
+        {GridDst[1], 2 * GridDstElems + GridRectWidth},
+        {GridDst[2], 2 * GridDstElems},
+        {GridDst[3], GridRectWidth},
+    };
+
+    for (auto &Group : Groups) {
+      std::vector<ze_event_handle_t> RowEvents(GridRectHeight);
+      for (size_t Row = 0; Row < GridRectHeight; ++Row) {
+        RowEvents[Row] = MakeEvent();
+        void *RowDst = static_cast<uint8_t *>(Group.Dst) + Row * GridRectWidth;
+        const void *RowSrc = static_cast<const uint8_t *>(GridSrc) +
+                             Group.SrcOffset + Row * (2 * GridRectWidth);
+        // No wait-list: matches the Expanded path, where the host
+        // already blocked on all dependencies before submission (so the
+        // real urEnqueueUSMMemcpy call gets an empty wait-list) - but
+        // the round-robin counter still advances via PickList().
+        checkZe(zeCommandListAppendMemoryCopy(PickList(), RowDst, RowSrc,
+                                              GridRectWidth, RowEvents[Row], 0,
+                                              nullptr),
+                "zeCommandListAppendMemoryCopy (test7_chain row)");
+      }
+      ze_event_handle_t GroupFinalEvent = MakeEvent();
+      ze_command_list_handle_t FinalList = PickList();
+      checkZe(zeCommandListAppendWaitOnEvents(
+                  FinalList, static_cast<uint32_t>(GridRectHeight),
+                  RowEvents.data()),
+              "zeCommandListAppendWaitOnEvents (test7_chain)");
+      checkZe(zeCommandListAppendSignalEvent(FinalList, GroupFinalEvent),
+              "zeCommandListAppendSignalEvent (test7_chain)");
+      // Host-blocks on this group's completion before the next group is
+      // appended, mirroring Expanded's diagnosticWaitAll() between
+      // chained copies.
+      checkZe(zeEventHostSynchronize(GroupFinalEvent, UINT64_MAX),
+              "zeEventHostSynchronize (test7_chain group)");
+      for (ze_event_handle_t Event : RowEvents)
+        zeEventDestroy(Event);
+      zeEventDestroy(GroupFinalEvent);
+    }
+
+    std::vector<uint8_t> GridResults(GridSrcElems);
+    for (int D = 0; D < 4; ++D) {
+      ze_command_list_handle_t ReadList = PickList();
+      checkZe(zeCommandListAppendMemoryCopy(
+                  ReadList, GridResults.data() + D * GridDstElems, GridDst[D],
+                  GridDstElems, nullptr, 0, nullptr),
+              "zeCommandListAppendMemoryCopy (test7_chain readback)");
+      checkZe(zeCommandListHostSynchronize(ReadList, UINT64_MAX),
+              "zeCommandListHostSynchronize (test7_chain readback)");
+    }
+
+    // Per-buffer-aware verification, same format as
+    // copy2d_variable_size.hpp's testChainedGridCopy on the SYCL side, so
+    // CI logs from both can be compared directly.
+    size_t Mismatches = 0;
+    for (size_t I = 0; I < GridSrcElems; ++I) {
+      uint8_t Expected = I >= 2 * GridDstElems ? Val2 : Val1;
+      if (GridResults[I] == Expected)
+        continue;
+      size_t BufferIdx = I / GridDstElems + 1;
+      size_t LocalIdx = I % GridDstElems;
+      if (Mismatches < 30)
+        std::printf("[MEMOPS2D] l0native value at %zu (GridDst%zu[%zu]) did "
+                    "not match the expected value; 0x%02x != 0x%02x\n",
+                    I, BufferIdx, LocalIdx, GridResults[I], Expected);
+      ++Mismatches;
+    }
+    if (Mismatches)
+      std::printf("[MEMOPS2D] l0native total mismatches: %zu / %zu\n",
+                  Mismatches, GridSrcElems);
+
+    for (int D = 0; D < 4; ++D)
+      zeEventDestroy(FillEvents[D]);
+    if (Pool)
+      zeEventPoolDestroy(Pool);
+    for (uint32_t L = 0; L < NumLists; ++L)
+      zeCommandListDestroy(Lists[L]);
+    zeMemFree(Context, GridSrc);
+    for (int D = 0; D < 4; ++D)
+      zeMemFree(Context, GridDst[D]);
+
+    // Bypasses the shared epilogue below (which verifies the simple
+    // single-buffer ResultsHost/Elems case this variant doesn't use).
+    zeMemFree(Context, Src);
+    zeMemFree(Context, Dst);
+    zeContextDestroy(Context);
+    return Mismatches ? 1 : 0;
   } else {
     std::fprintf(stderr, "[MEMOPS2D] l0native error: unknown variant %s\n",
                  Variant.c_str());
