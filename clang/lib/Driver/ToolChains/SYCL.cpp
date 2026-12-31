@@ -1804,6 +1804,13 @@ llvm::opt::ArgStringList SYCLToolChain::getSPIRVCompilationOptions(
     // -foffload-fp32-prec-sqrt JIT
     Args.AddLastArg(BeArgs, options::OPT_foffload_fp32_prec_sqrt);
   }
+  // SYCL 2020 requires uniform work-groups. The 'uniform-work-group-size'
+  // function attribute is not preserved in SPIR-V, so pass the equivalent
+  // option to the backend compiler.
+  if (Triple.isSPIROrSPIRV() &&
+      Args.hasFlag(options::OPT_foffload_uniform_block,
+                   options::OPT_fno_offload_uniform_block, true))
+    BeArgs.push_back("-cl-uniform-work-group-size");
   if (IsGen) {
     for (auto [DeviceName, BackendArgStr] : PerDeviceArgs) {
       CmdArgs.push_back("-device_options");
