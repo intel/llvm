@@ -263,9 +263,6 @@ struct ur_queue_handle_t_ : ur_object_t {
     uint32_t getQueueIndex(uint32_t *QueueGroupOrdinal, uint32_t *QueueIndex,
                            bool QueryOnly = false);
 
-    // Get the ordinal for a command queue handle.
-    int32_t getCmdQueueOrdinal(ze_command_queue_handle_t CmdQueue);
-
     // This function will return one of possibly multiple available native
     // queues and the value of the queue group ordinal.
     ze_command_queue_handle_t &getZeQueue(uint32_t *QueueGroupOrdinal);
@@ -657,6 +654,11 @@ struct ur_queue_handle_t_ : ur_object_t {
   // and if immediate mode, the thread-specific group.
   ur_queue_group_t &getQueueGroup(bool UseCopyEngine);
 
+  // Return the queue group ordinal of a native queue of this queue, which may
+  // have been created by any thread.
+  uint32_t getCmdQueueOrdinal(bool UseCopyEngine,
+                              ze_command_queue_handle_t CmdQueue) const;
+
   // Helper function to create a new command-list to this queue and associated
   // fence tracking its completion. This command list & fence are added to the
   // map of command lists in this queue with ZeFenceInUse = false.
@@ -664,6 +666,15 @@ struct ur_queue_handle_t_ : ur_object_t {
   ur_result_t
   createCommandList(bool UseCopyEngine, ur_command_list_ptr_t &CommandList,
                     ze_command_queue_handle_t *ForcedCmdQueue = nullptr);
+
+  // Helper function to tie a regular command-list to a native queue of this
+  // queue. Creates the fence tracking its completion and adds both to the map
+  // of command lists in this queue with ZeFenceInUse = false. QueueGroupOrdinal
+  // must be the ordinal of ZeCommandQueue and of the command-list.
+  ur_result_t addCommandList(ze_command_list_handle_t ZeCommandList,
+                             ze_command_queue_handle_t ZeCommandQueue,
+                             uint32_t QueueGroupOrdinal, bool IsInOrderList,
+                             ur_command_list_ptr_t &CommandList);
 
   // Inserts a barrier waiting for all unfinished events in ActiveBarriers into
   // CmdList. Any finished events will be removed from ActiveBarriers.
