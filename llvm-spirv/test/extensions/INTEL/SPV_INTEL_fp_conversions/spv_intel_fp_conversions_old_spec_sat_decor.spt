@@ -15,7 +15,7 @@
 2 Capability Float16Buffer
 2 Capability Int8
 2 Capability Float8EXT
-2 Capability FloatConversionsFtoFINTEL
+2 Capability FloatConversionsFToFINTEL
 5 Extension "SPV_EXT_float8"
 8 Extension "SPV_INTEL_fp_conversions"
 5 ExtInstImport 1 "OpenCL.std"

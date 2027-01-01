@@ -363,10 +363,11 @@ template <> inline void SPIRVMap<BuiltIn, std::string>::init() {
   add(BuiltInSMIDNV, "BuiltInSMIDNV");
   add(BuiltInCullMaskKHR, "BuiltInCullMaskKHR");
   add(BuiltInMax, "BuiltInMax");
+  add(BuiltInDeviceBarrierValidINTEL, "BuiltInDeviceBarrierValidINTEL");
+  add(BuiltInDeviceBarrierExecutionValidINTEL,
+      "BuiltInDeviceBarrierExecutionValidINTEL");
   add(internal::BuiltInSubDeviceIDINTEL, "BuiltInSubDeviceIDINTEL");
   add(internal::BuiltInGlobalHWThreadIDINTEL, "BuiltInGlobalHWThreadIDINTEL");
-  add(internal::BuiltInDeviceBarrierValidINTEL,
-      "BuiltInDeviceBarrierValidINTEL");
 }
 SPIRV_DEF_NAMEMAP(BuiltIn, SPIRVBuiltInNameMap)
 
@@ -648,9 +649,8 @@ template <> inline void SPIRVMap<Capability, std::string>::init() {
   add(CapabilityAtomicFloat16AddEXT, "AtomicFloat16AddEXT");
   add(CapabilityAtomicFloat16VectorNV, "AtomicFloat16VectorNV");
   add(CapabilityLongVectorEXT, "LongVectorEXT");
-  add(internal::CapabilityAtomicBFloat16AddINTEL, "AtomicBFloat16AddINTEL");
-  add(internal::CapabilityAtomicBFloat16MinMaxINTEL,
-      "AtomicBFloat16MinMaxINTEL");
+  add(CapabilityAtomicBFloat16AddINTEL, "AtomicBFloat16AddINTEL");
+  add(CapabilityAtomicBFloat16MinMaxINTEL, "AtomicBFloat16MinMaxINTEL");
   add(CapabilityDebugInfoModuleINTEL, "DebugInfoModuleINTEL");
   add(CapabilityBFloat16ConversionINTEL, "Bfloat16ConversionINTEL");
   add(CapabilitySplitBarrierINTEL, "SplitBarrierINTEL");
@@ -717,23 +717,21 @@ template <> inline void SPIRVMap<Capability, std::string>::init() {
   add(CapabilityFloat8EXT, "Float8EXT");
   add(CapabilityFloat8CooperativeMatrixEXT, "Float8CooperativeMatrixEXT");
   add(internal::CapabilitySigmoidINTEL, "SigmoidINTEL");
-  add(internal::CapabilityDeviceBarrierINTEL, "DeviceBarrierINTEL");
+  add(CapabilityDeviceBarrierINTEL, "DeviceBarrierINTEL");
   add(internal::CapabilityFloat4E2M1INTEL, "Float4E2M1INTEL");
   add(internal::CapabilityFloat4E2M1CooperativeMatrixINTEL,
       "Float4E2M1CooperativeMatrixINTEL");
   add(CapabilityFloat4EXT, "Float4EXT");
-  add(internal::CapabilityFloatConversionsFtoFINTEL,
-      "FloatConversionsFtoFINTEL");
-  add(internal::CapabilityFloatConversionsFtoSINTEL,
-      "FloatConversionsFtoSINTEL");
-  add(internal::CapabilityAtomicInt16CompareExchangeINTEL,
+  add(CapabilityFloatConversionsFToFINTEL, "FloatConversionsFToFINTEL");
+  add(CapabilityFloatConversionsFToSINTEL, "FloatConversionsFToSINTEL");
+  add(CapabilityAtomicInt16CompareExchangeINTEL,
       "AtomicInt16CompareExchangeINTEL");
-  add(internal::CapabilityInt16AtomicsINTEL, "Int16AtomicsINTEL");
-  add(internal::CapabilityAtomicBFloat16LoadStoreINTEL,
-      "AtomicBFloat16LoadStoreINTEL");
+  add(CapabilityInt16AtomicsINTEL, "Int16AtomicsINTEL");
+  add(CapabilityAtomicBFloat16LoadStoreINTEL, "AtomicBFloat16LoadStoreINTEL");
   add(internal::CapabilitySubgroupScaledMatrixMultiplyAccumulateINTEL,
       "SubgroupScaledMatrixMultiplyAccumulateINTEL");
   add(CapabilityRoundedDivideSqrtINTEL, "RoundedDivideSqrtINTEL");
+  add(CapabilityPauseINTEL, "PauseINTEL");
   add(CapabilityFloatControls2, "FloatControls2");
 }
 SPIRV_DEF_NAMEMAP(Capability, SPIRVCapabilityNameMap)

@@ -287,6 +287,13 @@ protected:
                             const Twine &C = "", const Twine &D = "");
   ///@}
 
+  /// Runs the tool given by --offload-arch-tool=, or else \p DefaultTool, with
+  /// \p ToolArgs, and returns the GPU names it prints, one per line, e.g.
+  /// "gfx90a". Returns an error that names \p Vendor if it prints none.
+  Expected<SmallVector<std::string>>
+  runGPUArchTool(const llvm::opt::ArgList &Args, const char *DefaultTool,
+                 ArrayRef<StringRef> ToolArgs, StringRef Vendor) const;
+
 public:
   static void addSystemInclude(const llvm::opt::ArgList &DriverArgs,
                                llvm::opt::ArgStringList &CC1Args,
@@ -775,6 +782,13 @@ public:
                         llvm::opt::ArgStringList &CC1Args, BoundArch BA,
                         Action::OffloadKind DeviceOffloadKind) const;
 
+  /// Add -fimplicit-modules-validation-key options for state of this target
+  /// that implicitly built modules should be invalidated on, such as the
+  /// version of the SDK. Only called when implicit modules are enabled.
+  virtual void
+  addImplicitModulesValidationKeys(const llvm::opt::ArgList &DriverArgs,
+                                   llvm::opt::ArgStringList &CC1Args) const;
+
   /// Add options that need to be passed to cc1as for this target.
   virtual void
   addClangCC1ASTargetOptions(const llvm::opt::ArgList &Args,
@@ -874,6 +888,12 @@ public:
   /// Add arguments to use system-specific HIP includes.
   virtual void AddHIPIncludeArgs(const llvm::opt::ArgList &DriverArgs,
                                  llvm::opt::ArgStringList &CC1Args) const;
+
+  /// Add HIP toolkit include paths that must appear after C++ stdlib headers
+  /// but before C system headers, so the selected ROCm installation's HIP
+  /// headers take precedence over any distro-installed copies in /usr/include.
+  virtual void AddHIPIncludeArgsLate(const llvm::opt::ArgList &DriverArgs,
+                                     llvm::opt::ArgStringList &CC1Args) const;
 
   /// Add arguments to use system-specific SYCL includes.
   virtual void addSYCLIncludeArgs(const llvm::opt::ArgList &DriverArgs,

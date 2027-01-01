@@ -7,8 +7,7 @@
 ; RUN: llvm-spirv --spirv-ext=+SPV_KHR_untyped_pointers %t.bc -spirv-text -o %t
 ; RUN: FileCheck < %t %s --check-prefixes=CHECK,CHECK-UNTYPED-PTR
 ; RUN: llvm-spirv --spirv-ext=+SPV_KHR_untyped_pointers %t.bc -o %t.spv
-; TODO: enable back once we support untyped ptr access chaing instructions as spec constant operand
-; R/UN: spirv-val %t.spv
+; RUN: spirv-val %t.spv
 
 ; CHECK: 119734787 {{[0-9]*}} {{[0-9]*}} {{[0-9]*}} 0
 ; CHECK-NEXT: {{[0-9]*}} Capability

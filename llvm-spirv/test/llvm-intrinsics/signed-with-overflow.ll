@@ -6,6 +6,7 @@
 
 target triple = "spir64-unknown-unknown"
 
+; CHECK-SPIRV-DAG: ExtInstImport [[#OCL:]] "OpenCL.std"
 ; CHECK-SPIRV-DAG: Name [[#SADD:]] "sadd_v4i32"
 ; CHECK-SPIRV-DAG: Name [[#SSUB:]] "ssub_i32"
 ; CHECK-SPIRV-DAG: Name [[#SMUL:]] "smul_i32"
@@ -18,8 +19,6 @@ target triple = "spir64-unknown-unknown"
 ; CHECK-SPIRV-DAG: TypeVector [[#V4BOOL:]] [[#BOOL]] 4
 ; CHECK-SPIRV-DAG: TypeStruct [[#STRUCT:]] [[#I32]] [[#BOOL]]
 ; CHECK-SPIRV-DAG: TypeStruct [[#VSTRUCT:]] [[#V4I32]] [[#V4BOOL]]
-; CHECK-SPIRV-DAG: TypeStruct [[#EXT:]] [[#I32]] [[#I32]]
-; CHECK-SPIRV-DAG: TypeStruct [[#VEXT:]] [[#V4I32]] [[#V4I32]]
 ; CHECK-SPIRV-DAG: ConstantNull [[#V4I32]] [[#VZERO:]]
 ; CHECK-SPIRV-DAG: ConstantComposite [[#V4I32]] [[#VC31:]] [[#C31]] [[#C31]] [[#C31]] [[#C31]]
 
@@ -56,9 +55,8 @@ target triple = "spir64-unknown-unknown"
 ; CHECK-SPIRV-NEXT: FunctionParameter [[#I32]] [[#B:]]
 ; CHECK-SPIRV-EMPTY:
 ; CHECK-SPIRV-NEXT: Label
-; CHECK-SPIRV-NEXT: SMulExtended [[#EXT]] [[#M:]] [[#A]] [[#B]]
-; CHECK-SPIRV-NEXT: CompositeExtract [[#I32]] [[#LO:]] [[#M]] 0
-; CHECK-SPIRV-NEXT: CompositeExtract [[#I32]] [[#HI:]] [[#M]] 1
+; CHECK-SPIRV-NEXT: ExtInst [[#I32]] [[#HI:]] [[#OCL]] s_mul_hi [[#A]] [[#B]]
+; CHECK-SPIRV-NEXT: IMul [[#I32]] [[#LO:]] [[#A]] [[#B]]
 ; CHECK-SPIRV-NEXT: ShiftRightArithmetic [[#I32]] [[#SIGN:]] [[#LO]] [[#C31]]
 ; CHECK-SPIRV-NEXT: INotEqual [[#BOOL]] [[#O:]] [[#HI]] [[#SIGN]]
 ; CHECK-SPIRV-NEXT: CompositeInsert [[#STRUCT]] [[#S:]] [[#LO]] [[#]] 0
@@ -70,9 +68,8 @@ target triple = "spir64-unknown-unknown"
 ; CHECK-SPIRV-NEXT: FunctionParameter [[#V4I32]] [[#B:]]
 ; CHECK-SPIRV-EMPTY:
 ; CHECK-SPIRV-NEXT: Label
-; CHECK-SPIRV-NEXT: SMulExtended [[#VEXT]] [[#M:]] [[#A]] [[#B]]
-; CHECK-SPIRV-NEXT: CompositeExtract [[#V4I32]] [[#LO:]] [[#M]] 0
-; CHECK-SPIRV-NEXT: CompositeExtract [[#V4I32]] [[#HI:]] [[#M]] 1
+; CHECK-SPIRV-NEXT: ExtInst [[#V4I32]] [[#HI:]] [[#OCL]] s_mul_hi [[#A]] [[#B]]
+; CHECK-SPIRV-NEXT: IMul [[#V4I32]] [[#LO:]] [[#A]] [[#B]]
 ; CHECK-SPIRV-NEXT: ShiftRightArithmetic [[#V4I32]] [[#SIGN:]] [[#LO]] [[#VC31]]
 ; CHECK-SPIRV-NEXT: INotEqual [[#V4BOOL]] [[#O:]] [[#HI]] [[#SIGN]]
 ; CHECK-SPIRV-NEXT: CompositeInsert [[#VSTRUCT]] [[#S:]] [[#LO]] [[#]] 0

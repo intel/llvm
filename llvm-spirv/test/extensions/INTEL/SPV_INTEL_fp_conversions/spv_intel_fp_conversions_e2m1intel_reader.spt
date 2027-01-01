@@ -14,7 +14,7 @@
 2 Capability Int4TypeINTEL
 2 Capability BFloat16TypeKHR
 2 Capability Float4E2M1INTEL
-2 Capability FloatConversionsFtoFINTEL
+2 Capability FloatConversionsFToFINTEL
 6 Extension "SPV_INTEL_float4"
 8 Extension "SPV_INTEL_fp_conversions"
 5 Extension "SPV_INTEL_int4"

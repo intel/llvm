@@ -21,7 +21,7 @@ newFuncRoot:
   %temp = alloca i32, align 4
   br label %fallthru
 
-; CHECK-LABEL: fallthru
+; CHECK-LLVM-LABEL: fallthru:
 ; CHECK-LLVM: %"ascastB$val41" = alloca i32, i64 %div.3
 fallthru:                          ; preds = %newFuncRoot
   %"$stacksave37" = call spir_func ptr @llvm.stacksave()
@@ -40,7 +40,7 @@ fallthru:                          ; preds = %newFuncRoot
   %rel.40 = icmp slt i32 %"ascastB$val_fetch.197", 1
   br i1 %rel.40, label %bb270, label %bb269.preheader
 
-; CHECK-LABEL: bb269
+; CHECK-LLVM-LABEL: bb269:
 ; CHECK-LLVM: %1 = getelementptr inbounds i32, ptr %"ascastB$val41", i64 %0
 bb269:                                            ; preds = %bb269.preheader, %bb269
   %"var$102_fetch.202" = load i64, ptr %"var$102", align 1
@@ -68,7 +68,7 @@ loop_test315:                                     ; preds = ,loop_body316, %bb27
   %rel.42 = icmp sle i64 %"$loop_ctr_fetch.208", %int_sext39
   br i1 %rel.42, label %loop_body316, label %loop_exit317
 
-; CHECK-LABEL: loop_body316
+; CHECK-LLVM-LABEL: loop_body316:
 ; CHECK-LLVM: %3 = getelementptr inbounds i32, ptr %"ascastB$val41", i64 %2
 loop_body316:                                     ; preds = %loop_test315
   %"$loop_ctr_fetch.206" = load i64, ptr %"$loop_ctr38", align 1

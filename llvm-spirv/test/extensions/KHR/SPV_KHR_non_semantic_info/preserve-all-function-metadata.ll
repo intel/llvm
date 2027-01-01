@@ -49,7 +49,7 @@ ret void
 
 ; CHECK-LLVM: ![[#LLVMVal]] = !{i32 5}
 !1 = !{i32 5}
-; CHECK-LLVM ![[#LLVMSTR]] = !{!"baz"}
+; CHECK-LLVM: ![[#LLVMStr]] = !{!"baz"}
 !2 = !{!"baz"}
 !3 = !{!4, !7, !4}
 !4 = !{!5, !6}

@@ -27,7 +27,7 @@ config.name = "LLVM"
 config.suffixes = [".hlsl", ".ll"]
 
 # The test format used to interpret tests.
-config.test_format = lit.formats.ShTest(execute_external=False)
+config.test_format = lit.formats.ShTest()
 
 # The root path where tests are located.
 config.test_source_root = os.path.dirname(__file__)

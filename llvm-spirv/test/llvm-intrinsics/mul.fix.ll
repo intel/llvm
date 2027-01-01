@@ -6,6 +6,7 @@ target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:
 target triple = "spir64-unknown-unknown"
 
 ; CHECK-DAG: Capability Int16
+; CHECK-DAG: ExtInstImport [[ocl:[0-9]+]] "OpenCL.std"
 
 ; CHECK: Name [[test_smul:[0-9]+]] "test_smul"
 ; CHECK: Name [[test_umul_scale0:[0-9]+]] "test_umul_scale0"
@@ -22,10 +23,7 @@ target triple = "spir64-unknown-unknown"
 ; CHECK-DAG: Constant [[i32]] [[twentynine:[0-9]+]] 29
 ; CHECK-DAG: Constant [[i16]] [[five16:[0-9]+]] 5
 ; CHECK-DAG: Constant [[i16]] [[eleven16:[0-9]+]] 11
-; CHECK-DAG: TypeStruct [[i16x2:[0-9]+]] [[i16]] [[i16]]
-; CHECK-DAG: TypeStruct [[i32x2:[0-9]+]] [[i32]] [[i32]]
 ; CHECK-DAG: TypeVector [[v4i64:[0-9]+]] [[i64]] 4
-; CHECK-DAG: TypeStruct [[v4i64x2:[0-9]+]] [[v4i64]] [[v4i64]]
 ; CHECK-DAG: Constant [[i64]] [[five_s:[0-9]+]] 5 0
 ; CHECK-DAG: Constant [[i64]] [[fiftynine_s:[0-9]+]] 59 0
 ; CHECK-DAG: ConstantComposite [[v4i64]] [[five:[0-9]+]] [[five_s]] [[five_s]] [[five_s]] [[five_s]]
@@ -41,9 +39,8 @@ define spir_func i32 @test_smul(i32 %a, i32 %b) {
 ; CHECK-NEXT: FunctionParameter [[i32]] [[b:[0-9]+]]
 ; CHECK-EMPTY:
 ; CHECK-NEXT: Label
-; CHECK-NEXT: SMulExtended [[i32x2]] [[mul:[0-9]+]] [[a]] [[b]]
-; CHECK-NEXT: CompositeExtract [[i32]] [[hi:[0-9]+]] [[mul]] 1
-; CHECK-NEXT: CompositeExtract [[i32]] [[lo:[0-9]+]] [[mul]] 0
+; CHECK-NEXT: ExtInst [[i32]] [[hi:[0-9]+]] [[ocl]] s_mul_hi [[a]] [[b]]
+; CHECK-NEXT: IMul [[i32]] [[lo:[0-9]+]] [[a]] [[b]]
 ; CHECK-NEXT: ShiftRightLogical [[i32]] [[lobits:[0-9]+]] [[lo]] [[three]]
 ; CHECK-NEXT: ShiftLeftLogical [[i32]] [[hibits:[0-9]+]] [[hi]] [[twentynine]]
 ; CHECK-NEXT: BitwiseOr [[i32]] [[res:[0-9]+]] [[hibits]] [[lobits]]
@@ -72,8 +69,7 @@ define spir_func i32 @test_umul_full(i32 %a, i32 %b) {
 ; CHECK-NEXT: FunctionParameter [[i32]] [[b:[0-9]+]]
 ; CHECK-EMPTY:
 ; CHECK-NEXT: Label
-; CHECK-NEXT: UMulExtended [[i32x2]] [[mul:[0-9]+]] [[a]] [[b]]
-; CHECK-NEXT: CompositeExtract [[i32]] [[hi:[0-9]+]] [[mul]] 1
+; CHECK-NEXT: ExtInst [[i32]] [[hi:[0-9]+]] [[ocl]] u_mul_hi [[a]] [[b]]
 ; CHECK-NEXT: ReturnValue [[hi]]
 
 define spir_func <4 x i64> @test_smul_vec(<4 x i64> %a, <4 x i64> %b) {
@@ -86,9 +82,8 @@ define spir_func <4 x i64> @test_smul_vec(<4 x i64> %a, <4 x i64> %b) {
 ; CHECK-NEXT: FunctionParameter [[v4i64]] [[b:[0-9]+]]
 ; CHECK-EMPTY:
 ; CHECK-NEXT: Label
-; CHECK-NEXT: SMulExtended [[v4i64x2]] [[mul:[0-9]+]] [[a]] [[b]]
-; CHECK-NEXT: CompositeExtract [[v4i64]] [[hi:[0-9]+]] [[mul]] 1
-; CHECK-NEXT: CompositeExtract [[v4i64]] [[lo:[0-9]+]] [[mul]] 0
+; CHECK-NEXT: ExtInst [[v4i64]] [[hi:[0-9]+]] [[ocl]] s_mul_hi [[a]] [[b]]
+; CHECK-NEXT: IMul [[v4i64]] [[lo:[0-9]+]] [[a]] [[b]]
 ; CHECK-NEXT: ShiftRightLogical [[v4i64]] [[lobits:[0-9]+]] [[lo]] [[five]]
 ; CHECK-NEXT: ShiftLeftLogical [[v4i64]] [[hibits:[0-9]+]] [[hi]] [[fiftynine]]
 ; CHECK-NEXT: BitwiseOr [[v4i64]] [[res:[0-9]+]] [[hibits]] [[lobits]]
@@ -104,9 +99,8 @@ define spir_func i16 @test_umul_i16(i16 %a, i16 %b) {
 ; CHECK-NEXT: FunctionParameter [[i16]] [[b:[0-9]+]]
 ; CHECK-EMPTY:
 ; CHECK-NEXT: Label
-; CHECK-NEXT: UMulExtended [[i16x2]] [[mul:[0-9]+]] [[a]] [[b]]
-; CHECK-NEXT: CompositeExtract [[i16]] [[hi:[0-9]+]] [[mul]] 1
-; CHECK-NEXT: CompositeExtract [[i16]] [[lo:[0-9]+]] [[mul]] 0
+; CHECK-NEXT: ExtInst [[i16]] [[hi:[0-9]+]] [[ocl]] u_mul_hi [[a]] [[b]]
+; CHECK-NEXT: IMul [[i16]] [[lo:[0-9]+]] [[a]] [[b]]
 ; CHECK-NEXT: ShiftRightLogical [[i16]] [[lobits:[0-9]+]] [[lo]] [[five16]]
 ; CHECK-NEXT: ShiftLeftLogical [[i16]] [[hibits:[0-9]+]] [[hi]] [[eleven16]]
 ; CHECK-NEXT: BitwiseOr [[i16]] [[res:[0-9]+]] [[hibits]] [[lobits]]

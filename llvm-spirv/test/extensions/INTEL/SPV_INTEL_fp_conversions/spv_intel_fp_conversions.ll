@@ -5,7 +5,7 @@
 ; for scalar
 
 ; RUN: llvm-spirv %s -o %t.spv --spirv-ext=+SPV_EXT_float8,+SPV_EXT_ocp_microscaling_types,+SPV_INTEL_int4,+SPV_KHR_bfloat16,+SPV_INTEL_fp_conversions
-; TODO: re-enable spirv-val once it recognizes the FloatConversionsFtoFINTEL capability (6215)
+; TODO: re-enable spirv-val once it recognizes the FloatConversionsFToFINTEL capability (6215)
 ; RUNx: spirv-val %t.spv
 ; RUN: llvm-spirv %t.spv -o %t.spt --to-text
 ; RUN: FileCheck < %t.spt %s --check-prefix=CHECK-SPIRV
@@ -16,8 +16,8 @@
 ; CHECK-SPIRV-DAG: Capability Int4TypeINTEL
 ; CHECK-SPIRV-DAG: Capability Float8EXT
 ; CHECK-SPIRV-DAG: Capability Float4EXT
-; CHECK-SPIRV-DAG: Capability FloatConversionsFtoFINTEL
-; CHECK-SPIRV-DAG: Capability FloatConversionsFtoSINTEL
+; CHECK-SPIRV-DAG: Capability FloatConversionsFToFINTEL
+; CHECK-SPIRV-DAG: Capability FloatConversionsFToSINTEL
 
 ; CHECK-SPIRV-DAG: Extension "SPV_INTEL_int4"
 ; CHECK-SPIRV-DAG: Extension "SPV_EXT_float8"

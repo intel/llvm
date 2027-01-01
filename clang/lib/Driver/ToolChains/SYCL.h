@@ -199,6 +199,11 @@ public:
   getDeviceLibNames(const Driver &D, const llvm::opt::ArgList &Args,
                     const llvm::Triple &TargetTriple) const;
 
+  /// Uses offload-arch --only=intel to get the Intel GPUs in the system.
+  /// Returns an error if it finds none.
+  Expected<SmallVector<std::string>>
+  getSystemGPUArchs(const llvm::opt::ArgList &Args) const override;
+
   bool useIntegratedAs() const override { return true; }
   bool isPICDefault() const override {
     if (this->getTriple().isNativeCPU())

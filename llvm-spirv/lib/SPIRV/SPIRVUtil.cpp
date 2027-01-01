@@ -944,6 +944,42 @@ bool getParameterTypes(Function *F, SmallVectorImpl<Type *> &ArgTys,
   return DemangledSuccessfully;
 }
 
+Type *getReturnPointeeSubByteIntType(Function *F) {
+  using namespace llvm::itanium_demangle;
+  StringRef Name = F->getName();
+  if (!Name.starts_with("_Z") || !F->getReturnType()->isPointerTy())
+    return nullptr;
+
+  ManglingParser<DefaultAllocator> Demangler(Name.begin(), Name.end());
+  // Only a function template mangles its return type.
+  auto *RootNode = dyn_cast_or_null<FunctionEncoding>(Demangler.parse());
+  if (!RootNode || !RootNode->getReturnType())
+    return nullptr;
+  auto *Ptr =
+      dyn_cast<itanium_demangle::PointerType>(RootNode->getReturnType());
+  if (!Ptr)
+    return nullptr;
+  const Node *Pointee = Ptr->getPointee();
+  while (true) {
+    if (auto *VendorTy = dyn_cast<VendorExtQualType>(Pointee))
+      Pointee = VendorTy->getTy();
+    else if (auto *Qual = dyn_cast<QualType>(Pointee))
+      Pointee = Qual->getChild();
+    else if (auto *Fwd = dyn_cast<ForwardTemplateReference>(Pointee);
+             Fwd && Fwd->Ref)
+      Pointee = Fwd->Ref;
+    else
+      break;
+  }
+  if (!llvm::isa<BitIntType>(Pointee))
+    return nullptr;
+  auto *IntTy =
+      dyn_cast_or_null<IntegerType>(getPrimitiveType(F->getContext(), Pointee));
+  if (!IntTy || IntTy->getBitWidth() >= 8)
+    return nullptr;
+  return IntTy;
+}
+
 bool getRetParamSignedness(Function *F, ParamSignedness &RetSignedness,
                            SmallVectorImpl<ParamSignedness> &ArgSignedness) {
   using namespace llvm::itanium_demangle;
@@ -2576,6 +2612,9 @@ public:
       break;
     case OpSubgroupImageBlockWriteINTEL:
       addUnsignedArg(2);
+      break;
+    case OpPauseINTEL:
+      addUnsignedArg(0);
       break;
     case OpSubgroupBlockReadINTEL:
       setArgAttr(0, SPIR::ATTR_CONST);

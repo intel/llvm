@@ -32,10 +32,10 @@ void foo() {
 // CHECK: store float %_arg_f2, ptr addrspace(4) %_arg_f2.addr
 
 // Store the int and the float into the struct created
-// CHECK: %x = getelementptr inbounds nuw %class.anon, ptr addrspace(4) %__SYCLKernel{{.*}}, i32 0, i32 0
+// CHECK: %x = getelementptr inbounds nuw i8, ptr addrspace(4) %__SYCLKernel{{.*}}, i64 0
 // CHECK: %0 = load i32, ptr addrspace(4) %_arg_x.addr
 // CHECK: store i32 %0, ptr addrspace(4) %x
-// CHECK: %f2 = getelementptr inbounds nuw %class.anon, ptr addrspace(4) %__SYCLKernel{{.*}}, i32 0, i32 1
+// CHECK: %f2 = getelementptr inbounds nuw i8, ptr addrspace(4) %__SYCLKernel{{.*}}, i64 4
 // CHECK: %1 = load float, ptr addrspace(4) %_arg_f2.addr
 // CHECK: store float %1, ptr addrspace(4) %f2
 
@@ -52,8 +52,8 @@ void foo() {
 // CHECK:  %this1 = load ptr addrspace(4), ptr addrspace(4) %this.addr.ascast
 
 // Check the fetch of the x binding.
-// CHECK:  %x = getelementptr inbounds nuw %class.anon, ptr addrspace(4) %this1, i32 0, i32 0
+// CHECK:  %x = getelementptr inbounds nuw i8, ptr addrspace(4) %this1, i64 0
 
 // Check the fetch of the f2 binding.
-// CHECK:  %f2 = getelementptr inbounds nuw %class.anon, ptr addrspace(4) %this1, i32 0, i32 1
+// CHECK:  %f2 = getelementptr inbounds nuw i8, ptr addrspace(4) %this1, i64 4
 // CHECK:  ret void

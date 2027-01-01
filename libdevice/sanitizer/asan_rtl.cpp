@@ -11,8 +11,11 @@
 
 extern "C" __attribute__((weak)) const int __asan_check_shadow_bounds;
 
-// Save the pointer to LaunchInfo
-__SYCL_GLOBAL__ uptr *__SYCL_LOCAL__ __AsanLaunchInfo;
+// Save the pointer to LaunchInfo. SPIR-V forbids a non-null initializer on a
+// Workgroup variable, and clang would emit an addrspacecast of null here. The
+// value is always stored at kernel entry, so leave it uninitialized.
+[[clang::loader_uninitialized]] __SYCL_GLOBAL__ uptr *__SYCL_LOCAL__
+    __AsanLaunchInfo;
 
 #if defined(__SPIR__) || defined(__SPIRV__)
 

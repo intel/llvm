@@ -17,11 +17,11 @@
 ; CHECK-SPIRV: TypeVector [[#VEC:]] [[#BFLOAT]] 2
 ; CHECK-SPIRV: TypePointer [[#PTR:]] [[#]] [[#BFLOAT]]
 
-; CHECK-LABEL: Function
+; CHECK-SPIRV-LABEL: 5 Function
 ; CHECK-SPIRV: FunctionParameter [[#PTR]] [[#PTR_ARG:]]
 ; CHECK-SPIRV: ExtInst [[#VEC]] [[#]] [[#]] vloadn [[#]] [[#PTR_ARG]] 2
 
-; CHECK-LABEL: Function
+; CHECK-SPIRV-LABEL: 5 Function
 ; CHECK-SPIRV: FunctionParameter [[#VEC]] [[#DATA_ARG:]]
 ; CHECK-SPIRV: FunctionParameter [[#PTR]] [[#PTR_ARG2:]]
 ; CHECK-SPIRV: ExtInst [[#]] [[#]] [[#]] vstoren [[#DATA_ARG]] [[#]] [[#PTR_ARG2]]

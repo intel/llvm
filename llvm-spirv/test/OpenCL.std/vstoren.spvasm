@@ -26,21 +26,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_cjPc(<8 x i8> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_cjPc(<16 x i8> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
 
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_cjPU3AS1c(<2 x i8> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_cjPU3AS1c(<3 x i8> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
@@ -75,21 +75,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_sjPs(<8 x i16> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_sjPs(<16 x i16> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
 
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_sjPU3AS1s(<2 x i16> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_sjPU3AS1s(<3 x i16> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
@@ -124,21 +124,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_ijPi(<8 x i32> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_ijPi(<16 x i32> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
 
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_ijPU3AS1i(<2 x i32> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_ijPU3AS1i(<3 x i32> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
@@ -173,21 +173,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_ljPl(<8 x i64> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_ljPl(<16 x i64> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
 
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_ljPU3AS1l(<2 x i64> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_ljPU3AS1l(<3 x i64> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
@@ -222,21 +222,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_DhjPDh(<8 x half> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_DhjPDh(<16 x half> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
  
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_DhjPU3AS1Dh(<2 x half> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_DhjPU3AS1Dh(<3 x half> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
@@ -271,21 +271,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_fjPf(<8 x float> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_fjPf(<16 x float> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
 
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_fjPU3AS1f(<2 x float> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_fjPU3AS1f(<3 x float> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
@@ -320,21 +320,21 @@
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv8_djPd(<8 x double> {{.*}}, i32 0, ptr {{.*}})
 ; CHECK-SPV-IR: call spir_func void @_Z19__spirv_ocl_vstorenDv16_djPd(<16 x double> {{.*}}, i32 0, ptr {{.*}})
 ;
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
-; CHECK-SPV-BACK ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
+; CHECK-SPV-BACK: ExtInst [[VoidTy]] {{.*}} [[Set]] vstoren
 
 ; CHECK-CL20: call spir_func void @_Z7vstore2Dv2_djPU3AS1d(<2 x double> {{.*}}, i32 0, ptr addrspace(1) {{.*}})
 ; CHECK-CL20: call spir_func void @_Z7vstore3Dv3_djPU3AS1d(<3 x double> {{.*}}, i32 0, ptr addrspace(1) {{.*}})

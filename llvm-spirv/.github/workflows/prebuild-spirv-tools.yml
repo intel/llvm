@@ -19,6 +19,7 @@ env:
 jobs:
   prebuild:
     name: Build and cache SPIRV-Tools main
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - name: Get current date for SPIRV-Tools cache key
