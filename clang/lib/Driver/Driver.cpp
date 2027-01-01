@@ -8368,7 +8368,7 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
         << ConflictingArchs->first << ConflictingArchs->second;
 
   // Fill in the default architectures if not provided explicitly.
-  bool HasSubArch = TC.getTriple().isAMDGCN() &&
+  bool HasSubArch = TC.getTriple().isAMDGPU() &&
                     TC.getTriple().getSubArch() != llvm::Triple::NoSubArch;
   if (Archs.empty() && !HasSubArch) {
     if (Kind == Action::OFK_Cuda) {

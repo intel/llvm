@@ -1218,6 +1218,7 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
   if (auto Path = getPathForTriple(T))
     return *Path;
 
+<<<<<<< HEAD
   if (T.isSPIROrSPIRV() && T.isArch64Bit()) {
     // SYCL compiles device code for 64-bit SPIR triples (spir64, spir64_gen,
     // spir64_x86_64), but libc is built for spirv64-unknown-unkwon only,
@@ -1228,6 +1229,9 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
   }
 
   if (T.isAMDGCN()) {
+=======
+  if (T.isAMDGPU()) {
+>>>>>>> 4a651ed68497a275a1bbf9d8cc95ea3b544869fe
     // Clear the subarch as a fallback.
     // TODO: Remove this when libc and compiler-rt builds are migrated.
     llvm::Triple AMDGPUTriple = T;
@@ -1349,7 +1353,7 @@ ToolChain::path_list ToolChain::getArchSpecificLibPaths() const {
   //
   // TODO: Also try major subarch?
   // TODO: Remove this when libc and compiler-rt builds are migrated.
-  if (getTriple().isAMDGCN()) {
+  if (getTriple().isAMDGPU()) {
     llvm::Triple Canon(getTriple());
     for (StringRef ArchName : {"amdgpu", "amdgcn"}) {
       if (ArchName == getTriple().getArchName())
@@ -2404,7 +2408,7 @@ static bool isXArchCompatibleTripleArch(const llvm::Triple &TT,
 
   // Accept -Xarch_amdgcn for all amdgpu subarches, and -Xarch_amdgpu9 for
   // amdgpu9.xx
-  if (TT.isAMDGCN() && ParsedTriple.isAMDGCN())
+  if (TT.isAMDGPU() && ParsedTriple.isAMDGPU())
     return llvm::AMDGPU::isSubArchCompatible(TT, ParsedTriple);
 
   return TT.getArch() == ParsedTriple.getArch() &&
