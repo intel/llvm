@@ -2378,7 +2378,7 @@ static SyncScope::ID mapSPIRVScopeToLLVM(LLVMContext &Ctx, uint32_t Scope,
 }
 
 void lowerAtomicWrapCalls(Module *M) {
-  bool IsAMDGCN = M->getTargetTriple().isAMDGCN();
+  bool IsAMDGCN = M->getTargetTriple().isAMDGPU();
   for (Function &F : *M) {
     StringRef Name = F.getName();
     bool IsUInc = Name.starts_with(kSPIRVName::TranslateSPIRVAtomicUIncWrap);

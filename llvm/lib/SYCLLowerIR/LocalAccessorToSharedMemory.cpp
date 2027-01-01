@@ -60,7 +60,7 @@ LocalAccessorToSharedMemoryPass::run(Module &M, ModuleAnalysisManager &) {
 
   // And only for NVPTX/AMDGCN targets.
   Triple T(M.getTargetTriple());
-  if (!T.isNVPTX() && !T.isAMDGCN())
+  if (!T.isNVPTX() && !T.isAMDGPU())
     return PreservedAnalyses::all();
 
   TargetHelpers::KernelCache KCache;

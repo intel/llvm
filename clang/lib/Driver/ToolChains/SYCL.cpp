@@ -142,7 +142,7 @@ const char *SYCLInstallationDetector::findLibspirvPath(
 
   // Resource-dir libspirv libraries are laid out per architecture family,
   // not per subarch. Fall back to the subarch-stripped triple.
-  if (DeviceTriple.isAMDGCN()) {
+  if (DeviceTriple.isAMDGPU()) {
     // Note that buildbot/configure.py uses amdgcn-amd-amdhsa-llvm,
     // while plain CMake builds can use amdgcn-amd-amdhsa.
     // Support both architecture spellings and libclc installation layouts
@@ -355,7 +355,7 @@ static bool selectBfloatLibs(const llvm::opt::ArgList &Args,
   // bfloat16 libraries to runtime. For AOT we need libraries, but skip
   // for Nvidia and AMD.
   NeedLibs = Triple.getSubArch() != llvm::Triple::NoSubArch &&
-             !Triple.isNVPTX() && !Triple.isAMDGCN();
+             !Triple.isNVPTX() && !Triple.isAMDGPU();
   UseNative = false;
   if (NeedLibs && Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen) {
     ArgStringList TargArgs;
@@ -586,7 +586,7 @@ SYCLToolChain::getDeviceLibNames(const Driver &D,
     return LibraryList;
   }
 
-  if (TargetTriple.isAMDGCN()) {
+  if (TargetTriple.isAMDGPU()) {
     if (!NoOffloadLib)
       addLibToList("devicelib-amdgcn-amd-amdhsa.bc");
     return LibraryList;
@@ -653,7 +653,7 @@ void SYCL::populateSYCLDeviceTraitsMacrosArgs(
         using namespace tools::SYCL;
         StringRef Device{Value.first};
         if (Device.consume_front(gen::AmdGPU))
-          return TargetArch == Device && TargetTriple.isAMDGCN();
+          return TargetArch == Device && TargetTriple.isAMDGPU();
         if (Device.consume_front(gen::NvidiaGPU))
           return TargetArch == Device && TargetTriple.isNVPTX();
         if (Device.consume_front(gen::IntelGPU))
@@ -792,7 +792,7 @@ const char *SYCL::Linker::constructLLVMLinkCommand(
     };
     auto isSYCLDeviceLib = [&](const InputInfo &II) {
       const bool IsNVPTX = this->getToolChain().getTriple().isNVPTX();
-      const bool IsAMDGCN = this->getToolChain().getTriple().isAMDGCN();
+      const bool IsAMDGCN = this->getToolChain().getTriple().isAMDGPU();
       const bool IsSYCLNativeCPU =
           this->getToolChain().getTriple().isNativeCPU();
       StringRef LibPostfix = ".bc";
@@ -937,7 +937,7 @@ void SYCL::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   assert((getToolChain().getTriple().isSPIROrSPIRV() ||
           getToolChain().getTriple().isNVPTX() ||
-          getToolChain().getTriple().isAMDGCN() ||
+          getToolChain().getTriple().isAMDGPU() ||
           getToolChain().getTriple().isNativeCPU()) &&
          "Unsupported target");
 
@@ -950,7 +950,7 @@ void SYCL::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   // For CUDA, we want to link all BC files before resuming the normal
   // compilation path
   if (getToolChain().getTriple().isNVPTX() ||
-      getToolChain().getTriple().isAMDGCN()) {
+      getToolChain().getTriple().isAMDGPU()) {
     InputInfoList NvptxInputs;
     for (const auto &II : Inputs) {
       if (!II.isFilename())
@@ -1342,7 +1342,7 @@ SmallString<64> SYCL::gen::getGenDeviceMacro(StringRef DeviceName) {
 SmallString<64> SYCL::getSYCLTargetMacro(const llvm::Triple &TT,
                                          StringRef Device) {
   if ((TT.isSPIR() && TT.getSubArch() == llvm::Triple::SPIRSubArch_gen) ||
-      TT.isNVPTX() || TT.isAMDGCN()) {
+      TT.isNVPTX() || TT.isAMDGPU()) {
     SmallString<64> DeviceMacro = gen::getGenDeviceMacro(Device);
     if (DeviceMacro.empty())
       return {};

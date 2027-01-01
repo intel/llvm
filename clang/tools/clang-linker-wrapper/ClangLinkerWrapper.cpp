@@ -735,7 +735,7 @@ static Expected<StringRef> convertSPIRVToIR(StringRef Filename,
 static sycl_post_link::PostLinkSettings
 getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   sycl_post_link::PostLinkSettings Settings;
-  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
+  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGPU() &&
                               !Triple.isSPIRAOT() && !Triple.isNativeCPU());
   if (SpecConstsSupported)
     Settings.SpecConstMode = SpecConstantsPass::HandlingMode::native;
@@ -752,9 +752,9 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
       !Triple.isNVPTX() && !Triple.isAMDGPU())
     Settings.EmitOnlyKernelsAsEntryPoints = true;
 
-  if (!Triple.isAMDGCN())
+  if (!Triple.isAMDGPU())
     Settings.EmitParamInfo = true;
-  if (Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isNativeCPU())
+  if (Triple.isNVPTX() || Triple.isAMDGPU() || Triple.isNativeCPU())
     Settings.EmitProgramMetadata = true;
 
   if (Args.hasArg(OPT_syclbin_EQ))
@@ -774,7 +774,7 @@ getSYCLPostLinkSettings(const ArgList &Args, const llvm::Triple Triple) {
   // Therefore, it is always set true.
   Settings.ESIMDOptions.LowerESIMD = true;
 
-  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isSPIRAOT();
+  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGPU() || Triple.isSPIRAOT();
   if (Args.hasFlag(OPT_sycl_add_default_spec_consts_image,
                    OPT_no_sycl_add_default_spec_consts_image, false) &&
       IsAOT)
@@ -801,7 +801,7 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
                                SmallVector<StringRef, 8> &PostLinkArgs,
                                const llvm::Triple Triple) {
   const llvm::Triple HostTriple(Args.getLastArgValue(OPT_host_triple_EQ));
-  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGCN() &&
+  bool SpecConstsSupported = (!Triple.isNVPTX() && !Triple.isAMDGPU() &&
                               !Triple.isSPIRAOT() && !Triple.isNativeCPU());
   if (SpecConstsSupported)
     PostLinkArgs.push_back("-spec-const=native");
@@ -822,10 +822,10 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
       !Triple.isNVPTX() && !Triple.isAMDGPU())
     PostLinkArgs.push_back("-emit-only-kernels-as-entry-points");
 
-  if (!Triple.isAMDGCN())
+  if (!Triple.isAMDGPU())
     PostLinkArgs.push_back("-emit-param-info");
   // Enable program metadata
-  if (Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isNativeCPU())
+  if (Triple.isNVPTX() || Triple.isAMDGPU() || Triple.isNativeCPU())
     PostLinkArgs.push_back("-emit-program-metadata");
 
   bool SplitEsimdByDefault = Triple.isSPIROrSPIRV();
@@ -845,7 +845,7 @@ getTripleBasedSYCLPostLinkOpts(const ArgList &Args,
     PostLinkArgs.push_back("-split-esimd");
   PostLinkArgs.push_back("-lower-esimd");
 
-  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isSPIRAOT();
+  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGPU() || Triple.isSPIRAOT();
   if (Args.hasFlag(OPT_sycl_add_default_spec_consts_image,
                    OPT_no_sycl_add_default_spec_consts_image, false) &&
       IsAOT)
@@ -2179,7 +2179,7 @@ Expected<StringRef> bundleDeviceModule(StringRef ClangOutput,
     return nvptx::fatbinary(BundlerInputFiles, LinkerArgs);
   }
 
-  if (Triple.isAMDGCN()) {
+  if (Triple.isAMDGPU()) {
     SmallVector<std::tuple<StringRef, StringRef, StringRef>, 4>
         BundlerInputFiles;
     BundlerInputFiles.emplace_back(ClangOutput, Triple.getTriple(), Arch);
@@ -2445,7 +2445,7 @@ compileDeviceAndBundle(StringRef ModuleFilePath, const ArgList &LinkerArgs,
   if (!OutputOrErr)
     return OutputOrErr.takeError();
 
-  if (Triple.isNVPTX() || Triple.isAMDGCN()) {
+  if (Triple.isNVPTX() || Triple.isAMDGPU()) {
     StringRef Arch = LinkerArgs.getLastArgValue(OPT_arch_EQ);
     if (Arch.empty())
       Arch = "native";
@@ -2499,7 +2499,7 @@ Expected<std::vector<module_split::SplitModule>> postLinkProcessModule(
     for (module_split::SplitModule &M : SplitModules)
       M.Properties.add(llvm::util::PropertySetRegistry::SYCL_IGCA_METADATA,
                        "isIgcaModule", static_cast<uint32_t>(1));
-  if ((Triple.isNVPTX() || Triple.isAMDGCN()) &&
+  if ((Triple.isNVPTX() || Triple.isAMDGPU()) &&
       LinkerArgs.hasArg(OPT_sycl_embed_ir)) {
     // When compiling for Nvidia/AMD devices and the user requested the
     // IR to be embedded in the application (via option), run the output
@@ -3471,7 +3471,7 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
         if (TargetTriple.isNativeCPU())
           return createStringError(
               "--emit-fatbin-only is not supported for NativeCPU");
-        if ((TargetTriple.isNVPTX() || TargetTriple.isAMDGCN()) &&
+        if ((TargetTriple.isNVPTX() || TargetTriple.isAMDGPU()) &&
             LinkerArgs.hasArg(OPT_sycl_embed_ir))
           return createStringError("--emit-fatbin-only is not supported with "
                                    "--sycl-embed-ir for NVPTX or AMDGCN");

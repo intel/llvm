@@ -1227,7 +1227,7 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
       return *Path;
   }
 
-  if (T.isAMDGCN()) {
+  if (T.isAMDGPU()) {
     // Clear the subarch as a fallback.
     // TODO: Remove this when libc and compiler-rt builds are migrated.
     llvm::Triple AMDGPUTriple = T;
@@ -1349,7 +1349,7 @@ ToolChain::path_list ToolChain::getArchSpecificLibPaths() const {
   //
   // TODO: Also try major subarch?
   // TODO: Remove this when libc and compiler-rt builds are migrated.
-  if (getTriple().isAMDGCN()) {
+  if (getTriple().isAMDGPU()) {
     llvm::Triple Canon(getTriple());
     for (StringRef ArchName : {"amdgpu", "amdgcn"}) {
       if (ArchName == getTriple().getArchName())
@@ -2202,7 +2202,7 @@ llvm::opt::DerivedArgList *ToolChain::TranslateOffloadTargetArgs(
       // make sure that if user requested 64bit long double it is honored on
       // both host and device.
       if ((Triple.isSPIROrSPIRV() ||
-           (IsSYCL && (Triple.isAMDGCN() || Triple.isNVPTX()))) &&
+           (IsSYCL && (Triple.isAMDGPU() || Triple.isNVPTX()))) &&
           A->getOption().matches(options::OPT_LongDouble_Group)) {
         DAL->append(A);
         continue;
@@ -2404,7 +2404,7 @@ static bool isXArchCompatibleTripleArch(const llvm::Triple &TT,
 
   // Accept -Xarch_amdgcn for all amdgpu subarches, and -Xarch_amdgpu9 for
   // amdgpu9.xx
-  if (TT.isAMDGCN() && ParsedTriple.isAMDGCN())
+  if (TT.isAMDGPU() && ParsedTriple.isAMDGPU())
     return llvm::AMDGPU::isSubArchCompatible(TT, ParsedTriple);
 
   return TT.getArch() == ParsedTriple.getArch() &&

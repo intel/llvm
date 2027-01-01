@@ -6090,7 +6090,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       // TODO: Enable DAE by default without the Optimization level check in the
       // driver.  The enabling can be done in CodeGenOpt, and we can pass an
       // option to explicitly disable/disable here.
-      if (!(RawTriple.isAMDGCN()) &&
+      if (!(RawTriple.isAMDGPU()) &&
           Args.hasFlag(options::OPT_fsycl_dead_args_optimization,
                        options::OPT_fno_sycl_dead_args_optimization,
                        isSYCLOptimizationO2orHigher(Args)))
@@ -6524,7 +6524,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     } else if (JA.getType() == types::TY_LLVM_BC ||
                JA.getType() == types::TY_LTO_BC) {
       // Emit textual llvm IR for AMDGPU offloading for -emit-llvm -S
-      if (Triple.isAMDGCN() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
+      if (Triple.isAMDGPU() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
           Args.hasArg(options::OPT_emit_llvm)) {
         CmdArgs.push_back("-emit-llvm");
       } else {
@@ -7296,7 +7296,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       // Only allow for -mlong-double-64 for SPIR/SPIR-V
       A->render(Args, CmdArgs);
     else if ((IsSYCL &&
-              (TC.getTriple().isAMDGCN() || TC.getTriple().isNVPTX())) &&
+              (TC.getTriple().isAMDGPU() || TC.getTriple().isNVPTX())) &&
              (A->getOption().getID() == options::OPT_mlong_double_64))
       // similarly, allow 64bit long double for SYCL GPU targets
       A->render(Args, CmdArgs);
@@ -12023,10 +12023,10 @@ static void getTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
   if (shouldEmitOnlyKernelsAsEntryPoints(TC, TCArgs, Triple))
     addArgs(PostLinkArgs, TCArgs, {"-emit-only-kernels-as-entry-points"});
 
-  if (!Triple.isAMDGCN())
+  if (!Triple.isAMDGPU())
     addArgs(PostLinkArgs, TCArgs, {"-emit-param-info"});
   // Enable program metadata
-  if (Triple.isNVPTX() || Triple.isAMDGCN() || Triple.isNativeCPU())
+  if (Triple.isNVPTX() || Triple.isAMDGPU() || Triple.isNativeCPU())
     addArgs(PostLinkArgs, TCArgs, {"-emit-program-metadata"});
   if (OutputType != types::TY_LLVM_BC) {
     assert(OutputType == types::TY_Tempfiletable);
@@ -12046,7 +12046,7 @@ static void getTripleBasedSYCLPostLinkOpts(const ToolChain &TC,
       addArgs(PostLinkArgs, TCArgs, {"-split-esimd"});
     addArgs(PostLinkArgs, TCArgs, {"-lower-esimd"});
   }
-  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGCN() ||
+  bool IsAOT = Triple.isNVPTX() || Triple.isAMDGPU() ||
                Triple.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
                Triple.getSubArch() == llvm::Triple::SPIRSubArch_x86_64;
   if (TCArgs.hasFlag(options::OPT_fsycl_add_default_spec_consts_image,

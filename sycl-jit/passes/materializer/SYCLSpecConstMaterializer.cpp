@@ -307,7 +307,7 @@ PreservedAnalyses SYCLSpecConstMaterializer::run(Function &F,
   // compiled to either `nvptx{,64}-nvidia-cuda`, or `amdgcn-amd-amdhsa`
   // triples.
   Triple T(Mod->getTargetTriple());
-  if (!T.isNVPTX() && !T.isAMDGCN()) {
+  if (!T.isNVPTX() && !T.isAMDGPU()) {
     LLVM_DEBUG(dbgs() << "Unsupported architecture\n");
     return PreservedAnalyses::all();
   }

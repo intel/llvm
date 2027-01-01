@@ -1658,7 +1658,7 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
           Diag(clang::diag::err_drv_sycl_no_rdc_unsupported)
               << RDCArg->getAsString(C.getInputArgs())
               << "-fsycl-targets=native_cpu";
-        else if ((T.isNVPTX() || T.isAMDGCN()) &&
+        else if ((T.isNVPTX() || T.isAMDGPU()) &&
                  C.getInputArgs().hasArg(options::OPT_fsycl_embed_ir))
           Diag(clang::diag::err_drv_sycl_no_rdc_unsupported)
               << RDCArg->getAsString(C.getInputArgs()) << "-fsycl-embed-ir";
@@ -4762,7 +4762,7 @@ class OffloadingActionBuilder final {
 
       const ToolChain *HostTC = C.getSingleOffloadToolChain<Action::OFK_Host>();
       assert(HostTC && "No toolchain for host compilation.");
-      if (HostTC->getTriple().isNVPTX() || HostTC->getTriple().isAMDGCN()) {
+      if (HostTC->getTriple().isNVPTX() || HostTC->getTriple().isAMDGPU()) {
         // We do not support targeting NVPTX/AMDGCN for host compilation. Throw
         // an error and abort pipeline construction early so we don't trip
         // asserts that assume device-side compilation.
@@ -5022,7 +5022,7 @@ class OffloadingActionBuilder final {
             ActionList AL;
             Action *BackendAction = nullptr;
             if (ToolChains[I]->getTriple().isSPIRV() ||
-                (ToolChains[I]->getTriple().isAMDGCN() &&
+                (ToolChains[I]->getTriple().isAMDGPU() &&
                  GpuArchList[I].ArchName == StringRef("amdgcnspirv"))) {
               // Emit LLVM bitcode for SPIR-V targets. SPIR-V device tool chain
               // (HIPSPVToolChain or AMDGPUToolChain) runs post-link LLVM IR
@@ -5917,7 +5917,7 @@ class OffloadingActionBuilder final {
 
       auto TargetTriple = TC->getTriple();
       auto IsNVPTX = TargetTriple.isNVPTX();
-      auto IsAMDGCN = TargetTriple.isAMDGCN();
+      auto IsAMDGCN = TargetTriple.isAMDGPU();
       auto IsSPIR = TargetTriple.isSPIROrSPIRV();
       bool IsSpirvAOT = TargetTriple.isSPIRAOT();
       bool IsNativeCPU = TargetTriple.isNativeCPU();
@@ -6493,7 +6493,7 @@ class OffloadingActionBuilder final {
               continue;
             }
             ArchStr = Args.MakeArgString(OffloadArchToString(Arch));
-          } else if (TargetBE->isAMDGCN()) {
+          } else if (TargetBE->isAMDGPU()) {
             llvm::StringMap<bool> Features;
             auto Arch = parseTargetID(llvm::Triple("amdgcn-amd-amdhsa"),
                                       ArchStr, &Features);
@@ -6522,8 +6522,8 @@ class OffloadingActionBuilder final {
         }
 
         // For AMD require the architecture to be set by the user
-        if (Triple.isAMDGCN() && llvm::none_of(GpuArchList, [&](auto &P) {
-              return P.first.isAMDGCN();
+        if (Triple.isAMDGPU() && llvm::none_of(GpuArchList, [&](auto &P) {
+              return P.first.isAMDGPU();
             })) {
           C.getDriver().Diag(clang::diag::err_drv_sycl_missing_amdgpu_arch)
               << (SYCLTripleList.size() > 1) << Triple.str();
@@ -6650,7 +6650,7 @@ class OffloadingActionBuilder final {
                 T.getSubArch() == llvm::Triple::SPIRSubArch_gen ||
                 T.getSubArch() == llvm::Triple::SPIRSubArch_x86_64;
 
-            return T.isNVPTX() || T.isAMDGCN() || isSpirvAOT;
+            return T.isNVPTX() || T.isAMDGPU() || isSpirvAOT;
           });
 
       if (!foundAOT)
@@ -6783,7 +6783,7 @@ class OffloadingActionBuilder final {
               ToolChains, [&](auto &TC) { return TT == TC->getTriple(); });
           assert(TCIt != ToolChains.end() &&
                  "Toolchain was not created for this platform");
-          if (TT.isNVPTX() || TT.isAMDGCN()) {
+          if (TT.isNVPTX() || TT.isAMDGPU()) {
             for (auto &TargetTripleArchPair : GpuArchList) {
               if (TT == TargetTripleArchPair.first) {
                 const char *OffloadArch = TargetTripleArchPair.second;
@@ -8368,7 +8368,7 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
         << ConflictingArchs->first << ConflictingArchs->second;
 
   // Fill in the default architectures if not provided explicitly.
-  bool HasSubArch = TC.getTriple().isAMDGCN() &&
+  bool HasSubArch = TC.getTriple().isAMDGPU() &&
                     TC.getTriple().getSubArch() != llvm::Triple::NoSubArch;
   if (Archs.empty() && !HasSubArch) {
     if (Kind == Action::OFK_Cuda) {
