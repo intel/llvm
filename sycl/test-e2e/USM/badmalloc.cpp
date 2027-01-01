@@ -2,6 +2,8 @@
 // RUN: %{run} %t1.out
 // UNSUPPORTED: ze_debug
 // UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/22347
+// UNSUPPORTED: (windows && target-nvidia)
+// UNSUPPORTED-TRACKER: https://github.com/intel/llvm/issues/24335
 // XFAIL: target-native_cpu
 // XFAIL-TRACKER: https://github.com/intel/llvm/issues/20142
 

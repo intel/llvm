@@ -895,6 +895,11 @@ void llvm::offloading::defineSYCLRegisterLibFunc(Module &M, StringRef Name) {
   Builder.CreateRetVoid();
   if (M.getTargetTriple().supportsCOMDAT())
     F->setComdat(M.getOrInsertComdat(Name));
+  // On ELF, a shared library exports the definition, so a module linking
+  // against the library without a SYCL device link of its own resolves the
+  // references there. Export it on COFF so the same works with DLLs.
+  if (M.getTargetTriple().isOSBinFormatCOFF())
+    F->setDLLStorageClass(GlobalValue::DLLExportStorageClass);
 }
 
 /// Calls \p Callback with each undefined __sycl_registerlib_<unique_identifier>

@@ -44,10 +44,20 @@
 // RUN: clang-offload-wrapper -o %t.image.bc -host=x86_64-unknown-linux-gnu -kind=sycl -target=spir64 -batch %t.empty.table -kind=host %t.image.o
 // RUN: llvm-dis %t.image.bc -o - | FileCheck %s --check-prefix=IMAGE
 
+// On COFF the functions are dllexport, so that a non-SYCL link can resolve the
+// references against a SYCL DLL that defines them.
+// RUN: %clang --target=x86_64-pc-windows-msvc -c -Xclang -fsycl-is-host -Xclang -fsycl-unique-prefix=coff -Xclang -fembed-offload-object=%t.dev %s -o %t.coff.obj
+// RUN: clang-offload-wrapper -o %t.coff.bc -host=x86_64-pc-windows-msvc -kind=sycl -target=spir64 %t.dev -kind=host %t.coff.obj
+// RUN: llvm-dis %t.coff.bc -o - | FileCheck %s --check-prefix=COFF
+// RUN: %clang --target=x86_64-pc-windows-msvc -c %t.coff.bc -o %t.wrapper.obj
+// RUN: llvm-readobj --coff-directives %t.wrapper.obj | FileCheck %s --check-prefix=COFF-OBJ
+
 // CHECK-DAG: define weak void @__sycl_registerlib_plain() comdat
 // CHECK-DAG: define weak void @__sycl_registerlib_jit() comdat
 // GEN: define weak void @__sycl_registerlib_gen() comdat
 // IMAGE: define weak void @__sycl_registerlib_image() comdat
 // NONE-NOT: __sycl_registerlib_
+// COFF: define weak dllexport void @__sycl_registerlib_coff() comdat
+// COFF-OBJ: /EXPORT:__sycl_registerlib_coff
 
 void foo() {}

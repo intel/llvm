@@ -121,7 +121,8 @@ constexpr char SYCLRegisterLibPrefix[] = "__sycl_registerlib_";
 /// Defines the __sycl_registerlib_<unique_identifier> function \p Name in \p M,
 /// unless it already exists. The definition only needs to exist and does
 /// nothing. It is weak (in a COMDAT if supported) as it may be defined by
-/// multiple wrapper objects.
+/// multiple wrapper objects. On COFF it is dllexport, so that a non-SYCL link
+/// can resolve the references against a SYCL DLL, as with ELF shared objects.
 void defineSYCLRegisterLibFunc(llvm::Module &M, llvm::StringRef Name);
 
 /// Returns the undefined __sycl_registerlib_<unique_identifier> references in
