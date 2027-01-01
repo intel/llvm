@@ -18,6 +18,7 @@
 #include <cstring>
 #include <fstream>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 
@@ -302,8 +303,13 @@ void PersistentDeviceCodeCache::evictItemsFromCache(
   auto CollectFileAccessTime = [&FilesWithAccessTime](const std::string &File) {
     if (File.find(CacheEntryAccessTimeSuffix) != std::string::npos) {
       std::ifstream FileStream{File};
-      uint64_t AccessTime;
-      FileStream >> AccessTime;
+      // If the file is empty or corrupted, treat the entry as the oldest one
+      // so that it is evicted first.
+      uint64_t AccessTime = 0;
+      // On overflow the extraction stores UINT64_MAX and sets the fail bit, so
+      // reset the value explicitly.
+      if (!(FileStream >> AccessTime))
+        AccessTime = 0;
       FilesWithAccessTime.push_back({AccessTime, File});
     }
   };
@@ -335,7 +341,7 @@ void PersistentDeviceCodeCache::evictItemsFromCache(
   size_t CurrCacheSize = CacheSize;
   for (const auto &File : FilesWithAccessTime) {
 
-    int pos = File.second.find(CacheEntryAccessTimeSuffix);
+    size_t pos = File.second.find(CacheEntryAccessTimeSuffix);
     const std::string FileNameWOExt = File.second.substr(0, pos);
     const std::string BinFile = FileNameWOExt + ".bin";
     const std::string SrcFile = FileNameWOExt + ".src";
@@ -360,7 +366,12 @@ void PersistentDeviceCodeCache::evictItemsFromCache(
                                   "Failed to evict cache entry: " + FileName);
           } else {
             PersistentDeviceCodeCache::trace("File removed: ", FileName);
-            CurrCacheSize -= FileSize;
+            // The cache size file can under-count what is on disk (e.g. items
+            // added while eviction was disabled). Do not let the size wrap
+            // around, or every remaining entry would be evicted and a huge
+            // size written back.
+            CurrCacheSize =
+                FileSize < CurrCacheSize ? CurrCacheSize - FileSize : 0;
           }
         };
 
@@ -431,7 +442,16 @@ void PersistentDeviceCodeCache::updateCacheFileSizeAndTriggerEviction(
       // Read the cache size from the file;
       std::string line;
       if (std::getline(FileStream, line)) {
-        CurrentCacheSize = std::stoull(line);
+        try {
+          CurrentCacheSize = std::stoull(line);
+        } catch (const std::logic_error &) {
+          // std::invalid_argument or std::out_of_range: the file is
+          // corrupted. Start counting again rather than throwing a non-SYCL
+          // exception out of the runtime.
+          PersistentDeviceCodeCache::trace(
+              "Invalid cache size file content, resetting the cache size.");
+          CurrentCacheSize = 0;
+        }
       }
       FileStream.close();
 
@@ -482,8 +502,11 @@ void PersistentDeviceCodeCache::putItemToDisc(
   size_t TotalSize = 0;
   auto BinaryDataIt = BinaryData.begin();
   for (device_impl &Device : Devices) {
+    // Advance the iterator up front so that skipping a device below keeps it
+    // in step with Devices.
+    const std::vector<char> &Binary = *BinaryDataIt++;
     // If we don't have binary for the device, skip it.
-    if (BinaryDataIt->empty())
+    if (Binary.empty())
       continue;
     std::string DirName =
         getCacheItemPath(Device, SortedImgs, SpecConsts, BuildOptionsString);
@@ -498,7 +521,7 @@ void PersistentDeviceCodeCache::putItemToDisc(
       LockCacheItem Lock{FileName};
       if (Lock.isOwned()) {
         std::string FullFileName = FileName + ".bin";
-        writeBinaryDataToFile(FullFileName, *BinaryDataIt);
+        writeBinaryDataToFile(FullFileName, Binary);
         trace("device binary has been cached: ", FullFileName);
         writeSourceItem(FileName + ".src", Device, SortedImgs, SpecConsts,
                         BuildOptionsString);
@@ -520,7 +543,6 @@ void PersistentDeviceCodeCache::putItemToDisc(
           std::string("error outputting persistent cache: ") +
           std::strerror(errno));
     }
-    ++BinaryDataIt;
   }
 
   // Update the cache size file and trigger cache eviction if needed.
@@ -548,8 +570,11 @@ void PersistentDeviceCodeCache::putCompiledKernelToDisc(
 
   auto BinaryDataIt = BinaryData.begin();
   for (device_impl &Device : Devices) {
+    // Advance the iterator up front so that skipping a device below keeps it
+    // in step with Devices.
+    const std::vector<char> &Binary = *BinaryDataIt++;
     // If we don't have binary for the device, skip it.
-    if (BinaryDataIt->empty())
+    if (Binary.empty())
       continue;
     std::string DirName =
         getCompiledKernelItemPath(Device, BuildOptionsString, SourceStr);
@@ -560,7 +585,7 @@ void PersistentDeviceCodeCache::putCompiledKernelToDisc(
       LockCacheItem Lock{FileName};
       if (Lock.isOwned()) {
         std::string FullFileName = FileName + ".bin";
-        writeBinaryDataToFile(FullFileName, *BinaryDataIt);
+        writeBinaryDataToFile(FullFileName, Binary);
         PersistentDeviceCodeCache::trace_KernelCompiler(
             "binary has been cached: ", FullFileName);
 
@@ -577,7 +602,6 @@ void PersistentDeviceCodeCache::putCompiledKernelToDisc(
       PersistentDeviceCodeCache::trace_KernelCompiler(
           std::string("error outputting cache: ") + std::strerror(errno));
     }
-    ++BinaryDataIt;
   }
 
   // Update the cache size file and trigger cache eviction if needed.

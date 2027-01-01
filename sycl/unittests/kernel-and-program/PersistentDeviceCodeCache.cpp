@@ -21,6 +21,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -704,6 +705,104 @@ TEST_P(PersistentDeviceCodeCache, BasicEviction) {
     EXPECT_NE(File, "0.bin")
         << "Eviction failed. 0.bin should have been evicted.";
   }
+
+  ASSERT_NO_ERROR(llvm::sys::fs::remove_directories(ItemDir));
+}
+
+// The cache size file can record less than what is on disk, e.g. when items
+// were added while eviction was disabled. Eviction must then stop at zero
+// instead of wrapping the size around and evicting every entry.
+TEST_P(PersistentDeviceCodeCache, EvictionWithUnderCountedCacheSize) {
+  std::string CacheRoot = detail::PersistentDeviceCodeCache::getRootDir();
+  ASSERT_NO_ERROR(llvm::sys::fs::remove_directories(CacheRoot));
+  ASSERT_NO_ERROR(llvm::sys::fs::create_directories(CacheRoot));
+
+  // Large limit: no eviction while the first items are added.
+  SetDiskCacheEvictionEnv("9000000");
+
+  std::string BuildOptions{"--eviction-undercount"};
+  for (int I = 0; I < 3; ++I)
+    detail::PersistentDeviceCodeCache::putItemToDisc({Dev}, {&Img}, {},
+                                                     BuildOptions, NativeProg);
+
+  std::string ItemDir = detail::PersistentDeviceCodeCache::getCacheItemPath(
+      *detail::getSyclObjImpl(Dev), {&Img}, {}, BuildOptions);
+  ASSERT_EQ(getBinaryFileNames(ItemDir).size(), static_cast<size_t>(3));
+
+  // Size that the cache accounts for one item.
+  size_t ItemSize = detail::getFileSize(ItemDir + "/0.bin") +
+                    detail::getFileSize(ItemDir + "/0.src");
+  ASSERT_GE(ItemSize, static_cast<size_t>(4));
+
+  // Record 3/4 of one item although three items are on disk.
+  const std::string CacheSizeFile = CacheRoot + "/cache_size.txt";
+  {
+    std::ofstream FileStream{CacheSizeFile, std::ios::trunc};
+    FileStream << ItemSize * 3 / 4;
+  }
+
+  // Adding a 4th item brings the recorded size above the limit. Evicting the
+  // oldest item leaves 3/4 of an item, still above half the limit, so a second
+  // item is evicted: more than the recorded size.
+  SetDiskCacheEvictionEnv(std::to_string(ItemSize).c_str());
+  detail::PersistentDeviceCodeCache::putItemToDisc({Dev}, {&Img}, {},
+                                                   BuildOptions, NativeProg);
+
+  EXPECT_EQ(getBinaryFileNames(ItemDir).size(), static_cast<size_t>(2))
+      << "Eviction removed a wrong number of items.";
+
+  // The size written back must not have wrapped around.
+  std::ifstream FileStream{CacheSizeFile};
+  size_t RecordedSize = std::numeric_limits<size_t>::max();
+  FileStream >> RecordedSize;
+  EXPECT_LE(RecordedSize, ItemSize);
+  FileStream.close();
+
+  ASSERT_NO_ERROR(llvm::sys::fs::remove_directories(ItemDir));
+}
+
+// An access time file holding a value that does not fit in uint64_t must be
+// treated as the oldest entry and evicted first, not sorted last.
+TEST_P(PersistentDeviceCodeCache, EvictionWithOverflowingAccessTime) {
+  std::string CacheRoot = detail::PersistentDeviceCodeCache::getRootDir();
+  ASSERT_NO_ERROR(llvm::sys::fs::remove_directories(CacheRoot));
+  ASSERT_NO_ERROR(llvm::sys::fs::create_directories(CacheRoot));
+
+  // Large limit: no eviction while the first items are added.
+  SetDiskCacheEvictionEnv("9000000");
+
+  std::string BuildOptions{"--eviction-overflow"};
+  for (int I = 0; I < 3; ++I)
+    detail::PersistentDeviceCodeCache::putItemToDisc({Dev}, {&Img}, {},
+                                                     BuildOptions, NativeProg);
+
+  std::string ItemDir = detail::PersistentDeviceCodeCache::getCacheItemPath(
+      *detail::getSyclObjImpl(Dev), {&Img}, {}, BuildOptions);
+  ASSERT_EQ(getBinaryFileNames(ItemDir).size(), static_cast<size_t>(3));
+  size_t SizeOfOneEntry = (size_t)(detail::getDirectorySize(ItemDir)) / 3;
+
+  // 0 and 1 are old; 2 holds UINT64_MAX + 1.
+  auto WriteAccessTime = [&](int Idx, const char *Value) {
+    std::ofstream FileStream{ItemDir + "/" + std::to_string(Idx) +
+                                 "_access_time.txt",
+                             std::ios::trunc};
+    FileStream << Value;
+  };
+  WriteAccessTime(0, "1");
+  WriteAccessTime(1, "2");
+  WriteAccessTime(2, "18446744073709551616");
+
+  // Adding a 4th item triggers eviction of three items. The newest one must
+  // survive; with the bug, item 2 sorted last and survived instead.
+  SetDiskCacheEvictionEnv(std::to_string(3 * SizeOfOneEntry).c_str());
+  detail::PersistentDeviceCodeCache::putItemToDisc({Dev}, {&Img}, {},
+                                                   BuildOptions, NativeProg);
+
+  auto BinFiles = getBinaryFileNames(ItemDir);
+  ASSERT_EQ(BinFiles.size(), static_cast<size_t>(1))
+      << "Eviction failed. Wrong number of binary files in the cache.";
+  EXPECT_EQ(BinFiles[0], "3.bin")
+      << "Entry with an out-of-range access time was not evicted first.";
 
   ASSERT_NO_ERROR(llvm::sys::fs::remove_directories(ItemDir));
 }
