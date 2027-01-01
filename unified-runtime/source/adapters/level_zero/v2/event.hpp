@@ -8,6 +8,9 @@
 //===----------------------------------------------------------------------===//
 #pragma once
 
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <stack>
 
 #include <unified-runtime/ur_api.h>
@@ -24,6 +27,19 @@ namespace ur::level_zero::v2 {
 using ur_event_generation_t = int64_t;
 
 class event_pool;
+
+// Lets events trigger the submission of the batch of the batched queue that
+// created them, without owning the queue. The queue empties `submitBatch` in
+// its destructor, which waits for callbacks that are still running; events can
+// outlive the queue and keep this object alive. `submitBatch` must not be a
+// virtual call: the queue's vtable is rewritten when its destruction starts.
+struct batch_owner {
+  explicit batch_owner(std::function<ur_result_t(ur_event_generation_t)> submit)
+      : submitBatch(std::move(submit)) {}
+
+  ur_mutex mutex;
+  std::function<ur_result_t(ur_event_generation_t)> submitBatch;
+};
 
 struct event_profiling_data_t {
   event_profiling_data_t(ze_event_handle_t hZeEvent) : hZeEvent(hZeEvent) {}
@@ -89,8 +105,10 @@ public:
   void setCommandType(ur_command_t newCommandType);
 
   // For batched queues
-  // Set the batch that this event is associated with
-  void setBatch(ur_event_generation_t batch_generation);
+  // Set the batch that this event is associated with, and the owner used to
+  // submit it
+  void setBatch(std::shared_ptr<batch_owner> owner,
+                ur_event_generation_t batch_generation);
   // Ensure that the batch associated with this event is submitted for
   // execution, otherwise the event will never be signalled
   void onWaitListUse();
@@ -162,7 +180,8 @@ protected:
   // queue and commandType that this event is associated with, set by enqueue
   // commands
   ur_queue_t_ *hQueue = nullptr;
-  // std::optional holds a value for events created by batched queues
+  // Both are set for events created by batched queues
+  std::shared_ptr<batch_owner> batchOwner;
   std::optional<ur_event_generation_t> batchGeneration;
   ur_command_t commandType = UR_COMMAND_FORCE_UINT32;
   ur_device_handle_t hDevice = nullptr;

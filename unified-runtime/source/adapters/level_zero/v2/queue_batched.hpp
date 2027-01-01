@@ -169,6 +169,9 @@ private:
 
   ur_queue_flags_t flags;
 
+  // Shared with the events of this queue, see batch_owner
+  std::shared_ptr<batch_owner> batchOwner;
+
   // Regular command lists use the regular pool cache type, whereas immediate
   // command lists use the immediate pool cache type. Since user-requested
   // operations are enqueued on regular command lists and immediate command

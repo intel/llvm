@@ -68,6 +68,11 @@ ur_queue_batched_t::ur_queue_batched_t(
 
   this->flags = flags;
 
+  batchOwner =
+      std::make_shared<batch_owner>([this](ur_event_generation_t generation) {
+        return ur_queue_batched_t::onEventWaitListUse(generation);
+      });
+
   eventPoolRegular = hContext->getEventPoolCache(PoolCacheType::Regular)
                          .borrow(hDevice->Id.value(), v2::EVENT_FLAGS_COUNTER);
 
@@ -85,7 +90,7 @@ ur_event_handle_t ur_queue_batched_t::createEventIfRequestedRegular(
 
   (*phEvent) = eventPoolRegular->allocate();
   (*phEvent)->setQueue(this);
-  (*phEvent)->setBatch(batch_generation);
+  (*phEvent)->setBatch(batchOwner, batch_generation);
 
   return (*phEvent);
 }
@@ -259,6 +264,10 @@ ur_queue_batched_t::~ur_queue_batched_t() {
   } catch (...) {
     // Ignore errors during destruction
   }
+
+  // Events can outlive the queue; this also waits for their running callbacks.
+  std::lock_guard<ur_mutex> lock(batchOwner->mutex);
+  batchOwner->submitBatch = nullptr;
 }
 
 ur_result_t ur_queue_batched_t::enqueueMemBufferRead(
@@ -609,7 +618,7 @@ ur_result_t ur_queue_batched_t::enqueueEventsWaitWithBarrierExt(
     event = *phEvent;
     event->setQueue(this);
     if (!lockedBatch->isGraphCaptureActive())
-      event->setBatch(lockedBatch->getCurrentGeneration());
+      event->setBatch(batchOwner, lockedBatch->getCurrentGeneration());
   }
 
   if (!event)
