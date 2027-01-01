@@ -113,11 +113,11 @@ private:
 ///   }
 class __SYCL_EXPORT tls_code_loc_t {
 public:
-  /// @brief Consructor that checks to see if a TLS entry already exists
+  /// @brief Constructor that checks to see if a TLS entry already exists
   /// @details If a previous populated TLS entry exists, this constructor will
   /// capture the informationa and allow you to query the information later.
   tls_code_loc_t();
-  /// @brief Iniitializes TLS with CodeLoc if a TLS entry not present
+  /// @brief Initializes TLS with CodeLoc if a TLS entry not present
   /// @param CodeLoc The code location information to set up the TLS slot with.
   tls_code_loc_t(const detail::code_location &CodeLoc);
 

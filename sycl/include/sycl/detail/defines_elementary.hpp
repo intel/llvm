@@ -119,7 +119,7 @@ static_assert(__cplusplus >= 201703L,
 // SYCL library is designed such a way that STL objects cross DLL boundary,
 // which is guaranteed to work properly only when the application uses the same
 // C++ runtime that SYCL library uses.
-// The appplications using sycl.dll must be linked with dynamic/release C++ MSVC
+// The applications using sycl.dll must be linked with dynamic/release C++ MSVC
 // runtime, i.e. be compiled with /MD switch. Similarly, the applications using
 // sycld.dll must be linked with dynamic/debug C++ runtime and be compiled with
 // /MDd switch.

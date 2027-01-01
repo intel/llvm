@@ -89,7 +89,7 @@ public:
 private:
 #ifdef __SYCL_DEVICE_ONLY__
   // On SYCL device private_memory<T> instance is created per physical WI, so
-  // there is 1:1 correspondence betwen this class instances and per-WI memory.
+  // there is 1:1 correspondence between this class instances and per-WI memory.
   T Val;
 #else
   // On serial host there is one private_memory<T> instance per work group, so

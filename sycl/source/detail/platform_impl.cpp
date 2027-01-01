@@ -214,7 +214,7 @@ platform_impl::filterDeviceFilter(std::vector<ur_device_handle_t> &UrDevices,
   }
 
   // this map keeps track of devices discarded by negative filters, it is only
-  // used in the ONEAPI_DEVICE_SELECTOR implemenation. It cannot be placed
+  // used in the ONEAPI_DEVICE_SELECTOR implementation. It cannot be placed
   // in the if statement above because it will then be out of scope in the rest
   // of the function
   std::map<int, bool> Blacklist;

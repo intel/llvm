@@ -28,7 +28,7 @@ namespace experimental {
 //  allocate
 //
 //  Note: this function group is the base implementation of the other annotated
-//  allocation API, and is eventally called by:
+//  allocation API, and is eventually called by:
 //  1. "xxx_alloc_annotated" with USM kind in the properties (defined in
 //  alloc_base.hpp)
 //  2. "xxx_alloc_device_annotated" (defined in alloc_device.hpp)

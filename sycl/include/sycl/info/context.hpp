@@ -23,7 +23,7 @@ enum class memory_scope;
 enum class memory_order;
 
 namespace info {
-// A.2 Context information desctiptors
+// A.2 Context information descriptors
 namespace context {
 template <ur_context_info_t UrCode>
 using context_traits =

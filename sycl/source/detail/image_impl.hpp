@@ -323,7 +323,7 @@ private:
     Desc.type = getImageType();
 
     // MRange<> is [width], [width,height], or [width,height,depth] (which
-    // is different than MAccessRange, etc in bufffers)
+    // is different than MAccessRange, etc in buffers)
     constexpr int XTermPos = 0, YTermPos = 1, ZTermPos = 2;
     Desc.width = MRange[XTermPos];
     Desc.height = MDimensions > 1 ? MRange[YTermPos] : 1;

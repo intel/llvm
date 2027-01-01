@@ -85,9 +85,9 @@ struct GetCompileTimeProperties<detail::properties_t<Prop, Props...>> {
 // 1. all the compile-time properties in PropertyListT should appear in the
 // output properties
 // 2. if PropertyListT contains usm_kind, the value should be the same as
-// `Kind`, usm_kind property should appear in the ouput properties
+// `Kind`, usm_kind property should appear in the output properties
 // 3. if PropertyListT does not contain usm_kind, a usm_kind property with value
-// `Kind` is inserted in the ouput properties
+// `Kind` is inserted in the output properties
 template <sycl::usm::alloc Kind, typename PropertyListT>
 struct GetAnnotatedPtrPropertiesWithUsmKind {};
 template <sycl::usm::alloc Kind, typename... Props>

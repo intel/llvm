@@ -33,7 +33,7 @@
 #else
 // Forward declare the opaque handle types used by SYCL headers.
 // We should not do "using cl_command_queue = void*" because that
-// can cause redifinition errors if the user application also
+// can cause redefinition errors if the user application also
 // includes OpenCL headers.
 typedef struct _cl_command_queue *cl_command_queue;
 typedef struct _cl_context *cl_context;

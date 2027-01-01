@@ -41,10 +41,11 @@
 //   many operations directly on the raw type (which is bit representation of
 //   the wrapper type). So mapping to efficient H/W operations must be defined.
 //   For example, for SYCL half type efficient mapping primitive operations to
-//   Intel GPU harware is as easy as "unwrapping" sycl::half value, which yields
-//   "_Float16" natively supported by the device compiler and hardware, then
-//   using standard C++, operations such as '+', on _Float16 values. For other
-//   types like bfloat16 this will require mapping to appropriate intrinsics.
+//   Intel GPU hardware is as easy as "unwrapping" sycl::half value, which
+//   yields "_Float16" natively supported by the device compiler and hardware,
+//   then using standard C++, operations such as '+', on _Float16 values. For
+//   other types like bfloat16 this will require mapping to appropriate
+//   intrinsics.
 // Important note: some of these components might have different definition for
 // the same wrapper type depending on host vs device compilation. E.g. for SYCL
 // half the raw type is uint16_t on host and _Float16 on device.

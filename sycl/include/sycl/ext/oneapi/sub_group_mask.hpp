@@ -40,7 +40,7 @@ namespace ext::oneapi {
 
 #ifndef __INTEL_PREVIEW_BREAKING_CHANGES
 // Deprecated compatibility overload for sycl::ext::oneapi::sub_group.
-// forward decalre sycl::ext::oneapi::sub_group
+// forward declare sycl::ext::oneapi::sub_group
 struct sub_group;
 #endif // __INTEL_PREVIEW_BREAKING_CHANGES
 

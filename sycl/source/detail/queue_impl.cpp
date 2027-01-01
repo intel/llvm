@@ -164,7 +164,7 @@ EventImplPtr queue_impl::memset(void *Ptr, int Value, size_t Count,
     }
   });
 
-  // Before we notifiy the subscribers, we broadcast the 'queue_id', which was a
+  // Before we notify the subscribers, we broadcast the 'queue_id', which was a
   // metadata entry to TLS for use by callback handlers
   xpti::framework::stash_tuple(XPTI_QUEUE_INSTANCE_ID_KEY, MQueueID);
   // Notify XPTI about the memset submission, which will create a memory object
@@ -979,7 +979,7 @@ EventImplPtr queue_impl::submit_command_to_graph(
   ext::oneapi::experimental::detail::node_impl *NodeImpl = nullptr;
 
   // GraphImpl is read and written in this scope so we lock this graph
-  // with full priviledges.
+  // with full privileges.
   ext::oneapi::experimental::detail::graph_impl::WriteLock Lock(
       GraphImpl.MMutex);
 

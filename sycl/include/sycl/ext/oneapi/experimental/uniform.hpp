@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // ===--------------------------------------------------------------------=== //
-// Implemenation of the sycl_ext_oneapi_uniform extension.
+// Implementation of the sycl_ext_oneapi_uniform extension.
 // https://github.com/intel/llvm/blob/sycl/sycl/doc/extensions/proposed/sycl_ext_oneapi_uniform.asciidoc
 // ===--------------------------------------------------------------------=== //
 

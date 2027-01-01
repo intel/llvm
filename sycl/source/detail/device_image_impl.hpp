@@ -152,7 +152,7 @@ private:
   sycl_device_binaries MBinaries;
 };
 
-// Using ordered containers for heterogenous lookup.
+// Using ordered containers for heterogeneous lookup.
 // TODO change to unordered containers after switching to C++20.
 using MangledKernelNameMapT = std::map<std::string, std::string, std::less<>>;
 using KernelNameSetT = std::set<std::string, std::less<>>;

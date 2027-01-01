@@ -210,7 +210,7 @@ void SYCLMemObjT::detachMemoryObject(
     const std::shared_ptr<SYCLMemObjT> &Self) const {
   // Check MRecord without read lock because at this point we expect that no
   // commands that operate on the buffer can be created. MRecord is nullptr on
-  // buffer creation and set to meaningfull
+  // buffer creation and set to meaningful
   // value only if any operation on buffer submitted inside addCG call. addCG is
   // called from queue::submit and buffer destruction could not overlap with it.
   // For L0 context could be created with two ownership strategies - keep and

@@ -214,7 +214,7 @@ public:
   /// { ID2, 8, 4 },  // .a[1].a
   /// { ID3, 12, 4 }, // .a[1].b
   /// { ID4, 16, 4 }, // .b
-  /// And for an interger specialization constant, the list of tuples will look
+  /// And for an integer specialization constant, the list of tuples will look
   /// like:
   /// { ID5, 0, 4 }
   const PropertyRange &getSpecConstants() const { return SpecConstIDMap; }

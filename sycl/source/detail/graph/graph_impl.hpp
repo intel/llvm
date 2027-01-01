@@ -84,7 +84,7 @@ public:
   std::vector<AccessorImplPtr> MAccessors;
 
   /// True if the graph of this partition is a single path graph
-  /// and in-order optmization can be applied on it.
+  /// and in-order optimization can be applied on it.
   bool MIsInOrderGraph = false;
 
   /// True if this partition contains only one node which is a host_task.

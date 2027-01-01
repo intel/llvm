@@ -35,7 +35,7 @@ __SYCL_ALWAYS_INLINE T *align_scratch(sycl::span<std::byte> scratch, Group g,
   // Adjust the scratch pointer based on alignment of the type T.
   // Per extension specification if scratch size is less than the value
   // returned by memory_required then behavior is undefined, so we don't check
-  // that the scratch size statisfies the requirement.
+  // that the scratch size satisfies the requirement.
   T *scratch_begin = nullptr;
   // We must have a barrier here before array placement new because it is
   // possible that scratch memory is already in use, so we need to synchronize

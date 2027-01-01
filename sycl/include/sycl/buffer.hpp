@@ -761,7 +761,7 @@ private:
         dimensions, sizeof(T), detail::rangeToArray(Range).data());
   }
 
-  // Reinterpret contructor
+  // Reinterpret constructor
   buffer(const std::shared_ptr<detail::buffer_impl> &Impl,
          range<dimensions> reinterpretRange, size_t reinterpretOffset,
          bool isSubBuffer,

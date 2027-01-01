@@ -383,7 +383,7 @@ public:
   std::string MSubmissionFunctionName;
 
   // This flag allows to control whether event should be set complete
-  // after successfull enqueue of command. Event is considered as "host" event
+  // after successful enqueue of command. Event is considered as "host" event
   // if there is no backend representation of event (i.e. getHandleRef() return
   // reference to nullptr value). By default the flag is set to true due to most
   // of host operations are synchronous. The only asynchronous operation
@@ -457,7 +457,7 @@ public:
 private:
   ur_result_t enqueueImp() final;
 
-  /// Command which allocates memory release command should dealocate.
+  /// Command which allocates memory release command should deallocate.
   AllocaCommandBase *MAllocaCmd = nullptr;
 };
 

@@ -97,7 +97,7 @@ inline void PopulateUrFuncPtrTable(UrFuncPtrMapT *funcs, void *module) {
 namespace pi {
 // This function is deprecated and it should be removed in the next release
 // cycle (along with the definition for pi_context_extended_deleter).
-__SYCL_EXPORT void contextSetExtendedDeleter(const sycl::context &constext,
+__SYCL_EXPORT void contextSetExtendedDeleter(const sycl::context &context,
                                              pi_context_extended_deleter func,
                                              void *user_data);
 }

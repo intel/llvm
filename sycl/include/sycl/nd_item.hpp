@@ -115,8 +115,8 @@ public:
   }
 
   group<Dimensions> get_group() const noexcept {
-    // TODO: ideally Group object should be stateless and have a contructor with
-    // no arguments.
+    // TODO: ideally Group object should be stateless and have a constructor
+    // with no arguments.
     return detail::Builder::createGroup(get_global_range(), get_local_range(),
                                         get_group_range(), get_group_id());
   }

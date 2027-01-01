@@ -100,7 +100,7 @@ constexpr bool isKernelLambdaCallableWithKernelHandlerImpl() {
                                         kernel_handler>();
 }
 
-// Type trait to find out if kernal lambda has kernel_handler argument
+// Type trait to find out if kernel lambda has kernel_handler argument
 template <typename KernelType, typename LambdaArgType = void>
 struct KernelLambdaHasKernelHandlerArgT {
   constexpr static bool value =

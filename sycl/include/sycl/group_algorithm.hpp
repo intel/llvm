@@ -944,7 +944,7 @@ inclusive_scan_over_group(Group g, T x, BinaryOperation binary_op) {
   return result;
 }
 
-// complex specializaiton
+// complex specialization
 template <typename Group, typename T, class BinaryOperation>
 std::enable_if_t<(is_group_v<std::decay_t<Group>> &&
                   detail::is_complex<T>::value &&

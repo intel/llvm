@@ -79,7 +79,7 @@ namespace detail {
 
 // Type used in internal functions to designate SLM access by
 // providing dummy accessor of this type. Used to make it possible to delegate
-// implemenations of SLM memory accesses to general surface-based memory
+// implementations of SLM memory accesses to general surface-based memory
 // accesses and thus reuse validity checks etc.
 struct LocalAccessorMarker {};
 
@@ -153,7 +153,7 @@ constexpr int get_num_channels_enabled(rgba_channel_mask M) {
 /// the target memory location(s) as it was before the operation was applied.
 /// Each operation is annotated with a pseudocode illustrating its semantics,
 /// \c addr is a memory address (one of the many, as the atomic operation is
-/// vector) the operation is applied at, \c src0 is its first argumnet,
+/// vector) the operation is applied at, \c src0 is its first argument,
 /// \c src1 - second.
 /// Using the floating point atomic operations adds the requirement to running
 /// the code with it on target devices with LSC features (ACM, PVC, etc).

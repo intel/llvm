@@ -28,7 +28,7 @@ namespace detail {
 /// Groups and provides access to all the locks used the SYCL runtime.
 class Sync {
 public:
-  /// Retuns a reference to the global lock. The global lock is the default
+  /// Returns a reference to the global lock. The global lock is the default
   /// SYCL runtime lock guarding use of most SYCL runtime resources.
   static std::mutex &getGlobalLock() { return getInstance().GlobalLock; }
 

@@ -490,7 +490,7 @@ ProgramManager::getOrCreateURProgram(
     const std::vector<const RTDeviceBinaryImage *> &AllImages,
     context_impl &ContextImpl, devices_range Devices,
     const std::string &CompileAndLinkOptions, SerializedObj SpecConsts) {
-  // Get binaries for each device (1:1 correpsondence with input Devices).
+  // Get binaries for each device (1:1 correspondence with input Devices).
   auto Binaries = PersistentDeviceCodeCache::getItemFromDisc(
       Devices, AllImages, SpecConsts, CompileAndLinkOptions);
   if (Binaries.empty())
@@ -515,7 +515,7 @@ ProgramManager::getOrCreateURProgram(
           true};
 }
 
-/// Emits information about built programs if the appropriate contitions are
+/// Emits information about built programs if the appropriate conditions are
 /// met, namely when SYCL_RT_WARNING_LEVEL is greater than or equal to 2.
 static void emitBuiltProgramInfo(const ur_program_handle_t &Prog,
                                  context_impl &Context) {
@@ -806,7 +806,7 @@ ProgramManager::collectDependentDeviceImagesForVirtualFunctions(
       WorkList.pop();
 
       // There could be more than one device image that uses the same set
-      // of virtual functions, or provides virtual funtions from the same
+      // of virtual functions, or provides virtual functions from the same
       // set.
       for (const RTDeviceBinaryImage *BinImage : m_VFSet2BinImage.at(SetName)) {
         // Here we can encounter both uses-virtual-functions-set and
@@ -1797,7 +1797,7 @@ void ProgramManager::addImage(sycl_device_binary RawImg,
     Img = std::make_unique<CompressedRTDeviceBinaryImage>(RawImg);
 #else
     throw sycl::exception(sycl::make_error_code(sycl::errc::runtime),
-                          "Recieved a compressed device image, but "
+                          "Received a compressed device image, but "
                           "SYCL RT was built without ZSTD support."
                           "Aborting. ");
 #endif
@@ -3090,14 +3090,14 @@ ur_kernel_handle_t ProgramManager::getCachedMaterializedKernel(
               KnownMaterializations->second.find(SpecializationConsts);
           Kernel != KnownMaterializations->second.end()) {
         if constexpr (DbgProgMgr > 0)
-          std::cerr << ">>> Kernel in the chache\n";
+          std::cerr << ">>> Kernel in the cache\n";
         return Kernel->second;
       }
     }
   }
 
   if constexpr (DbgProgMgr > 0)
-    std::cerr << ">>> Kernel not in the chache\n";
+    std::cerr << ">>> Kernel not in the cache\n";
 
   return nullptr;
 }

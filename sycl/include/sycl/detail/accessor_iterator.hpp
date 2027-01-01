@@ -19,7 +19,7 @@
 /// \file accessor_iterator.hpp
 /// The file contains implementation of accessor iterator class.
 ///
-/// The reason why we can't use a plain pointer as an interator and have to
+/// The reason why we can't use a plain pointer as an iterator and have to
 /// implement a custom class here is explained in section 4.7.6.8. Ranged
 /// accessors of SYCL 2020 specification. A couple of quotes from there:
 ///
@@ -147,8 +147,8 @@ private:
 
   // Stores a linear id of an accessor's buffer element the iterator points to.
   // This id is relative to a range accessible through an accessor, i.e. it is
-  // limited by a space with top left corner defiend as accessor::get_offset()
-  // and bottom right corner defined as accesor::get_range().
+  // limited by a space with top left corner defined as accessor::get_offset()
+  // and bottom right corner defined as accessor::get_range().
   size_t MLinearId = 0;
 
   // Describes range of linear IDs accessible by the iterator. MEnd corresponds
@@ -176,7 +176,7 @@ private:
   //   auto acc = buf.get_access(range<2>{3, 3}, id<2>{1, 1});
   //
   // Such combination of buffer size, access range and offset is visualized
-  // below. Dot (.) symbols represent buffer elements NOT reacheable by the
+  // below. Dot (.) symbols represent buffer elements NOT reachable by the
   // accessor; X symbols represent buffer elements which ARE reachable by the
   // the accessor.
   //
@@ -191,7 +191,7 @@ private:
   // For the example above, MStaticOffset would be equal to 6, because
   // there is one full row before the first accessible element and a one more on
   // the second line. "Static" in the name highlights that this is a constant
-  // element in an equation which calculates an absoulte offset to an accessor's
+  // element in an equation which calculates an absolute offset to an accessor's
   // buffer, it doesn't depend on the current state of the iterator.
   //
   // NOTE: MStaticOffset is set to 0 in 1D case even if the accessor was
