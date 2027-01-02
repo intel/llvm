@@ -34,6 +34,18 @@
 // RUN: %clang_cc1 %s -triple spirv64-intel -fsycl-is-device -target-cpu igca_20ca -E -dM \
 // RUN:   | FileCheck %s --check-prefix=COMPUTE-EXACT --implicit-check-not=__OFFLOAD_ARCH_IGCA
 
+/// Check spir64:
+// RUN: %clang_cc1 %s -triple spir64-unknown-unknown -fsycl-is-device -target-cpu igca_20ca -E -dM \
+// RUN:   | FileCheck %s --check-prefix=COMPUTE-EXACT --implicit-check-not=__OFFLOAD_ARCH_IGCA
+
+/// The driver passes --offload-arch on to the SYCL device compilation as the
+/// target CPU, so the macros are defined there too:
+// RUN: %clang --target=x86_64-unknown-linux-gnu -fsycl --offload-new-driver \
+// RUN:   -fsycl-device-only -fno-sycl-use-header --no-offloadlib \
+// RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=igca_20c \
+// RUN:   -E -dM %s \
+// RUN:   | FileCheck %s --check-prefix=COMPUTE --implicit-check-not=__OFFLOAD_ARCH_IGCA
+
 /// No IGCA macros should be defined without an IGCA target:
 // RUN: %clang_cc1 %s -fsycl-is-device -E -dM \
 // RUN:   | FileCheck %s --check-prefix=NONE --implicit-check-not=__OFFLOAD_ARCH_IGCA
@@ -51,5 +63,8 @@
 // RUN: not %clang_cc1 %s -fsycl-is-device -triple spir64_x86_64-unknown-unknown \
 // RUN:   -target-cpu igca_20 -E -dM 2>&1 | FileCheck %s --check-prefix=REJECT-CPU
 // RUN: not %clang_cc1 %s -fsycl-is-device -triple native_cpu \
+// RUN:   -target-cpu igca_20 -E -dM 2>&1 | FileCheck %s --check-prefix=REJECT-CPU
+/// spir64_gen is compiled for a specific GPU, not for an IGCA target:
+// RUN: not %clang_cc1 %s -fsycl-is-device -triple spir64_gen-unknown-unknown \
 // RUN:   -target-cpu igca_20 -E -dM 2>&1 | FileCheck %s --check-prefix=REJECT-CPU
 // REJECT-CPU: error: unknown target CPU 'igca_20'

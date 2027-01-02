@@ -313,6 +313,31 @@ public:
 
   void getTargetDefines(const LangOptions &Opts,
                         MacroBuilder &Builder) const override;
+
+  void fillValidCPUList(SmallVectorImpl<StringRef> &Values) const override {
+    if (!tripleAcceptsTargetCPU())
+      return;
+    Values.push_back(OffloadArchToString(OffloadArch::getGeneric()));
+    llvm::IntelGPU::fillValidIGCATargetList(Values);
+  }
+
+protected:
+  bool isValidOffloadArch(OffloadArch Arch) const override {
+    if (!tripleAcceptsTargetCPU())
+      return false;
+    // Valid offload archs for SPIR64:
+    return Arch.isGeneric() || Arch.isIntelGPUVirtualArch();
+  }
+
+private:
+  /// Only spir64-unknown-unknown accepts a -target-cpu. AOT triples, e.g.
+  /// spir64_gen or spir64_x86_64, don't.
+  bool tripleAcceptsTargetCPU() const {
+    const llvm::Triple &T = getTriple();
+    return T.getSubArch() == llvm::Triple::NoSubArch &&
+           T.getVendor() == llvm::Triple::UnknownVendor &&
+           T.getOS() == llvm::Triple::UnknownOS;
+  }
 };
 
 class LLVM_LIBRARY_VISIBILITY BaseSPIRVTargetInfo : public BaseSPIRTargetInfo {

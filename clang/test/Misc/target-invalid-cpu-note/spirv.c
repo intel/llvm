@@ -5,6 +5,7 @@
 // RUN: not %clang_cc1 -triple spirv64-unknown-unknown -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s
 // RUN: not %clang_cc1 -triple spirv32-unknown-unknown -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s
 // RUN: not %clang_cc1 -triple spirv64-intel -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s
+// RUN: not %clang_cc1 -triple spir64-unknown-unknown -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s
 // CHECK: error: unknown target CPU 'not-a-cpu'
 // CHECK-NEXT: note: valid target CPU values are:
 // CHECK-SAME: {{^}} generic
@@ -13,6 +14,8 @@
 // Triples that don't accept -target-cpu shouldn't list any valid values.
 // RUN: not %clang_cc1 -triple spirv64-unknown-vulkan1.3 -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=NONE
 // RUN: not %clang_cc1 -triple spirv64-unknown-chipstar -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=NONE
+// RUN: not %clang_cc1 -triple spir64_gen-unknown-unknown -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=NONE
+// RUN: not %clang_cc1 -triple spir64_x86_64-unknown-unknown -target-cpu not-a-cpu -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=NONE
 // NONE: error: unknown target CPU 'not-a-cpu'
 // NONE-NOT: note: valid target CPU values
 
