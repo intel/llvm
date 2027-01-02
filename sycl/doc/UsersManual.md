@@ -498,8 +498,17 @@ and not recommended to use in production environment.
 
     Specify a register allocation mode for specific hardware for use by supported
     target backends. The format of the argument is "Device0:Mode0[,Device1:Mode1...]".
-    Currently the only supported Device is "pvc". The supported modes are
-    "default","small","large", and "auto".
+    The supported Devices are "pvc", "bmg_g21", "bmg_g31" and "cri". The
+    supported modes are "default","small","large", and "auto".
+
+    A Device may be spelled with '-' or '_' (e.g. "bmg-g21" or "bmg_g21"). With
+    -fsycl-targets=spir64_gen, it must also name the same device as the
+    "-device" value passed with -Xsycl-target-backend. A family or alias name
+    such as "-device bmg" does not count, so use "-device bmg-g21". If "-device"
+    is a device ID, spell the Device with '-': with "-device 0xE20B", write
+    "bmg-g21:large" rather than "bmg_g21:large". If these rules are not
+    followed, the build can succeed without any warning, but the requested mode
+    is ignored and the kernel gets the default register file size.
 
 **`-fpreview-breaking-changes`**
 

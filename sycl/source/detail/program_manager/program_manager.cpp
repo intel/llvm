@@ -395,13 +395,23 @@ static void appendCompileOptionsFromImage(std::string &CompileOpts,
       auto ColonPos = OptValue.find(":");
       auto Device = OptValue.substr(0, ColonPos);
       std::string BackendStrToAdd;
-      bool IsPVC = std::all_of(Devs.begin(), Devs.end(), [&](device_impl &Dev) {
-        return IsIntelGPU &&
-               (Dev.get_info<ext::intel::info::device::device_id>() & 0xFF00) ==
-                   0x0B00;
-      });
-      // Currently 'pvc' is the only supported device.
-      if (Device == "pvc" && IsPVC)
+      // The driver spells the device as in -fsycl-targets=intel_gpu_<device>.
+      auto IsTargetDevice = [&](device_impl &Dev) {
+        using ext::oneapi::experimental::architecture;
+        if (!IsIntelGPU)
+          return false;
+        if (Device == "pvc")
+          return (Dev.get_info<ext::intel::info::device::device_id>() &
+                  0xFF00) == 0x0B00;
+        if (Device == "bmg_g21")
+          return Dev.extOneapiArchitectureIs(architecture::intel_gpu_bmg_g21);
+        if (Device == "bmg_g31")
+          return Dev.extOneapiArchitectureIs(architecture::intel_gpu_bmg_g31);
+        if (Device == "cri")
+          return Dev.extOneapiArchitectureIs(architecture::intel_gpu_cri);
+        return false;
+      };
+      if (std::all_of(Devs.begin(), Devs.end(), IsTargetDevice))
         BackendStrToAdd = " " + OptValue.substr(ColonPos + 1) + " ";
 
       // Extract everything before this option

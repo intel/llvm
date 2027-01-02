@@ -67,6 +67,46 @@
 // RUN:   -ftarget-register-alloc-mode=pvc:small,pvc:large %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=MULTIPLE_ARGS_JIT %s
 
+// Intel GPUs other than PVC. -device_options must use the spelling of -device.
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=spir64_gen -ftarget-register-alloc-mode=cri:auto \
+// RUN:    -Xsycl-target-backend "-device cri" %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=AUTO_AOT %s -DDEVICE=cri
+
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=spir64_gen -ftarget-register-alloc-mode=bmg-g21:large \
+// RUN:    -Xsycl-target-backend "-device bmg-g21" %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LARGE_AOT_DEVICE %s -DDEVICE=bmg-g21
+
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=spir64_gen -ftarget-register-alloc-mode=bmg_g21:large \
+// RUN:    -Xsycl-target-backend "-device pvc,bmg-g21" %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LARGE_AOT_DEVICE %s -DDEVICE=bmg-g21
+
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=spir64_gen -ftarget-register-alloc-mode=bmg-g21:large \
+// RUN:    -Xsycl-target-backend "-device bmg_g21" %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LARGE_AOT_DEVICE %s -DDEVICE=bmg_g21
+
+// Each target uses the spelling of its own -device.
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=spir64_gen,intel_gpu_bmg_g21 \
+// RUN:    -ftarget-register-alloc-mode=bmg_g21:large \
+// RUN:    -Xsycl-target-backend=spir64_gen "-device bmg-g21" %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=MIXED_TARGETS %s
+
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=intel_gpu_bmg_g21 -ftarget-register-alloc-mode=bmg-g21:large %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LARGE_AOT_DEVICE %s -DDEVICE=bmg_g21
+
+// RUN: %clang -### -fsycl --no-offload-new-driver \
+// RUN:   -ftarget-register-alloc-mode=cri:auto,bmg-g21:large %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=OTHER_DEVICES_JIT %s
+
+// RUN: not %clang -### -fsycl --no-offload-new-driver \
+// RUN:    -fsycl-targets=spir64_gen -ftarget-register-alloc-mode=xe3p:auto %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=BAD_FAMILY %s
+
 // RUN: not %clang -### -fsycl --no-offload-new-driver \
 // RUN:    -fsycl-targets=spir64_gen -ftarget-register-alloc-mode=dg2:auto %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=BAD_DEVICE %s
@@ -109,6 +149,12 @@
 // SMALL_AOT: pvc
 // SMALL_AOT: "-ze-intel-128-GRF-per-thread"
 
+// LARGE_AOT_DEVICE: ocloc{{.*}} "-output"
+// LARGE_AOT_DEVICE: "-device_options" "[[DEVICE]]" "-ze-opt-large-register-file"
+
+// MIXED_TARGETS: ocloc{{.*}} "-device_options" "bmg-g21" "-ze-opt-large-register-file" "-device" "bmg-g21"
+// MIXED_TARGETS: ocloc{{.*}} "-device" "bmg_g21" "-device_options" "bmg_g21" "-ze-opt-large-register-file"
+
 // DEFAULT_AOT-NOT: -device_options
 
 // MULTIPLE_ARGS_AOT: ocloc{{.*}} "-output"
@@ -129,6 +175,9 @@
 
 // MULTIPLE_ARGS_JIT: clang-offload-wrapper{{.*}} "-compile-opts=-ftarget-register-alloc-mode=pvc:-ze-intel-128-GRF-per-thread -ftarget-register-alloc-mode=pvc:-ze-opt-large-register-file"
 
+// OTHER_DEVICES_JIT: clang-offload-wrapper{{.*}} "-compile-opts=-ftarget-register-alloc-mode=cri:-ze-intel-enable-auto-large-GRF-mode -ftarget-register-alloc-mode=bmg_g21:-ze-opt-large-register-file"
+
+// BAD_FAMILY: unsupported argument 'xe3p:auto' to option '-ftarget-register-alloc-mode='
 // BAD_DEVICE: unsupported argument 'dg2:auto' to option '-ftarget-register-alloc-mode='
 // BAD_MODE: unsupported argument 'pvc:superlarge' to option '-ftarget-register-alloc-mode='
 // BAD_BOTH: unsupported argument 'dg2:superlarge' to option '-ftarget-register-alloc-mode='

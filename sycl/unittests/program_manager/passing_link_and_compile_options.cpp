@@ -277,3 +277,102 @@ TEST(Link_Compile_Options, repeated_frontend_options_are_all_mapped) {
     ++Count;
   EXPECT_EQ(Count, 4u) << current_build_opts;
 }
+
+class EAMTestKernel5;
+constexpr const char EAMTestKernelName5[] = "LinkCompileTestKernel5";
+
+namespace sycl {
+inline namespace _V1 {
+namespace detail {
+template <>
+struct KernelInfo<EAMTestKernel5> : public unittest::MockKernelInfoBase {
+  static constexpr unsigned getNumParams() { return EAMTestKernelNumArgs1; }
+  static constexpr const char *getName() { return EAMTestKernelName5; }
+};
+} // namespace detail
+} // namespace _V1
+} // namespace sycl
+
+struct RegAllocModeCase {
+  uint32_t IPVersion;
+  uint32_t DeviceID;
+  // The backend option expected in the build options, or empty for none.
+  std::string ExpectedOption;
+};
+
+// Check that -ftarget-register-alloc-mode=<device>:<option> passes <option> to
+// the backend only on a matching Intel GPU. Each device in the image has its
+// own option value, so the test can tell which entry was applied.
+class TargetRegisterAllocModeTest
+    : public ::testing::TestWithParam<RegAllocModeCase> {
+protected:
+  static ur_result_t afterDeviceGetInfo(void *pParams) {
+    auto &Info = *static_cast<ur_device_get_info_params_t *>(pParams);
+    uint32_t Value = 0;
+    switch (*Info.ppropName) {
+    case UR_DEVICE_INFO_IP_VERSION:
+      Value = GetParam().IPVersion;
+      break;
+    case UR_DEVICE_INFO_DEVICE_ID:
+      Value = GetParam().DeviceID;
+      break;
+    case UR_DEVICE_INFO_VENDOR_ID:
+      Value = 0x8086;
+      break;
+    default:
+      return UR_RESULT_SUCCESS;
+    }
+    if (*Info.ppPropValue)
+      *static_cast<uint32_t *>(*Info.ppPropValue) = Value;
+    if (*Info.ppPropSizeRet)
+      **Info.ppPropSizeRet = sizeof(uint32_t);
+    return UR_RESULT_SUCCESS;
+  }
+};
+
+TEST_P(TargetRegisterAllocModeTest, OptionReachesOnlyMatchingDevice) {
+  sycl::unittest::UrMock<sycl::backend::ext_oneapi_level_zero> Mock;
+  mock::getCallbacks().set_after_callback("urDeviceGetInfo",
+                                          &afterDeviceGetInfo);
+  mock::getCallbacks().set_before_callback("urProgramBuildExp",
+                                           &redefinedProgramBuild);
+  current_build_opts.clear();
+  static sycl::unittest::MockDeviceImage DevImage =
+      generateEAMTestKernelImage<EAMTestKernel5>(
+          "-ftarget-register-alloc-mode=pvc:-pvc-grf "
+          "-ftarget-register-alloc-mode=bmg_g21:-bmg-g21-grf "
+          "-ftarget-register-alloc-mode=bmg_g31:-bmg-g31-grf "
+          "-ftarget-register-alloc-mode=cri:-cri-grf",
+          "");
+  static sycl::unittest::MockDeviceImageArray<1> DevImageArray{&DevImage};
+  sycl::platform Plt = sycl::platform();
+  const sycl::device Dev = Plt.get_devices()[0];
+  sycl::context Ctx{Dev};
+  sycl::kernel_bundle KernelBundle =
+      sycl::get_kernel_bundle<sycl::bundle_state::input>(
+          Ctx, {Dev}, {sycl::get_kernel_id<EAMTestKernel5>()});
+  sycl::build(KernelBundle);
+
+  EXPECT_EQ(current_build_opts.find("-ftarget-register-alloc-mode"),
+            std::string::npos)
+      << current_build_opts;
+  for (const char *Option :
+       {"-pvc-grf", "-bmg-g21-grf", "-bmg-g31-grf", "-cri-grf"}) {
+    bool Expected = GetParam().ExpectedOption == Option;
+    EXPECT_EQ(current_build_opts.find(Option) != std::string::npos, Expected)
+        << Option << " in: " << current_build_opts;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    IntelGPUs, TargetRegisterAllocModeTest,
+    ::testing::Values(
+        // PVC is matched by device ID, the others by architecture.
+        RegAllocModeCase{0x030f0007, 0x0BD5, "-pvc-grf"},
+        RegAllocModeCase{0x05004004, 0, "-bmg-g21-grf"},
+        RegAllocModeCase{0x05008000, 0, "-bmg-g31-grf"},
+        RegAllocModeCase{0x08c2c000, 0, "-cri-grf"},
+        // NVL-P is in the same xe3p family as CRI, but is not supported.
+        RegAllocModeCase{0x08c28004, 0, ""},
+        // LNL is not supported.
+        RegAllocModeCase{0x05010004, 0, ""}));
