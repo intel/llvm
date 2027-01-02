@@ -23,12 +23,12 @@ SYCL_EXTERNAL
 vec<std::int8_t, 4>
 // CHECK-LABEL: @_Z19arithmetic_i8x4_vecN4sycl3_V13vecIaLi4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META11:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META14:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17:![0-9]+]], !noalias [[META18:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[B:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META18]]
-// CHECK-NEXT:    [[ADD_I_I_I_I_I:%.*]] = add <4 x i8> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x i8> [[ADD_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META19:![0-9]+]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META12:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META15:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18:![0-9]+]], !noalias [[META19:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[B:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META19]]
+// CHECK-NEXT:    [[ADD_I_I:%.*]] = add <4 x i8> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <4 x i8> [[ADD_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META20:![0-9]+]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i8x4_vec(vec<std::int8_t, 4> a, vec<std::int8_t, 4> b) {
@@ -39,11 +39,11 @@ SYCL_EXTERNAL
 marray<std::int8_t, 4>
 // CHECK-LABEL: @_Z20arithmetic_i8x4_marrN4sycl3_V16marrayIaLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META22:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[A:%.*]], align 1, !tbaa [[TBAA17]], !noalias [[META22]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[B:%.*]], align 1, !tbaa [[TBAA17]], !noalias [[META22]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META23:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[A:%.*]], align 1, !tbaa [[TBAA18]], !noalias [[META23]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[B:%.*]], align 1, !tbaa [[TBAA18]], !noalias [[META23]]
 // CHECK-NEXT:    [[ADD_I:%.*]] = add <4 x i8> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x i8> [[ADD_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 1, !alias.scope [[META22]]
+// CHECK-NEXT:    store <4 x i8> [[ADD_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 1, !alias.scope [[META23]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i8x4_marr(marray<std::int8_t, 4> a, marray<std::int8_t, 4> b) {
@@ -55,7 +55,7 @@ SYCL_EXTERNAL
 marray<std::int8_t, 5>
 // CHECK-LABEL: @_Z20arithmetic_i8x5_marrN4sycl3_V16marrayIaLm5EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META25:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META26:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -63,14 +63,14 @@ marray<std::int8_t, 5>
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1PLERKNS0_6MARRAYIALM5EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA17]], !noalias [[META25]]
-// CHECK-NEXT:    [[ARRAYIDX_I9_I:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr [[ARRAYIDX_I9_I]], align 1, !tbaa [[TBAA17]], !noalias [[META25]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA18]], !noalias [[META26]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr [[ARRAYIDX_I]], align 1, !tbaa [[TBAA18]], !noalias [[META26]]
 // CHECK-NEXT:    [[ADD_I:%.*]] = add i8 [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    [[ARRAYIDX_I10_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i8 [[ADD_I]], ptr addrspace(4) [[ARRAYIDX_I10_I]], align 1, !tbaa [[TBAA17]], !alias.scope [[META25]]
+// CHECK-NEXT:    [[ARRAYIDX10_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i8 [[ADD_I]], ptr addrspace(4) [[ARRAYIDX10_I]], align 1, !tbaa [[TBAA18]], !alias.scope [[META26]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP28:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP29:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1plERKNS0_6marrayIaLm5EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -86,12 +86,12 @@ SYCL_EXTERNAL
 vec<std::int16_t, 8>
 // CHECK-LABEL: @_Z20arithmetic_i16x8_vecN4sycl3_V13vecIsLi8EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META30:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META33:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[A:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META36:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr [[B:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META36]]
-// CHECK-NEXT:    [[SUB_I_I_I_I_I:%.*]] = sub <8 x i16> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <8 x i16> [[SUB_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META36]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META31:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META34:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[A:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META37:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr [[B:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META37]]
+// CHECK-NEXT:    [[SUB_I_I:%.*]] = sub <8 x i16> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <8 x i16> [[SUB_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META37]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i16x8_vec(vec<std::int16_t, 8> a, vec<std::int16_t, 8> b) {
@@ -102,11 +102,11 @@ SYCL_EXTERNAL
 marray<std::int16_t, 8>
 // CHECK-LABEL: @_Z21arithmetic_i16x8_marrN4sycl3_V16marrayIsLm8EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META37:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[A:%.*]], align 2, !tbaa [[TBAA17]], !noalias [[META37]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr [[B:%.*]], align 2, !tbaa [[TBAA17]], !noalias [[META37]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META38:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[A:%.*]], align 2, !tbaa [[TBAA18]], !noalias [[META38]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i16>, ptr [[B:%.*]], align 2, !tbaa [[TBAA18]], !noalias [[META38]]
 // CHECK-NEXT:    [[SUB_I:%.*]] = sub <8 x i16> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <8 x i16> [[SUB_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 2, !alias.scope [[META37]]
+// CHECK-NEXT:    store <8 x i16> [[SUB_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 2, !alias.scope [[META38]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i16x8_marr(marray<std::int16_t, 8> a,
@@ -119,7 +119,7 @@ SYCL_EXTERNAL
 marray<std::int16_t, 7>
 // CHECK-LABEL: @_Z21arithmetic_i16x7_marrN4sycl3_V16marrayIsLm7EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META40:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META41:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -127,14 +127,14 @@ marray<std::int16_t, 7>
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1MIERKNS0_6MARRAYISLM7EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i16, ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA43:![0-9]+]], !noalias [[META40]]
-// CHECK-NEXT:    [[ARRAYIDX_I9_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load i16, ptr [[ARRAYIDX_I9_I]], align 2, !tbaa [[TBAA43]], !noalias [[META40]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i16, ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA44:![0-9]+]], !noalias [[META41]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load i16, ptr [[ARRAYIDX_I]], align 2, !tbaa [[TBAA44]], !noalias [[META41]]
 // CHECK-NEXT:    [[SUB_I:%.*]] = sub i16 [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    [[ARRAYIDX_I10_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i16 [[SUB_I]], ptr addrspace(4) [[ARRAYIDX_I10_I]], align 2, !tbaa [[TBAA43]], !alias.scope [[META40]]
+// CHECK-NEXT:    [[ARRAYIDX10_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i16 [[SUB_I]], ptr addrspace(4) [[ARRAYIDX10_I]], align 2, !tbaa [[TBAA44]], !alias.scope [[META41]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP45:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP46:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1miERKNS0_6marrayIsLm7EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -151,12 +151,12 @@ SYCL_EXTERNAL
 vec<std::int32_t, 4>
 // CHECK-LABEL: @_Z20arithmetic_i32x4_vecN4sycl3_V13vecIiLi4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META46:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META49:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META52:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META52]]
-// CHECK-NEXT:    [[MUL_I_I_I_I_I:%.*]] = mul <4 x i32> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x i32> [[MUL_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META52]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META47:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META50:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META53:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META53]]
+// CHECK-NEXT:    [[MUL_I_I:%.*]] = mul <4 x i32> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <4 x i32> [[MUL_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META53]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i32x4_vec(vec<std::int32_t, 4> a, vec<std::int32_t, 4> b) {
@@ -167,11 +167,11 @@ SYCL_EXTERNAL
 marray<std::int32_t, 4>
 // CHECK-LABEL: @_Z21arithmetic_i32x4_marrN4sycl3_V16marrayIiLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META53:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META53]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META53]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META54:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META54]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META54]]
 // CHECK-NEXT:    [[MUL_I:%.*]] = mul <4 x i32> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x i32> [[MUL_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META53]]
+// CHECK-NEXT:    store <4 x i32> [[MUL_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META54]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i32x4_marr(marray<std::int32_t, 4> a,
@@ -184,7 +184,7 @@ SYCL_EXTERNAL
 marray<std::int32_t, 6>
 // CHECK-LABEL: @_Z21arithmetic_i32x6_marrN4sycl3_V16marrayIiLm6EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META56:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META57:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -192,14 +192,14 @@ marray<std::int32_t, 6>
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1MLERKNS0_6MARRAYIILM6EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA59:![0-9]+]], !noalias [[META56]]
-// CHECK-NEXT:    [[ARRAYIDX_I7_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX_I7_I]], align 4, !tbaa [[TBAA59]], !noalias [[META56]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA60:![0-9]+]], !noalias [[META57]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX_I]], align 4, !tbaa [[TBAA60]], !noalias [[META57]]
 // CHECK-NEXT:    [[MUL_I:%.*]] = mul nsw i32 [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i32 [[MUL_I]], ptr addrspace(4) [[ARRAYIDX_I8_I]], align 4, !tbaa [[TBAA59]], !alias.scope [[META56]]
+// CHECK-NEXT:    [[ARRAYIDX8_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i32 [[MUL_I]], ptr addrspace(4) [[ARRAYIDX8_I]], align 4, !tbaa [[TBAA60]], !alias.scope [[META57]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP60:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP61:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1mlERKNS0_6marrayIiLm6EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -216,12 +216,12 @@ SYCL_EXTERNAL
 vec<std::int64_t, 16>
 // CHECK-LABEL: @_Z21arithmetic_i64x16_vecN4sycl3_V13vecIlLi16EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META61:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META64:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i64>, ptr [[A:%.*]], align 64, !tbaa [[TBAA17]], !noalias [[META67:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <16 x i64>, ptr [[B:%.*]], align 64, !tbaa [[TBAA17]], !noalias [[META67]]
-// CHECK-NEXT:    [[OR_I_I_I_I_I:%.*]] = or <16 x i64> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <16 x i64> [[OR_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 64, !alias.scope [[META67]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META62:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META65:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i64>, ptr [[A:%.*]], align 64, !tbaa [[TBAA18]], !noalias [[META68:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <16 x i64>, ptr [[B:%.*]], align 64, !tbaa [[TBAA18]], !noalias [[META68]]
+// CHECK-NEXT:    [[OR_I_I:%.*]] = or <16 x i64> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <16 x i64> [[OR_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 64, !alias.scope [[META68]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i64x16_vec(vec<std::int64_t, 16> a, vec<std::int64_t, 16> b) {
@@ -232,11 +232,11 @@ SYCL_EXTERNAL
 marray<std::int64_t, 16>
 // CHECK-LABEL: @_Z22arithmetic_i64x16_marrN4sycl3_V16marrayIlLm16EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META68:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i64>, ptr [[A:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META68]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <16 x i64>, ptr [[B:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META68]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META69:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i64>, ptr [[A:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META69]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <16 x i64>, ptr [[B:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META69]]
 // CHECK-NEXT:    [[OR_I:%.*]] = or <16 x i64> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <16 x i64> [[OR_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META68]]
+// CHECK-NEXT:    store <16 x i64> [[OR_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META69]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_i64x16_marr(marray<std::int64_t, 16> a,
@@ -249,7 +249,7 @@ SYCL_EXTERNAL
 marray<std::int64_t, 32>
 // CHECK-LABEL: @_Z22arithmetic_i64x32_marrN4sycl3_V16marrayIlLm32EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META71:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META72:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -257,14 +257,14 @@ marray<std::int64_t, 32>
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1ORILNS0_6MARRAYILLM32EEEEES3_RKS3_S5__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [8 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr [[ARRAYIDX_I_I]], align 8, !tbaa [[TBAA74:![0-9]+]], !noalias [[META71]]
-// CHECK-NEXT:    [[ARRAYIDX_I7_I:%.*]] = getelementptr inbounds [8 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[ARRAYIDX_I7_I]], align 8, !tbaa [[TBAA74]], !noalias [[META71]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr [[ARRAYIDX_I_I]], align 8, !tbaa [[TBAA75:![0-9]+]], !noalias [[META72]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [8 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load i64, ptr [[ARRAYIDX_I]], align 8, !tbaa [[TBAA75]], !noalias [[META72]]
 // CHECK-NEXT:    [[OR_I:%.*]] = or i64 [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds nuw [8 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i64 [[OR_I]], ptr addrspace(4) [[ARRAYIDX_I8_I]], align 8, !tbaa [[TBAA74]], !alias.scope [[META71]]
+// CHECK-NEXT:    [[ARRAYIDX8_I:%.*]] = getelementptr inbounds nuw [8 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i64 [[OR_I]], ptr addrspace(4) [[ARRAYIDX8_I]], align 8, !tbaa [[TBAA75]], !alias.scope [[META72]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP76:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP77:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1orIlNS0_6marrayIlLm32EEEEES3_RKS3_S5_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -279,12 +279,12 @@ marray<std::int64_t, 32>
 
 // CHECK-LABEL: @_Z20arithmetic_f32x4_vecN4sycl3_V13vecIfLi4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META77:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META80:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META83:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[B:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META83]]
-// CHECK-NEXT:    [[ADD_I_I_I_I_I:%.*]] = fadd <4 x float> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x float> [[ADD_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META83]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META78:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META81:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META84:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[B:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META84]]
+// CHECK-NEXT:    [[ADD_I_I:%.*]] = fadd <4 x float> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <4 x float> [[ADD_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META84]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL vec<float, 4> arithmetic_f32x4_vec(vec<float, 4> a,
@@ -294,11 +294,11 @@ SYCL_EXTERNAL vec<float, 4> arithmetic_f32x4_vec(vec<float, 4> a,
 
 // CHECK-LABEL: @_Z21arithmetic_f32x4_marrN4sycl3_V16marrayIfLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META84:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META84]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[B:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META84]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META85:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META85]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[B:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META85]]
 // CHECK-NEXT:    [[ADD_I:%.*]] = fadd <4 x float> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x float> [[ADD_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META84]]
+// CHECK-NEXT:    store <4 x float> [[ADD_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META85]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL marray<float, 4> arithmetic_f32x4_marr(marray<float, 4> a,
@@ -309,7 +309,7 @@ SYCL_EXTERNAL marray<float, 4> arithmetic_f32x4_marr(marray<float, 4> a,
 // Non-standard size - should use loop
 // CHECK-LABEL: @_Z21arithmetic_f32x5_marrN4sycl3_V16marrayIfLm5EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META87:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META88:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -317,14 +317,14 @@ SYCL_EXTERNAL marray<float, 4> arithmetic_f32x4_marr(marray<float, 4> a,
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1PLERKNS0_6MARRAYIFLM5EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA90:![0-9]+]], !noalias [[META87]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA91:![0-9]+]], !noalias [[META88]]
 // CHECK-NEXT:    [[ARRAYIDX_I7_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[ARRAYIDX_I7_I]], align 4, !tbaa [[TBAA90]], !noalias [[META87]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load float, ptr [[ARRAYIDX_I7_I]], align 4, !tbaa [[TBAA91]], !noalias [[META88]]
 // CHECK-NEXT:    [[ADD_I:%.*]] = fadd float [[TMP0]], [[TMP1]]
 // CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store float [[ADD_I]], ptr addrspace(4) [[ARRAYIDX_I8_I]], align 4, !tbaa [[TBAA90]], !alias.scope [[META87]]
+// CHECK-NEXT:    store float [[ADD_I]], ptr addrspace(4) [[ARRAYIDX_I8_I]], align 4, !tbaa [[TBAA91]], !alias.scope [[META88]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP92:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP93:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1plERKNS0_6marrayIfLm5EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -339,12 +339,12 @@ SYCL_EXTERNAL marray<float, 5> arithmetic_f32x5_marr(marray<float, 5> a,
 
 // CHECK-LABEL: @_Z20arithmetic_f64x4_vecN4sycl3_V13vecIdLi4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META95:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META98:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[A:%.*]], align 32, !tbaa [[TBAA17]], !noalias [[META101:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[B:%.*]], align 32, !tbaa [[TBAA17]], !noalias [[META101]]
-// CHECK-NEXT:    [[SUB_I_I_I_I_I:%.*]] = fsub <4 x double> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x double> [[SUB_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 32, !alias.scope [[META101]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META96:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META99:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[A:%.*]], align 32, !tbaa [[TBAA18]], !noalias [[META102:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[B:%.*]], align 32, !tbaa [[TBAA18]], !noalias [[META102]]
+// CHECK-NEXT:    [[SUB_I_I:%.*]] = fsub <4 x double> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <4 x double> [[SUB_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 32, !alias.scope [[META102]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL vec<double, 4> arithmetic_f64x4_vec(vec<double, 4> a,
@@ -354,11 +354,11 @@ SYCL_EXTERNAL vec<double, 4> arithmetic_f64x4_vec(vec<double, 4> a,
 
 // CHECK-LABEL: @_Z21arithmetic_f64x4_marrN4sycl3_V16marrayIdLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META102:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[A:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META102]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[B:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META102]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META103:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[A:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META103]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[B:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META103]]
 // CHECK-NEXT:    [[SUB_I:%.*]] = fsub <4 x double> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x double> [[SUB_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META102]]
+// CHECK-NEXT:    store <4 x double> [[SUB_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META103]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL marray<double, 4> arithmetic_f64x4_marr(marray<double, 4> a,
@@ -369,7 +369,7 @@ SYCL_EXTERNAL marray<double, 4> arithmetic_f64x4_marr(marray<double, 4> a,
 // Non-standard size - should use loop
 // CHECK-LABEL: @_Z21arithmetic_f64x5_marrN4sycl3_V16marrayIdLm5EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META105:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META106:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -377,14 +377,14 @@ SYCL_EXTERNAL marray<double, 4> arithmetic_f64x4_marr(marray<double, 4> a,
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1MIERKNS0_6MARRAYIDLM5EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [8 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load double, ptr [[ARRAYIDX_I_I]], align 8, !tbaa [[TBAA108:![0-9]+]], !noalias [[META105]]
-// CHECK-NEXT:    [[ARRAYIDX_I7_I:%.*]] = getelementptr inbounds [8 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARRAYIDX_I7_I]], align 8, !tbaa [[TBAA108]], !noalias [[META105]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load double, ptr [[ARRAYIDX_I_I]], align 8, !tbaa [[TBAA109:![0-9]+]], !noalias [[META106]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [8 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARRAYIDX_I]], align 8, !tbaa [[TBAA109]], !noalias [[META106]]
 // CHECK-NEXT:    [[SUB_I:%.*]] = fsub double [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds nuw [8 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store double [[SUB_I]], ptr addrspace(4) [[ARRAYIDX_I8_I]], align 8, !tbaa [[TBAA108]], !alias.scope [[META105]]
+// CHECK-NEXT:    [[ARRAYIDX8_I:%.*]] = getelementptr inbounds nuw [8 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store double [[SUB_I]], ptr addrspace(4) [[ARRAYIDX8_I]], align 8, !tbaa [[TBAA109]], !alias.scope [[META106]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP110:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP111:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1miERKNS0_6marrayIdLm5EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -399,12 +399,12 @@ SYCL_EXTERNAL marray<double, 5> arithmetic_f64x5_marr(marray<double, 5> a,
 
 // CHECK-LABEL: @_Z20arithmetic_f16x8_vecN4sycl3_V13vecINS0_6detail9half_impl4halfELi8EEES5_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META111:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META114:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x half>, ptr [[A:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META117:![0-9]+]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x half>, ptr [[B:%.*]], align 16, !tbaa [[TBAA17]], !noalias [[META117]]
-// CHECK-NEXT:    [[MUL_I_I_I_I_I:%.*]] = fmul <8 x half> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <8 x half> [[MUL_I_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META117]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META112:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META115:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x half>, ptr [[A:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META118:![0-9]+]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x half>, ptr [[B:%.*]], align 16, !tbaa [[TBAA18]], !noalias [[META118]]
+// CHECK-NEXT:    [[MUL_I_I:%.*]] = fmul <8 x half> [[TMP0]], [[TMP1]]
+// CHECK-NEXT:    store <8 x half> [[MUL_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 16, !alias.scope [[META118]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL vec<half, 8> arithmetic_f16x8_vec(vec<half, 8> a,
@@ -414,22 +414,22 @@ SYCL_EXTERNAL vec<half, 8> arithmetic_f16x8_vec(vec<half, 8> a,
 
 // CHECK-LABEL: @_Z21arithmetic_f16x8_marrN4sycl3_V16marrayINS0_6detail9half_impl4halfELm8EEES5_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META120:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x half>, ptr [[A:%.*]], align 2, !tbaa [[TBAA17]], !noalias [[META120]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x half>, ptr [[B:%.*]], align 2, !tbaa [[TBAA17]], !noalias [[META120]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META121:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x half>, ptr [[A:%.*]], align 2, !tbaa [[TBAA18]], !noalias [[META121]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x half>, ptr [[B:%.*]], align 2, !tbaa [[TBAA18]], !noalias [[META121]]
 // CHECK-NEXT:    [[MUL_I:%.*]] = fmul <8 x half> [[TMP0]], [[TMP1]]
 // CHECK-NEXT:    [[TMP2:%.*]] = bitcast <8 x half> [[MUL_I]] to <8 x i16>
-// CHECK-NEXT:    br label [[FOR_COND_I_I:%.*]]
-// CHECK:       for.cond.i.i:
-// CHECK-NEXT:    [[I_0_I_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I_I:%.*]], [[FOR_BODY_I_I:%.*]] ]
-// CHECK-NEXT:    [[CMP_I_I:%.*]] = icmp samesign ult i64 [[I_0_I_I]], 8
-// CHECK-NEXT:    br i1 [[CMP_I_I]], label [[FOR_BODY_I_I]], label [[_ZN4SYCL3_V1MLERKNS0_6MARRAYINS0_6DETAIL9HALF_IMPL4HALFELM8EEES7__EXIT:%.*]]
-// CHECK:       for.body.i.i:
-// CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I_I]]
-// CHECK-NEXT:    [[TMP3:%.*]] = extractelement <8 x i16> [[TMP2]], i64 [[I_0_I_I]]
-// CHECK-NEXT:    store i16 [[TMP3]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA123:![0-9]+]], !alias.scope [[META120]]
-// CHECK-NEXT:    [[INC_I_I]] = add nuw nsw i64 [[I_0_I_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I_I]], !llvm.loop [[LOOP125:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
+// CHECK:       for.cond.i:
+// CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
+// CHECK-NEXT:    [[CMP_I:%.*]] = icmp samesign ult i64 [[I_0_I]], 8
+// CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1MLERKNS0_6MARRAYINS0_6DETAIL9HALF_IMPL4HALFELM8EEES7__EXIT:%.*]]
+// CHECK:       for.body.i:
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP3:%.*]] = extractelement <8 x i16> [[TMP2]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i16 [[TMP3]], ptr addrspace(4) [[ARRAYIDX_I]], align 2, !tbaa [[TBAA124:![0-9]+]], !alias.scope [[META121]]
+// CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP126:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1mlERKNS0_6marrayINS0_6detail9half_impl4halfELm8EEES7_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -441,7 +441,7 @@ SYCL_EXTERNAL marray<half, 8> arithmetic_f16x8_marr(marray<half, 8> a,
 // Non-standard size - should use loop
 // CHECK-LABEL: @_Z21arithmetic_f16x7_marrN4sycl3_V16marrayINS0_6detail9half_impl4halfELm7EEES5_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META126:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META127:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
@@ -449,14 +449,14 @@ SYCL_EXTERNAL marray<half, 8> arithmetic_f16x8_marr(marray<half, 8> a,
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1MLERKNS0_6MARRAYINS0_6DETAIL9HALF_IMPL4HALFELM7EEES7__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load half, ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA123]], !noalias [[META126]]
-// CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load half, ptr [[ARRAYIDX_I8_I]], align 2, !tbaa [[TBAA123]], !noalias [[META126]]
-// CHECK-NEXT:    [[MUL_I_I_I:%.*]] = fmul half [[TMP1]], [[TMP0]]
-// CHECK-NEXT:    [[ARRAYIDX_I11_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store half [[MUL_I_I_I]], ptr addrspace(4) [[ARRAYIDX_I11_I]], align 2, !tbaa [[TBAA123]], !alias.scope [[META126]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load half, ptr [[ARRAYIDX_I_I]], align 2, !tbaa [[TBAA124]], !noalias [[META127]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load half, ptr [[ARRAYIDX_I]], align 2, !tbaa [[TBAA124]], !noalias [[META127]]
+// CHECK-NEXT:    [[MUL_I_I:%.*]] = fmul half [[TMP1]], [[TMP0]]
+// CHECK-NEXT:    [[ARRAYIDX11_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store half [[MUL_I_I]], ptr addrspace(4) [[ARRAYIDX11_I]], align 2, !tbaa [[TBAA124]], !alias.scope [[META127]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP129:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP130:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1mlERKNS0_6marrayINS0_6detail9half_impl4halfELm7EEES7_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -477,14 +477,14 @@ vec<ext::oneapi::bfloat16, 8>
 // CHECK-NEXT:    [[RES_I_I_I:%.*]] = alloca %"class.sycl::_V1::vec.298", align 16
 // CHECK-NEXT:    [[REF_TMP4_I_I:%.*]] = alloca %"class.sycl::_V1::vec.298", align 16
 // CHECK-NEXT:    [[REF_TMP5_I_I:%.*]] = alloca %"class.sycl::_V1::vec.298", align 16
-// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP4_I_I]]), !noalias [[META130:![0-9]+]]
-// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP5_I_I]]), !noalias [[META130]]
+// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP4_I_I]]), !noalias [[META131:![0-9]+]]
+// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP5_I_I]]), !noalias [[META131]]
 // CHECK-NEXT:    [[REF_TMP4_ASCAST_I_I:%.*]] = addrspacecast ptr [[REF_TMP4_I_I]] to ptr addrspace(4)
 // CHECK-NEXT:    [[REF_TMP5_ASCAST_I_I:%.*]] = addrspacecast ptr [[REF_TMP5_I_I]] to ptr addrspace(4)
-// CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[REF_TMP4_I_I]], ptr align 16 [[A:%.*]], i64 16, i1 false), !noalias [[META133:![0-9]+]]
-// CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[REF_TMP5_I_I]], ptr align 16 [[B:%.*]], i64 16, i1 false), !noalias [[META133]]
-// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[RES_I_I_I]]), !noalias [[META133]]
-// CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 16 [[RES_I_I_I]], i8 0, i64 16, i1 false), !noalias [[META136:![0-9]+]]
+// CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[REF_TMP4_I_I]], ptr align 16 [[A:%.*]], i64 16, i1 false), !noalias [[META134:![0-9]+]]
+// CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 [[REF_TMP5_I_I]], ptr align 16 [[B:%.*]], i64 16, i1 false), !noalias [[META134]]
+// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[RES_I_I_I]]), !noalias [[META134]]
+// CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 16 [[RES_I_I_I]], i8 0, i64 16, i1 false), !noalias [[META137:![0-9]+]]
 // CHECK-NEXT:    [[REF_TMP_ASCAST_I_I_I_I_I:%.*]] = addrspacecast ptr [[REF_TMP_I_I_I_I_I]] to ptr addrspace(4)
 // CHECK-NEXT:    br label [[FOR_COND_I_I_I:%.*]]
 // CHECK:       for.cond.i.i.i:
@@ -493,23 +493,23 @@ vec<ext::oneapi::bfloat16, 8>
 // CHECK-NEXT:    br i1 [[CMP_I_I_I]], label [[FOR_BODY_I_I_I]], label [[_ZN4SYCL3_V16DETAILMLERKNS0_3VECINS0_3EXT6ONEAPI8BFLOAT16ELI8EEES8__EXIT:%.*]]
 // CHECK:       for.body.i.i.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[REF_TMP4_ASCAST_I_I]], i64 [[I_0_I_I_I]]
-// CHECK-NEXT:    [[ARRAYIDX_I12_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[REF_TMP5_ASCAST_I_I]], i64 [[I_0_I_I_I]]
-// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP_I_I_I_I_I]]), !noalias [[META139:![0-9]+]]
-// CHECK-NEXT:    [[CALL_I_I_I_I_I_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I_I_I_I]]) #[[ATTR9:[0-9]+]], !noalias [[META142:![0-9]+]]
-// CHECK-NEXT:    [[CALL_I_I2_I_I_I_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I12_I_I_I]]) #[[ATTR9]], !noalias [[META142]]
-// CHECK-NEXT:    [[MUL_I_I_I_I_I:%.*]] = fmul float [[CALL_I_I_I_I_I_I_I]], [[CALL_I_I2_I_I_I_I_I]]
-// CHECK-NEXT:    store float [[MUL_I_I_I_I_I]], ptr [[REF_TMP_I_I_I_I_I]], align 4, !tbaa [[TBAA90]], !noalias [[META142]]
-// CHECK-NEXT:    [[CALL_I_I3_I_I_I_I_I:%.*]] = call spir_func noundef zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) noundef align 4 dereferenceable(4) [[REF_TMP_ASCAST_I_I_I_I_I]]) #[[ATTR9]], !noalias [[META142]]
-// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP_I_I_I_I_I]]), !noalias [[META139]]
-// CHECK-NEXT:    [[ARRAYIDX_I13_I_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[RES_I_I_I]], i64 [[I_0_I_I_I]]
-// CHECK-NEXT:    store i16 [[CALL_I_I3_I_I_I_I_I]], ptr [[ARRAYIDX_I13_I_I_I]], align 2, !tbaa [[TBAA43]], !noalias [[META136]]
+// CHECK-NEXT:    [[ARRAYIDX_I_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[REF_TMP5_ASCAST_I_I]], i64 [[I_0_I_I_I]]
+// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP_I_I_I_I_I]]), !noalias [[META140:![0-9]+]]
+// CHECK-NEXT:    [[CALL2_I_I_I_I_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I_I_I_I]]) #[[ATTR9:[0-9]+]], !noalias [[META143:![0-9]+]]
+// CHECK-NEXT:    [[CALL2_I_I_I_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I_I_I]]) #[[ATTR9]], !noalias [[META143]]
+// CHECK-NEXT:    [[MUL_I_I_I_I_I:%.*]] = fmul float [[CALL2_I_I_I_I_I_I]], [[CALL2_I_I_I_I_I]]
+// CHECK-NEXT:    store float [[MUL_I_I_I_I_I]], ptr [[REF_TMP_I_I_I_I_I]], align 4, !tbaa [[TBAA91]], !noalias [[META143]]
+// CHECK-NEXT:    [[CALL23_I_I_I_I_I:%.*]] = call spir_func noundef zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) noundef align 4 dereferenceable(4) [[REF_TMP_ASCAST_I_I_I_I_I]]) #[[ATTR9]], !noalias [[META143]]
+// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP_I_I_I_I_I]]), !noalias [[META140]]
+// CHECK-NEXT:    [[ARRAYIDX13_I_I_I:%.*]] = getelementptr inbounds [2 x i8], ptr [[RES_I_I_I]], i64 [[I_0_I_I_I]]
+// CHECK-NEXT:    store i16 [[CALL23_I_I_I_I_I]], ptr [[ARRAYIDX13_I_I_I]], align 2, !tbaa [[TBAA44]], !noalias [[META137]]
 // CHECK-NEXT:    [[INC_I_I_I]] = add nuw nsw i64 [[I_0_I_I_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP145:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I_I_I]], !llvm.loop [[LOOP146:![0-9]+]]
 // CHECK:       _ZN4sycl3_V16detailmlERKNS0_3vecINS0_3ext6oneapi8bfloat16ELi8EEES8_.exit:
 // CHECK-NEXT:    call void @llvm.memcpy.p4.p0.i64(ptr addrspace(4) align 16 [[AGG_RESULT:%.*]], ptr align 16 [[RES_I_I_I]], i64 16, i1 false)
-// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[RES_I_I_I]]), !noalias [[META133]]
-// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP4_I_I]]), !noalias [[META130]]
-// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP5_I_I]]), !noalias [[META130]]
+// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[RES_I_I_I]]), !noalias [[META134]]
+// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP4_I_I]]), !noalias [[META131]]
+// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP5_I_I]]), !noalias [[META131]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_bf16x8_vec(vec<ext::oneapi::bfloat16, 8> a,
@@ -524,7 +524,7 @@ marray<ext::oneapi::bfloat16, 8>
 // CHECK-NEXT:    [[REF_TMP_I_I:%.*]] = alloca float, align 4
 // CHECK-NEXT:    [[A_ASCAST:%.*]] = addrspacecast ptr [[A:%.*]] to ptr addrspace(4)
 // CHECK-NEXT:    [[B_ASCAST:%.*]] = addrspacecast ptr [[B:%.*]] to ptr addrspace(4)
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META146:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META147:![0-9]+]])
 // CHECK-NEXT:    [[REF_TMP_ASCAST_I_I:%.*]] = addrspacecast ptr [[REF_TMP_I_I]] to ptr addrspace(4)
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
@@ -533,18 +533,18 @@ marray<ext::oneapi::bfloat16, 8>
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1MLERKNS0_6MARRAYINS0_3EXT6ONEAPI8BFLOAT16ELM8EEES7__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[A_ASCAST]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[ARRAYIDX_I7_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[B_ASCAST]], i64 [[I_0_I]]
-// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP_I_I]]), !noalias [[META146]]
-// CHECK-NEXT:    [[CALL_I_I_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I_I]]) #[[ATTR9]], !noalias [[META149:![0-9]+]]
-// CHECK-NEXT:    [[CALL_I_I2_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I7_I]]) #[[ATTR9]], !noalias [[META149]]
-// CHECK-NEXT:    [[MUL_I_I:%.*]] = fmul float [[CALL_I_I_I_I]], [[CALL_I_I2_I_I]]
-// CHECK-NEXT:    store float [[MUL_I_I]], ptr [[REF_TMP_I_I]], align 4, !tbaa [[TBAA90]], !noalias [[META149]]
-// CHECK-NEXT:    [[CALL_I_I3_I_I:%.*]] = call spir_func noundef zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) noundef align 4 dereferenceable(4) [[REF_TMP_ASCAST_I_I]]) #[[ATTR9]], !noalias [[META149]]
-// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP_I_I]]), !noalias [[META146]]
-// CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i16 [[CALL_I_I3_I_I]], ptr addrspace(4) [[ARRAYIDX_I8_I]], align 2, !tbaa [[TBAA43]], !alias.scope [[META146]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[B_ASCAST]], i64 [[I_0_I]]
+// CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[REF_TMP_I_I]]), !noalias [[META147]]
+// CHECK-NEXT:    [[CALL2_I_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I_I]]) #[[ATTR9]], !noalias [[META150:![0-9]+]]
+// CHECK-NEXT:    [[CALL2_I_I:%.*]] = call spir_func noundef float @__devicelib_ConvertBF16ToFINTEL(ptr addrspace(4) noundef align 2 dereferenceable(2) dereferenceable_or_null(2) [[ARRAYIDX_I]]) #[[ATTR9]], !noalias [[META150]]
+// CHECK-NEXT:    [[MUL_I_I:%.*]] = fmul float [[CALL2_I_I_I]], [[CALL2_I_I]]
+// CHECK-NEXT:    store float [[MUL_I_I]], ptr [[REF_TMP_I_I]], align 4, !tbaa [[TBAA91]], !noalias [[META150]]
+// CHECK-NEXT:    [[CALL23_I_I:%.*]] = call spir_func noundef zeroext i16 @__devicelib_ConvertFToBF16INTEL(ptr addrspace(4) noundef align 4 dereferenceable(4) [[REF_TMP_ASCAST_I_I]]) #[[ATTR9]], !noalias [[META150]]
+// CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[REF_TMP_I_I]]), !noalias [[META147]]
+// CHECK-NEXT:    [[ARRAYIDX8_I:%.*]] = getelementptr inbounds nuw [2 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i16 [[CALL23_I_I]], ptr addrspace(4) [[ARRAYIDX8_I]], align 2, !tbaa [[TBAA44]], !alias.scope [[META147]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP152:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP153:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1mlERKNS0_6marrayINS0_3ext6oneapi8bfloat16ELm8EEES7_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -559,9 +559,9 @@ marray<ext::oneapi::bfloat16, 8>
 
 // CHECK-LABEL: @_Z18logical_i32x4_marrN4sycl3_V16marrayIiLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META153:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META153]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META153]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META154:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META154]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META154]]
 // CHECK-NEXT:    [[CMP_I:%.*]] = icmp ne <4 x i32> [[TMP0]], zeroinitializer
 // CHECK-NEXT:    [[CMP3_I:%.*]] = icmp ne <4 x i32> [[TMP1]], zeroinitializer
 // CHECK-NEXT:    [[TMP2:%.*]] = and <4 x i1> [[CMP_I]], [[CMP3_I]]
@@ -576,9 +576,9 @@ marray<ext::oneapi::bfloat16, 8>
 // CHECK-NEXT:    [[CMP5_I:%.*]] = icmp ne i32 [[VECEXT_I]], 0
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
 // CHECK-NEXT:    [[STOREDV_I:%.*]] = zext i1 [[CMP5_I]] to i8
-// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA156:![0-9]+]], !alias.scope [[META153]]
+// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA157:![0-9]+]], !alias.scope [[META154]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP158:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP159:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1aaERKNS0_6marrayIiLm4EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -590,7 +590,7 @@ SYCL_EXTERNAL marray<bool, 4> logical_i32x4_marr(marray<std::int32_t, 4> a,
 // Non-standard size - should use loop
 // CHECK-LABEL: @_Z18logical_i32x5_marrN4sycl3_V16marrayIiLm5EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META159:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META160:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[LAND_END_I:%.*]] ]
@@ -598,21 +598,21 @@ SYCL_EXTERNAL marray<bool, 4> logical_i32x4_marr(marray<std::int32_t, 4> a,
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I:%.*]], label [[_ZN4SYCL3_V1AAERKNS0_6MARRAYIILM5EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA59]], !noalias [[META159]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA60]], !noalias [[META160]]
 // CHECK-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[TMP0]], 0
 // CHECK-NEXT:    br i1 [[TOBOOL_NOT_I]], label [[LAND_END_I]], label [[LAND_RHS_I:%.*]]
 // CHECK:       land.rhs.i:
 // CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX_I8_I]], align 4, !tbaa [[TBAA59]], !noalias [[META159]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX_I8_I]], align 4, !tbaa [[TBAA60]], !noalias [[META160]]
 // CHECK-NEXT:    [[TOBOOL2_I:%.*]] = icmp ne i32 [[TMP1]], 0
 // CHECK-NEXT:    [[TMP2:%.*]] = zext i1 [[TOBOOL2_I]] to i8
 // CHECK-NEXT:    br label [[LAND_END_I]]
 // CHECK:       land.end.i:
 // CHECK-NEXT:    [[STOREDV_I:%.*]] = phi i8 [ 0, [[FOR_BODY_I]] ], [ [[TMP2]], [[LAND_RHS_I]] ]
 // CHECK-NEXT:    [[ARRAYIDX_I9_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I9_I]], align 1, !tbaa [[TBAA156]], !alias.scope [[META159]]
+// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I9_I]], align 1, !tbaa [[TBAA157]], !alias.scope [[META160]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP162:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP163:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1aaERKNS0_6marrayIiLm5EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -631,11 +631,11 @@ SYCL_EXTERNAL marray<bool, 5> logical_i32x5_marr(marray<std::int32_t, 5> a,
 
 // CHECK-LABEL: @_Z15bitnot_i8x8_vecN4sycl3_V13vecIaLi8EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META163:![0-9]+]])
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META166:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[A:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META169:![0-9]+]]
-// CHECK-NEXT:    [[NOT_I_I_I_I:%.*]] = xor <8 x i8> [[TMP0]], splat (i8 -1)
-// CHECK-NEXT:    store <8 x i8> [[NOT_I_I_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META170:![0-9]+]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META164:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META167:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[A:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META170:![0-9]+]]
+// CHECK-NEXT:    [[NOT_I_I:%.*]] = xor <8 x i8> [[TMP0]], splat (i8 -1)
+// CHECK-NEXT:    store <8 x i8> [[NOT_I_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META171:![0-9]+]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL vec<std::int8_t, 8> bitnot_i8x8_vec(vec<std::int8_t, 8> a) {
@@ -647,10 +647,10 @@ SYCL_EXTERNAL
 marray<std::int8_t, 8>
 // CHECK-LABEL: @_Z16bitnot_i8x8_marrN4sycl3_V16marrayIaLm8EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META173:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[A:%.*]], align 1, !tbaa [[TBAA17]], !noalias [[META173]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META174:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[A:%.*]], align 1, !tbaa [[TBAA18]], !noalias [[META174]]
 // CHECK-NEXT:    [[NOT_I:%.*]] = xor <8 x i8> [[TMP0]], splat (i8 -1)
-// CHECK-NEXT:    store <8 x i8> [[NOT_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 1, !alias.scope [[META173]]
+// CHECK-NEXT:    store <8 x i8> [[NOT_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 1, !alias.scope [[META174]]
 // CHECK-NEXT:    ret void
 //
     bitnot_i8x8_marr(marray<std::int8_t, 8> a) {
@@ -663,20 +663,20 @@ SYCL_EXTERNAL
 marray<std::int8_t, 7>
 // CHECK-LABEL: @_Z16bitnot_i8x7_marrN4sycl3_V16marrayIaLm7EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META176:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META177:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
 // CHECK-NEXT:    [[CMP_I:%.*]] = icmp samesign ult i64 [[I_0_I]], 7
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1COIAEENST9ENABLE_IFIXSR3STDE13IS_INTEGRAL_VIT_EENS0_6MARRAYIALM7EEEE4TYPEERKS5__EXIT:%.*]]
 // CHECK:       for.body.i:
-// CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA17]], !noalias [[META176]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX_I]], align 1, !tbaa [[TBAA18]], !noalias [[META177]]
 // CHECK-NEXT:    [[TMP1:%.*]] = xor i8 [[TMP0]], -1
-// CHECK-NEXT:    [[ARRAYIDX_I6_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i8 [[TMP1]], ptr addrspace(4) [[ARRAYIDX_I6_I]], align 1, !tbaa [[TBAA17]], !alias.scope [[META176]]
+// CHECK-NEXT:    [[ARRAYIDX7_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i8 [[TMP1]], ptr addrspace(4) [[ARRAYIDX7_I]], align 1, !tbaa [[TBAA18]], !alias.scope [[META177]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP179:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP180:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1coIaEENSt9enable_ifIXsr3stdE13is_integral_vIT_EENS0_6marrayIaLm7EEEE4typeERKS5_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -690,8 +690,8 @@ marray<std::int8_t, 7>
 
 // CHECK-LABEL: @_Z17lognot_i32x4_marrN4sycl3_V16marrayIiLm4EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META180:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META180]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META181:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META181]]
 // CHECK-NEXT:    [[CMP_I:%.*]] = icmp eq <4 x i32> [[TMP0]], zeroinitializer
 // CHECK-NEXT:    [[SEXT_I:%.*]] = sext <4 x i1> [[CMP_I]] to <4 x i32>
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
@@ -704,9 +704,9 @@ marray<std::int8_t, 7>
 // CHECK-NEXT:    [[CMP2_I:%.*]] = icmp ne i32 [[VECEXT_I]], 0
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
 // CHECK-NEXT:    [[STOREDV_I:%.*]] = zext i1 [[CMP2_I]] to i8
-// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA156]], !alias.scope [[META180]]
+// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA157]], !alias.scope [[META181]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP183:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP184:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1ntERKNS0_6marrayIiLm4EEE.exit:
 // CHECK-NEXT:    ret void
 //
@@ -717,21 +717,21 @@ SYCL_EXTERNAL marray<bool, 4> lognot_i32x4_marr(marray<std::int32_t, 4> a) {
 // Non-standard size - should use loop
 // CHECK-LABEL: @_Z17lognot_i32x5_marrN4sycl3_V16marrayIiLm5EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META184:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META185:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
 // CHECK-NEXT:    [[CMP_I:%.*]] = icmp samesign ult i64 [[I_0_I]], 5
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1NTERKNS0_6MARRAYIILM5EEE_EXIT:%.*]]
 // CHECK:       for.body.i:
-// CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA59]], !noalias [[META184]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX_I]], align 4, !tbaa [[TBAA60]], !noalias [[META185]]
 // CHECK-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[TMP0]], 0
-// CHECK-NEXT:    [[ARRAYIDX_I5_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
 // CHECK-NEXT:    [[STOREDV_I:%.*]] = zext i1 [[TOBOOL_NOT_I]] to i8
-// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I5_I]], align 1, !tbaa [[TBAA156]], !alias.scope [[META184]]
+// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA157]], !alias.scope [[META185]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP187:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP188:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1ntERKNS0_6marrayIiLm5EEE.exit:
 // CHECK-NEXT:    ret void
 //
@@ -745,9 +745,9 @@ SYCL_EXTERNAL marray<bool, 5> lognot_i32x5_marr(marray<std::int32_t, 5> a) {
 
 // CHECK-LABEL: @_Z16uplus_f32x4_marrN4sycl3_V16marrayIfLm4EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META188:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META188]]
-// CHECK-NEXT:    store <4 x float> [[TMP0]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META188]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META189:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META189]]
+// CHECK-NEXT:    store <4 x float> [[TMP0]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META189]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL marray<float, 4> uplus_f32x4_marr(marray<float, 4> a) {
@@ -757,19 +757,19 @@ SYCL_EXTERNAL marray<float, 4> uplus_f32x4_marr(marray<float, 4> a) {
 // Non-standard size - should use loop
 // CHECK-LABEL: @_Z16uplus_f32x5_marrN4sycl3_V16marrayIfLm5EEE(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META191:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META192:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[FOR_BODY_I:%.*]] ]
 // CHECK-NEXT:    [[CMP_I:%.*]] = icmp samesign ult i64 [[I_0_I]], 5
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I]], label [[_ZN4SYCL3_V1PSERKNS0_6MARRAYIFLM5EEE_EXIT:%.*]]
 // CHECK:       for.body.i:
-// CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[ARRAYIDX_I_I]], align 4, !tbaa [[TBAA90]], !noalias [[META191]]
-// CHECK-NEXT:    [[ARRAYIDX_I5_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store float [[TMP0]], ptr addrspace(4) [[ARRAYIDX_I5_I]], align 4, !tbaa [[TBAA90]], !alias.scope [[META191]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load float, ptr [[ARRAYIDX_I]], align 4, !tbaa [[TBAA91]], !noalias [[META192]]
+// CHECK-NEXT:    [[ARRAYIDX6_I:%.*]] = getelementptr inbounds nuw [4 x i8], ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store float [[TMP0]], ptr addrspace(4) [[ARRAYIDX6_I]], align 4, !tbaa [[TBAA91]], !alias.scope [[META192]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP194:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP195:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1psERKNS0_6marrayIfLm5EEE.exit:
 // CHECK-NEXT:    ret void
 //
@@ -794,8 +794,8 @@ SYCL_EXTERNAL void stream_i8x8_vec(vec<std::int8_t, 8> *in,
 
 // CHECK-LABEL: @_Z16stream_i8x8_marrPN4sycl3_V16marrayIaLm8EEES3_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr addrspace(4) [[IN:%.*]], align 1, !tbaa [[TBAA17]]
-// CHECK-NEXT:    store i64 [[TMP0]], ptr addrspace(4) [[OUT:%.*]], align 1, !tbaa [[TBAA17]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr addrspace(4) [[IN:%.*]], align 1, !tbaa [[TBAA18]]
+// CHECK-NEXT:    store i64 [[TMP0]], ptr addrspace(4) [[OUT:%.*]], align 1, !tbaa [[TBAA18]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL void stream_i8x8_marr(marray<std::int8_t, 8> *in,
@@ -815,7 +815,7 @@ SYCL_EXTERNAL void stream_i64x16_vec(vec<std::int64_t, 16> *in,
 
 // CHECK-LABEL: @_Z18stream_i64x16_marrPN4sycl3_V16marrayIlLm16EEES3_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.memcpy.p4.p4.i64(ptr addrspace(4) noundef align 8 dereferenceable(128) [[OUT:%.*]], ptr addrspace(4) noundef align 8 dereferenceable(128) [[IN:%.*]], i64 128, i1 false), !tbaa.struct [[TBAA_STRUCT195:![0-9]+]]
+// CHECK-NEXT:    tail call void @llvm.memcpy.p4.p4.i64(ptr addrspace(4) noundef align 8 dereferenceable(128) [[OUT:%.*]], ptr addrspace(4) noundef align 8 dereferenceable(128) [[IN:%.*]], i64 128, i1 false), !tbaa.struct [[TBAA_STRUCT196:![0-9]+]]
 // CHECK-NEXT:    ret void
 //
 SYCL_EXTERNAL void stream_i64x16_marr(marray<std::int64_t, 16> *in,
@@ -831,11 +831,11 @@ SYCL_EXTERNAL
 marray<std::uint32_t, 4>
 // CHECK-LABEL: @_Z21arithmetic_u32x4_marrN4sycl3_V16marrayIjLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META196:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META196]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 4, !tbaa [[TBAA17]], !noalias [[META196]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META197:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[A:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META197]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[B:%.*]], align 4, !tbaa [[TBAA18]], !noalias [[META197]]
 // CHECK-NEXT:    [[ADD_I:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <4 x i32> [[ADD_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META196]]
+// CHECK-NEXT:    store <4 x i32> [[ADD_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 4, !alias.scope [[META197]]
 // CHECK-NEXT:    ret void
 //
     arithmetic_u32x4_marr(marray<std::uint32_t, 4> a,
@@ -847,11 +847,11 @@ SYCL_EXTERNAL
 marray<std::uint64_t, 8>
 // CHECK-LABEL: @_Z18bitwise_u64x8_marrN4sycl3_V16marrayImLm8EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META199:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i64>, ptr [[A:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META199]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[B:%.*]], align 8, !tbaa [[TBAA17]], !noalias [[META199]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META200:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i64>, ptr [[A:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META200]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <8 x i64>, ptr [[B:%.*]], align 8, !tbaa [[TBAA18]], !noalias [[META200]]
 // CHECK-NEXT:    [[AND_I:%.*]] = and <8 x i64> [[TMP0]], [[TMP1]]
-// CHECK-NEXT:    store <8 x i64> [[AND_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META199]]
+// CHECK-NEXT:    store <8 x i64> [[AND_I]], ptr addrspace(4) [[AGG_RESULT:%.*]], align 8, !alias.scope [[META200]]
 // CHECK-NEXT:    ret void
 //
     bitwise_u64x8_marr(marray<std::uint64_t, 8> a, marray<std::uint64_t, 8> b) {
@@ -865,9 +865,9 @@ marray<std::uint64_t, 8>
 // Note: bool marray uses int8_t internally for ext_vector_type
 // CHECK-LABEL: @_Z19logical_boolx4_marrN4sycl3_V16marrayIbLm4EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META202:![0-9]+]])
-// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[A:%.*]], align 1, !tbaa [[TBAA17]], !noalias [[META202]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[B:%.*]], align 1, !tbaa [[TBAA17]], !noalias [[META202]]
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META203:![0-9]+]])
+// CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[A:%.*]], align 1, !tbaa [[TBAA18]], !noalias [[META203]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[B:%.*]], align 1, !tbaa [[TBAA18]], !noalias [[META203]]
 // CHECK-NEXT:    [[CMP_I:%.*]] = icmp ne <4 x i8> [[TMP0]], zeroinitializer
 // CHECK-NEXT:    [[CMP3_I:%.*]] = icmp ne <4 x i8> [[TMP1]], zeroinitializer
 // CHECK-NEXT:    [[TMP2:%.*]] = and <4 x i1> [[CMP_I]], [[CMP3_I]]
@@ -880,11 +880,11 @@ marray<std::uint64_t, 8>
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[VECEXT_I:%.*]] = extractelement <4 x i8> [[SEXT_I]], i64 [[I_0_I]]
 // CHECK-NEXT:    [[CMP5_I:%.*]] = icmp ne i8 [[VECEXT_I]], 0
-// CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
 // CHECK-NEXT:    [[STOREDV_I:%.*]] = zext i1 [[CMP5_I]] to i8
-// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA156]], !alias.scope [[META202]]
+// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I]], align 1, !tbaa [[TBAA157]], !alias.scope [[META203]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP205:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP206:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1aaERKNS0_6marrayIbLm4EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
@@ -895,7 +895,7 @@ SYCL_EXTERNAL marray<bool, 4> logical_boolx4_marr(marray<bool, 4> a,
 
 // CHECK-LABEL: @_Z19logical_boolx5_marrN4sycl3_V16marrayIbLm5EEES2_(
 // CHECK-NEXT:  entry:
-// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META206:![0-9]+]])
+// CHECK-NEXT:    tail call void @llvm.experimental.noalias.scope.decl(metadata [[META207:![0-9]+]])
 // CHECK-NEXT:    br label [[FOR_COND_I:%.*]]
 // CHECK:       for.cond.i:
 // CHECK-NEXT:    [[I_0_I:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[INC_I:%.*]], [[LAND_END_I:%.*]] ]
@@ -903,19 +903,19 @@ SYCL_EXTERNAL marray<bool, 4> logical_boolx4_marr(marray<bool, 4> a,
 // CHECK-NEXT:    br i1 [[CMP_I]], label [[FOR_BODY_I:%.*]], label [[_ZN4SYCL3_V1AAERKNS0_6MARRAYIBLM5EEES4__EXIT:%.*]]
 // CHECK:       for.body.i:
 // CHECK-NEXT:    [[ARRAYIDX_I_I:%.*]] = getelementptr inbounds i8, ptr [[A:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA156]], !range [[RNG209:![0-9]+]], !noalias [[META206]], !noundef [[META10:![0-9]+]]
+// CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX_I_I]], align 1, !tbaa [[TBAA157]], !range [[RNG210:![0-9]+]], !noalias [[META207]], !noundef [[META11:![0-9]+]]
 // CHECK-NEXT:    [[LOADEDV_I:%.*]] = trunc nuw i8 [[TMP0]] to i1
 // CHECK-NEXT:    br i1 [[LOADEDV_I]], label [[LAND_RHS_I:%.*]], label [[LAND_END_I]]
 // CHECK:       land.rhs.i:
-// CHECK-NEXT:    [[ARRAYIDX_I8_I:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr [[ARRAYIDX_I8_I]], align 1, !tbaa [[TBAA156]], !range [[RNG209]], !noalias [[META206]], !noundef [[META10]]
+// CHECK-NEXT:    [[ARRAYIDX_I:%.*]] = getelementptr inbounds i8, ptr [[B:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    [[TMP1:%.*]] = load i8, ptr [[ARRAYIDX_I]], align 1, !tbaa [[TBAA157]], !range [[RNG210]], !noalias [[META207]], !noundef [[META11]]
 // CHECK-NEXT:    br label [[LAND_END_I]]
 // CHECK:       land.end.i:
 // CHECK-NEXT:    [[STOREDV_I:%.*]] = phi i8 [ 0, [[FOR_BODY_I]] ], [ [[TMP1]], [[LAND_RHS_I]] ]
-// CHECK-NEXT:    [[ARRAYIDX_I9_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
-// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX_I9_I]], align 1, !tbaa [[TBAA156]], !alias.scope [[META206]]
+// CHECK-NEXT:    [[ARRAYIDX9_I:%.*]] = getelementptr inbounds nuw i8, ptr addrspace(4) [[AGG_RESULT:%.*]], i64 [[I_0_I]]
+// CHECK-NEXT:    store i8 [[STOREDV_I]], ptr addrspace(4) [[ARRAYIDX9_I]], align 1, !tbaa [[TBAA157]], !alias.scope [[META207]]
 // CHECK-NEXT:    [[INC_I]] = add nuw nsw i64 [[I_0_I]], 1
-// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP210:![0-9]+]]
+// CHECK-NEXT:    br label [[FOR_COND_I]], !llvm.loop [[LOOP211:![0-9]+]]
 // CHECK:       _ZN4sycl3_V1aaERKNS0_6marrayIbLm5EEES4_.exit:
 // CHECK-NEXT:    ret void
 //
