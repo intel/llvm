@@ -68,6 +68,9 @@ __spirv_ControlBarrier(int scope, int memory,
     if (!atomicAddr) {
       __builtin_trap();
     } else {
+      // All work-items must arrive before the first one reports the arrival of
+      // the work-group to the others.
+      __syncthreads();
       unsigned int tidX = __nvvm_read_ptx_sreg_tid_x();
       unsigned int tidY = __nvvm_read_ptx_sreg_tid_y();
       unsigned int tidZ = __nvvm_read_ptx_sreg_tid_z();
@@ -79,17 +82,21 @@ __spirv_ControlBarrier(int scope, int memory,
         unsigned int nctaidZ = __nvvm_read_ptx_sreg_nctaid_z();
         unsigned int totalNctaid = nctaidX * nctaidY * nctaidZ;
 
-        // Do atomic.add(1) for each CTA and spin ld.acquire in a loop until all
-        // CTAs have performed the addition
+        // Each CTA increments a counter that wraps around after two barriers,
+        // and waits until the counter enters the half that belongs to the next
+        // barrier. The counter cannot leave that half again before this CTA
+        // arrives at the next barrier, so a CTA that is slow to read it does
+        // not miss the release.
+        unsigned int last = 2 * totalNctaid - 1;
         unsigned int prev, current;
-        __asm__ __volatile__("atom.add.release.gpu.u32 %0,[%1],1;"
+        __asm__ __volatile__("atom.inc.release.gpu.u32 %0,[%1],%2;"
                              : "=r"(prev)
-                             : "l"(atomicAddr));
+                             : "l"(atomicAddr), "r"(last));
         do {
           __asm__ __volatile__("ld.acquire.gpu.u32 %0,[%1];"
                                : "=r"(current)
                                : "l"(atomicAddr));
-        } while (current % totalNctaid != 0);
+        } while ((current < totalNctaid) == (prev < totalNctaid));
       }
       __nvvm_barrier_sync(0);
     }
