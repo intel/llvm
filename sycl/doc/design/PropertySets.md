@@ -30,6 +30,48 @@ characters. As such, `some_key=1|1` is not the same as `some_key = 1 | 1` and
 `[some property set]` is not the same as `[ some property set ]`.
 
 
+## Per-IGCA-target property sets
+
+A device image built in `--offload-arch` mode may be an uber-module that holds
+several sub-modules, each compiled for a specific IGCA target. The sub-modules
+define the same set of kernels, but their properties can differ, for example
+because `#ifdef` blocks cause different code to be emitted for each target.
+The property sets of the uber-module hold the properties of all its sub-modules.
+Each property is stored either in the flat set (the set under its usual name,
+which applies to every target) or in per-target sets, independently of the
+other properties in the same set:
+
+* A property that is present with the same value for every target is stored
+  once, in its usual set, for example `[SYCL/misc properties]`.
+* A property that has different values for different targets, or that is
+  absent for some target, is stored once for each target that has it, in a set
+  whose name has the IGCA target inserted after the leading namespace
+  component: `[<namespace>/<target>/<rest>]`, for example
+  `[SYCL/igca_10/device requirements]`. A target that lacks the property does
+  not get an entry.
+
+For IGCA target `T`, the effective content of a set `<namespace>/<rest>` is
+the union of the flat set `[<namespace>/<rest>]` and the per-target set
+`[<namespace>/T/<rest>]`. The same key never appears in both, so the union is
+unambiguous. A key that appears in neither is absent for `T`.
+
+For example, two targets that require different aspects but the same sub-group
+size, and that use the same optimization level, produce:
+
+```
+[SYCL/device requirements]
+reqd_sub_group_size=1|16
+[SYCL/igca_10/device requirements]
+aspects=2|<fp64>
+[SYCL/igca_20/device requirements]
+aspects=2|<fp16>
+[SYCL/misc properties]
+optLevel=1|2
+```
+
+Images that are not uber-modules contain only flat sets.
+
+
 ## Property sets
 
 This section describes the known property sets.
