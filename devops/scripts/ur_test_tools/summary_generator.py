@@ -83,27 +83,15 @@ class SummaryReporter:
         print("::endgroup::")
 
     def generate_github_step_summary(self) -> None:
-        """Print a full summary for $GITHUB_STEP_SUMMARY.
+        """Print a summary for $GITHUB_STEP_SUMMARY.
 
-        Every status with at least one test gets its own collapsible section
-        listing every one of its test names, with no truncation.
+        $GITHUB_STEP_SUMMARY has a hard 1MB size limit, so unlike the
+        console output this only prints per-status counts, never the full
+        list of test names (full lists are available in the job log and
+        uploaded artifacts).
         """
         result = self.result
         grouped = result.group_by_status()
-
-        for status in _STATUS_DISPLAY_ORDER:
-            tests = grouped.get(status, [])
-            if not tests:
-                continue
-
-            print(f"<details><summary>{status.display_label} ({len(tests)})</summary>")
-            print()
-            print("```")
-            for test in tests:
-                print(test.name)
-            print("```")
-            print("</details>")
-            print()
 
         if result.testing_time_ms is not None:
             print(f"Testing Time: {result.testing_time_ms / 1000.0:.2f}s")
