@@ -7440,7 +7440,7 @@ static SDValue getBROADCAST_LOAD(unsigned Opcode, const SDLoc &DL, EVT VT,
           Opcode == X86ISD::SUBV_BROADCAST_LOAD) &&
          "Unknown broadcast load type");
 
-  // Ensure this is a simple (non-atomic, non-voltile), temporal read memop.
+  // Ensure this is a simple (non-atomic, non-volatile), temporal read memop.
   if (!Mem || !Mem->readMem() || !Mem->isSimple() || Mem->isNonTemporal())
     return SDValue();
 
@@ -62356,8 +62356,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         assert((SrcIdx0 == 0 || SrcIdx0 == (NumSrcElts0 / 2)) &&
                (SrcIdx1 == 0 || SrcIdx1 == (NumSrcElts1 / 2)) &&
                "Bad subvector index");
-        if ((SrcIdx0 == (NumSrcElts0 / 2) && SrcIdx1 == (NumSrcElts1 / 2)) ||
-            (IsSplat && ISD::isNormalLoad(Src0.getOperand(0).getNode()))) {
+        if (SrcIdx0 == (NumSrcElts0 / 2) && SrcIdx1 == (NumSrcElts1 / 2)) {
           unsigned Index = 0;
           Index |= SrcIdx0 == 0 ? 0x00 : 0x01;
           Index |= SrcIdx1 == 0 ? 0x20 : 0x30;
@@ -62365,6 +62364,13 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
                              DAG.getBitcast(VT, Src0.getOperand(0)),
                              DAG.getBitcast(VT, Src1.getOperand(0)),
                              DAG.getTargetConstant(Index, DL, MVT::i8));
+        }
+        if (IsSplat && SrcIdx0 == 0 && SrcIdx0 == SrcIdx1 &&
+            ISD::isNormalLoad(Src0.getOperand(0).getNode())) {
+          MVT MemVT = VT.getHalfNumVectorElementsVT();
+          return getBROADCAST_LOAD(X86ISD::SUBV_BROADCAST_LOAD, DL, VT, MemVT,
+                                   cast<LoadSDNode>(Src0.getOperand(0)), 0,
+                                   DAG);
         }
       }
       // Widen extract_subvector
